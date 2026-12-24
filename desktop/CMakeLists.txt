@@ -286,8 +286,16 @@ add_executable(melonade-desktop
     src/SaveBackups.h
     src/SaveBindings.cpp
     src/SaveBindings.h
+    src/FolderProbe.cpp
+    src/FolderProbe.h
+    src/SaveDecision.cpp
+    src/SaveDecision.h
     src/SaveLocations.cpp
     src/SaveLocations.h
+    src/SaveSearch.cpp
+    src/SaveSearch.h
+    src/SaveWatch.cpp
+    src/SaveWatch.h
     src/SaveSlots.cpp
     src/SaveSlots.h
     src/ScreenWindows.cpp
@@ -380,6 +388,7 @@ add_executable(melonade-desktop
     src/ui/RaOverlay.h
     src/ui/RewindScreen.cpp
     src/ui/SaveBackupsScreen.cpp
+    src/ui/SaveQuestionScreens.cpp
     src/ui/Screen.h
     src/ui/Screens.h
     src/ui/ScreenStack.cpp
@@ -814,6 +823,8 @@ if (NOT WIN32)
         tests/LibraryReadTests.cpp
         tests/PlayHistoryTests.cpp
         tests/SaveBackupsTests.cpp
+        tests/FolderProbeTests.cpp
+        tests/SaveDecisionTests.cpp
         tests/SaveLocationsTests.cpp
         tests/SleepWatchTests.cpp
         src/ArtImage.cpp
@@ -830,7 +841,11 @@ if (NOT WIN32)
         src/RomFile.cpp
         src/RomHashes.cpp
         src/SaveBackups.cpp
+        src/FolderProbe.cpp
+        src/SaveDecision.cpp
         src/SaveLocations.cpp
+        src/SaveSearch.cpp
+        src/SaveWatch.cpp
         src/SaveSlots.cpp
         src/Settings.cpp
         src/SleepWatch.cpp

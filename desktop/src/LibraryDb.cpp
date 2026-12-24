@@ -5,6 +5,7 @@
 
 #include "Library.h"
 #include "Metadata.h"
+#include "SaveDecision.h"
 #include "Settings.h"
 #include "sqlite/sqlite3.h"
 
@@ -358,6 +359,79 @@ int LibraryDb::ForgetLibretroMissing(int64_t cutoff)
     Statement del(Db, "DELETE FROM libretro_art WHERE missing_at <= ?");
     del.Int(1, cutoff);
     return del && sqlite3_step(del.S) == SQLITE_DONE ? sqlite3_changes(Db) : 0;
+}
+
+bool LibraryDb::LoadSaveRecords(std::map<std::string, SaveRecord>& out)
+{
+    std::lock_guard guard(Lock);
+    if (!Db)
+        return false;
+    {
+        Statement table(Db, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'game_saves'");
+        if (!table || sqlite3_step(table.S) != SQLITE_ROW)
+            return (bool)table;
+    }
+    Statement q(Db, "SELECT path, file, place, had_data, known, rom_size, rom_time FROM game_saves");
+    if (!q)
+        return false;
+    int step;
+    while ((step = sqlite3_step(q.S)) == SQLITE_ROW)
+    {
+        SaveRecord record;
+        record.Used = {q.ColText(1), q.ColText(2)};
+        record.HadData = q.ColInt(3) != 0;
+        record.RomSize = (uint64_t)q.ColInt(5);
+        record.RomTime = q.ColInt(6);
+        picojson::value known;
+        if (ParseJson(q.ColText(4), known).empty() && known.is<picojson::array>())
+        {
+            for (const picojson::value& item : known.get<picojson::array>())
+            {
+                if (item.is<picojson::array>() && item.get<picojson::array>().size() == 2)
+                    record.Known.push_back({item.get<picojson::array>()[0].to_str(), item.get<picojson::array>()[1].to_str()});
+            }
+        }
+        out[q.ColText(0)] = std::move(record);
+    }
+    return step == SQLITE_DONE;
+}
+
+bool LibraryDb::StoreSaveRecord(const std::string& path, const SaveRecord& record)
+{
+    std::lock_guard guard(Lock);
+    if (!Db || !Exec("CREATE TABLE IF NOT EXISTS game_saves (path TEXT NOT NULL PRIMARY KEY, file TEXT NOT NULL, place TEXT NOT NULL,"
+            " had_data INTEGER NOT NULL, known TEXT NOT NULL, rom_size INTEGER NOT NULL, rom_time INTEGER NOT NULL)"))
+        return false;
+    picojson::array known;
+    for (const SaveId& save : record.Known)
+        known.emplace_back(picojson::array {picojson::value(save.File), picojson::value(save.Place)});
+    Statement up(Db, "INSERT OR REPLACE INTO game_saves (path, file, place, had_data, known, rom_size, rom_time) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    if (!up)
+        return false;
+    up.Text(1, path);
+    up.Text(2, record.Used.File);
+    up.Text(3, record.Used.Place);
+    up.Int(4, record.HadData);
+    up.Text(5, picojson::value(known).serialize());
+    up.Int(6, (int64_t)record.RomSize);
+    up.Int(7, record.RomTime);
+    return sqlite3_step(up.S) == SQLITE_DONE;
+}
+
+bool LibraryDb::DeleteSaveRecords(const std::vector<std::string>& paths)
+{
+    std::lock_guard guard(Lock);
+    if (!Db)
+        return false;
+    bool ok = true;
+    for (const std::string& path : paths)
+    {
+        Statement del(Db, "DELETE FROM game_saves WHERE path = ?");
+        if (del)
+            del.Text(1, path);
+        ok = del && sqlite3_step(del.S) == SQLITE_DONE && ok;
+    }
+    return ok;
 }
 
 std::string LibraryDb::GetState(const std::string& key)

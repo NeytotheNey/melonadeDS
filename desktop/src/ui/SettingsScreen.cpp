@@ -783,12 +783,13 @@ private:
         std::string earlier;
         for (const Frontend::SaveFolder& other : saves.Earlier)
             earlier += (earlier.empty() ? "" : ", ") + Frontend::PathToUtf8(other.Path);
+        if (saves.Earlier.size() > 1)
+            earlier = std::to_string(saves.Earlier.size()) + " folders: " + earlier;
         bool isForgetting = !earlier.empty() && DangerRow(app, "##earliersaves", "Earlier save folders", earlier, "Forget");
         if (!earlier.empty())
             Track("earliersaves");
-        NoteText(app, "Applies when a game starts. Saves you have are never moved, copied or deleted: a game with a save goes on using it where it is, "
-            "also in an earlier save folder. With several saves, the place picked here wins, then the ROM's folder, then the newest earlier folder. "
-            "No game starts while the save folder in use can't be opened.");
+        NoteText(app, "Applies when a game starts. Saves you have are never moved, copied or deleted: each game goes on with the save it used last, wherever that "
+            "is, and asks when another one turns up. New games need the folder picked here to be there. A GBA game in slot 2 always saves beside its ROM.");
         if (isForgetting)
             AskForgetFolders(app);
         if (isPressed)
@@ -801,7 +802,7 @@ private:
         question.Id = "settings/saves/forget";
         question.Title = "Forget the earlier save folders?";
         question.Body = "Nothing in them is deleted, but games don't look for saves and save states there anymore. A game with its only save there "
-            "starts without it.";
+            "starts with a new one.";
         question.Yes = "Forget";
         question.No = "Cancel";
         question.IsYesDanger = true;

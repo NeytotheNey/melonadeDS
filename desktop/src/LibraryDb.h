@@ -15,6 +15,7 @@ namespace Frontend
 
 struct LibraryEntry;
 struct RaGameRow;
+struct SaveRecord;
 
 // a file's row in play_history
 struct PlayRow
@@ -70,6 +71,10 @@ public:
     bool StoreLibretroMissing(const std::string& name, const std::string& kind, int64_t when);
     // the marks made at or before [cutoff] forgotten (Refresh metadata); how many
     int ForgetLibretroMissing(int64_t cutoff);
+    // game_saves, by the ROM's path as it is; the first store makes the table, without a schema version, so other profiles stay as they were
+    bool LoadSaveRecords(std::map<std::string, SaveRecord>& out);
+    bool StoreSaveRecord(const std::string& path, const SaveRecord& record);
+    bool DeleteSaveRecords(const std::vector<std::string>& paths);
     // sync_state
     std::string GetState(const std::string& key);
     bool SetState(const std::string& key, const std::string& value);

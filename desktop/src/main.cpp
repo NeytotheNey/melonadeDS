@@ -1219,12 +1219,12 @@ int main(int argc, char** argv)
     // the command line's ROM, unless --open asks for the library
     bool openLibrary = opts.OpenScreen == "start" || opts.OpenScreen == "library" || opts.OpenScreen == "library/details"
         || opts.OpenScreen == "library/settings" || opts.OpenScreen == "library/settings/mods";
-    // from the library, once the player takes a new save for the command line's game
-    std::function<void()> bootAgain = [&]
+    // from the library, once the player picked a save for the command line's game
+    std::function<void(const Frontend::SaveAnswer&)> bootAgain = [&](const Frontend::SaveAnswer& answer)
     {
-        messenger->Post([&]
+        messenger->Post([&, answer]
         {
-            bool hasStarted = session.Boot(opts.RomPath, true);
+            bool hasStarted = session.Boot(opts.RomPath, true, "", {nullptr, answer});
             if (hasStarted)
                 ui.CloseAll();
             else
@@ -2086,6 +2086,7 @@ int main(int argc, char** argv)
         takeSleepStep(sleepHold.OnPass(session.Emu && session.Emu->areSavesPending(), isPlayerPaused(), nowMs()));
         redraw = redraw || sleepHold.WantsPresents();
         session.UpdatePlayTime();
+        session.WatchSave(nowMs());
         // no game or a paused one, and the sound faded out: the audio device pauses
         audio.PauseWhenSilent();
         steps.End("the app's own tasks");

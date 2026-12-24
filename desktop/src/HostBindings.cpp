@@ -288,13 +288,16 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         });
     };
     host.Quit = [&, confirmStop] { confirmStop([&] { running = false; }); };
-    // Menu game start: [file] is the ROM to load, or empty with [error] when unpacking failed.
-    auto bootFromMenus = [&](const std::string& path, const std::string& file, const std::string& error)
+    // the start that counts: a cancelled one's file may still come
+    auto bootTurn = std::make_shared<unsigned>(0);
+    // Menu game start: [file] is the ROM to load, or empty with [error] when unpacking failed; [again] starts it once more with the player's pick.
+    auto bootFromMenus = [&](const std::string& path, const std::string& file, const std::string& error, const GameSession::StartInput& input,
+        std::function<void(const SaveAnswer&)> again)
     {
         menuBooting = false;
         // the last boot's, which Boot doesn't clear without a file
         session.BootError.clear();
-        bool hasStarted = !file.empty() && session.Boot(path, false, file);
+        bool hasStarted = !file.empty() && session.Boot(path, false, file, input);
         ui.LaunchBooted(hasStarted);
         if (hasStarted)
             ui.CloseAll();
@@ -307,11 +310,35 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             // back to the library (the game that ran before is stopped)
             if (!session.Emu && ui.TopId() != "library")
                 ui.ShowStart();
-            ShowRefusedStart(ui, session, path, [&host, path] { (void)host.BootRom(path); });
+            ShowRefusedStart(ui, session, path, std::move(again));
         }
     };
-    // the start that counts: a cancelled one's file may still come
-    auto bootTurn = std::make_shared<unsigned>(0);
+    // the saves are looked for first, off this thread; an answer goes with its one start, and the unpacked file with it
+    using MenuStart = std::function<void(const std::string& path, const std::string& file, const std::string& error, std::optional<SaveAnswer> answer)>;
+    auto startFromMenus = std::make_shared<MenuStart>();
+    *startFromMenus = [&, bootFromMenus, bootTurn, start = std::weak_ptr(startFromMenus)](const std::string& path, const std::string& file,
+        const std::string& error, std::optional<SaveAnswer> answer)
+    {
+        auto again = [&, path, file, start](const SaveAnswer& picked)
+        {
+            std::shared_ptr<MenuStart> next = start.lock();
+            if (!next || menuBooting)
+                return;
+            menuBooting = true;
+            ui.StartLaunch(path);
+            messenger->Post([next, path, file, picked] { (*next)(path, file, "", picked); });
+        };
+        if (file.empty())
+        {
+            bootFromMenus(path, file, error, {}, again);
+            return;
+        }
+        session.FindSaves(path, [bootFromMenus, bootTurn, turn = *bootTurn, path, file, answer, again](std::shared_ptr<const SaveSearch> search)
+        {
+            if (turn == *bootTurn)
+                bootFromMenus(path, file, "", {std::move(search), answer}, again);
+        });
+    };
     auto cancelBoot = [&, bootTurn]
     {
         ++*bootTurn;
@@ -321,7 +348,7 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             ui.Pop();
     };
     host.IsBooting = [&] { return menuBooting; };
-    host.BootRom = [&, bootFromMenus, bootTurn, cancelBoot](const std::string& path) -> bool
+    host.BootRom = [&, startFromMenus, bootTurn, cancelBoot](const std::string& path) -> bool
     {
         if (menuBooting)
         {
@@ -335,20 +362,20 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             // over the menus until then, as the boot closes whatever is open
             if (ui.IsOpen())
                 ui.Push(Ui::MakeUnpackingScreen(Frontend::PathToUtf8(Frontend::PathFromUtf8(path).filename()), cancelBoot));
-            library.Prepare(path, [&ui, path, bootFromMenus, bootTurn, turn = ++*bootTurn](const std::string& file, const std::string& error)
+            library.Prepare(path, [&ui, path, startFromMenus, bootTurn, turn = ++*bootTurn](const std::string& file, const std::string& error)
             {
                 if (turn != *bootTurn)
                     return;
                 // the box's place is the card's now
                 if (!file.empty())
                     ui.StartLaunch(path);
-                bootFromMenus(path, file, error);
+                (*startFromMenus)(path, file, error, std::nullopt);
             });
         }
         else
         {
             ui.StartLaunch(path);
-            messenger->Post([&, path, bootFromMenus] { bootFromMenus(path, path, ""); });
+            messenger->Post([path, startFromMenus] { (*startFromMenus)(path, path, "", std::nullopt); });
         }
         return true;
     };

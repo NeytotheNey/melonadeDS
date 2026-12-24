@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -23,8 +24,9 @@
 #include "PlayTime.h"
 #include "RomConfig.h"
 #include "SaveBackups.h"
-#include "SaveLocations.h"
+#include "SaveSearch.h"
 #include "SaveSlots.h"
+#include "SaveWatch.h"
 #include "camera/WideCameraController.h"
 #include "camera/WidescreenLaunch.h"
 
@@ -91,8 +93,16 @@ public:
         DesktopEventMessenger& messenger, const std::filesystem::path& profileDir, bool temporaryProfile, SDL_Window* emuWindow,
         SDL_GLContext emuContext, const EmulatorThread::Callbacks& callbacks, LayoutPicks picks);
 
+    // What a start knows already: the saves that were found, and the player's pick between them.
+    struct StartInput
+    {
+        std::shared_ptr<const SaveSearch> Search;
+        std::optional<SaveAnswer> Answer;
+    };
     // Boots [path] (UTF-8, it names the save and slots) from [romFile] if set, false on failure; the command line's game gets --state and --at
-    bool Boot(const std::string& path, bool commandLine, std::string romFile = "");
+    bool Boot(const std::string& path, bool commandLine, std::string romFile = "", StartInput input = {});
+    // Looks for the saves of the game at [path] off the UI thread, then calls [found] on it; at once when no save folder was ever set
+    void FindSaves(const std::string& path, std::function<void(std::shared_ptr<const SaveSearch> search)> found);
     void Stop();
     const LayoutChoice& ResolveLayout(LayoutFrom* from, bool withScript = true) const
     {
@@ -116,8 +126,21 @@ public:
     void ApplySaveBackupSettings();
     // UI thread: the "Backups to keep per game" setting
     int SaveBackupsToKeep() const;
-    // Finds the save of the game at [path] (UTF-8) by the settings now, or the running game's, without --sav; made on the UI thread, runs on any
-    std::function<SaveLocation()> SaveFinder(const std::string& path) const;
+    // Finds the save whose backups the game at [path] (UTF-8) has, none when it can't be reached; made on the UI thread, runs on any
+    std::function<std::optional<std::filesystem::path>()> BackedUpSaveFinder(const std::string& path) const;
+    bool IsRunning(const std::string& path) const;
+    // the save the game at [path] used last, none when that isn't known
+    std::optional<SaveRecord> SaveRecordOf(const std::string& path) const { return HasUntouchedSaves() ? std::nullopt : SaveQueryOf(path).Own; }
+    // the records of the saves in [folders] end, as the player had them forgotten
+    void ForgetSavesIn(const std::vector<SaveFolder>& folders);
+    // each pass of the main loop: the drive of the running game's save, whose writes wait while it's gone
+    void WatchSave(int64_t nowMs);
+    // the running game saved something that isn't on the disk, and its folder is gone
+    bool IsProgressAtRisk() const;
+    bool IsSaveFolderLost() const { return Emu && SaveFolderWatch.IsLost(); }
+    // The running game's save into a folder of its own in the profile, where the next start finds it; [done] comes on the UI thread.
+    void KeepSave(std::function<void(bool isKept)> done);
+    const std::string& SaveInUse() const { return RunningSave; }
     // each pass of the main loop: the play time, on while the game runs unpaused
     void UpdatePlayTime() { PlayTime.Update(Emu && !emuThread.IsParked()); }
     // the running game's last play time, stored without waiting
@@ -180,36 +203,39 @@ public:
     std::function<void(const std::string& romFile)> OnGameReady = [](const std::string&) {};
     // the session's game got its answer (loaded, none, failed), which --open pause/achievements waits for
     bool RaLoadSettled = false;
-    // Why the last boot failed, in words for the player, and whether it only waits for AllowNewSave.
+    // Why the last boot failed, in words for the player, and the question it waits for if the player has to pick a save.
     std::string BootError;
-    bool CanBootWithNewSave = false;
-    // the player's answer for the next boot of [path] (UTF-8): start it anew though a folder that may have its save can't be opened
-    void AllowNewSave(const std::string& path) { NewSaveAllowed = path; }
+    struct SaveQuestion
+    {
+        std::shared_ptr<const SaveSearch> Search;
+        SaveDecision Decision;
+    };
+    std::optional<SaveQuestion> Question;
     SaveBackups Backups;
+    FolderProbe Probe;
+    // UI thread: the game (Library::NormalizePath) whose save is being restored, which doesn't start meanwhile
+    std::string RestoringGame;
     // a game starts with a save or a new one that the player should know about; in words for a toast
     std::function<void(const std::string& text)> OnSaveNotice = [](const std::string&) {};
-    // the running game's new states go to the player's save folder
+    // the running game's save folder is gone (true) or back
+    std::function<void(bool isLost)> OnSaveFolder = [](bool) {};
+    // the running game's new states go to the player's save folder, whose place on its drive this is
     bool HasStatesInSaveFolder = false;
+    std::string StatesPlace;
 
 private:
-    // where a boot of the game at [path] finds its save and its states
-    struct BootFiles
-    {
-        SaveLocation Save;
-        StateFolders States;
-        const std::string& Error() const { return Save.Error.empty() ? States.Error : Save.Error; }
-    };
-    BootFiles FindBootFiles(const std::string& path, bool commandLine) const;
     SaveQuery SaveQueryOf(const std::string& path) const;
+    std::map<std::string, SaveRecord> SaveRecords() const;
+    // sram_dir and use_rom_dir of this run only (--setting) aren't remembered
+    bool HasOwnSaveFolder() const;
+    // no folder was ever set and nothing is kept in the profile, so the save is beside the ROM as it always was
+    bool HasUntouchedSaves() const;
+    void StoreRecord(const std::string& path, const SaveRecord& record);
     // a test run's copy of the game's save in its temporary profile
     std::filesystem::path TestSaveOf(const std::string& path) const;
-    // a save this game could use is being restored; asked by the paths' text alone, without file work
+    // the plan for this start; false, with BootError or Question set and logged, when it can't go on
+    bool Plan(const std::string& path, bool commandLine, const StartInput& input);
     bool IsSaveRestoring(const std::string& path);
-    // false, with BootError set and logged, when the game can't start with [files]
-    bool AcceptBootFiles(const BootFiles& files);
-    // the path AllowNewSave gave, until the next boot, and whether it's for the one that runs now
-    std::string NewSaveAllowed;
-    bool IsNewSaveAllowed = false;
     WideCameraCallbacks CameraCallbacks();
     // Makes a camera session for the booting game from its settings, with command-line flags over them.
     void StartWidescreen(const RomConfig& game);
@@ -234,9 +260,15 @@ private:
     // the game booted in hardcore, which keeps rewind off
     bool IsRewindHeld = false;
     PlayTimeTracker PlayTime;
-    // the running game's .sav, set before the emulator thread starts, and the folders of its states
+    // the running game's .sav, set before the emulator thread starts
     std::string RunningSave;
-    std::vector<std::filesystem::path> StateDirs;
+    SaveWatch SaveFolderWatch;
+    int64_t HeldAt = 0;
+    // the start under way, from the checks to the session
+    StartPlan Starting;
+    // the running game's record, for its first data; records the database couldn't take, for this run
+    std::optional<SaveRecord> RunningRecord;
+    std::map<std::string, SaveRecord> UnstoredRecords;
     std::atomic_bool BacksUpOnStateLoad = true;
     std::atomic<int> KeptOnStateLoad = SAVE_BACKUPS_KEPT;
 

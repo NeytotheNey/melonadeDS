@@ -37,6 +37,7 @@ public:
     // any thread: the slot's state in the first folder that has one, or where a new one goes
     std::filesystem::path StatePath(int slot) const;
     std::filesystem::path ScreenshotPath(int slot) const;
+    const std::filesystem::path& NewStatesFolder() const { return Places[0].Dir; }
     // "Pokemon Platinum.ml0 – .ml8"
     std::string FileNames() const;
 
