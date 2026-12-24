@@ -326,7 +326,7 @@ ImGuiWindow* App::DrawScreen(Screen& screen, bool isCovered)
         flags |= ImGuiWindowFlags_NoInputs;
     ImGui::Begin(screen.Id(), nullptr, flags);
     ImGuiWindow* window = ImGui::GetCurrentWindow();
-    if (!isCovered && CoveredScreen(Stack))
+    if (!isCovered && screen.Dims() && CoveredScreen(Stack))
     {
         ImVec2 end(viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y);
         ImGui::GetWindowDrawList()->AddRectFilled(viewport->Pos, end, WithAlpha(Terminal_.Ground, 0.6f));

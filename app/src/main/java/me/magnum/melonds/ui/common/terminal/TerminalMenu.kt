@@ -26,11 +26,12 @@ class TerminalMenuItem(val text: String, val enabled: Boolean = true, val onClic
 
 /** A menu in a 1px box over the place it is called from, whose first line takes the focus of keys; Material only places the window. */
 @Composable
-fun TerminalMenu(expanded: Boolean, onDismissRequest: () -> Unit, items: List<TerminalMenuItem>) {
+fun TerminalMenu(expanded: Boolean, onDismissRequest: () -> Unit, items: List<TerminalMenuItem>, modifier: Modifier = Modifier) {
     val colors = TerminalTheme.colors
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
+        modifier = modifier,
         shape = RectangleShape,
         containerColor = colors.ground,
         tonalElevation = 0.dp,

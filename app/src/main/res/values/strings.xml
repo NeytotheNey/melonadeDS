@@ -58,10 +58,6 @@
     <string name="rom_library_ascending">Ascending</string>
     <string name="rom_library_descending">Descending</string>
     <string name="rom_library_more">More</string>
-    <string name="rom_library_dsiware_summary">Install titles, manage saves</string>
-    <string name="rom_library_refresh_summary">Look for new games</string>
-    <string name="rom_library_boot_ds_summary">Start the DS home menu</string>
-    <string name="rom_library_boot_dsi_summary">Start the DSi home menu</string>
     <string name="rom_library_hint_search">Search</string>
     <string name="rom_library_hint_system">System</string>
     <string name="rom_filter_all">All</string>

@@ -42,12 +42,13 @@ public:
     void Extra(App& app) override;
     void Details(App& app) override;
     void Draw(App& app) override;
+    // the bottom right corner of the buttons in the last frame, where the menu hangs
+    ImVec2 MenuCorner() const { return ButtonsEnd; }
 
 private:
     using LibraryEntry = Frontend::LibraryEntry;
     using Progress = Frontend::Library::Progress;
     enum class Part { Game, Settings };
-    enum class Panel { None, Sort, More };
 
     // where a frame's parts are, in window points
     struct Place
@@ -135,17 +136,18 @@ private:
     void DrawPlay(App& app, ImVec2 min, float width, float height);
 
     // LibraryPanels.cpp
-    void DrawPanel(App& app);
-    void OpenPanel(Panel panel);
-    void ClosePanel();
+    void OpenMenu(App& app);
+    void OpenSort();
+    void CloseSort();
+    void DrawSortPage(App& app);
     void DrawSortRows(App& app);
     void DrawFilterRows(App& app);
-    void DrawMoreRows(App& app);
     void DrawEmpty(App& app, const Place& place, const Progress& progress);
     void AddFolder(App& app);
 
     LibraryOpen OpenFirst = LibraryOpen::None;
-    Panel Opened = Panel::None;
+    bool IsSortOpen = false;
+    ImVec2 ButtonsEnd;
     CrestCache Crests;
 
     std::string Query;

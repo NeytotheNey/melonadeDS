@@ -68,6 +68,7 @@ public:
     // the screen stack
     void Push(std::unique_ptr<Screen> screen);
     void Pop();
+    Screen* Top() const { return Stack.empty() ? nullptr : Stack.back().get(); }
     // every screen closed: back to the game
     void CloseAll();
     // the library alone (no game), the home screen; [open] as MakeLibraryScreen's
@@ -188,7 +189,6 @@ private:
     // the mouse's state in ImGui and its backend let go when the menus open, and its capture when they close
     void ResetMouse();
     void ReleaseMouse();
-    Screen* Top() const { return Stack.empty() ? nullptr : Stack.back().get(); }
     // steady milliseconds, also in a hidden run, as the card follows the game's real start
     static double LaunchNow();
     std::unique_ptr<LaunchCard> Launch;
