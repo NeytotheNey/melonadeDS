@@ -6,8 +6,8 @@
 #include <cmath>
 #include <cstdio>
 
-#include "Icons.h"
 #include "Settings.h"
+#include "Terminal.h"
 #include "Ui.h"
 #include "Widgets.h"
 #include "layout/Layouts.h"
@@ -632,13 +632,13 @@ void LayoutEditor::DrawScreens(App& app, bool filled)
         draw->AddRect(a, b, selected ? color : WithAlpha(color, 0.8f), 0, stroke);
         // which screen it is, in its corner
         const char* label = isTop ? "Top" : "Bottom";
-        ImVec2 ts = TextSize(app, app.Medium, 13, label);
+        ImVec2 ts = LabelSize(app, MONO_12, label);
         // clear of the top-left handle
         ImVec2 l0(a.x + app.Px(14), a.y + app.Px(4)), l1(l0.x + ts.x + app.Px(12), l0.y + ts.y + app.Px(4));
         if (l1.x < b.x && l1.y < b.y)
         {
-            draw->AddRectFilled(l0, l1, color, app.Px(4));
-            TextAt(app, app.Medium, 13, ImVec2(l0.x + app.Px(6), l0.y + app.Px(2)), IM_COL32(0xFF, 0xFF, 0xFF, 0xFF), label);
+            BoxAt(app, l0, l1, {color});
+            LabelAt(app, MONO_12, ImVec2(l0.x + app.Px(6), l0.y + app.Px(2)), IM_COL32(0xFF, 0xFF, 0xFF, 0xFF), label);
         }
         if (selected)
             DrawHandles(app, a, b);
@@ -647,18 +647,16 @@ void LayoutEditor::DrawScreens(App& app, bool filled)
             // the size while it's dragged (drawSizeLabel)
             char size[32];
             snprintf(size, sizeof(size), "%d x %d", s->Rect.W, s->Rect.H);
-            ImVec2 z = TextSize(app, app.Regular, 14, size);
+            ImVec2 z = TextSize(app, app.Mono, MONO_13, size);
             ImVec2 c((a.x + b.x) / 2, (a.y + b.y) / 2), pad(app.Px(8), app.Px(4));
-            draw->AddRectFilled(ImVec2(c.x - z.x / 2 - pad.x, c.y - z.y / 2 - pad.y), ImVec2(c.x + z.x / 2 + pad.x, c.y + z.y / 2 + pad.y),
-                LABEL_BACKGROUND, app.Px(8));
-            TextAt(app, app.Regular, 14, ImVec2(c.x - z.x / 2, c.y - z.y / 2), IM_COL32(0, 0, 0, 0xFF), size);
+            BoxAt(app, ImVec2(c.x - z.x / 2 - pad.x, c.y - z.y / 2 - pad.y), ImVec2(c.x + z.x / 2 + pad.x, c.y + z.y / 2 + pad.y), {LABEL_BACKGROUND});
+            TextAt(app, app.Mono, MONO_13, ImVec2(c.x - z.x / 2, c.y - z.y / 2), IM_COL32(0, 0, 0, 0xFF), size);
         }
     }
 }
 
 void LayoutEditor::DrawCanvas(App& app)
 {
-    const Palette& p = app.Colors();
     ImDrawList* draw = ImGui::GetWindowDrawList();
     const LayoutEditTarget& t = Session.Target();
     ImVec2 win = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
@@ -668,11 +666,11 @@ void LayoutEditor::DrawCanvas(App& app)
         // the main window dimmed, and the other window as a frame of its shape (it shows the layout itself as it's edited)
         draw->AddRectFilled(win, ImVec2(win.x + size.x, win.y + size.y), IM_COL32(0, 0, 0, 0xCC));
         draw->AddRectFilled(a, b, IM_COL32(0, 0, 0, 0xFF));
-        draw->AddRect(ImVec2(a.x - 1, a.y - 1), ImVec2(b.x + 1, b.y + 1), p.Outline, 0, std::max(1.f, app.Px(1)));
+        draw->AddRect(ImVec2(a.x - 1, a.y - 1), ImVec2(b.x + 1, b.y + 1), app.Terminal().Dim, 0, std::max(1.f, app.Px(1)));
         char label[96];
         snprintf(label, sizeof(label), "The %s screen's window, %d x %d", t.TopScreen ? "top" : "bottom", t.W, t.H);
-        ImVec2 ls = TextSize(app, app.Regular, 15, label);
-        TextAt(app, app.Regular, 15, ImVec2((a.x + b.x - ls.x) / 2, a.y - ls.y - app.Px(6)), IM_COL32(0xFF, 0xFF, 0xFF, 0xDD), label);
+        ImVec2 ls = TextSize(app, app.Mono, MONO_13, label);
+        TextAt(app, app.Mono, MONO_13, ImVec2((a.x + b.x - ls.x) / 2, a.y - ls.y - app.Px(6)), IM_COL32(0xFF, 0xFF, 0xFF, 0xDD), label);
     }
     EditorSpace space = Space(app, "");
     if (space.Snap)
@@ -691,30 +689,28 @@ void LayoutEditor::DrawCanvas(App& app)
 
 void LayoutEditor::DrawTopBar(App& app)
 {
-    const Palette& p = app.Colors();
-    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const TerminalColors& c = app.Terminal();
     ImVec2 win = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
     float w = std::min(size.x - app.Px(32), app.Px(760)), h = app.Px(80);
-    ImVec2 a(win.x + (size.x - w) / 2, win.y + app.Px(12)), b(a.x + w, a.y + h);
-    draw->AddRectFilled(a, b, WithAlpha(p.SurfaceContainerLow, 0.94f), app.Px(20));
+    ImVec2 a = Snap(app, ImVec2(win.x + (size.x - w) / 2, win.y + app.Px(12))), b(a.x + w, a.y + h);
+    BoxAt(app, a, b, {WithAlpha(c.Ground, 0.94f), c.SegmentLine});
     // the menu button on its left (the app's floating menu button), for the mouse; Start or M for the rest
     float button = h - app.Px(16);
     MenuMin = ImVec2(a.x + app.Px(8), a.y + app.Px(8));
     MenuMax = ImVec2(MenuMin.x + button, MenuMin.y + button);
     bool hover = Inside(ImGui::GetIO().MousePos, MenuMin, MenuMax);
-    draw->AddRectFilled(MenuMin, MenuMax, hover ? p.PrimaryContainer : p.SecondaryContainer, app.Px(14));
-    IconAt(app, Icon::Tune, 26, ImVec2((MenuMin.x + MenuMax.x) / 2, (MenuMin.y + MenuMax.y) / 2 - app.Px(6)), p.OnSecondaryContainer);
-    ImVec2 ms = TextSize(app, app.Medium, 12, "Menu");
-    TextAt(app, app.Medium, 12, ImVec2((MenuMin.x + MenuMax.x - ms.x) / 2, MenuMax.y - ms.y - app.Px(4)), p.OnSecondaryContainer, "Menu");
+    BoxAt(app, MenuMin, MenuMax, {hover ? c.RowFill : 0, hover ? c.RowBar : c.SegmentLine});
+    ImVec2 ms = LabelSize(app, MONO_13, "Menu");
+    LabelAt(app, MONO_13, ImVec2((MenuMin.x + MenuMax.x - ms.x) / 2, (MenuMin.y + MenuMax.y - ms.y) / 2), hover ? c.RowTitle : c.Ink, "Menu");
 
     float tx = MenuMax.x + app.Px(14), tw = b.x - app.Px(16) - tx;
     const Frontend::LayoutConfiguration& config = Session.Config();
     bool named = config.Name && !config.Name->empty();
     std::string title = (named ? *config.Name : std::string("New layout")) + (Session.Dirty() ? "  \xc2\xb7 not saved" : "");
-    TextAt(app, app.Medium, 18, ImVec2(tx, a.y + app.Px(10)), p.OnSurface, Ellipsize(app, app.Medium, 18, title, tw).c_str());
+    LabelAt(app, MONO_14, ImVec2(tx, a.y + app.Px(10)), c.Ink, FitLabel(app, MONO_14, title, tw));
     std::string status = StatusText();
     status[0] = (char)std::toupper((unsigned char)status[0]);
-    TextAt(app, app.Regular, 13, ImVec2(tx, a.y + app.Px(34)), p.OnSurfaceVariant, Ellipsize(app, app.Regular, 13, status, tw).c_str());
+    TextAt(app, app.Mono, MONO_12, ImVec2(tx, a.y + app.Px(34)), c.Dim, Ellipsize(app, app.Mono, MONO_12, status, tw).c_str());
     std::string line = "Click a screen, or L / R (Tab) to pick one";
     if (const LayoutComponent* s = Selection())
     {
@@ -725,7 +721,7 @@ void LayoutEditor::DrawTopBar(App& app)
             s->Rect.X, s->Rect.Y, aspect, Frontend::RoundToInt(s->Alpha * 100), s->OnTop ? ", on top" : "");
         line = text;
     }
-    TextAt(app, app.Regular, 13, ImVec2(tx, a.y + app.Px(54)), p.Primary, Ellipsize(app, app.Regular, 13, line, tw).c_str());
+    TextAt(app, app.Mono, MONO_12, ImVec2(tx, a.y + app.Px(54)), c.Selected, Ellipsize(app, app.Mono, MONO_12, line, tw).c_str());
 }
 
 void LayoutEditor::Draw(App& app)
@@ -748,13 +744,12 @@ void LayoutEditor::Draw(App& app)
         DrawPanel(app);
     else
         PanelMin = PanelMax = ImVec2(0, 0);
-    const Palette& p = app.Colors();
+    ImU32 ground = WithAlpha(app.Terminal().Ground, 0.92f);
     if (PanelOpen)
-        FooterHints(app, {{"A|Enter", "Choose"}, {"L/R|Q/W", "Other screen"}, {"B|Esc", "Close"}}, WithAlpha(p.SurfaceContainerLowest, 0.92f));
+        FooterHints(app, {{"A|Enter", "Choose"}, {"L/R|Q/W", "Other screen"}, {"B|Esc", "Close"}}, ground);
     else
         FooterHints(app, {{"L/R|Tab", "Pick"}, {"D-pad|Arrows", "Move"}, {"Stick|Shift", "Faster"}, {"LT/RT|- +", "Size"},
-                             {"A|Enter", "Options"}, {"X|Ctrl+Z", "Undo"}, {"Start|M", "Menu"}, {"B|Esc", "Back"}},
-            WithAlpha(p.SurfaceContainerLowest, 0.92f));
+                             {"A|Enter", "Options"}, {"X|Ctrl+Z", "Undo"}, {"Start|M", "Menu"}, {"B|Esc", "Back"}}, ground);
 }
 
 std::unique_ptr<Screen> MakeLayoutEditorScreen(const LayoutEditorOpen& open)

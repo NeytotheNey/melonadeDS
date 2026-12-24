@@ -2,9 +2,11 @@
 #include <string>
 
 #include "Icons.h"
+#include "LayoutEditor.h"
 #include "Library.h"
 #include "Screens.h"
 #include "Settings.h"
+#include "Terminal.h"
 #include "Ui.h"
 #include "Widgets.h"
 #include "layout/Layouts.h"
@@ -31,7 +33,7 @@ const LayoutChoice& GlobalLayout(const Frontend::Layouts& layouts, const Fronten
     return layouts.Default();
 }
 
-// what a row says about a layout on its right
+// what a row says about a layout under its name
 std::string Kind(const LayoutChoice& c)
 {
     if (c.BuiltIn != Frontend::BuiltInLayout::None)
@@ -54,15 +56,15 @@ public:
 
     const char* Id() const override { return Mode == LayoutsFor::InGame ? "pause/layout" : Mode == LayoutsFor::Game ? "library/layout" : "layouts"; }
     bool Overlay() const override { return Mode == LayoutsFor::InGame; }
+    bool ShowsCovered() const override { return true; }
 
     void Draw(App& app) override
     {
-        const Palette& p = app.Colors();
+        const TerminalColors& c = app.Terminal();
         Host& host = app.GetHost();
         ImVec2 win = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
-        float footer = FooterHeight(app);
         if (Mode == LayoutsFor::InGame)
-            ImGui::GetWindowDrawList()->AddRectFilled(win, ImVec2(win.x + size.x, win.y + size.y), WithAlpha(p.Surface, 0.94f));
+            ImGui::GetWindowDrawList()->AddRectFilled(win, ImVec2(win.x + size.x, win.y + size.y), WithAlpha(c.Ground, 0.94f));
 
         if (ScreenHeader(app, Mode == LayoutsFor::Game ? "Game layout" : "Layout", true))
         {
@@ -88,111 +90,96 @@ public:
         if (Mode == LayoutsFor::Game && !picked.empty() && !layouts.Find(picked))
             picked.clear();
 
-        float pad = app.Px(40);
-        float colW = std::min(size.x - 2 * pad, app.Px(760));
-        float x = win.x + (size.x - colW) / 2;
-        float top = win.y + app.Px(88);
-        float ring = app.Px(12);
-        if (Mode == LayoutsFor::Game)
+        float width = std::min(size.x - 2 * app.Px(SCREEN_MARGIN), app.Px(760));
+        float x = Snap(app, win.x + (size.x - width) / 2), top = win.y + app.Px(HEADER_HEIGHT);
+        std::string note = Note(host);
+        if (!note.empty())
         {
-            TextAt(app, app.Regular, 15, ImVec2(x, top), p.OnSurfaceVariant, Ellipsize(app, app.Regular, 15, Entry.Name(), colW).c_str());
+            TextAt(app, app.Mono, MONO_13, ImVec2(x + app.Px(TEXT_INSET), top), c.Dim,
+                Ellipsize(app, app.Mono, MONO_13, note, width - 2 * app.Px(TEXT_INSET)).c_str());
             top += app.Px(28);
         }
-        else if (Mode == LayoutsFor::InGame && host.LayoutSource)
-        {
-            std::string source = host.LayoutSource();
-            const char* where = source == "game" ? "Picking one changes this game's own layout"
-                : source == "run" ? "Picking one changes this run's layout (--layout), which isn't saved"
-                                  : "Picking one changes the global layout";
-            TextAt(app, app.Regular, 15, ImVec2(x, top), p.OnSurfaceVariant, where);
-            top += app.Px(28);
-        }
-        ImGui::SetCursorScreenPos(ImVec2(x - ring, top - ring));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ring, ring));
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, app.Px(4)));
-        ImGui::BeginChild("##layouts", ImVec2(colW + 2 * ring, win.y + size.y - footer - top + ring),
-            ImGuiChildFlags_NavFlattened | ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::SetCursorScreenPos(ImVec2(x, top));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+        ImGui::BeginChild("##layouts", ImVec2(width, win.y + size.y - FooterHeight(app) - top), ImGuiChildFlags_NavFlattened);
 
         // as the app's list: a new layout starts from the Default
-        if (MenuRow(app, "##new", Icon::Add, "New layout", "Starts from the Default"))
+        FlatRowSpec spec;
+        spec.Title = "New layout";
+        spec.Summary = "Starts from the Default";
+        if (FlatRow(app, "##new", spec).Pressed)
             app.Push(MakeLayoutEditorScreen({LayoutEditorOpen::What::New, ""}));
+        spec.End = RowEnd::Check;
         if (Mode == LayoutsFor::Game)
         {
-            std::string hint = "Now " + global.DisplayName;
-            if (MenuRow(app, "##global", picked.empty() ? Icon::Check : Icon::Dashboard, "Use global layout", hint.c_str(), picked.empty()))
+            spec.Title = "Use global layout";
+            spec.Summary = "Now " + global.DisplayName;
+            spec.On = picked.empty();
+            if (FlatRow(app, "##global", spec, spec.On).Pressed)
                 Pick(app, "", "Use global layout");
         }
         DrawRows(app, layouts, picked);
         if (layouts.CustomCount() == 0)
-        {
-            ImGui::Dummy(ImVec2(1, app.Px(8)));
-            TextAt(app, app.Regular, 15, ImGui::GetCursorScreenPos(), p.OnSurfaceVariant,
-                "Layouts made on the phone show here once its layouts.json is in the profile folder", colW);
-            ImGui::Dummy(ImVec2(1, app.Px(40)));
-        }
+            DrawNoneNote(app, width);
         ImGui::Dummy(ImVec2(1, app.Px(24)));
         ImGui::EndChild();
-        ImGui::PopStyleVar(2);
-        FooterHints(app, {{"A|Enter", "Pick"}, {"Right|Right", "Options"}, {"B|Esc", "Back"}}, WithAlpha(p.SurfaceContainerLowest, 0.92f));
+        ImGui::PopStyleVar();
+        FooterHints(app, {{"A|Enter", "Pick"}, {"Right|Right", "Options", layouts.CustomCount() > 0}, {"B|Esc", "Back"}}, WithAlpha(c.Ground, 0.92f));
         OpenTyping(app);
     }
 
 private:
-    // the layouts, each a row that picks it, and a custom one's options button beside it (Right reaches it, as the app's options button)
+    // the space the rows' texts keep at their start
+    static constexpr float TEXT_INSET = 19;
+
+    // what a pick here changes, over the rows
+    std::string Note(const Host& host) const
+    {
+        if (Mode == LayoutsFor::Game)
+            return Entry.Name();
+        if (Mode == LayoutsFor::Global || !host.LayoutSource)
+            return "";
+        std::string source = host.LayoutSource();
+        return source == "game" ? "Picking one changes this game's own layout"
+            : source == "run"  ? "Picking one changes this run's layout (--layout), which isn't saved"
+                               : "Picking one changes the global layout";
+    }
+
+    static void DrawNoneNote(App& app, float width)
+    {
+        ImVec2 at = ImGui::GetCursorScreenPos();
+        float line = FontPx(app, app.Mono, MONO_13), y = at.y + app.Px(16);
+        for (const std::string& text : WrapLines(app, app.Mono, MONO_13,
+                 "Layouts made on the phone show here once its layouts.json is in the profile folder", width - 2 * app.Px(TEXT_INSET), 4))
+        {
+            TextAt(app, app.Mono, MONO_13, ImVec2(at.x + app.Px(TEXT_INSET), y), app.Terminal().Dim, text.c_str());
+            y += line;
+        }
+        ImGui::Dummy(ImVec2(1, y - at.y));
+    }
+
+    // the layouts, each a row that picks it, with a custom one's options behind the button at its end
     void DrawRows(App& app, const Frontend::Layouts& layouts, const std::string& picked)
     {
-        ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0, 0));
-        if (!ImGui::BeginTable("##rows", 2, ImGuiTableFlags_NoPadOuterX | ImGuiTableFlags_NoPadInnerX))
-        {
-            ImGui::PopStyleVar();
-            return;
-        }
-        ImGui::TableSetupColumn("##row", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("##options", ImGuiTableColumnFlags_WidthFixed, app.Px(60));
         std::string options;
-        for (const LayoutChoice& c : layouts.All())
+        for (const LayoutChoice& choice : layouts.All())
         {
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            std::string id = "##" + c.Id();
-            bool isPicked = c.Id() == picked;
-            std::string hint = Kind(c);
-            if (Mode == LayoutsFor::Global && isPicked)
-                hint = "Global · " + hint;
-            if (MenuRow(app, id.c_str(), isPicked ? Icon::Check : c.BuiltIn != Frontend::BuiltInLayout::None ? Icon::DesktopWindows : Icon::Dashboard,
-                    c.DisplayName.c_str(), hint.c_str(), isPicked))
-                Pick(app, c.Id(), c.DisplayName);
-            ImGui::TableNextColumn();
+            FlatRowSpec spec;
+            spec.Title = choice.DisplayName;
+            spec.End = RowEnd::Check;
+            spec.On = choice.Id() == picked;
+            spec.Summary = (Mode == LayoutsFor::Global && spec.On ? "Global \xc2\xb7 " : "") + Kind(choice);
             // the app's built-in Default has no options; nor have the desktop's arrangements
-            if (c.BuiltIn == Frontend::BuiltInLayout::None && OptionsButton(app, ("##opt" + c.Id()).c_str()))
-                options = c.Id();
+            spec.Action = choice.BuiltIn == Frontend::BuiltInLayout::None ? OPTIONS : nullptr;
+            RowResult row = FlatRow(app, ("##" + choice.Id()).c_str(), spec, spec.On);
+            if (row.Pressed)
+                Pick(app, choice.Id(), choice.DisplayName);
+            if (row.ActionPressed)
+                options = choice.Id();
         }
-        ImGui::EndTable();
-        ImGui::PopStyleVar();
         // after the list, which opening them can't change any more
         if (!options.empty())
             OpenOptions(app, options);
-    }
-
-    bool OptionsButton(App& app, const char* id)
-    {
-        const Palette& p = app.Colors();
-        ImVec2 pos = ImGui::GetCursorScreenPos();
-        float h = app.Px(52);
-        ImVec2 size(app.Px(52), h);
-        pos.x += app.Px(4);
-        ImGui::SetCursorScreenPos(pos);
-        bool pressed = ImGui::InvisibleButton(id, size, ImGuiButtonFlags_EnableNav);
-        app.TrackFocus(false);
-        bool focused = ImGui::IsItemFocused(), hovered = ImGui::IsItemHovered();
-        ImDrawList* draw = ImGui::GetWindowDrawList();
-        ImVec2 max(pos.x + size.x, pos.y + size.y);
-        if (focused || hovered)
-            draw->AddRectFilled(pos, max, focused ? p.SecondaryContainer : WithAlpha(p.OnSurface, 0.08f), h / 2);
-        if (focused)
-            FocusRing(app, draw, pos, max, h / 2);
-        IconAt(app, Icon::MoreVert, 26, ImVec2(pos.x + size.x / 2, pos.y + h / 2), focused ? p.OnSecondaryContainer : p.OnSurfaceVariant);
-        return pressed;
     }
 
     // a custom layout's options as in the app's row menu: edit, copy (asking a name), delete, plus rename (the app renames in the editor)
@@ -239,16 +226,11 @@ private:
         LayoutsScreen* self = this;
         std::string body = "It goes from layouts.json for good. Games that use it use the global layout again; if it's the global layout, the "
                            "Default takes its place.";
-        app.Push(MakePanelScreen("layouts/delete", "Delete \"" + (name.empty() ? std::string("Unnamed layout") : name) + "\"?", body,
-            [self, id, name](App& app)
+        app.Push(MakeLayoutQuestion("layouts/delete", "Delete \"" + (name.empty() ? std::string("Unnamed layout") : name) + "\"?", body,
+            {{"Cancel", true}, {"Delete", false, true}}, [self, id, name](App& app, int button)
             {
-                if (MenuRow(app, "##cancel", Icon::Close, "Cancel", nullptr, true))
-                    app.Pop();
-                else if (MenuRow(app, "##delete", Icon::Delete, "Delete", nullptr))
-                {
-                    app.Pop();
+                if (button == 1)
                     self->Delete(app, id, name);
-                }
             }));
     }
 
