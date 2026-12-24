@@ -683,7 +683,15 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
     std::vector<u8> sav;
     if (ReadFile(savePath, sav) && !sav.empty())
         printf("save: %s\n", savePath.c_str());
-    if (!EnsureSaveFile(savePath) || !instance.loadRom(romFile, savePath))
+    bool hasSave = EnsureSaveFile(savePath);
+    // again, as a link whose save was gone only now leads to a file
+    if (hasSave && !Backups.MarkRunning(PathFromUtf8(savePath)))
+    {
+        BootError = RESTORING_TEXT;
+        Backups.MarkStopped();
+        return false;
+    }
+    if (!hasSave || !instance.loadRom(romFile, savePath))
     {
         fprintf(stderr, "can't load ROM %s with the save %s (not a DS ROM the core can parse, or a file it can't read or write)\n",
             romFile.c_str(), savePath.c_str());
