@@ -175,6 +175,8 @@ private:
     void Track(SDL_Window* window);
     void SetFullscreen(SDL_Window* window, Fullscreen mode);
     void SetMainFullscreen(Fullscreen mode);
+    // MainFull after the window manager changed the window's state, which only SDL's flags show
+    void SyncMainFullscreen();
     // the way desktop_fullscreen_mode asks for
     Fullscreen WantedFullscreen() const;
     void CheckSwapIntervals();

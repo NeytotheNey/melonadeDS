@@ -605,6 +605,16 @@ bool ScreenWindows::IsFullscreen() const
     return Opts.Hidden ? MainFull != Fullscreen::Off : (SDL_GetWindowFlags(MainWindow) & SDL_WINDOW_FULLSCREEN) != 0;
 }
 
+void ScreenWindows::SyncMainFullscreen()
+{
+    // gamescope's fullscreen isn't the user's, and a minimized window's flags may lack the state it comes back to
+    if (IsUnderGamescope() || (SDL_GetWindowFlags(MainWindow) & SDL_WINDOW_MINIMIZED) || IsFullscreen() == (MainFull != Fullscreen::Off))
+        return;
+    MainFull = IsFullscreen() ? WantedFullscreen() : Fullscreen::Off;
+    MainTogetherPlace.Keep = true;
+    printf("fullscreen main window: %s, by the window manager\n", FullscreenName(MainFull));
+}
+
 void ScreenWindows::ApplyFullscreenMode()
 {
     if (IsFullscreen() && MainFull != WantedFullscreen())
@@ -1006,6 +1016,8 @@ void ScreenWindows::OnWindowEvent(const SDL_WindowEvent& event, bool& quit)
     case SDL_WINDOWEVENT_SIZE_CHANGED:
     case SDL_WINDOWEVENT_MAXIMIZED:
     case SDL_WINDOWEVENT_RESTORED:
+        if (window == MainWindow)
+            SyncMainFullscreen();
         Track(window);
         break;
     default: break;
@@ -1016,6 +1028,7 @@ void ScreenWindows::SavePlaces()
 {
     if (!Store || (Opts.Hidden && !Opts.SaveHiddenPlaces))
         return;
+    SyncMainFullscreen();
     Track(MainWindow);
     Track(SecondWindow);
     // only places from the settings or that the user changed (WindowPlace::Keep), never the command line's or gamescope's

@@ -1147,7 +1147,8 @@ fullscreen on the focused window: the main window goes borderless or exclusive
 (`desktop_fullscreen_mode`, exclusive at the monitor's own mode, or with Force 60 Hz at a multiple of 60 Hz, see
 [Frame pacing](README.md#frame-pacing)), the second one always borderless on its own monitor. Settings > Display has the main window's
 as a switch, which shows the window's real state (also after the desktop's own window menu changed it), and its mode, which a
-fullscreen window takes at once. Both rows are left out in SteamOS Game Mode, where the app is always fullscreen.
+fullscreen window takes at once. A change by the window manager is remembered like F11's. Both rows are left out in SteamOS Game Mode,
+where the app is always fullscreen.
 
 ### Wayland and X11
 
