@@ -220,6 +220,8 @@ add_executable(melonade-desktop
     src/MetadataSync.cpp
     src/MetadataSync.h
     src/MetadataSyncInternal.h
+    src/NetSetup.cpp
+    src/NetSetup.h
     src/overlay/FrameIntervals.cpp
     src/overlay/FrameIntervals.h
     src/overlay/OverlayText.cpp
@@ -774,6 +776,13 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/FileUtilTests.cpp
     src/FileUtil.cpp
     src/FileUtil.h)
+# the DS's Wi-Fi (src/NetSetup) on the core's net code, without the emulator
+target_sources(melonade-desktop-tests PRIVATE
+    tests/NetSetupTests.cpp
+    src/NetSetup.cpp
+    src/NetSetup.h
+    "${APP_CPP}/PlatformCommon.cpp")
+target_link_libraries(melonade-desktop-tests PRIVATE net-utils)
 # the play time clock and the save backups' names and rules, plain logic
 target_sources(melonade-desktop-tests PRIVATE
     tests/PlayTimeTests.cpp

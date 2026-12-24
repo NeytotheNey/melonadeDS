@@ -1,4 +1,4 @@
-// Desktop part of the core's Platform layer; multiplayer, Wi-Fi, camera, mic and AAC are stubs.
+// Desktop part of the core's Platform layer; multiplayer, camera, mic and AAC are stubs.
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -77,9 +77,17 @@ int MP_SendAck(u8* data, int len, u64 timestamp, void* userdata) { return 0; }
 int MP_RecvHostPacket(u8* data, u64* timestamp, void* userdata) { return 0; }
 u16 MP_RecvReplies(u8* data, u64 timestamp, u16 aidmask, void* userdata) { return 0; }
 
-// no Wi-Fi yet: the instance's Net has no driver on the desktop
-int Net_SendPacket(u8* data, int len, void* userdata) { return 0; }
-int Net_RecvPacket(u8* data, void* userdata) { return 0; }
+int Net_SendPacket(u8* data, int len, void* userdata)
+{
+    auto instance = Instance(userdata);
+    return instance ? instance->sendNetPacket(data, len) : 0;
+}
+
+int Net_RecvPacket(u8* data, void* userdata)
+{
+    auto instance = Instance(userdata);
+    return instance ? instance->receiveNetPacket(data) : 0;
+}
 
 void Camera_Start(int num, void* userdata) {}
 void Camera_Stop(int num, void* userdata) {}

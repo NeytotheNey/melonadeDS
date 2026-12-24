@@ -10,7 +10,6 @@
 #include "OpenGLSupport.h"
 #include "Args.h"
 #include "SPI_Firmware.h"
-#include "net/Net.h"
 
 #include "FrontendContext.h"
 #include "EmulatorArgsBuilder.h"
@@ -26,6 +25,7 @@
 #include "Input.h"
 #include "Library.h"
 #include "MetadataSync.h"
+#include "NetSetup.h"
 #include "PosixCompat.h"
 #include "Presenter.h"
 #include "RomConfig.h"
@@ -65,6 +65,12 @@ void AddRecentRom(Frontend::Settings& settings, const std::string& path)
             list.emplace_back(item);
     }
     settings.Set("desktop_recent_roms", picojson::value(list));
+}
+
+// scripted and --no-sync runs stay off the network, unless a test asks for it
+bool HasNetwork(const Options& opts)
+{
+    return (!opts.Hidden && !opts.NoSync) || SDL_getenv("MELONADE_TEST_WIFI");
 }
 
 // MakeConfiguration for a game, which keeps no rewind states in hardcore
@@ -549,7 +555,7 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     // Set Comp1x before the first frame so the run's frames do not depend on when the UI first presents.
     MelonDSAndroid::setHalvesAt1xSupported(presenter.CanDrawHalvesAt1x(windows.SurfaceCount()));
     auto instance = std::make_unique<MelonDSAndroid::MelonInstance>(0, MakeSessionConfiguration(opts, Renderer, Scale, BootHardcore), std::move(args),
-        std::make_shared<Net>(), std::make_unique<MelonDSAndroid::ScreenshotRenderer>(ScreenshotBuffer.data()), opts.ConsoleType);
+        MakeNet(HasNetwork(opts)), std::make_unique<MelonDSAndroid::ScreenshotRenderer>(ScreenshotBuffer.data()), opts.ConsoleType);
     // the SPU starts at 16 bits whatever its arguments say
     instance->getNds()->SPU.SetDegrade10Bit(opts.Core.BitDepth);
     instance->setDebugOverrides(ApplySwitches(opts, *instance->getNds()));
