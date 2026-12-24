@@ -157,7 +157,7 @@ void App::ApplyTheme()
         Style_.Effects = EffectsFromSetting(settings->GetString("terminal_effects", "full"));
         Style_.Crests = settings->GetBool("terminal_crests", true);
     }
-    Terminal_ = MakeTerminalColors(IsDarkTheme(theme), Style_.Accent);
+    Terminal_ = MakeTerminalColors(IsScreenDark || IsDarkTheme(theme), Style_.Accent);
     Colors_ = PaletteFrom(Terminal_);
     StyleDirty = true;
 }
@@ -226,6 +226,12 @@ void App::BuildFrame()
     ImGuiIO& io = ImGui::GetIO();
     // the controller's input is fed in by Feed*(), whether or not the backend sees a pad
     io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
+    bool isDark = Top() && Top()->IsAlwaysDark();
+    if (isDark != IsScreenDark)
+    {
+        IsScreenDark = isDark;
+        ApplyTheme();
+    }
     int w = (int)(io.DisplaySize.x * io.DisplayFramebufferScale.x), h = (int)(io.DisplaySize.y * io.DisplayFramebufferScale.y);
     ApplyScale(std::max(w, 1), std::max(h, 1), std::max(io.DisplayFramebufferScale.x, 0.01f));
     FrameNumber++;

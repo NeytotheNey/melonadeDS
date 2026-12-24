@@ -21,6 +21,8 @@ public:
     virtual bool Dims() const { return true; }
     // Start or Guide go to the screen's MenuButton even while a game runs, instead of back to the game
     virtual bool OwnsMenuButton() const { return false; }
+    // drawn with the dark colors in the light theme too
+    virtual bool IsAlwaysDark() const { return false; }
     // a dialog: the screen under it stays in sight, dimmed, if that one's ShowsCovered says so
     virtual bool IsDialog() const { return false; }
     // Draw may run while a dialog is on top: the screen has no focus and gets no mouse then, so it must not read keys itself
