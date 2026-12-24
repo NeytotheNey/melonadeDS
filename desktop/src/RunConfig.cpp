@@ -196,13 +196,12 @@ std::shared_ptr<MelonDSAndroid::EmulatorConfiguration> MakeConfiguration(const O
     // not with --fixed-time, whose runs start the same every time
     config->syncRtcToDevice = opts.Core.SyncsRtcToDevice && !opts.FixedTime;
     config->consoleType = opts.ConsoleType;
-    // the full 16 bits whatever audio_bitrate says, as its default (auto) would turn a DS game to 10 at the first settings change
     config->audioSettings = AudioSettings {
         .soundEnabled = opts.Audio,
         .muteFastForwardAudio = false,
         .volume = 256,
         .audioInterpolation = (int)opts.Core.Interpolation,
-        .audioBitrate = (int)AudioBitDepth::_16Bit,
+        .audioBitrate = (int)opts.Core.BitDepth,
         .audioLatency = AudioLatency::Medium,
         .micSource = opts.Core.MicSource,
     };

@@ -1169,8 +1169,8 @@ int main(int argc, char** argv)
     Frontend::BindHost(host, ui, session, opts, settings, library, metadata, luaSession, achievements, badges, layouts, backgrounds, windows,
         presenter, audio, emuThread, messenger, profileDir, window, running, redraw, titleStats, raKeySource, menuBooting,
         applyFramePacing, audioConfig, applyRendererConfig);
-    // the BIOS, the console and the JIT
-    Frontend::BindSystem(host);
+    // the BIOS, the console and what the core takes from the settings
+    Frontend::BindSystem(host, session, emuThread, opts, settings);
     // the controllers
     Frontend::BindInput(host, input, settings);
     // the save backups

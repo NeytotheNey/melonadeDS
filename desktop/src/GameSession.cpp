@@ -550,6 +550,8 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     MelonDSAndroid::setHalvesAt1xSupported(presenter.CanDrawHalvesAt1x(windows.SurfaceCount()));
     auto instance = std::make_unique<MelonDSAndroid::MelonInstance>(0, MakeSessionConfiguration(opts, Renderer, Scale, BootHardcore), std::move(args),
         std::make_shared<Net>(), std::make_unique<MelonDSAndroid::ScreenshotRenderer>(ScreenshotBuffer.data()), opts.ConsoleType);
+    // the SPU starts at 16 bits whatever its arguments say
+    instance->getNds()->SPU.SetDegrade10Bit(opts.Core.BitDepth);
     instance->setDebugOverrides(ApplySwitches(opts, *instance->getNds()));
 
     if (!LoadCartAndSave(*instance, path, romFile, commandLine))
@@ -635,6 +637,7 @@ std::unique_ptr<NDSArgs> GameSession::BuildArgs()
     args->JIT = std::nullopt;
 #endif
     args->OutputSampleRate = 48000.0;
+    args->Interpolation = opts.Core.Interpolation;
     bool haveFirmware = opts.ConsoleType == 1;
     if (opts.ConsoleType == 0 && !Frontend::LoadBiosDir(opts.BiosDir, *args, haveFirmware))
         return nullptr;

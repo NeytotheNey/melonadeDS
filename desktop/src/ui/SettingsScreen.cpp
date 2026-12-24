@@ -47,6 +47,9 @@ const Option kFiltering[] = {{"none", "None"}, {"linear", "Linear"}, {"xbr2", "2
     {"quilez", "Quilez"}, {"lcd", "LCD"}, {"scale2x", "Scale2x"}, {"fxaa", "FXAA"}, {"sharp", "Sharp (no shimmer)"}, {"mmpx", "MMPX"}};
 const Option kConsoles[] = {{"ds", "DS"}, {"dsi", "DSi"}};
 const Option kLatency[] = {{"low", "Low (Slower)"}, {"medium", "Medium"}, {"high", "High (Faster)"}};
+const Option kInterpolations[] = {{"none", "None"}, {"linear", "Linear"}, {"cosine", "Cosine"}, {"cubic", "Cubic"}};
+const Option kBitrates[] = {{"auto", "Auto"}, {"bit10", "10-bit"}, {"bit16", "16-bit"}};
+const Option kAdaptive3D[] = {{"0", "Off"}, {"1", "Auto"}, {"2", "Half rate"}, {"3", "Third rate"}};
 const Option kRewindPositions[] = {{"top", "Top"}, {"bottom", "Bottom"}};
 const Option kSpeeds[] = {{"-1", "Unlimited"}, {"1.5", "1.5x"}, {"2", "2x"}, {"3", "3x"}, {"4", "4x"}, {"8", "8x"}};
 const Option kKeptBackups[] = {{"3", "3"}, {"5", "5"}, {"10", "10"}, {"20", "20"}, {"50", "50"}};
@@ -613,6 +616,9 @@ private:
         Toggle(app, "mute_fast_forward_audio", "Mute audio while fast forwarding", nullptr, true);
         Selector(app, "audio_latency", "Audio latency", kLatency, "medium", nullptr, true);
         NoteText(app, "Unmuted, fast forward plays its sound sped up at the max speed, or none when that's unlimited.");
+        SectionLabel(app, "Quality");
+        Selector(app, "audio_interpolation", "Interpolation", kInterpolations, "none");
+        Selector(app, "audio_bitrate", "Bitrate", kBitrates, "bit16", "Auto: 10-bit for DS games, as a DS plays them, and 16-bit for DSi games");
     }
 
     void DrawVolume(App& app)
