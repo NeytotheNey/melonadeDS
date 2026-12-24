@@ -1,7 +1,4 @@
 // Save backups made, listed and restored on real files in a temporary folder
-#include <sys/stat.h>
-#include <unistd.h>
-
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
@@ -10,8 +7,10 @@
 #include <iterator>
 #include <stdexcept>
 
+#include "FileUtil.h"
 #include "SaveBackups.h"
 #include "Test.h"
+#include "TestLinks.h"
 
 using namespace Frontend;
 namespace fs = std::filesystem;
@@ -30,7 +29,7 @@ public:
     {
         std::error_code error;
         Root = fs::temp_directory_path(error) / name;
-        fs::remove_all(Root, error);
+        RemoveTree(Root, error);
         fs::create_directories(Root, error);
         Save = Root / "Game.sav";
         Backups.Now = [this] { return BackupTime {2026, 11, 19, 11, 47, Second++}; };
@@ -39,7 +38,7 @@ public:
     {
         std::error_code error;
         fs::permissions(Root / "save-backups", fs::perms::owner_all, error);
-        fs::remove_all(Root, error);
+        RemoveTree(Root, error);
     }
 
     static void Write(const fs::path& file, const std::string& text)
@@ -224,12 +223,49 @@ TEST(SaveBackups, aLinkedSaveStaysALink)
     Folder f("melonade-tests-backup-link");
     fs::create_directories(f.Root / "sync");
     Folder::Write(f.Root / "sync" / "real.sav", "one");
-    fs::create_symlink("sync/real.sav", f.Save);
+    if (!MakeLink("sync/real.sav", f.Save))
+        return;
     CHECK(f.BackUp() == BackupResult::Created);
     Folder::Write(f.Save, "two");
     CHECK(f.Restore("Game.sav.20261119-114700.bak") == RestoreResult::Restored);
-    CHECK(fs::is_symlink(f.Save));
+    CHECK(IsLink(f.Save));
     CHECK(Folder::Read(f.Root / "sync" / "real.sav") == "one");
+    CHECK(f.BackupText("Game.sav.20261119-114701.bak") == "two");
+    // the game started by the save's own path
+    CHECK(f.Backups.MarkRunning(f.Root / "sync" / "real.sav"));
+    CHECK(f.Restore("Game.sav.20261119-114701.bak") == RestoreResult::GameRunning);
+}
+
+TEST(SaveBackups, backupsBehindALinkThatLeadsNowhereCantBeListed)
+{
+    Folder f("melonade-tests-backup-dead-folder");
+    Folder::Write(f.Save, "one");
+    if (!MakeLink(f.Root / "away", f.Root / "save-backups", true))
+        return;
+    CHECK(!f.Backups.List(f.Save));
+    CHECK(f.BackUp() == BackupResult::Failed);
+    CHECK(Folder::Read(f.Save) == "one");
+}
+
+// a target that is away (an unplugged drive), and one that can't be read (a folder)
+TEST(SaveBackups, nothingIsRestoredThroughALinkThatLeadsToNoSave)
+{
+    for (bool isFolder : {false, true})
+    {
+        Folder f("melonade-tests-backup-dead-link");
+        Folder::Write(f.Save, "one");
+        CHECK(f.BackUp() == BackupResult::Created);
+        fs::remove(f.Save);
+        if (isFolder)
+            fs::create_directories(f.Root / "away");
+        if (!MakeLink(f.Root / "away", f.Save, isFolder))
+            return;
+        CHECK(f.BackUp() == BackupResult::Failed);
+        CHECK(f.Restore("Game.sav.20261119-114700.bak") == RestoreResult::BackupFailed);
+        CHECK(IsLink(f.Save));
+        CHECK(isFolder ? fs::is_empty(f.Root / "away") : !fs::exists(f.Root / "away"));
+        CHECK(f.BackupText("Game.sav.20261119-114700.bak") == "one");
+    }
 }
 
 TEST(SaveBackups, theRunningGamesSaveIsNotRestored)
@@ -239,7 +275,8 @@ TEST(SaveBackups, theRunningGamesSaveIsNotRestored)
     CHECK(f.BackUp() == BackupResult::Created);
     Folder::Write(f.Save, "two");
     // started by another path than the library's
-    fs::create_directory_symlink(f.Root, f.Root / "link");
+    if (!MakeLink(f.Root, f.Root / "link", true))
+        return;
     CHECK(f.Backups.MarkRunning(f.Root / "link" / "." / "Game.sav"));
     CHECK(f.Restore("Game.sav.20261119-114700.bak") == RestoreResult::GameRunning);
     CHECK(Folder::Read(f.Save) == "two");
@@ -284,7 +321,8 @@ TEST(SaveBackups, aGameDoesntStartWhileItsSaveIsRestored)
     Folder::Write(f.Save, "one");
     CHECK(f.BackUp() == BackupResult::Created);
     Folder::Write(f.Save, "two");
-    fs::create_directory_symlink(f.Root, f.Root / "link");
+    if (!MakeLink(f.Root, f.Root / "link", true))
+        return;
     CHECK(!f.Backups.IsRestoring(f.Save));
     // the restore is held where it backs up the current save
     std::promise<void> reached, goOn;

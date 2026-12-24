@@ -51,12 +51,13 @@ namespace
 // the recent games the settings keep
 constexpr size_t kMaxRecent = 10;
 constexpr const char* RESTORING_TEXT = "Its save is being restored, try again in a moment";
+constexpr const char* DEAD_LINK_TEXT = "Its save is a link that leads to no file";
 
 void AddRecentRom(Frontend::Settings& settings, const std::string& path)
 {
     std::error_code ec;
-    fs::path absolute = fs::absolute(Frontend::PathFromUtf8(path), ec);
-    std::string full = Frontend::PathToUtf8(ec ? Frontend::PathFromUtf8(path) : absolute.lexically_normal());
+    fs::path absolute = Frontend::AbsolutePath(Frontend::PathFromUtf8(path), ec);
+    std::string full = Frontend::PathToUtf8(ec ? Frontend::PathFromUtf8(path) : Frontend::NormalPath(absolute));
     picojson::array list;
     list.emplace_back(full);
     for (const std::string& item : RecentRoms(settings))
@@ -364,7 +365,7 @@ LuaLaunch GameSession::MakeLuaLaunch(bool commandLine, MelonDSAndroid::MelonInst
             printf("Lua script: %s\n", file.c_str());
         }
         std::error_code pathError;
-        fs::path first = fs::absolute(Frontend::PathFromUtf8(opts.LuaScriptPaths[0]), pathError);
+        fs::path first = Frontend::AbsolutePath(Frontend::PathFromUtf8(opts.LuaScriptPaths[0]), pathError);
         if (!pathError)
             launch.ContentFolder = first.parent_path();
         launch.SavesOptions = false;
@@ -665,7 +666,7 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
     {
         fs::path copy = Frontend::PathFromUtf8(savePath), real = Frontend::PathFromUtf8(path).replace_extension(".sav");
         std::error_code saveError;
-        fs::create_directories(copy.parent_path(), saveError);
+        MakeFolders(copy.parent_path(), saveError);
         if (!fs::exists(copy, saveError) && fs::exists(real, saveError))
             fs::copy_file(real, copy, saveError);
     }
@@ -683,10 +684,13 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
     std::vector<u8> sav;
     if (ReadFile(savePath, sav) && !sav.empty())
         printf("save: %s\n", savePath.c_str());
-    if (!EnsureSaveFile(savePath) || !instance.loadRom(romFile, savePath))
+    // an empty save for a new game, as in the app, since MelonInstance only loads a ROM with one there
+    if (!EnsureFile(PathFromUtf8(savePath)) || !instance.loadRom(romFile, savePath))
     {
-        fprintf(stderr, "can't load ROM %s with the save %s (not a DS ROM the core can parse, or a file it can't read or write)\n",
-            romFile.c_str(), savePath.c_str());
+        if (IsDeadLink(PathFromUtf8(savePath)))
+            BootError = DEAD_LINK_TEXT;
+        fprintf(stderr, "can't load ROM %s with the save %s (%s)\n", romFile.c_str(), savePath.c_str(),
+            BootError.empty() ? "not a DS ROM the core can parse, or a file it can't read or write" : BootError.c_str());
         Backups.MarkStopped();
         return false;
     }
@@ -710,7 +714,9 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
     {
         // its save next to it, as --gba has always done
         std::string gbaSave = Frontend::PathToUtf8(Frontend::PathFromUtf8(gbaRom).replace_extension(".sav"));
-        if (!EnsureSaveFile(gbaSave) || !instance.loadGbaRom(gbaRom, gbaSave))
+        if (!EnsureFile(PathFromUtf8(gbaSave)))
+            fprintf(stderr, "GBA slot: empty, as the save %s can't be made or is a link that leads to no file\n", gbaSave.c_str());
+        else if (!instance.loadGbaRom(gbaRom, gbaSave))
             fprintf(stderr, "%s isn't a GBA ROM the core can parse\n", gbaRom.c_str());
         else
             printf("GBA slot: %s\n", gbaRom.c_str());
@@ -736,7 +742,7 @@ void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> in
     if (!stateDir.empty())
     {
         std::error_code dirError;
-        fs::create_directories(stateDir, dirError);
+        MakeFolders(stateDir, dirError);
     }
     Slots.SetGame(Frontend::PathFromUtf8(path), stateDir, profileDir);
     CurrentFrame = 0;

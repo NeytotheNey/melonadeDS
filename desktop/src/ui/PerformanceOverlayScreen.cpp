@@ -216,7 +216,8 @@ private:
         case PerformanceMonitor::GpuMemory: return "The graphics card's memory in use, by every program";
         case PerformanceMonitor::Temperature:
             return !Probe->IsDone ? "" : Probe->Temperature == SystemSources::TemperatureFrom::Cpu ? "From the CPU temperature sensor"
-                : "From the battery temperature sensor, as the CPU has none";
+                : Probe->Temperature == SystemSources::TemperatureFrom::Battery ? "From the battery temperature sensor, as the CPU has none"
+                : "From the graphics card's temperature sensor, as the CPU has none";
         case PerformanceMonitor::FrameTimeGraph:
             return "The last 4 seconds, with a line at the DS's frame time. Shown with the Full look and the Stacked layout";
         default: return "";

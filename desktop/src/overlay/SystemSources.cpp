@@ -22,24 +22,27 @@ namespace Frontend
 
 SystemSources::TemperatureFrom SystemSources::TemperatureSource() const
 {
-    return !CpuSensors.empty() ? TemperatureFrom::Cpu : !BatterySensor.empty() ? TemperatureFrom::Battery : TemperatureFrom::None;
+    return !CpuSensors.empty() ? TemperatureFrom::Cpu : !BatterySensor.empty() ? TemperatureFrom::Battery
+        : GpuCelsius() ? TemperatureFrom::Gpu : TemperatureFrom::None;
 }
 
 std::optional<int> SystemSources::Celsius() const
 {
-    return TemperatureSource() == TemperatureFrom::Cpu ? CpuCelsius() : BatteryCelsius();
+    return !CpuSensors.empty() ? CpuCelsius() : !BatterySensor.empty() ? BatteryCelsius() : GpuCelsius();
 }
 
 #ifdef _WIN32
 
-// Windows gives the CPU and the memory without a driver of its own; the rest stays empty.
-void SystemSources::Probe() {}
+void SystemSources::Probe() { Gpu.Probe(); }
+bool SystemSources::HasGpuLoad() const { return Gpu.HasCard(); }
+bool SystemSources::HasGpuMemory() const { return Gpu.MemoryKb().has_value(); }
+std::optional<int> SystemSources::GpuPercent() const { return Gpu.Percent(); }
+std::optional<int> SystemSources::GpuClockMhz() const { return Gpu.ClockMhz(); }
+std::optional<int64_t> SystemSources::GpuMemoryKb() const { return Gpu.MemoryKb(); }
+std::optional<int> SystemSources::GpuCelsius() const { return Gpu.Celsius(); }
+// Windows gives these to a driver or an administrator only
 std::optional<int> SystemSources::CpuClockMhz() const { return std::nullopt; }
-std::optional<int> SystemSources::GpuPercent() const { return std::nullopt; }
-std::optional<int> SystemSources::GpuClockMhz() const { return std::nullopt; }
-std::optional<int64_t> SystemSources::GpuMemoryKb() const { return std::nullopt; }
 std::optional<int> SystemSources::CpuCelsius() const { return std::nullopt; }
-std::optional<int> SystemSources::GpuCelsius() const { return std::nullopt; }
 std::optional<int> SystemSources::BatteryCelsius() const { return std::nullopt; }
 
 std::optional<double> SystemSources::CpuSeconds()
@@ -195,6 +198,9 @@ void SystemSources::Probe()
         take(GpuSensor, chip / "temp1_input");
     }
 }
+
+bool SystemSources::HasGpuLoad() const { return !GpuLoad.empty(); }
+bool SystemSources::HasGpuMemory() const { return !GpuMemory.empty(); }
 
 std::optional<double> SystemSources::CpuSeconds()
 {

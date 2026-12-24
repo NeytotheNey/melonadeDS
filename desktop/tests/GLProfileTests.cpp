@@ -17,12 +17,14 @@ TEST(GLProfile, SteamDesktopStartNeedsAGameIdOutsideGamescope)
     CHECK(!IsSteamDesktopStart(nullptr, false));
 }
 
-TEST(GLProfile, SteamGetsDesktopGLOnX11Only)
+TEST(GLProfile, SteamGetsDesktopGLOnWindowsAndX11Only)
 {
+    CHECK(WantsDesktopGL(true, "windows", false));
     CHECK(WantsDesktopGL(true, "x11", false));
     CHECK(!WantsDesktopGL(true, "wayland", false));
     CHECK(!WantsDesktopGL(true, nullptr, false));
     CHECK(!WantsDesktopGL(false, "x11", false));
+    CHECK(!WantsDesktopGL(false, "windows", false));
 }
 
 TEST(GLProfile, TheFlagAsksForDesktopGLAnywhere)

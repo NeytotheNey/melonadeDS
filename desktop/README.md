@@ -205,7 +205,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--touch F[-L]:X,Y` | touch at X,Y in the drawable pixels of the window that shows the bottom screen over frames F..L, through the same mapping as the mouse |
 | `--at F:ACTION` | before frame F: `reset`, `state` (the `--state` loaded again), `save=FILE` (a savestate), `scale=N`, `renderer=soft\|gl\|compute\|vulkan`, `shot=FILE` (as `--screenshot`), `key=KEY` (a hotkey) or a `--set` switch `NAME=VALUE`. [more](README-details.md#--at) |
 | `--unthrottled`, `--hidden`, `--no-audio`, `--gpu-sync` | for benchmarks and scripted runs (both of the first two leave frame pacing off); with `--gpu-sync` the run's summary adds a `present` line, each game frame's present with its GPU work (the screen filters and the Lua passes) |
-| `--desktop-gl` | a desktop OpenGL context instead of the ES one, as a start from Steam in a Linux desktop session gets. [more](README-details.md#the-context-under-steam) |
+| `--desktop-gl` | a desktop OpenGL context instead of the ES one, as a start from Steam gets, except in SteamOS Game Mode. [more](README-details.md#the-context-under-steam) |
 | `--virtual-pad xbox\|switch\|ps\|generic` | an SDL virtual controller of that model (generic: a joystick SDL has no mapping for), the one controller a hidden run takes; `--ui-script`'s `pad` and `axis` steps drive it through SDL's own events, and its rumble is printed |
 | `--audio-log`, `--audio-wav F.wav`, `--audio-trace F.csv` | the sound: the ring's fill and ratio once a second, what the callback plays (before the volume), every callback's and frame's fill |
 | `--log FILE` | the core log file (default `melonade.log` next to the exe; an installed Linux build's is in the profile folder) |
