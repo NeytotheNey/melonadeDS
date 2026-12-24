@@ -22,7 +22,8 @@ using Frontend::Input;
 const Action kDsButtons[] = {Action::A, Action::B, Action::X, Action::Y, Action::L, Action::R, Action::Start, Action::Select, Action::Up,
     Action::Down, Action::Left, Action::Right, Action::TouchTap};
 const Action kHotkeys[] = {Action::Pause, Action::FastForwardHold, Action::FastForward, Action::QuickSave, Action::QuickLoad,
-    Action::SwapScreens, Action::DetachScreens, Action::Screenshot, Action::Fullscreen, Action::Rewind, Action::WideCameraZoom};
+    Action::SwapScreens, Action::DetachScreens, Action::Screenshot, Action::Fullscreen, Action::Rewind, Action::WideCameraZoom,
+    Action::ToggleLid, Action::ToggleMicrophone, Action::Reset};
 constexpr float PAGE_WIDTH = 860;
 constexpr float WIDE_MIN_WIDTH = 520;
 
@@ -198,7 +199,7 @@ private:
         for (Action action : kHotkeys)
             BindingRow(app, input, profile, action);
         NoteText(app, profile.Keyboard
-            ? "Keyboard combos (Ctrl + S) fire at once. The F-keys F2 to F8 and F10, P and Ctrl + R stay as they are."
+            ? "Keyboard combos (Ctrl + S) fire at once. The F-keys F2 to F8 and F10, P and Ctrl + R keep their own jobs unless you bind them here."
             : "Controller combos fire once held for half a second, so the game's own combos still reach it. The right stick moves the touch cursor "
               "unless something here uses it; with the wide camera on it pans the camera, and its click switches it between the two.");
     }

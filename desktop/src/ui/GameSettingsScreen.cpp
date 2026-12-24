@@ -36,8 +36,10 @@ using Frontend::LibraryEntry;
 using Frontend::RomConfig;
 
 const RomConfig::Console kConsoles[] = {RomConfig::Console::Default, RomConfig::Console::Ds, RomConfig::Console::Dsi};
+const RomConfig::MicSource kMicSources[] = {RomConfig::MicSource::Default, RomConfig::MicSource::None, RomConfig::MicSource::Blow,
+    RomConfig::MicSource::Device};
 const RomConfig::GbaSlot kSlots[] = {RomConfig::GbaSlot::None, RomConfig::GbaSlot::GbaRom, RomConfig::GbaSlot::RumblePak,
-    RomConfig::GbaSlot::MemoryExpansion};
+    RomConfig::GbaSlot::MemoryExpansion, RomConfig::GbaSlot::MotionPakHomebrew, RomConfig::GbaSlot::MotionPakRetail};
 // RomModsConfig.WIDE_CAMERA_MAX_WIDTHS: the camera's widest views to pick from
 const int kCameraMaxWidths[] = {426, 448, 512, 640, Frontend::MAX_WIDE_VIEW_WIDTH};
 // WidescreenAspect.DEFAULT
@@ -52,13 +54,6 @@ constexpr float ART_WIDTH = 60;
 constexpr float HEADER_ROW_HEIGHT = 67;
 constexpr float PLAY_WIDTH = 160;
 
-// WidescreenAspect.viewWidth: the even 3D view width of a ratio's key, 0 for one it doesn't know
-int AspectViewWidth(const std::string& key)
-{
-    std::optional<float> ratio = Frontend::WidescreenAspectRatio(key);
-    return ratio ? Frontend::RoundToInt(*ratio * Frontend::DS_SCREEN_HEIGHT) : 0;
-}
-
 // WidescreenAspect.fromViewWidth: the ratio whose width is closest to [viewWidth], as an index into WidescreenAspectKeys
 int AspectIndexOf(int viewWidth)
 {
@@ -66,7 +61,7 @@ int AspectIndexOf(int viewWidth)
     int best = 0;
     for (int i = 1; i < (int)keys.size(); i++)
     {
-        if (std::abs(AspectViewWidth(keys[i]) - viewWidth) < std::abs(AspectViewWidth(keys[best]) - viewWidth))
+        if (std::abs(Frontend::WidescreenViewWidth(keys[i]) - viewWidth) < std::abs(Frontend::WidescreenViewWidth(keys[best]) - viewWidth))
             best = i;
     }
     return best;
@@ -285,6 +280,7 @@ private:
         Track("name");
         DrawConsole(app, config);
         DrawLayout(app, config);
+        DrawMicSource(app, config);
         DrawGbaSlot(app, config);
         if (DetailRow(app, "##savebackups", 0, "Save backups", "Your save is copied when a game starts and when you load a save state, if those are "
                 "on in Settings > Saves and rewind. Unchanged saves aren't copied again."))
@@ -340,13 +336,36 @@ private:
         Track("layout");
     }
 
+    void DrawMicSource(App& app, RomConfig& config)
+    {
+        // Default: the setting's, which it says
+        Host& host = app.GetHost();
+        std::string stored = host.Settings ? host.Settings->GetString("mic_source", "none") : "none";
+        RomConfig::MicSource global = stored == "blow" ? RomConfig::MicSource::Blow : stored == "device" ? RomConfig::MicSource::Device
+            : RomConfig::MicSource::None;
+        std::vector<std::string> names;
+        for (RomConfig::MicSource source : kMicSources)
+            names.push_back(source == RomConfig::MicSource::Default ? std::string("Default (") + RomConfig::MicSourceName(global) + ")"
+                : RomConfig::MicSourceName(source));
+        int picked = SelectorRow(app, "##mic", "Microphone source", "Applies when the game starts", names, IndexOf(kMicSources, config.Mic));
+        Track("mic", true);
+        if (picked >= 0)
+        {
+            config.Mic = kMicSources[picked];
+            Store(app, config);
+        }
+    }
+
     void DrawGbaSlot(App& app, RomConfig& config)
     {
         std::vector<std::string> names;
         for (RomConfig::GbaSlot slot : kSlots)
             names.push_back(RomConfig::GbaSlotName(slot));
+        bool isMotionPak = config.Gba == RomConfig::GbaSlot::MotionPakHomebrew || config.Gba == RomConfig::GbaSlot::MotionPakRetail;
         int picked = SelectorRow(app, "##gbaslot", "GBA slot", config.Gba == RomConfig::GbaSlot::RumblePak
-            ? "For games that rumble. Applies when the game starts" : "Applies when the game starts", names, IndexOf(kSlots, config.Gba));
+            ? "For games that rumble. Applies when the game starts" : isMotionPak
+            ? "Moves with a controller's motion sensors, or a handheld's own. Applies when the game starts" : "Applies when the game starts", names,
+            IndexOf(kSlots, config.Gba));
         Track("gbaslot", true);
         if (picked >= 0)
         {
@@ -379,11 +398,15 @@ private:
         SectionLabel(app, "Widescreen");
         if (host.Settings && host.Settings->GetString("video_renderer", "compute") == "software")
             NoteText(app, "Needs the OpenGL, Compute or Vulkan renderer. With the software renderer the game shows at its normal width.");
-        std::optional<int> wideViewWidth = Frontend::ValidWideViewWidth(config.WideViewWidth);
+        std::string defaultAspect = host.Settings ? host.Settings->GetString("widescreen_default", "off") : "off";
+        std::optional<int> wideViewWidth = Frontend::EffectiveWideViewWidth(config.WideOff, config.WideViewWidth, defaultAspect);
         if (ToggleRow(app, "##wide", 0, "Use widescreen", "Widens the 3D view; 2D, menus and touch stay the same. Applies "
                 "when the game starts", wideViewWidth.has_value(), Start == FocusStart::FirstRow))
         {
-            config.WideViewWidth = wideViewWidth ? std::nullopt : std::optional<int>(AspectViewWidth(kDefaultAspect));
+            // switched off is stored too, or the widescreen default would have it on again
+            config.WideOff = wideViewWidth.has_value();
+            int onWidth = Frontend::WidescreenViewWidth(defaultAspect);
+            config.WideViewWidth = wideViewWidth ? std::nullopt : std::optional<int>(onWidth > 0 ? onWidth : Frontend::WidescreenViewWidth(kDefaultAspect));
             Store(app, config);
         }
         Track("wide");
@@ -395,7 +418,8 @@ private:
         Track("wideaspect", true);
         if (picked >= 0)
         {
-            config.WideViewWidth = AspectViewWidth(aspects[picked]);
+            config.WideOff = false;
+            config.WideViewWidth = Frontend::WidescreenViewWidth(aspects[picked]);
             Store(app, config);
         }
 

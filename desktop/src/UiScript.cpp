@@ -90,6 +90,15 @@ bool LoadUiScript(const std::string& path, std::vector<UiStep>& steps)
             step.Value = (int)strtol(value.c_str(), &end, 10);
             known = !value.empty() && end && *end == 0;
         }
+        else if (word == "motion" && !rest.empty())
+        {
+            // motion AX AY AZ RX RY RZ
+            auto& [ax, ay, az] = step.Motion.Acceleration;
+            auto& [rx, ry, rz] = step.Motion.Rotation;
+            char more = 0;
+            step.Type = UiStep::Kind::Motion;
+            known = sscanf(rest.c_str(), "%f %f %f %f %f %f %c", &ax, &ay, &az, &rx, &ry, &rz, &more) == 6;
+        }
         else if ((word == "wait" || word == "frame" || word == "sleep") && !rest.empty())
         {
             step.Type = word == "wait" ? UiStep::Kind::Wait : word == "sleep" ? UiStep::Kind::Sleep : UiStep::Kind::Frame;

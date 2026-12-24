@@ -7,11 +7,13 @@
 #include <chrono>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "Controls.h"
+#include "MotionSample.h"
 #include "types.h"
 
 namespace Frontend
@@ -27,6 +29,8 @@ enum class Action
     Pause, FastForwardHold, FastForward, QuickSave, QuickLoad, SwapScreens, DetachScreens, Screenshot, Fullscreen, Rewind,
     // the WideMelon camera's next zoom step (the app's CAMERA_ZOOM)
     WideCameraZoom,
+    // the app's HINGE, MICROPHONE and RESET
+    ToggleLid, ToggleMicrophone, Reset,
     Count
 };
 constexpr int kActionCount = (int)Action::Count;
@@ -121,6 +125,7 @@ public:
         std::string Guid, Name;
         SDL_GameControllerType Type = SDL_CONTROLLER_TYPE_UNKNOWN;
         bool Virtual = false;
+        bool HasMotion = false, IsMotionOn = false;
     };
     const std::vector<Pad>& Pads() const { return OpenPads; }
 
@@ -132,6 +137,8 @@ public:
     void Tick();
     // the hotkeys a key typed alone fires (--at key=), pressed and released
     void TypeKeyHotkeys(SDL_Keycode key, Uint16 mod);
+    // whether a binding takes [key] as pressed with [mod] from its fixed job (KeyTaken.h)
+    bool TakesKey(SDL_Keycode key, Uint16 mod);
 
     // an action started (down) or ended; a once-per-press one only comes down. [source] is the controller it came from, or kKeyboard
     std::function<void(Action action, bool down, SDL_JoystickID source)> OnAction;
@@ -146,6 +153,8 @@ public:
     bool RightStickMovesCursor = true;
     // Right stick of the pad pushed furthest, and whether any left stick passes [leftThreshold].
     void CameraSticks(float& rightX, float& rightY, bool& isLeftStickPushed, float leftThreshold);
+    // Left x, y and right x, y of the pad pushed furthest, as Android's raw axes: -1 to 1, right and down positive, no dead zone.
+    std::array<float, 4> RawSticks() const;
 
     // the menus: what a controller's button does there (A and B by the pad's face layout; a pad that isn't open gets Nintendo's)
     MenuAction MenuButton(SDL_JoystickID which, int button) const;
@@ -184,6 +193,10 @@ public:
     // the controller the game was last played with: rumble goes to it
     void Rumble(int durationMs);
     void StopRumble();
+    // The motion of the pad the game was last played with, else of the first one with sensors, on SDL's axes; only that one's sensors are on.
+    std::optional<MotionSample> ReadMotion(bool isWanted);
+    // --ui-script's motion step: a controller held like this, over the real ones
+    void SetScriptMotion(const MotionSample& motion) { ScriptMotion = motion; }
     bool RumbleEnabled = true;
 
 private:
@@ -219,6 +232,7 @@ private:
     std::array<bool, kActionCount> Active {};
     melonDS::u32 Mask = 0;
     SDL_JoystickID LastPad = -1;
+    std::optional<MotionSample> ScriptMotion;
     int VirtualIndex = -1;
     SDL_Joystick* VirtualJoystick = nullptr;
 

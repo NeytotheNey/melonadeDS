@@ -116,6 +116,8 @@ target_link_libraries(rcheevos INTERFACE rcheevos-rapi)
 
 add_executable(melonade-desktop
     src/main.cpp
+    src/BuiltInMotion.cpp
+    src/BuiltInMotion.h
     src/achievements/Achievements.cpp
     src/achievements/Achievements.h
     src/achievements/AchievementsLogic.cpp
@@ -195,6 +197,8 @@ add_executable(melonade-desktop
     src/InputInternal.h
     src/InputLabels.cpp
     src/InputProfiles.cpp
+    src/KeyTaken.cpp
+    src/KeyTaken.h
     src/layout/LayoutEditing.cpp
     src/layout/LayoutEditing.h
     src/layout/LayoutEditSession.cpp
@@ -236,6 +240,15 @@ add_executable(melonade-desktop
     src/overlay/SysfsText.h
     src/overlay/SystemSources.cpp
     src/overlay/SystemSources.h
+    src/MicDevices.cpp
+    src/MicDevices.h
+    src/MicInput.cpp
+    src/MicInput.h
+    src/MicRing.cpp
+    src/MicRing.h
+    src/MotionInput.cpp
+    src/MotionInput.h
+    src/MotionSample.h
     src/PlatformBase.cpp
     src/Frontend.h
     src/PlayTime.cpp
@@ -558,8 +571,12 @@ add_executable(melonade-desktop-tests
     src/camera/WideCameraController.h
     src/camera/WidescreenLaunch.cpp
     src/camera/WidescreenLaunch.h
+    src/layout/LayoutEditing.cpp
+    src/layout/LayoutEditing.h
     src/layout/LayoutGeometry.cpp
-    src/layout/LayoutGeometry.h)
+    src/layout/LayoutGeometry.h
+    src/layout/LayoutModel.cpp
+    src/layout/LayoutModel.h)
 # the scripts' arbiters (src/lua/requests); the effects' values are render/PresentFrame.h's, whose core and GL headers are only declarations
 target_sources(melonade-desktop-tests PRIVATE
     src/lua/requests/LuaEffectRequests.h
@@ -671,6 +688,24 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/CoreSettingsTests.cpp
     src/CoreSettings.cpp
     src/CoreSettings.h)
+# the microphone (src/MicInput) with a made-up device
+target_sources(melonade-desktop-tests PRIVATE
+    tests/MicInputTests.cpp
+    src/MicInput.cpp
+    src/MicInput.h
+    src/MicRing.cpp
+    src/MicRing.h)
+# which keys the player's bindings take from the fixed hotkeys (src/KeyTaken), with SDL's headers only
+target_sources(melonade-desktop-tests PRIVATE
+    tests/KeyTakenTests.cpp
+    src/KeyTaken.cpp
+    src/KeyTaken.h)
+# the Motion Pak's axes and the computer's own sensor (src/BuiltInMotion), with files in place of /sys
+target_sources(melonade-desktop-tests PRIVATE
+    tests/MotionTests.cpp
+    src/BuiltInMotion.cpp
+    src/BuiltInMotion.h
+    src/MotionSample.h)
 # the performance overlay's texts, places and readings (src/overlay), without its thread
 target_sources(melonade-desktop-tests PRIVATE
     tests/PerformanceOverlayTests.cpp

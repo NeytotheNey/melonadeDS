@@ -28,7 +28,8 @@ TEST(CoreSettings, anEmptyProfileHasTheDefaults)
     CHECK(core.BitDepth == AudioBitDepth::_16Bit);
     CHECK_EQ(0, core.Adaptive3D);
     CHECK(core.SyncsRtcToDevice);
-    CHECK_EQ(1, core.MicSource);
+    // the app's is blow, which would change how games start that listen right away
+    CHECK_EQ(0, core.MicSource);
     CHECK(core.WidescreenDefault == "off");
 }
 
@@ -56,7 +57,7 @@ TEST(CoreSettings, unknownValuesCountAsTheDefault)
 {
     CHECK(With("audio_interpolation", "gaussian").Interpolation == AudioInterpolation::None);
     CHECK(With("audio_bitrate", "10").BitDepth == AudioBitDepth::_16Bit);
-    CHECK_EQ(1, With("mic_source", "").MicSource);
+    CHECK_EQ(0, With("mic_source", "").MicSource);
     CHECK_EQ(0, With("adaptive_3d", "4").Adaptive3D);
     CHECK_EQ(0, With("adaptive_3d", "-1").Adaptive3D);
     CHECK_EQ(0, With("adaptive_3d", "auto").Adaptive3D);

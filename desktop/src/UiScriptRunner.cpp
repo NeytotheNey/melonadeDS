@@ -259,6 +259,10 @@ void UiScriptRunner::Tick()
         scriptDelay = 1;
         break;
     }
+    case Kind::Motion:
+        input.SetScriptMotion(step.Motion);
+        scriptDelay = 1;
+        break;
     case Kind::Wait:
         scriptDelay = (int)step.Number;
         break;

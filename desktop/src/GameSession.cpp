@@ -26,6 +26,7 @@
 #include "Input.h"
 #include "Library.h"
 #include "MetadataSync.h"
+#include "MicInput.h"
 #include "NetSetup.h"
 #include "PosixCompat.h"
 #include "Presenter.h"
@@ -213,8 +214,9 @@ WideCameraCallbacks GameSession::CameraCallbacks()
 
 void GameSession::StartWidescreen(const RomConfig& game)
 {
-    std::optional<int> viewWidth = game.WideViewWidth;
-    if (opts.WideWidthArg)
+    std::optional<int> viewWidth = Frontend::EffectiveWideViewWidth(game.WideOff, game.WideViewWidth, opts.Core.WidescreenDefault);
+    // the firmware is never wide
+    if (opts.WideWidthArg && !IsFirmware)
         viewWidth = *opts.WideWidthArg == 256 ? std::nullopt : opts.WideWidthArg;
     bool cameraOn = opts.WideCameraArg.value_or(game.WideCamera);
     std::optional<int> maxWidth = opts.WideCameraMaxArg ? opts.WideCameraMaxArg : game.WideCameraMaxWidth;
@@ -464,6 +466,8 @@ void GameSession::Stop()
     emuThread.Stop();
     Emu = nullptr;
     FirmwareChanges.Close();
+    messenger.Mic->EndGame();
+    HasMotionPak = false;
     Backups.MarkStopped();
     // the achievements' game unloaded, now that no frame can run
     achievements.EndSession();
@@ -630,6 +634,8 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     if (!LoadCartAndSave(*instance, path, romFile, commandLine))
         return FailBoot();
     LoadGbaSlot(*instance, game, commandLine);
+    // MicInput's sources are RomConfig's after its Default, which gives -1
+    messenger.Mic->SetGameSource((int)game.Mic - (int)RomConfig::MicSource::None);
     StartSession(std::move(instance), path, romFile, commandLine, identity.RaHash);
     return true;
 }
@@ -809,6 +815,7 @@ void GameSession::LoadGbaSlot(MelonDSAndroid::MelonInstance& instance, const Rom
     // The GBA slot: the command line's --gba for its game, else the game's own setting (empty by default, as in the app)
     using Slot = Frontend::RomConfig::GbaSlot;
     Slot slot = GbaSlotOf(game, commandLine);
+    HasMotionPak = slot == Slot::MotionPakHomebrew || slot == Slot::MotionPakRetail;
     std::string gbaRom = commandLine && !opts.GbaRomPath.empty() ? opts.GbaRomPath : game.GbaRomPath;
     if (slot == Slot::RumblePak)
     {
@@ -831,8 +838,11 @@ void GameSession::LoadGbaSlot(MelonDSAndroid::MelonInstance& instance, const Rom
         else
             printf("GBA slot: %s\n", gbaRom.c_str());
     }
-    else if (slot == Slot::MotionPakHomebrew || slot == Slot::MotionPakRetail)
-        fprintf(stderr, "GBA slot: the Motion Pak isn't supported yet, so it's empty\n");
+    else if (HasMotionPak)
+    {
+        slot == Slot::MotionPakRetail ? instance.loadMotionPakRetail() : instance.loadMotionPakHomebrew();
+        printf("GBA slot: %s\n", RomConfig::GbaSlotName(slot));
+    }
 }
 
 void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> instance, const std::string& path, const std::string& romFile,

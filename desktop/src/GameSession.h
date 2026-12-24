@@ -174,6 +174,8 @@ public:
     float WideStartZoom = 1.f;
     int WideRenderWidth = 256, WideRenderMargin = 0;
     std::optional<WideWindow> LastWideWindow;
+    // the booted game's GBA slot holds a Motion Pak, whose values main() keeps up to date
+    bool HasMotionPak = false;
     // the right stick pans the camera (true) or moves the touch cursor; R3 switches, and each boot starts on the camera
     bool RightStickCamera = true;
     // the mouse's left button dragging the top screen's camera window

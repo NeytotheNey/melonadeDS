@@ -27,6 +27,9 @@ const ActionInfo kActions[kActionCount] = {
     {"FULLSCREEN", "Fullscreen", false},
     {"REWIND", "Rewind", false},
     {"CAMERA_ZOOM", "Wide camera zoom", false},
+    {"HINGE", "Toggle lid", false},
+    {"MICROPHONE", "Toggle microphone", false},
+    {"RESET", "Reset", false},
 };
 
 InputPart Key(SDL_Keycode key);

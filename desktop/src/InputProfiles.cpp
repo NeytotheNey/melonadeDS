@@ -166,6 +166,8 @@ DeviceProfile& Input::EnsureProfile(const std::string& id, const std::string& na
 void Input::Load(const fs::path& dir, bool hidden)
 {
     Hidden = hidden;
+    // ReadMotion asks for the sensors' last values, which come up to 1000 times a second
+    SDL_EventState(SDL_CONTROLLERSENSORUPDATE, SDL_IGNORE);
     File = dir / "input.json";
     Profiles.clear();
     std::ifstream in(File, std::ios::binary);

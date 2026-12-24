@@ -73,6 +73,9 @@
 #include "InputBindings.h"
 #include "Library.h"
 #include "MetadataSync.h"
+#include "MicDevices.h"
+#include "MicInput.h"
+#include "MotionInput.h"
 #include "Secret.h"
 #include "Presenter.h"
 #include "layout/Layouts.h"
@@ -589,6 +592,17 @@ int main(int argc, char** argv)
         audio.RecordTo(opts.AudioWav);
     audio.Apply(audioConfig());
 
+    // the microphone; a hidden run never opens a real one
+    std::unique_ptr<Frontend::MicDevice> micDevice;
+    if (!opts.MicWav.empty())
+        micDevice = Frontend::MakeWavMic(opts.MicWav);
+    else if (!opts.Hidden)
+        micDevice = Frontend::MakeSystemMic();
+    if (!opts.MicWav.empty() && !micDevice)
+        return 1;
+    Frontend::MicInput mic(std::move(micDevice));
+    messenger->Mic = &mic;
+
     // the controllers there now (a hidden run opens only its virtual one: Input::OpenController); the rest come as they're plugged in
     Frontend::Input::LogDriverHints();
     for (int i = 0; i < SDL_NumJoysticks(); i++)
@@ -597,6 +611,9 @@ int main(int argc, char** argv)
         input.DescribeJoystick(i, name);
         input.OpenController(i);
     }
+
+    // the Motion Pak's sensors; a hidden run has only --ui-script's
+    Frontend::MotionInput motion(input, opts.Hidden ? nullptr : std::make_unique<Frontend::BuiltInMotion>());
 
     // UI frames while no game frame runs (the start screen, a menu over the paused game), which --frames counts too
     std::atomic<u32> uiFrames = 0;
@@ -1176,8 +1193,8 @@ int main(int argc, char** argv)
         applyFramePacing, audioConfig, applyRendererConfig);
     // the BIOS, the console and what the core takes from the settings
     Frontend::BindSystem(host, ui, session, emuThread, *messenger, opts, settings);
-    // the controllers
-    Frontend::BindInput(host, input, settings);
+    // the controllers and the microphone
+    Frontend::BindInput(host, input, mic, settings);
     // the save backups
     Frontend::BindSaves(host, session, *messenger);
     // the cheats
@@ -1324,6 +1341,9 @@ int main(int argc, char** argv)
     u64 lastSequence = 0;
     hotkey = [&](SDL_Keycode key, Uint16 mod, Uint32 windowId)
     {
+        // the player's own binding takes a fixed key's place
+        if (input.TakesKey(key, mod))
+            return;
         switch (key)
         {
         case SDLK_p:
@@ -1515,6 +1535,37 @@ int main(int argc, char** argv)
             // the next zoom step, applied by the camera's next frame (none while it's off)
             if (session.Emu && !ui.IsOpen())
                 session.Camera.OnZoomPress();
+            break;
+        case Action::ToggleLid:
+            if (session.Emu && !ui.IsOpen())
+                emuThread.Post([&](MelonDSAndroid::MelonInstance& instance)
+                {
+                    // from the console's own state, which a reset or a state load changes
+                    constexpr u32 LID_KEY = 16 + 7;
+                    bool isClosed = !instance.getNds()->IsLidClosed();
+                    isClosed ? instance.pressKey(LID_KEY) : instance.releaseKey(LID_KEY);
+                    printf("lid: %s\n", isClosed ? "closed" : "open");
+                    messenger->Post([&ui, isClosed] { ui.Toast(isClosed ? "Lid closed" : "Lid open"); });
+                });
+            break;
+        case Action::ToggleMicrophone:
+            if (!session.Emu || ui.IsOpen())
+                break;
+            if (mic.GetSource() == Frontend::MicInput::NONE)
+                ui.Toast("The microphone source is None");
+            else
+            {
+                mic.SetEnabled(!mic.IsEnabled());
+                ui.Toast(mic.IsEnabled() ? "Microphone on" : "Microphone off");
+            }
+            break;
+        case Action::Reset:
+            // as the pause menu's Reset, which doesn't ask
+            if (session.Emu && !ui.IsOpen())
+            {
+                host.Reset();
+                ui.Toast("Reset");
+            }
             break;
         default:
             // the DS buttons go through GameMask(), the touch tap through the cursor below
@@ -1719,6 +1770,14 @@ int main(int argc, char** argv)
                 ui.Toast(name + " has no controller mapping");
             break;
         }
+        case SDL_AUDIODEVICEADDED:
+            if (ev.adevice.iscapture)
+                mic.OnDeviceAdded();
+            break;
+        case SDL_AUDIODEVICEREMOVED:
+            if (ev.adevice.iscapture)
+                mic.OnDeviceRemoved();
+            break;
         case SDL_CONTROLLERDEVICEADDED:
             input.OpenController(ev.cdevice.which);
             break;
@@ -1755,6 +1814,18 @@ int main(int argc, char** argv)
         // combos held long enough, the touch cursor's move; then the DS buttons for the next frame (none under a menu)
         input.Tick();
         session.KeyMask = session.Emu && !ui.IsOpen() ? input.GameMask() : 0;
+        if (session.Emu && !ui.IsOpen())
+        {
+            // for the Lua scripts
+            std::array<float, 4> sticks = input.RawSticks();
+            session.Emu->updateLuaSticks(sticks[0], sticks[1], sticks[2], sticks[3]);
+        }
+        if (auto sample = motion.Update(session.Emu && session.HasMotionPak && !ui.IsOpen() && !emuThread.IsPaused()))
+        {
+            const auto& [ax, ay, az] = sample->Acceleration;
+            const auto& [rx, ry, rz] = sample->Rotation;
+            session.Emu->updateMotionData(ax, ay, az, rx, ry, rz);
+        }
         // Camera sticks and D-pad input, not while a menu is up.
         if (session.Emu && !ui.IsOpen() && session.Camera.IsEnabled())
         {
@@ -2083,6 +2154,10 @@ int main(int argc, char** argv)
         session.UpdatePlayTime();
         // no game or a paused one, and the sound faded out: the audio device pauses
         audio.PauseWhenSilent();
+        // a pause, a menu and the sleep have paused the emulator thread by here
+        mic.Update(session.Emu && !emuThread.IsParked(), nowMs());
+        if (mic.TakeFailure())
+            ui.Toast("Can't open the microphone");
         steps.End("the app's own tasks");
 
         presentPass(events, drained);
@@ -2095,6 +2170,7 @@ int main(int argc, char** argv)
     }
 
     sleepWatch.Stop();
+    mic.Update(false, nowMs());
     session.EndPlayTime();
     // Out of the frame loop first, still serving what the emulator thread may wait for, so the last frame stays for the shots below
     if (session.Emu)
@@ -2178,6 +2254,7 @@ int main(int argc, char** argv)
     badges.Close();
     bool scanEnded = library.Close(patience()), backupsEnded = session.Backups.Close(patience());
     bool cheatsEnded = cheats.Close(patience());
+    bool micEnded = mic.Close(patience());
     // RetroAchievements' last requests (an unlock on its way gets a moment), then its client, and its last events printed
     achievements.Close();
     achievements.DrainEvents(achievementEvents);
@@ -2185,20 +2262,23 @@ int main(int argc, char** argv)
         printf("ra: %s\n", Frontend::DescribeEvent(event).c_str());
     MelonDSAndroid::frontendContext.eventMessenger = nullptr;
     presenter.Free();
-    audio.Close();
+    // SDL's sound may be locked by a microphone that hangs as it opens
+    if (micEnded)
+        audio.Close();
     SDL_GL_DeleteContext(emuContext);
     SDL_DestroyWindow(emuWindow);
     // the window places saved, and the second window closed
     windows.Close();
     SDL_GL_DeleteContext(uiContext);
     SDL_DestroyWindow(window);
-    SDL_Quit();
+    if (micEnded)
+        SDL_Quit();
 #ifdef _WIN32
     CoUninitialize();
     timeEndPeriod(1);
 #endif
     int exitCode = session.StartFailed || openFailed ? 1 : session.StateFailed ? 2 : 0;
-    if (!syncEnded || !scanEnded || !backupsEnded || !cheatsEnded)
+    if (!syncEnded || !scanEnded || !backupsEnded || !cheatsEnded || !micEnded)
         exitLeavingWorker(exitCode);
     Frontend::CloseLogFile();
     fflush(stdout);

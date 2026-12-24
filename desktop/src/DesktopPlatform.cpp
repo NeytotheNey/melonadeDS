@@ -1,4 +1,4 @@
-// Desktop part of the core's Platform layer; multiplayer, camera, mic and AAC are stubs.
+// Desktop part of the core's Platform layer; multiplayer, camera and AAC are stubs.
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -10,6 +10,7 @@
 #include "MelonInstance.h"
 
 #include "DesktopEventMessenger.h"
+#include "MicInput.h"
 
 using namespace melonDS;
 
@@ -105,9 +106,30 @@ void Camera_CaptureFrame(int num, u32* frame, int width, int height, bool yuv, v
     memset(frame, 0, width * height * (yuv ? 2 : 4));
 }
 
-void Mic_Start(void* userdata) {}
-void Mic_Stop(void* userdata) {}
-int Mic_ReadInput(s16* data, int maxlength, void* userdata) { return 0; }
+// the desktop only sets its own messenger
+static Frontend::MicInput* Mic()
+{
+    auto* messenger = static_cast<Frontend::DesktopEventMessenger*>(MelonDSAndroid::frontendContext.eventMessenger.get());
+    return messenger ? messenger->Mic : nullptr;
+}
+
+void Mic_Start(void* userdata)
+{
+    if (Frontend::MicInput* mic = Mic())
+        mic->Start();
+}
+
+void Mic_Stop(void* userdata)
+{
+    if (Frontend::MicInput* mic = Mic())
+        mic->Stop();
+}
+
+int Mic_ReadInput(s16* data, int maxlength, void* userdata)
+{
+    Frontend::MicInput* mic = Mic();
+    return mic ? mic->Read(data, maxlength) : 0;
+}
 
 AACDecoder* AAC_Init() { return nullptr; }
 void AAC_DeInit(AACDecoder* dec) {}

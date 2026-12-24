@@ -45,6 +45,8 @@ const Option kFullscreen[] = {{"borderless", "Borderless"}, {"exclusive", "Exclu
 // The app's video_filtering list, which leaves out SCANLINES; --filter scanlines shows it.
 const Option kFiltering[] = {{"none", "None"}, {"linear", "Linear"}, {"xbr2", "2xBR"}, {"hq2x", "HQ2X"}, {"hq4x", "HQ4X"},
     {"quilez", "Quilez"}, {"lcd", "LCD"}, {"scale2x", "Scale2x"}, {"fxaa", "FXAA"}, {"sharp", "Sharp (no shimmer)"}, {"mmpx", "MMPX"}};
+const Option kWidescreenDefaults[] = {{"off", "Off"}, {"16:10", "16:10"}, {"16:9", "16:9"}, {"20:9", "20:9"}, {"21:9", "21:9"}};
+const Option kMicSources[] = {{"none", "None"}, {"blow", "Blow"}, {"device", "Device microphone"}};
 const Option kConsoles[] = {{"ds", "DS"}, {"dsi", "DSi"}};
 const Option kLatency[] = {{"low", "Low (Slower)"}, {"medium", "Medium"}, {"high", "High (Faster)"}};
 const Option kInterpolations[] = {{"none", "None"}, {"linear", "Linear"}, {"cosine", "Cosine"}, {"cubic", "Cubic"}};
@@ -315,7 +317,7 @@ private:
         case SettingsPageId::Display: DrawDisplay(app); break;
         case SettingsPageId::Screens: DrawScreens(app); break;
         case SettingsPageId::Controls: DrawControls(app); break;
-        case SettingsPageId::Audio: DrawAudio(app); break;
+        case SettingsPageId::Audio: DrawAudio(app); DrawMicrophone(app); break;
         case SettingsPageId::Performance: DrawPerformance(app); break;
         case SettingsPageId::Library: DrawLibrary(app); break;
         case SettingsPageId::Saves: DrawSaves(app); break;
@@ -490,6 +492,9 @@ private:
         if (renderer == "compute")
             Selector(app, "desktop_smooth_textures", "Smooth textures", kSmoothTextures, "off",
                 "Smooths blocky 3D textures. Needs internal resolution 2x or higher");
+        if (!soft)
+            Selector(app, "widescreen_default", "Widescreen by default", kWidescreenDefaults, "off",
+                "For games without their own widescreen choice in the Mods tab. Applies the next time a game starts");
         SectionLabel(app, "Accuracy");
         Toggle(app, "video_edge_marking", "Edge marking",
             soft ? "OpenGL, Compute and Vulkan (Software always draws it)" : "Draws the outlines games add around 3D models", true);
@@ -509,7 +514,8 @@ private:
         Toggle(app, "frame_pacing_buffer", "Triple buffering", "Smoother in heavy scenes, increases lag", true, vsync);
         Toggle(app, "frame_pacing_smooth_30fps", "Frame interpolation",
             soft ? "OpenGL, Compute and Vulkan only" : "Fills in frames in many 30 FPS games, with one frame of delay", false, !soft);
-        NoteText(app, "Everything here applies to a running game at once.");
+        NoteText(app, soft ? "Everything here applies to a running game at once."
+            : "Everything here but Widescreen by default applies to a running game at once.");
     }
 
     void DrawPerformance(App& app)
@@ -629,6 +635,14 @@ private:
         SectionLabel(app, "Quality");
         Selector(app, "audio_interpolation", "Interpolation", kInterpolations, "none");
         Selector(app, "audio_bitrate", "Bitrate", kBitrates, "bit16", "Auto: 10-bit for DS games, as a DS plays them, and 16-bit for DSi games");
+    }
+
+    void DrawMicrophone(App& app)
+    {
+        SectionLabel(app, "Microphone");
+        std::string own = app.GetHost().GameMicSource ? app.GetHost().GameMicSource() : "";
+        Selector(app, "mic_source", "Microphone source", kMicSources, "none", own.empty() ? nullptr : ("This game has its own: " + own).c_str());
+        NoteText(app, "Blow is a steady blowing sound. The device microphone is only open while a game listens to it.");
     }
 
     void DrawVolume(App& app)
