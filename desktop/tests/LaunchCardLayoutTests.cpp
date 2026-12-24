@@ -130,6 +130,19 @@ TEST(LaunchCard, holdsUntilItKnowsWhereToAndOpensInItsTime)
     CHECK(!launch.IsOver(9000));
 }
 
+TEST(LaunchCard, theTargetStaysOnceTheCardOpened)
+{
+    LaunchTimeline launch(0);
+    launch.SetAreas(60, {LEFT, RIGHT});
+    launch.SetAreas(150, {RIGHT, LEFT});
+    CHECK((launch.Areas() == Areas {RIGHT, LEFT}));
+    launch.SetAreas(200, {LEFT, RIGHT});
+    CHECK((launch.Areas() == Areas {RIGHT, LEFT}));
+    // the screens did move meanwhile, so it's cut
+    launch.OnFirstFrame(210, {LEFT, RIGHT});
+    CHECK(launch.Areas().empty() && launch.IsOver(210));
+}
+
 TEST(LaunchCard, aLongLoadDoesntSkipTheOpening)
 {
     LaunchTimeline launch(0);

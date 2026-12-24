@@ -394,8 +394,9 @@ and holds nothing back: with the game's first frame it goes the rest of its way 
 cut short when the screens turn out to be somewhere else, when a menu opens over the game, or when no frame comes within 3 seconds. The
 start itself keeps the UI thread busy for 30 to 70 ms, within the time the card holds still. A zip or 7z has its unpacking box first.
 
-A game from the command line has the card too, as a game another program starts has it in the app, but not in test runs (`--hidden`,
-`--frames`, `--ui-script`, `--verbose`) and with `--unthrottled`, whose first pictures are the game's.
+A game from the command line has the card too, as a game another program starts has it in the app. Test runs (`--hidden`, `--frames`,
+`--ui-script`, `--verbose`) and `--unthrottled` have none, as it would make their pictures vary; the environment variable
+`MELONADE_TEST_LAUNCH_CARD=1` asks for it.
 
 ### Pause menu
 

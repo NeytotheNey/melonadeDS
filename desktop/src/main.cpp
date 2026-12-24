@@ -1178,6 +1178,7 @@ int main(int argc, char** argv)
             exitLeavingWorker(1);
         return 1;
     };
+    host.HasLaunchCard = (!testRun && !opts.Unthrottled) || SDL_getenv("MELONADE_TEST_LAUNCH_CARD");
     if (!ui.Init(window, uiContext, host, opts.Hidden))
     {
         fprintf(stderr, "can't set up the menus (ImGui)\n");
@@ -1191,12 +1192,9 @@ int main(int argc, char** argv)
     {
         if (!session.Boot(opts.RomPath, true))
             return failStart();
-        // the card for a game another program starts, as the app has; not in test runs, whose first pictures are the game's
-        if (!testRun && !opts.Unthrottled)
-        {
-            ui.StartLaunch(opts.RomPath);
-            ui.LaunchBooted(true);
-        }
+        // the card for a game another program starts too, as the app has
+        ui.StartLaunch(opts.RomPath);
+        ui.LaunchBooted(true);
     }
     else
         ui.ShowStart(opts.OpenScreen == "library/details" ? Ui::LibraryOpen::Details
@@ -1809,12 +1807,13 @@ int main(int argc, char** argv)
                     std::this_thread::sleep_until(due);
             }
             // RetroAchievements' indicators go with each present, without drawing every pass as the screens and popups do
-            if (frame && session.PresentedThisGame == 0 && ui.HasLaunch())
-                ui.UpdateLaunch(launchAreas(), true);
             uiBuilt = uiActive || ui.HasIndicators() || ui.HasLaunch();
             if (uiBuilt)
                 ui.BuildFrame();
             present(frame);
+            // after it, as only the drawn frame says where the screens and the camera's window are
+            if (frame && session.PresentedThisGame == 1 && ui.HasLaunch())
+                ui.UpdateLaunch(launchAreas(), true);
             lastPresent = std::chrono::steady_clock::now();
             sleepHold.OnPresent(std::chrono::duration_cast<std::chrono::milliseconds>(lastPresent - renderStart).count());
             if (vsync.On)

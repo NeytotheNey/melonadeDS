@@ -398,7 +398,7 @@ double App::LaunchNow()
 
 void App::StartLaunch(const std::string& path)
 {
-    if (!IsMotionAllowed(MotionKind::Split, Style_.Effects))
+    if (!HostPtr->HasLaunchCard || !IsMotionAllowed(MotionKind::Split, Style_.Effects))
         return;
     Frontend::LibraryEntry game;
     // a game that isn't in the library has its file's name

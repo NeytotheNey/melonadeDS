@@ -49,6 +49,7 @@ void LaunchCard::DrawSecond(App& app, int width, int height) const
     // ImGui's one frame is the main window's, so this window gets a list and draw data of its own
     ImDrawList list(ImGui::GetDrawListSharedData());
     list._ResetForNewFrame();
+    list._SetPixelDensity(app.PixelsPerPoint());
     list.PushTexture(ImGui::GetIO().Fonts->TexRef);
     list.PushClipRect(ImVec2(0, 0), ImVec2((float)width, (float)height));
     Draw(app, &list, LaunchDisplay::Second, width, height, Drawn.Progress);

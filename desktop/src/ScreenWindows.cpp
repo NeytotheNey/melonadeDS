@@ -784,7 +784,7 @@ void ScreenWindows::SetVSync(bool vsync)
 
 void ScreenWindows::DrawAll(Presenter& presenter, const FrameView& frame)
 {
-    Shape = frame;
+    TakeShape(frame);
     int w, h;
     SDL_GL_GetDrawableSize(MainWindow, &w, &h);
     const SurfacePlan& main = Plan(0, w, h);
@@ -822,7 +822,7 @@ void ScreenWindows::SwapAll()
 void ScreenWindows::WindowShot(Presenter& presenter, const FrameView& frame, const std::string& path)
 {
     // planned for the frame drawn here, as DrawAll does
-    Shape = frame;
+    TakeShape(frame);
     auto shot = [&](SDL_Window* window, int surface, const std::string& file)
     {
         SDL_GL_MakeCurrent(window, Context);

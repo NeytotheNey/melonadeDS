@@ -84,7 +84,7 @@ public:
     // the boot is over: the game runs, or the card goes
     void LaunchBooted(bool hasStarted);
     bool HasLaunch() const { return Launch != nullptr; }
-    // Each pass: where the game shows its screens (none before it runs), and [isShown] with its first frame; false once the card is gone.
+    // Each pass: where the game shows its screens (none before it runs), and [isShown] once its first frame is drawn; false once the card is gone.
     bool UpdateLaunch(const std::vector<LaunchArea>& areas, bool isShown);
     // the card's part in the second window, drawn over the game
     void RenderSecondLaunch(int width, int height);

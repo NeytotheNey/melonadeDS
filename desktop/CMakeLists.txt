@@ -584,8 +584,7 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/SettingsPagesTests.cpp
     src/ui/SettingsPages.cpp
     src/ui/SettingsPages.h)
-# the pause menu's sizes and places (src/ui/PauseLayout) and which screens are in sight (src/ui/ScreenStack), and the launch card's
-# way (src/ui/LaunchCardLayout), the same way
+# the menus' plain parts (src/ui): the launch card's way, the pause menu's places and which screens are in sight, the same way
 target_sources(melonade-desktop-tests PRIVATE
     tests/LaunchCardLayoutTests.cpp
     tests/PauseLayoutTests.cpp

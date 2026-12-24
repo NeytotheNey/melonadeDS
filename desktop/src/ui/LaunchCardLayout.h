@@ -63,7 +63,7 @@ class LaunchTimeline
 public:
     explicit LaunchTimeline(double nowMs) : StartedAt(nowMs) {}
 
-    // the places the screens will have, until the first frame; the card doesn't open before there are some
+    // The places the screens will have, which can change until the card opens toward them; it doesn't open before there are some.
     void SetAreas(double nowMs, const std::vector<LaunchArea>& areas);
     // the game runs, and its first frame has to come in time
     void SetRunning(double nowMs) { RunningAt = nowMs; }

@@ -38,6 +38,8 @@ struct Host
     std::function<std::string()> RaKeySource;
     // a hidden (scripted) run: no file dialog
     bool Hidden = false;
+    // a started game has its launch card (not in test runs, whose pictures would vary with it)
+    bool HasLaunchCard = true;
     // the game session's Lua scripts (the pause menu's Mods), and the scripts' saved data (a game's settings show its size and clear it)
     Frontend::LuaSession* Lua = nullptr;
 

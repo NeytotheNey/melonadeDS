@@ -378,6 +378,7 @@ void GameSession::ResetGameView()
     input.RightStickMovesCursor = true;
     Picks.GameLayoutId.clear();
     Picks.GameRunLayoutId.reset();
+    windows.SetFrameShape({});
     ApplyLayout();
 }
 

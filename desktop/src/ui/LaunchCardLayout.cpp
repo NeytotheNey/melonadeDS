@@ -135,7 +135,8 @@ std::vector<LaunchArea> LaunchClosingAreas(const std::vector<LaunchArea>& expect
 
 void LaunchTimeline::SetAreas(double nowMs, const std::vector<LaunchArea>& areas)
 {
-    if (ClosesAt >= 0 || areas.empty())
+    bool hasOpened = OpensAt >= 0 && nowMs > OpensAt;
+    if (ClosesAt >= 0 || hasOpened || areas.empty())
         return;
     if (OpensAt < 0)
         OpensAt = std::max(StartedAt + LAUNCH_HOLD_END * LAUNCH_MS, nowMs);

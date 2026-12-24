@@ -120,7 +120,7 @@ public:
     Rect TopRect() const;
     // whether the DS bottom screen is in the wide rect (the app's layouts swapped, together), which keeps the WideMelon camera at 1x
     bool IsBottomScreenWide() const;
-    // the frame shape (top screen width and margin) BottomRect assumes before the first frame is drawn
+    // the frame shape (top screen width and margin) BottomRect assumes before the first frame is drawn; the default without a game
     void SetFrameShape(const FrameView& frame) { Shape = frame; }
 
     // the titles: [stats] after the main window's name
@@ -159,6 +159,8 @@ private:
     };
 
     void DrawAll(Presenter& presenter, const FrameView& frame);
+    // a picture without a game's frame leaves the shape planned for the game that starts
+    void TakeShape(const FrameView& frame) { if (frame.IsValid()) Shape = frame; }
     void SwapAll();
     bool MainShowsTop() const { return !Swap; }
     // the plan for the main window (0) or the second one (1) at a drawable w x h
