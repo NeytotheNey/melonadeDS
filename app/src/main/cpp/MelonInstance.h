@@ -207,7 +207,7 @@ private:
     // From updateRenderer(), once it is known what draws in Vulkan's place: logs why it failed and tells the player.
     void reportVulkanFailure();
     void updateRenderer();
-    // After updateRenderer(): gives the OpenGL context to its own thread if the glthread switch asks for it; emulator thread only.
+    // After updateRenderer(): gives the OpenGL context to its own thread on a Shield TV, or as the glthread switch says; emulator thread only.
     void startGlThread();
     // Before updateRenderer(): finishes the thread's jobs and takes the context back; emulator thread only.
     void stopGlThread();

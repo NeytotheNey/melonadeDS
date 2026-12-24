@@ -740,13 +740,21 @@ void MelonInstance::takeGlContextBack()
 
 void MelonInstance::startGlThread()
 {
-#ifdef MELONADE_DEBUG_OVERRIDES
-    if (debugOverrides.glThread != 1) [[likely]]
+    // The desktop keeps its context
+    if (!frontendContext.acquireGlContext)
         return;
+
+    // On by default on the Shield TV only, as phones didn't gain from it
+    const char* gpuName = (const char*) glGetString(GL_RENDERER);
+    bool isWanted = gpuName && strstr(gpuName, "Tegra");
+#ifdef MELONADE_DEBUG_OVERRIDES
+    if (debugOverrides.glThread >= 0)
+        isWanted = debugOverrides.glThread == 1;
+#endif
     // Adaptive 3D decides in the render what the emulator thread asks about in the same frame
     const char* unsupported = currentRenderer != Renderer::OpenGl ? "the renderer isn't OpenGL"
-        : adaptive3DMode != 0 ? "adaptive 3D is on"
-        : !frontendContext.acquireGlContext ? "the frontend keeps the context" : nullptr;
+        : !isWanted ? "it's off"
+        : adaptive3DMode != 0 ? "adaptive 3D is on" : nullptr;
     if (!unsupported)
     {
         frontendContext.releaseGlContext();
@@ -767,7 +775,6 @@ void MelonInstance::startGlThread()
     glFrameWorkNs = 0;
     nds->GPU.SetGLThread(glThread.get());
     LOG_INFO(LOG_TAG_DEBUG, "GLTHREAD active");
-#endif
 }
 
 void MelonInstance::stopGlThread()

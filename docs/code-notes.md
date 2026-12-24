@@ -643,7 +643,8 @@ CPU 2D stays the real result. The GL compositor redraws the lines it can prove i
 
 ## OpenGL thread (`GLThread`)
 
-- The debug switch `glthread` gives the OpenGL renderer's context to a thread of its own while a game runs. The emulator thread then makes no GL calls, it queues jobs. Compute, Vulkan, the software renderer, adaptive 3D and the desktop app run the same code with direct calls (`GPU::GLWorker` is null).
+- On the Shield TV the OpenGL renderer's context belongs to a thread of its own while a game runs, in release builds too. `startGlThread` looks for "Tegra" in `GL_RENDERER`, as `GLCompositor::IsTegra` does. The debug switch `glthread` overrides it. White 2's title at 4x went from 51 to 60 fps there. The Pixel 8 showed no clear gain and the Retroid Pocket Duo lost 0.3 ms a frame, so it's off on other devices.
+- With the thread the emulator thread makes no GL calls, it queues jobs. Compute, Vulkan, the software renderer, adaptive 3D and the desktop app run the same code with direct calls (`GPU::GLWorker` is null).
 - One thread has the context at any time. `MelonInstance::startGlThread` releases it before the thread starts, and `stopGlThread` takes it back after the thread has run its jobs and ended. `updateRenderer` and the end of the game run between the two, on the emulator thread. If the thread doesn't get the context, the emulator thread takes it back and draws as before. If that fails too, no frame runs anymore and the app stops the game with its message for an internal error.
 - Jobs run in the order they were queued. Only one thread queues at a time: the emulator thread, or another one while the emulator thread is parked (a savestate or a reset). A parked emulator thread has no job left (`finishRewindScreenshot`).
 - What isn't part of every frame goes through `Run`, which waits: resizes, resets, a new output size, screenshots, rewind pictures. A rewind picture is fetched at the next capture or a pause. Frames with Lua, depth, sun shadows or a texture list wait for each job (`needsGlThreadSync`), because those features share more with the jobs.
@@ -1025,7 +1026,7 @@ Fields, per screen pixel (target width x height) and per counted frame:
     - `run`: slow calls by the region of their start address; `nofast` are calls from transfers compiled without a fast path; `patched` from fast paths the fault handler turned into a slow call (ARM64 only); `cross` are transfers whose last word is in another region than the first.
     - `jit`: block transfers compiled, by outcome: `fast` (the predicted region is fastmem compatible), `fastcond` (an ARM conditional one) and `fastthumb` (a Thumb one) both take the fast path whatever the region, `single` (one loaded register, compiled as a single LDR/STR), and `nofastmem`, `ldmfast`, `user`, `region` (the reason for no fast path).
     - `rgn`: the predicted regions of the `region` ones. `patch`: fast paths rewritten to the slow call.
-- `GLTHREAD` (`GLThread.cpp`, `debug.melonade.glthread`, once a second). `GLTHREAD active` or `inactive: <reason>` says at each renderer change whether the thread runs.
+- `GLTHREAD` (`GLThread.cpp`, `debug.melonade.glthread`, once a second). `GLTHREAD active` or `inactive: <reason>` says at each renderer change whether the thread runs, in release builds too; `it's off` is the default of the GPU or the switch.
 
 | Field | Meaning |
 |---|---|
