@@ -75,6 +75,16 @@ class LibraryScrollTest {
     }
 
     @Test
+    fun onlyAnotherFontsBracketsKeepTheLettersOffTheLeftEdge() {
+        val fontPixel = 75f / 1400f
+        assertEquals(0f, fitWord(room = 158f, inkTop = 10 * fontPixel, inkBottom = 0f).leftShift(11 * fontPixel), 0.01f)
+
+        val other = fitWord(room = 100f, inkTop = 0.8f, inkBottom = 0.2f)
+        assertEquals(10f, other.leftShift(0.9f), 0.01f)
+        assertEquals(0f, other.leftShift(0.8f), 0.01f)
+    }
+
+    @Test
     fun theNamesCopiesLeaveNoHoleWhileTheyMove() {
         for (height in listOf(1f, 321f, 900f, 2000f)) for (period in listOf(70f, 150f, 321f, 5000f)) {
             val copies = copiesFor(height, period)
