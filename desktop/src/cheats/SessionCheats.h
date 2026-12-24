@@ -23,6 +23,8 @@ public:
 
     // a game that's about to run its first frame, from the ROM file [romFile]
     void OnGameReady(const std::string& romFile);
+    // Each pass: a hardcore session that became softcore (a login that failed, a logout) gets the codes it started without.
+    void Update();
     // The running game's codes again, after a cheat or the setting changed.
     void Refresh();
     // the running game, none without one
@@ -37,6 +39,8 @@ private:
     const Settings& settings;
     GameSession& session;
     std::optional<CheatRom> GameRom;
+    // the game began in hardcore, which only ever ends
+    bool IsHeldBack = false;
     // one more with each game, so an answer for the last one is dropped
     unsigned Turn = 0;
 };

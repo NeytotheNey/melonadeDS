@@ -1981,6 +1981,7 @@ int main(int argc, char** argv)
         }
         if (!running || (session.Emu && emuThread.IsFinished()))
             break;
+        sessionCheats.Update();
 
         // --open and pause/achievements waits, for about ten seconds of frames at most.
         bool waitForRa = pendingOpen == "pause/achievements" && session.Emu && achievements.IsEnabled() && !session.RaLoadSettled

@@ -15,6 +15,7 @@ namespace
 constexpr int SCHEMA_VERSION = 1;
 // an import can hold the database for some seconds on a slow disk
 constexpr int BUSY_TIMEOUT_MS = 30000;
+constexpr int READ_TIMEOUT_MS = 250;
 // the database row of the player's own cheats, as in the app
 constexpr int64_t OWN_DATABASE = 0;
 
@@ -62,7 +63,13 @@ struct Statement
     explicit operator bool() const { return S != nullptr; }
     void Text(int i, const std::string& v) { sqlite3_bind_text(S, i, v.c_str(), (int)v.size(), SQLITE_TRANSIENT); }
     void Int(int i, int64_t v) { sqlite3_bind_int64(S, i, v); }
-    bool Row() { return S && sqlite3_step(S) == SQLITE_ROW; }
+    bool Row()
+    {
+        Result = S ? sqlite3_step(S) : SQLITE_ERROR;
+        return Result == SQLITE_ROW;
+    }
+    // the last Row() was past the last one, not an error
+    bool IsAtEnd() const { return Result == SQLITE_DONE; }
     // runs a change, and is ready for the next one
     bool Done()
     {
@@ -77,6 +84,7 @@ struct Statement
     }
     int64_t ColInt(int i) { return sqlite3_column_int64(S, i); }
     sqlite3_stmt* S = nullptr;
+    int Result = SQLITE_OK;
 };
 
 }
@@ -99,15 +107,27 @@ CheatDb::~CheatDb()
     Close();
 }
 
-bool CheatDb::Open(const std::filesystem::path& file)
+bool CheatDb::Connect(const std::filesystem::path& file, int flags, int busyTimeoutMs)
 {
-    if (sqlite3_open_v2(PathToUtf8(file).c_str(), &Db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nullptr) != SQLITE_OK)
+    if (sqlite3_open_v2(PathToUtf8(file).c_str(), &Db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX | flags, nullptr) != SQLITE_OK)
     {
         fprintf(stderr, "cheats: can't open %s: %s\n", PathToUtf8(file).c_str(), Db ? sqlite3_errmsg(Db) : "out of memory");
         Close();
         return false;
     }
-    sqlite3_busy_timeout(Db, BUSY_TIMEOUT_MS);
+    sqlite3_busy_timeout(Db, busyTimeoutMs);
+    return true;
+}
+
+bool CheatDb::OpenToRead(const std::filesystem::path& file)
+{
+    return Connect(file, 0, READ_TIMEOUT_MS);
+}
+
+bool CheatDb::Open(const std::filesystem::path& file)
+{
+    if (!Connect(file, SQLITE_OPEN_CREATE, BUSY_TIMEOUT_MS))
+        return false;
     // without write-ahead logging it only waits longer
     (void)Exec("PRAGMA journal_mode = WAL");
     (void)Exec("PRAGMA synchronous = NORMAL");
@@ -209,17 +229,35 @@ std::vector<Cheat> CheatDb::EnabledCheats(int64_t gameId)
     return cheats;
 }
 
-std::vector<std::string> CheatDb::EnabledCodes(const CheatRom& rom)
+bool CheatDb::HasGame(int64_t gameId)
+{
+    Statement q(Db, "SELECT 1 FROM game WHERE id = ?");
+    if (q)
+        q.Int(1, gameId);
+    return q.Row();
+}
+
+bool CheatDb::HasFolder(int64_t folderId)
+{
+    Statement q(Db, "SELECT 1 FROM cheat_folder WHERE id = ?");
+    if (q)
+        q.Int(1, folderId);
+    return q.Row();
+}
+
+std::optional<std::vector<std::string>> CheatDb::EnabledCodes(const CheatRom& rom)
 {
     std::vector<std::string> codes;
     Statement q(Db, "SELECT c.code FROM game g JOIN cheat_folder f ON f.game_id = g.id JOIN cheat c ON c.cheat_folder_id = f.id AND c.enabled = 1"
         " WHERE g.game_code = ? AND g.game_checksum = ? ORDER BY f.id, c.id");
     if (!q)
-        return codes;
+        return std::nullopt;
     q.Text(1, rom.GameCode);
     q.Text(2, rom.Checksum);
     while (q.Row())
         codes.push_back(q.ColText(0));
+    if (!q.IsAtEnd())
+        return std::nullopt;
     return codes;
 }
 

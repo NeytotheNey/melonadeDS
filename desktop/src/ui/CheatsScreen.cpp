@@ -52,6 +52,12 @@ public:
 
     void Draw(App& app) override
     {
+        if (IsGone && app.TopId() == Id())
+        {
+            app.Pop();
+            app.Toast("These cheats were replaced or deleted");
+            return;
+        }
         Frontend::Cheats& cheats = *app.GetHost().Cheats;
         if (!AskedChange || (ReloadsOnChange() && *AskedChange != cheats.Changes()))
         {
@@ -148,6 +154,8 @@ protected:
     }
 
     int FocusedRow = 0;
+    // what the screen is about isn't in the database any more, after an import: it closes
+    bool IsGone = false;
 
 private:
     void DrawRows(App& app)
@@ -313,8 +321,12 @@ protected:
 
     void Load(Frontend::Cheats& cheats) override
     {
-        AskFor<std::vector<Cheat>>(cheats, [id = FolderId](CheatDb& db) { return db.CheatsIn(id); },
-            [this](std::vector<Cheat> found) { Shown = std::move(found); });
+        using Answer = std::pair<bool, std::vector<Cheat>>;
+        AskFor<Answer>(cheats, [id = FolderId](CheatDb& db) { return Answer(db.HasFolder(id), db.CheatsIn(id)); }, [this](Answer answer)
+        {
+            IsGone = !answer.first;
+            Shown = std::move(answer.second);
+        });
     }
 
     bool DrawActions(App& app) override
@@ -405,29 +417,49 @@ private:
     int FocusedFrame = -2;
 };
 
-// A new folder's name, "My cheats" unless something else is typed.
-std::unique_ptr<Screen> MakeNewFolderPanel(std::function<void(const std::string& name)> add)
+// A new folder's name, "My cheats" unless something else is typed; it closes once [add] worked.
+std::unique_ptr<Screen> MakeNewFolderPanel(std::function<bool(CheatDb& db, const std::string& name)> add)
 {
-    auto name = std::make_shared<std::string>();
-    return MakePanelScreen("cheats/new-folder", "Add cheat folder", "", [name, add = std::move(add)](App& app)
+    struct Form
     {
+        std::string Name;
+        bool IsSaving = false, IsSaved = false;
+    };
+    auto form = std::make_shared<Form>();
+    return MakePanelScreen("cheats/new-folder", "Add cheat folder", "", [form, add = std::move(add)](App& app)
+    {
+        if (form->IsSaved)
+        {
+            app.Pop();
+            return;
+        }
         ImVec2 pos = ImGui::GetCursorScreenPos();
         float width = ImGui::GetContentRegionAvail().x, padding = app.Px(DIALOG_PADDING);
         ImGui::SetCursorScreenPos(ImVec2(pos.x + padding, pos.y));
         ImGui::BeginChild("##name", ImVec2(width - 2 * padding, app.Px(68)), ImGuiChildFlags_NavFlattened);
         TextFieldSpec field;
         field.Label = "Name";
-        field.Value = OneLine(*name, NAME_BYTES);
+        field.Value = OneLine(form->Name, NAME_BYTES);
         field.Placeholder = DEFAULT_FOLDER;
-        if (TextField(app, "##field", field))
-            app.OpenKeyboard(name.get(), "Folder name", FOLDER_NAME_LENGTH);
+        if (TextField(app, "##field", field) && !form->IsSaving)
+            app.OpenKeyboard(&form->Name, "Folder name", FOLDER_NAME_LENGTH);
         ImGui::EndChild();
         ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y + app.Px(68 + 8)));
         int pressed = PanelButtons(app, {{"Cancel"}, {"Add", true}});
-        if (pressed >= 0)
+        if (pressed == 0)
             app.Pop();
-        if (pressed == 1)
-            add(name->find_first_not_of(' ') == std::string::npos ? DEFAULT_FOLDER : *name);
+        if (pressed != 1 || form->IsSaving)
+            return;
+        form->IsSaving = true;
+        std::string name = form->Name.find_first_not_of(' ') == std::string::npos ? DEFAULT_FOLDER : form->Name;
+        App* ui = &app;
+        app.GetHost().Cheats->Change([add, name](CheatDb& db) { return add(db, name); }, [ui, form](bool isOk)
+        {
+            form->IsSaving = false;
+            form->IsSaved = isOk;
+            if (!isOk)
+                ui->Toast("Couldn't add the folder");
+        });
     });
 }
 
@@ -456,11 +488,12 @@ protected:
         using Answer = std::pair<int64_t, std::vector<CheatFolder>>;
         AskFor<Answer>(cheats, [rom = Rom, id = GameId](CheatDb& db)
         {
-            int64_t gameId = rom ? db.FindGame(*rom) : id;
+            int64_t gameId = rom ? db.FindGame(*rom) : db.HasGame(id) ? id : 0;
             return Answer(gameId, db.Folders(gameId));
         }, [this](Answer answer)
         {
             GameId = answer.first;
+            IsGone = !Rom && GameId == 0;
             Shown = std::move(answer.second);
         });
     }
@@ -469,7 +502,10 @@ protected:
     {
         int pressed = ActionButtons(app, {"Add cheat folder", "Enabled cheats"});
         if (pressed == 0)
-            app.Push(MakeNewFolderPanel([ui = &app, rom = Rom, id = GameId](const std::string& name) { AddFolder(*ui, rom, id, name); }));
+            app.Push(MakeNewFolderPanel([rom = Rom, id = GameId](CheatDb& db, const std::string& name)
+            {
+                return rom ? db.AddFolder(*rom, name) : db.AddFolder(id, name);
+            }));
         else if (pressed == 1)
             app.Push(std::make_unique<EnabledCheatsScreen>(GameId, GameName));
         return true;
@@ -501,17 +537,6 @@ protected:
     }
 
 private:
-    static void AddFolder(App& app, const std::optional<CheatRom>& rom, int64_t gameId, const std::string& name)
-    {
-        App* ui = &app;
-        app.GetHost().Cheats->Change([rom, gameId, name](CheatDb& db) { return rom ? db.AddFolder(*rom, name) : db.AddFolder(gameId, name); },
-            [ui](bool isOk)
-            {
-                if (!isOk)
-                    ui->Toast("Couldn't add the folder");
-            });
-    }
-
     static void AskDelete(App& app, const CheatFolder& folder)
     {
         QuestionSpec question;

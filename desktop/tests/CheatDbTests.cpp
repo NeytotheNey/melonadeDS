@@ -9,6 +9,7 @@
 #include <fstream>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 
 #include "cheats/CheatDb.h"
@@ -91,7 +92,7 @@ TEST(CheatDb, onlyTheCheatsThatAreOnReachTheGame)
     files.Import(UsrFile({SampleGame()}));
     CheatDb db;
     CHECK(db.Open(files.Dir / "cheats.db"));
-    CHECK(db.EnabledCodes(ROM).empty());
+    CHECK(db.EnabledCodes(ROM)->empty());
     std::vector<Cheat> cheats = db.CheatsIn(FolderOf(db, ROM, "Lives"));
     CHECK(cheats.size() == 2 && !cheats[0].IsEnabled);
     CHECK(db.SetEnabled(cheats[1].Id, true));
@@ -99,7 +100,7 @@ TEST(CheatDb, onlyTheCheatsThatAreOnReachTheGame)
     std::vector<Cheat> enabled = db.EnabledCheats(db.FindGame(ROM));
     CHECK(enabled.size() == 1 && enabled[0].Name == "One life" && enabled[0].FolderName == "Lives");
     CHECK(db.SetEnabled(cheats[1].Id, false));
-    CHECK(db.EnabledCodes(ROM).empty());
+    CHECK(db.EnabledCodes(ROM)->empty());
     CHECK(!db.SetEnabled(99999, true));
 }
 
@@ -153,7 +154,7 @@ TEST(CheatDb, aFailedOrCancelledImportChangesNothing)
     CHECK(files.Import(file.substr(0, file.size() - 1)) == CheatImportResult::Kind::Failed);
     CHECK(files.Import(file, true) == CheatImportResult::Kind::Cancelled);
     CHECK(files.Import(UsrFile({})) == CheatImportResult::Kind::Failed);
-    CHECK(db.Games().size() == 1 && db.EnabledCodes(ROM).size() == 1);
+    CHECK(db.Games().size() == 1 && db.EnabledCodes(ROM)->size() == 1);
 }
 
 TEST(CheatDb, thePlayersCheatsAreAddedChangedAndDeleted)
@@ -184,7 +185,57 @@ TEST(CheatDb, aFileThatIsNoDatabaseIsLeftAlone)
     fs::path file = files.Write("cheats.db", std::string(5000, 'x'));
     CheatDb db;
     CHECK(!db.Open(file));
-    CHECK(!db.AddFolder(ROM, "A") && db.Games().empty() && !db.DeleteImported().has_value() && db.EnabledCodes(ROM).empty());
+    CHECK(!db.AddFolder(ROM, "A") && db.Games().empty() && !db.DeleteImported().has_value() && !db.EnabledCodes(ROM).has_value());
+}
+
+TEST(CheatDb, foldersAndGamesOfAnOldImportAreGone)
+{
+    CheatFolderFixture files;
+    UsrGame other {"Other", "BOTE", 2, {}, {{"x", "", {0x02000000, 1}}}};
+    files.Import(UsrFile({SampleGame(), other}));
+    CheatDb db;
+    CHECK(db.Open(files.Dir / "cheats.db"));
+    int64_t lives = FolderOf(db, ROM, "Lives"), game = db.FindGame({"", "BOTE", "00000002"});
+    CHECK(db.HasFolder(lives) && db.HasGame(game));
+    files.Import(UsrFile({SampleGame()}));
+    CHECK(!db.HasFolder(lives) && !db.HasGame(game) && db.HasGame(db.FindGame(ROM)));
+}
+
+TEST(Cheats, aBootReadsItsCodesWhileAnImportHoldsTheWorker)
+{
+    CheatFolderFixture files;
+    CHECK(files.Import(UsrFile({SampleGame()})) == CheatImportResult::Kind::Done);
+    CheatDb writer;
+    CHECK(writer.Open(files.Dir / "cheats.db"));
+    int64_t folder = FolderOf(writer, ROM, "Lives");
+    int64_t first = writer.CheatsIn(folder)[0].Id, second = writer.CheatsIn(folder)[1].Id;
+    CHECK(writer.SetEnabled(first, true));
+    CHECK(writer.BeginImport());
+
+    std::atomic<int> answers = 0;
+    Cheats cheats;
+    cheats.PostToUi = [&](std::function<void()>) { answers++; };
+    cheats.Open(files.Dir);
+    // this one waits for the import
+    cheats.Change([second](CheatDb& db) { return db.SetEnabled(second, true); });
+    auto start = std::chrono::steady_clock::now();
+    std::optional<std::vector<std::string>> codes = cheats.EnabledCodesNow(ROM);
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::milliseconds(500));
+    CHECK(codes.has_value() && codes->size() == 1 && answers == 0);
+    writer.CancelImport();
+    CHECK(cheats.Close(std::chrono::seconds(20)));
+    CHECK(answers == 1 && cheats.EnabledCodesNow(ROM)->size() == 2);
+}
+
+TEST(Cheats, aBootWithoutADatabaseHasNoAnswer)
+{
+    CheatFolderFixture files;
+    Cheats cheats;
+    CHECK(!cheats.EnabledCodesNow(ROM).has_value());
+    files.Write("cheats.db", std::string(5000, 'x'));
+    cheats.PostToUi = [](std::function<void()>) {};
+    cheats.Open(files.Dir);
+    CHECK(!cheats.EnabledCodesNow(ROM).has_value());
 }
 
 TEST(Cheats, answersComeInOrderAndTheImportReports)
@@ -224,9 +275,9 @@ TEST(Cheats, answersComeInOrderAndTheImportReports)
     CHECK(cheats.Changes() == 1);
     cheats.Change([](CheatDb& db) { return db.SetEnabled(db.CheatsIn(FolderOf(db, ROM, "Lives"))[0].Id, true); });
     // asked after the change, so it has it
-    CHECK(cheats.EnabledCodesNow(ROM, std::chrono::seconds(20))->size() == 1);
-    cheats.Ask<int64_t>([](CheatDb& db) { return db.FindGame(ROM); }, [&](int64_t id) { isAsked = id != 0; });
+    cheats.Ask<size_t>([](CheatDb& db) { return db.EnabledCodes(ROM)->size(); }, [&](size_t count) { isAsked = count == 1; });
     CHECK(runUntil(isAsked));
+    CHECK(cheats.EnabledCodesNow(ROM)->size() == 1);
     CHECK(cheats.Changes() == 2);
     CHECK(cheats.Close(std::chrono::seconds(20)));
 }

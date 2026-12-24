@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
-#include <future>
+#include <optional>
 #include <utility>
 
 #include "CheatParsers.h"
@@ -182,14 +182,10 @@ void Cheats::Change(std::function<bool(CheatDb&)> change, std::function<void(boo
     });
 }
 
-std::optional<std::vector<std::string>> Cheats::EnabledCodesNow(const CheatRom& rom, std::chrono::milliseconds limit)
+std::optional<std::vector<std::string>> Cheats::EnabledCodesNow(const CheatRom& rom) const
 {
-    auto answer = std::make_shared<std::promise<std::vector<std::string>>>();
-    std::future<std::vector<std::string>> codes = answer->get_future();
-    Queue([rom, answer](CheatDb& db) { answer->set_value(db.EnabledCodes(rom)); });
-    if (codes.wait_for(limit) == std::future_status::ready)
-        return codes.get();
-    return std::nullopt;
+    CheatDb db;
+    return db.OpenToRead(File) ? db.EnabledCodes(rom) : std::nullopt;
 }
 
 bool Cheats::StartImport(const std::string& path)

@@ -22,5 +22,7 @@ std::string FormatCheatCode(std::string_view text);
 
 // The code's words; none when they aren't pairs of eight hex digits, or when the core would read past the code's end.
 std::optional<std::vector<uint32_t>> ParseCheatCode(std::string_view text);
+// why ParseCheatCode refuses [text], in words for the form; null when it doesn't
+const char* CheatCodeProblem(std::string_view text);
 
 }

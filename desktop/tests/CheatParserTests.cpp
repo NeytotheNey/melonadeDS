@@ -178,6 +178,8 @@ TEST(XmlCheats, damagedAndHostileFilesAreErrors)
     CheatLimits limits;
     limits.Cheats = 2;
     CHECK(Parse(ParseXmlCheats, XML, limits).Result.Error == CHEAT_FILE_TOO_LARGE);
+    // at the cheat that's too many, not at its game's end, which this file doesn't have
+    CHECK(Parse(ParseXmlCheats, XML.substr(0, XML.find("Loose") + 60), limits).Result.Error == CHEAT_FILE_TOO_LARGE);
 }
 
 TEST(XmlCheats, unknownEntitiesStayText)

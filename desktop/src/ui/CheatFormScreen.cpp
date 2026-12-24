@@ -41,6 +41,12 @@ public:
 
     void Draw(App& app) override
     {
+        // (a question can be over it)
+        if (*State == Save::Done && app.TopId() == Id())
+        {
+            app.Pop();
+            return;
+        }
         ImVec2 win = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
         if (ScreenHeader(app, Edited.Id ? "Edit cheat" : "New cheat", true))
             app.Pop();
@@ -57,14 +63,14 @@ public:
         name.Value = OneLine(Edited.Name, NAME_LENGTH);
         name.IsError = HasTried && Trimmed(Edited.Name).empty();
         name.Note = name.IsError ? "Cheat name cannot be empty" : "";
-        if (Field(app, "##name", name, true))
+        if (Field(app, "##name", name, true) && !IsSaving())
             app.OpenKeyboard(&Edited.Name, "Cheat name", NAME_LENGTH);
         TextFieldSpec description;
         description.Label = "Description";
         description.Value = OneLine(Edited.Description, DESCRIPTION_LENGTH);
-        if (Field(app, "##description", description, false))
+        if (Field(app, "##description", description, false) && !IsSaving())
             app.OpenKeyboard(&Edited.Description, "Description", DESCRIPTION_LENGTH);
-        if (CodeField(app))
+        if (CodeField(app) && !IsSaving())
             app.OpenKeyboard(&Edited.Code, "Code", CODE_LENGTH);
         DrawButtons(app);
         ImGui::PopStyleVar();
@@ -73,6 +79,10 @@ public:
     }
 
 private:
+    // kept with the answer on its way, which can outlive the form
+    enum class Save { None, Running, Done };
+    bool IsSaving() const { return *State != Save::None; }
+
     static bool Field(App& app, const char* id, const TextFieldSpec& spec, bool isDefault)
     {
         ImVec2 pos = ImGui::GetCursorScreenPos();
@@ -85,17 +95,15 @@ private:
     bool CodeField(App& app)
     {
         const TerminalColors& c = app.Terminal();
-        const char* error = !HasTried ? "" : Edited.Code.empty() ? "Code cannot be empty"
-            : !Frontend::ParseCheatCode(Edited.Code)            ? "Code format is invalid: it takes pairs of 8 digits, XXXXXXXX YYYYYYYY"
-                                                                : "";
+        const char* error = HasTried ? Frontend::CheatCodeProblem(Edited.Code) : nullptr;
         ImVec2 pos = ImGui::GetCursorScreenPos();
         float width = ImGui::GetContentRegionAvail().x, label = FontPx(app, app.Mono, MONO_12) + app.Px(6);
         ImVec2 min(pos.x, pos.y + label), max(pos.x + width, min.y + app.Px(CODE_LINES_HEIGHT));
         bool isPressed = ImGui::InvisibleButton("##code", ImVec2(width, max.y - pos.y), ImGuiButtonFlags_EnableNav);
         app.TrackFocus(false);
         bool isFocused = ImGui::IsItemFocused();
-        LabelAt(app, MONO_12, pos, *error ? c.Danger : c.Dim, "Code", WIDE_SPACING);
-        BoxAt(app, min, max, {0, *error ? c.Danger : isFocused ? c.RowBar : c.SegmentLine, isFocused ? 2.f : 1.f});
+        LabelAt(app, MONO_12, pos, error ? c.Danger : c.Dim, "Code", WIDE_SPACING);
+        BoxAt(app, min, max, {0, error ? c.Danger : isFocused ? c.RowBar : c.SegmentLine, isFocused ? 2.f : 1.f});
 
         float line = FontPx(app, app.Mono, MONO_14), y = min.y + app.Px(8), x = min.x + app.Px(12);
         int room = std::max((int)((max.y - app.Px(8) - y) / line), 1), count = 1 + (int)std::count(Edited.Code.begin(), Edited.Code.end(), '\n');
@@ -107,7 +115,7 @@ private:
             TextAt(app, app.Mono, MONO_14, ImVec2(x, y), isMore || Edited.Code.empty() ? c.Dim : c.Ink,
                 isMore ? (std::to_string(count - i) + " more lines").c_str() : text.c_str());
         }
-        if (*error)
+        if (error)
             TextAt(app, app.Mono, MONO_12, ImVec2(pos.x, max.y + app.Px(6)), c.Danger, Ellipsize(app, app.Mono, MONO_12, error, width).c_str());
         ImGui::SetCursorScreenPos(ImVec2(pos.x, max.y + app.Px(32)));
         return isPressed;
@@ -118,10 +126,10 @@ private:
         ImVec2 pos = ImGui::GetCursorScreenPos();
         BoxButtonSpec button;
         button.Compact = true;
-        button.Text = "Save";
+        button.Text = IsSaving() ? "Saving" : "Save";
         button.Width = app.Px(140);
-        if (BoxButton(app, "##save", button))
-            Save(app);
+        if (BoxButton(app, "##save", button) && !IsSaving())
+            Store(app);
         ImGui::SetCursorScreenPos(ImVec2(pos.x + button.Width + app.Px(8), pos.y));
         button.Text = "Cancel";
         if (BoxButton(app, "##cancel", button))
@@ -129,7 +137,7 @@ private:
         ImGui::Dummy(ImVec2(1, app.Px(16)));
     }
 
-    void Save(App& app)
+    void Store(App& app)
     {
         HasTried = true;
         Frontend::Cheat cheat = Edited;
@@ -138,20 +146,23 @@ private:
         std::replace(cheat.Code.begin(), cheat.Code.end(), '\n', ' ');
         if (cheat.Name.empty() || !Frontend::ParseCheatCode(cheat.Code))
             return;
+        *State = Save::Running;
         App* ui = &app;
         app.GetHost().Cheats->Change([cheat, folder = FolderId](Frontend::CheatDb& db) { return cheat.Id ? db.UpdateCheat(cheat) : db.AddCheat(folder, cheat); },
-            [ui](bool isOk)
+            [ui, state = State, name = OneLine(cheat.Name, NAME_LENGTH)](bool isOk)
             {
+                *state = isOk ? Save::Done : Save::None;
                 if (!isOk)
                     ui->Toast("Couldn't save the cheat");
+                printf("ui: cheat \"%s\" %s\n", name.c_str(), isOk ? "saved" : "not saved");
+                fflush(stdout);
             });
-        printf("ui: cheat \"%s\" saved\n", OneLine(cheat.Name, NAME_LENGTH).c_str());
-        app.Pop();
     }
 
     int64_t FolderId;
     Frontend::Cheat Edited;
     std::string Shown;
+    std::shared_ptr<Save> State = std::make_shared<Save>(Save::None);
     // Save was pressed, so the fields say what's wrong with them
     bool HasTried = false;
 };

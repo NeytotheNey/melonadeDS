@@ -41,6 +41,14 @@ TEST(CheatCode, dataPastTheEndIsRefused)
     CHECK(ParseCheatCode("E2000000 00000008 E2000000 FFFFFFFF").has_value());
 }
 
+TEST(CheatCode, theFormSaysWhatIsWrong)
+{
+    std::string empty = CheatCodeProblem(""), shape = CheatCodeProblem("0200ABCD"), data = CheatCodeProblem("E2000000 00000009 11111111 22222222");
+    CHECK(empty != shape && shape != data && data != empty);
+    CHECK(shape.find("pairs of 8 digits") != std::string::npos && data.find("data") != std::string::npos);
+    CHECK(CheatCodeProblem("0200ABCD 00000063") == nullptr);
+}
+
 TEST(CheatCode, aRomIsKnownByItsHeader)
 {
     std::string header(ROM_HEADER_SIZE, '\0');

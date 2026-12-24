@@ -35,8 +35,9 @@ class CheatFileCount
 {
 public:
     explicit CheatFileCount(const CheatLimits& limits) : Limits(limits) {}
-    // false once the file has too much in it
-    bool Add(const ParsedGame& game);
+    // each false once the file has too much in it
+    bool AddGame() { return ++Games <= Limits.Games; }
+    bool AddCheats(size_t count) { return (Cheats += count) <= Limits.Cheats; }
 
 private:
     const CheatLimits& Limits;

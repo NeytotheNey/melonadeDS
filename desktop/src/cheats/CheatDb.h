@@ -26,6 +26,8 @@ public:
 
     // false when it can't be used; every other call then finds nothing and changes nothing
     bool Open(const std::filesystem::path& file);
+    // for a short look at an existing file beside another connection, which waits for next to nothing and changes nothing
+    bool OpenToRead(const std::filesystem::path& file);
     void Close();
     bool IsOpen() const { return Db != nullptr; }
 
@@ -37,8 +39,10 @@ public:
     std::vector<Cheat> CheatsIn(int64_t folderId);
     // a game's cheats that are on, by folder
     std::vector<Cheat> EnabledCheats(int64_t gameId);
-    // the codes of [rom]'s cheats that are on
-    std::vector<std::string> EnabledCodes(const CheatRom& rom);
+    bool HasGame(int64_t gameId);
+    bool HasFolder(int64_t folderId);
+    // the codes of [rom]'s cheats that are on, or none when they can't be read
+    std::optional<std::vector<std::string>> EnabledCodes(const CheatRom& rom);
 
     // the changes: false when nothing changed
     bool AddFolder(int64_t gameId, const std::string& name);
@@ -63,6 +67,7 @@ public:
 private:
     struct ImportState;
 
+    bool Connect(const std::filesystem::path& file, int flags, int busyTimeoutMs);
     bool Exec(const char* sql);
     bool Migrate();
     bool Run(const char* sql, int64_t id);

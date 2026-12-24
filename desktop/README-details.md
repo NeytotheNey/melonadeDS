@@ -450,7 +450,8 @@ are Action Replay codes for DS games. They belong to a game by the game code and
   to the background or cancel it. It's one transaction: the new cheats, all off, replace the imported ones at its end, and a damaged file, a
   cancel or a crash leaves everything as it was. Your own cheats stay with their switches, also those in an imported folder. A file may have
   256 MB, 65536 games and 2 million cheats at most. In a hidden run the app's file browser opens in the profile folder instead of the dialog.
-- **In the game**: the codes that are on are read before its first frame and again after every change, the setting's too, and the core swaps
+- **In the game**: the codes that are on are read before its first frame, on a connection of their own that no import holds up, and again after
+  every change, the setting's too, and when a hardcore session becomes softcore (a login that fails after the start, a logout). The core swaps
   them in between two frames. A code it can't run is left out, and `cheats: N on` says how many it got. Nothing undoes what a code
   already wrote to the game's memory.
 

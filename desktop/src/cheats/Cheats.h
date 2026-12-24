@@ -8,7 +8,6 @@
 #include <deque>
 #include <filesystem>
 #include <functional>
-#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -51,15 +50,14 @@ public:
     {
         Queue([this, ask = std::move(ask), done = std::move(done)](CheatDb& db)
         {
-            auto answer = std::make_shared<T>(ask(db));
-            PostToUi([done, answer] { done(std::move(*answer)); });
+            PostToUi([done, answer = ask(db)]() mutable { done(std::move(answer)); });
         });
     }
     // a change, after which Changes() is another number and OnChanged runs
     void Change(std::function<bool(CheatDb&)> change, std::function<void(bool isOk)> done = {});
     uint32_t Changes() const { return ChangeCount; }
-    // the codes that are on for [rom], waiting for them; none when that takes longer than [limit]
-    std::optional<std::vector<std::string>> EnabledCodesNow(const CheatRom& rom, std::chrono::milliseconds limit = std::chrono::seconds(2));
+    // The codes that are on for [rom], at once and beside the worker, so without the changes it still has to make; none when they can't be read.
+    std::optional<std::vector<std::string>> EnabledCodesNow(const CheatRom& rom) const;
 
     struct ImportStatus
     {

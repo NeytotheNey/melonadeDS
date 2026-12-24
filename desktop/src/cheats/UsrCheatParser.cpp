@@ -205,13 +205,6 @@ std::optional<std::vector<AddressEntry>> ReadAddressBook(std::string_view file, 
 
 }
 
-bool CheatFileCount::Add(const ParsedGame& game)
-{
-    for (const ParsedFolder& folder : game.Folders)
-        Cheats += folder.Cheats.size();
-    return ++Games <= Limits.Games && Cheats <= Limits.Cheats;
-}
-
 CheatParseResult ParseUsrCheats(std::string_view file, const CheatGameSink& onGame, const CheatLimits& limits)
 {
     CheatParseResult result;
@@ -249,7 +242,11 @@ CheatParseResult ParseUsrCheats(std::string_view file, const CheatGameSink& onGa
             return result;
         if (game.Folders.empty())
             continue;
-        if (!count.Add(game))
+        // a game's own counts have 16 bits, so one can't have too many for the memory
+        size_t cheats = 0;
+        for (const ParsedFolder& folder : game.Folders)
+            cheats += folder.Cheats.size();
+        if (!count.AddGame() || !count.AddCheats(cheats))
         {
             result.Error = CHEAT_FILE_TOO_LARGE;
             return result;

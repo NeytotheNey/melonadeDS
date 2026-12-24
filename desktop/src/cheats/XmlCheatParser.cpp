@@ -135,7 +135,10 @@ private:
         if (name == "folder")
             EndFolder();
         else if (name == "cheat")
-            EndCheat();
+        {
+            if (!EndCheat())
+                return false;
+        }
         else if (name == "name")
             EndName();
         else if (name == "gameid" && IsIn("game"))
@@ -164,11 +167,20 @@ private:
             Entry.Name = name;
     }
 
-    void EndCheat()
+    // counted here, as a single game can have the whole file's cheats
+    bool EndCheat()
     {
         if (!Entry.Name.empty() && HasCode)
+        {
+            if (!Count.AddCheats(1))
+            {
+                Result.Error = CHEAT_FILE_TOO_LARGE;
+                return false;
+            }
             (IsIn("folder") ? Folder : Root).Cheats.push_back(std::move(Entry));
+        }
         Entry = {};
+        return true;
     }
 
     void EndFolder()
@@ -191,7 +203,7 @@ private:
         bool goesOn = true;
         if (HasGameId && !Game.Rom.Name.empty() && !Game.Folders.empty())
         {
-            if (!Count.Add(Game))
+            if (!Count.AddGame())
             {
                 Result.Error = CHEAT_FILE_TOO_LARGE;
                 return false;

@@ -49,15 +49,24 @@ void SessionCheats::OnGameReady(const std::string& romFile)
 {
     Turn++;
     GameRom = ReadCheatRom(romFile, PathToUtf8(PathFromUtf8(session.RomPath).stem()));
+    IsHeldBack = session.HardcoreNow();
     if (!GameRom || !AreAllowed())
         return;
     if (std::optional<std::vector<std::string>> codes = cheats.EnabledCodesNow(*GameRom))
         Give(*codes);
     else
     {
-        fprintf(stderr, "cheats: the database is busy, so the game starts without them for now\n");
+        fprintf(stderr, "cheats: the database can't be read now, so the game starts without them\n");
         Refresh();
     }
+}
+
+void SessionCheats::Update()
+{
+    if (!IsHeldBack || !session.Emu || session.HardcoreNow())
+        return;
+    IsHeldBack = false;
+    Refresh();
 }
 
 void SessionCheats::Refresh()
@@ -70,11 +79,16 @@ void SessionCheats::Refresh()
         Give({});
         return;
     }
-    cheats.Ask<std::vector<std::string>>([rom = *rom](CheatDb& db) { return db.EnabledCodes(rom); },
-        [this, turn = Turn](const std::vector<std::string>& codes)
+    using Codes = std::optional<std::vector<std::string>>;
+    cheats.Ask<Codes>([rom = *rom](CheatDb& db) { return db.EnabledCodes(rom); },
+        [this, turn = Turn](const Codes& codes)
         {
-            if (turn == Turn && session.Emu)
-                Give(AreAllowed() ? codes : std::vector<std::string>());
+            if (turn != Turn || !session.Emu)
+                return;
+            if (codes || !AreAllowed())
+                Give(AreAllowed() ? *codes : std::vector<std::string>());
+            else
+                fprintf(stderr, "cheats: the database can't be read, so the game keeps the codes it has\n");
         });
 }
 

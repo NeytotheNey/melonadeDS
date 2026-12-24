@@ -69,7 +69,11 @@ std::string FormatCheatCode(std::string_view text)
     return code;
 }
 
-std::optional<std::vector<uint32_t>> ParseCheatCode(std::string_view text)
+namespace
+{
+
+// pairs of eight hex digits, with blanks between them
+std::optional<std::vector<uint32_t>> ReadWords(std::string_view text)
 {
     std::vector<uint32_t> words;
     words.reserve(text.size() / (WORD_DIGITS + 1) + 1);
@@ -93,9 +97,27 @@ std::optional<std::vector<uint32_t>> ParseCheatCode(std::string_view text)
             return std::nullopt;
         words.push_back(word);
     }
-    if (words.empty() || words.size() % 2 != 0 || !StaysInside(words))
+    if (words.empty() || words.size() % 2 != 0)
         return std::nullopt;
     return words;
+}
+
+}
+
+std::optional<std::vector<uint32_t>> ParseCheatCode(std::string_view text)
+{
+    std::optional<std::vector<uint32_t>> words = ReadWords(text);
+    return words && StaysInside(*words) ? words : std::nullopt;
+}
+
+const char* CheatCodeProblem(std::string_view text)
+{
+    if (text.empty())
+        return "Code cannot be empty";
+    std::optional<std::vector<uint32_t>> words = ReadWords(text);
+    if (!words)
+        return "Code format is invalid: it takes pairs of 8 digits, XXXXXXXX YYYYYYYY";
+    return StaysInside(*words) ? nullptr : "An E line is short of data: its second half says how many bytes follow";
 }
 
 }
