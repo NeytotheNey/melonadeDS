@@ -13,6 +13,7 @@
 #include "RewindSettings.h"
 #include "RewindStates.h"
 #include "SaveLocations.h"
+#include "SaveStart.h"
 #include "Input.h"
 #include "Library.h"
 #include "MetadataSync.h"
@@ -190,6 +191,8 @@ public:
     }
 
 private:
+    std::shared_ptr<std::vector<Frontend::WaitingGame>> Waiting;
+
     // the page picked in the menu, or Right pressed on it
     struct MenuResult { int Chosen = -1; bool IsLeaving = false; };
 
@@ -200,6 +203,7 @@ private:
         ResetScroll = true;
         FocusRow.clear();
         FocusSide(toPage);
+        Waiting.reset();
         PageWipe.Start(app);
         printf("ui: settings/%s\n", SETTINGS_PAGES[PageIndex].OpenName);
         fflush(stdout);
@@ -792,8 +796,51 @@ private:
             "is, and asks when another one turns up. New games need the folder picked here to be there. A GBA game in slot 2 always saves beside its ROM.");
         if (isForgetting)
             AskForgetFolders(app);
+        DrawWaitingSaves(app);
         if (isPressed)
             PickSaveFolder(app, folder);
+    }
+
+    // the games whose last save is still in the profile, read once each time the page opens
+    void DrawWaitingSaves(App& app)
+    {
+        if (!Waiting)
+        {
+            Waiting = std::make_shared<std::vector<Frontend::WaitingGame>>();
+            if (app.GetHost().ListWaitingSaves)
+                app.GetHost().ListWaitingSaves([weak = std::weak_ptr(Waiting)](std::vector<Frontend::WaitingGame> games)
+                {
+                    printf("ui: %zu games with a waiting save\n", games.size());
+                    if (auto waiting = weak.lock())
+                        *waiting = std::move(games);
+                });
+        }
+        if (Waiting->empty())
+            return;
+        SectionLabel(app, "Saves waiting for their folder");
+        for (size_t i = 0; i < Waiting->size(); i++)
+        {
+            const Frontend::WaitingGame& game = (*Waiting)[i];
+            const std::string name = Frontend::PathToUtf8(Frontend::PathFromUtf8(game.Rom).stem());
+            const std::string folder = Frontend::PathToUtf8(Frontend::PathFromUtf8(game.Target.File).parent_path());
+            time_t when = (time_t)game.Time;
+            tm local {};
+            char date[64] = "";
+            if (localtime_s(&local, &when) == 0)
+                strftime(date, sizeof(date), "%b %d, %Y, %I:%M %p", &local);
+            std::string id = "##waiting" + std::to_string(i);
+            if (DetailRow(app, id.c_str(), 0, name.c_str(), (std::string(date) + ", for " + folder).c_str()))
+            {
+                QuestionSpec text;
+                text.Id = "settings/saves/waiting";
+                text.Title = name;
+                text.Body = "The app keeps the last save of this game, from " + std::string(date) + ". The next start of the game puts it into its folder, or "
+                    "asks if something else changed the save there.\n\n" + game.Target.File;
+                text.No = "Close";
+                app.Push(MakeQuestionScreen(std::move(text)));
+            }
+            Track("waiting");
+        }
     }
 
     void AskForgetFolders(App& app)
@@ -802,7 +849,8 @@ private:
         question.Id = "settings/saves/forget";
         question.Title = "Forget the earlier save folders?";
         question.Body = "Nothing in them is deleted, but games don't look for saves and save states there anymore. A game with its only save there "
-            "starts with a new one.";
+            "starts with a new one."
+            + std::string(Waiting && !Waiting->empty() ? " The saves that wait for their folder are kept, and still go there." : "");
         question.Yes = "Forget";
         question.No = "Cancel";
         question.IsYesDanger = true;

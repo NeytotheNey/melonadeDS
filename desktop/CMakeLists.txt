@@ -294,8 +294,12 @@ add_executable(melonade-desktop
     src/SaveLocations.h
     src/SaveSearch.cpp
     src/SaveSearch.h
-    src/SaveWatch.cpp
-    src/SaveWatch.h
+    src/SaveKeeper.cpp
+    src/SaveKeeper.h
+    src/SaveStart.cpp
+    src/SaveStart.h
+    src/WorkingSave.cpp
+    src/WorkingSave.h
     src/SaveSlots.cpp
     src/SaveSlots.h
     src/ScreenWindows.cpp
@@ -826,6 +830,7 @@ if (NOT WIN32)
         tests/FolderProbeTests.cpp
         tests/SaveDecisionTests.cpp
         tests/SaveLocationsTests.cpp
+        tests/WorkingSaveTests.cpp
         tests/SleepWatchTests.cpp
         src/ArtImage.cpp
         src/FileBrowser.cpp
@@ -845,7 +850,9 @@ if (NOT WIN32)
         src/SaveDecision.cpp
         src/SaveLocations.cpp
         src/SaveSearch.cpp
-        src/SaveWatch.cpp
+        src/SaveKeeper.cpp
+        src/SaveStart.cpp
+        src/WorkingSave.cpp
         src/SaveSlots.cpp
         src/Settings.cpp
         src/SleepWatch.cpp

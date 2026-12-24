@@ -75,6 +75,8 @@ public:
     bool LoadSaveRecords(std::map<std::string, SaveRecord>& out);
     bool StoreSaveRecord(const std::string& path, const SaveRecord& record);
     bool DeleteSaveRecords(const std::vector<std::string>& paths);
+    // a table that can't be read is renamed, so the next store starts a new one
+    bool SetSaveRecordsAside();
     // sync_state
     std::string GetState(const std::string& key);
     bool SetState(const std::string& key, const std::string& value);

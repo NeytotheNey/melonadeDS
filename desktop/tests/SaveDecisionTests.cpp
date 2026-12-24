@@ -23,8 +23,7 @@ FoundSave Save(const std::string& folder, SavePlace where, SaveState state, uint
     save.Id = {folder + "/g.sav", where == SavePlace::Beside ? "" : "place"};
     save.Where = where;
     save.State = state;
-    save.Hash = content;
-    save.Size = state == SaveState::Data ? 512 : 0;
+    save.Content = {state == SaveState::Data ? 512ull : 0, content};
     save.Problem = state == SaveState::Unreachable ? "The save folder isn't there." : "";
     return save;
 }
@@ -46,15 +45,16 @@ SaveRecord Used(const FoundSave& save, std::vector<FoundSave> known = {}, bool h
 {
     SaveRecord record;
     record.Used = save.Id;
+    record.Left = save.Content;
     record.HadData = hadData;
     for (const FoundSave& other : known)
-        record.Known.push_back(other.Id);
+        record.Known.push_back({other.Id, other.Content});
     return record;
 }
 
 std::optional<SaveAnswer> Pick(const SaveSearch& search, const std::optional<SaveRecord>& own, const SaveId& save = {})
 {
-    return SaveAnswer {save, DecideSave(search, own, std::nullopt).Seen};
+    return SaveAnswer {save, {}, DecideSave(search, own, std::nullopt).Seen};
 }
 
 constexpr SaveState DATA = SaveState::Data, EMPTY = SaveState::Empty, NOTHING = SaveState::Nothing, AWAY = SaveState::Unreachable;
@@ -85,7 +85,9 @@ TEST(SaveDecision, untouchedSettingsAskAndRememberNothing)
 TEST(SaveDecision, oneSaveIsUsedWhereItIs)
 {
     CHECK(Outcome(Search({InS(DATA, 1), Beside(NOTHING)})) == "/S/g.sav");
-    CHECK(DecideSave(Search({InS(DATA, 1), Beside(NOTHING)}), std::nullopt, std::nullopt).Notices.empty());
+    // a save nobody said anything about yet is told, also in the settings' place
+    CHECK(DecideSave(Search({InS(DATA, 1), Beside(NOTHING)}), std::nullopt, std::nullopt).Notices.size() == 1);
+    CHECK(DecideSave(Search({InS(DATA, 1), Beside(NOTHING)}), Used(InS(DATA, 1)), std::nullopt).Notices.empty());
     CHECK(Outcome(Search({InS(NOTHING), Beside(DATA, 1)})) == "/roms/g.sav");
     CHECK(DecideSave(Search({InS(EMPTY), Beside(DATA, 1)}), std::nullopt, std::nullopt).Notices.size() == 1);
     CHECK(Outcome(Search({InS(NOTHING), Beside(NOTHING), InA(DATA, 1)})) == "/A/g.sav");
@@ -101,6 +103,9 @@ TEST(SaveDecision, severalWithNothingRememberedAreAskedAbout)
     std::optional<SaveRecord> own = After(search, std::nullopt, Pick(search, std::nullopt, search.Saves[1].Id));
     CHECK(own && own->Used.File == "/roms/g.sav" && own->Known.size() == 3);
     CHECK(Outcome(search, own) == "/roms/g.sav");
+    // told once, and again when the settings' folder is another one
+    CHECK(DecideSave(search, own, std::nullopt).Notices.empty() && !DecideSave(search, own, std::nullopt).Log.empty());
+    search.Saves[0] = Save("/S2", SavePlace::SaveFolder, NOTHING);
     CHECK(DecideSave(search, own, std::nullopt).Notices.size() == 1);
 }
 
@@ -108,7 +113,7 @@ TEST(SaveDecision, anAnswerIsOnlyForTheSavesItWasGivenFor)
 {
     SaveSearch search = Search({InS(DATA, 1), Beside(DATA, 2)});
     std::optional<SaveAnswer> answer = Pick(search, std::nullopt, search.Saves[1].Id);
-    search.Saves[0].Hash = 5;
+    search.Saves[0].Content.Hash = 5;
     CHECK(DecideSave(search, std::nullopt, answer).What == Kind::Ask);
     // nor for a new save where none may begin
     CHECK(DecideSave(search, std::nullopt, Pick(search, std::nullopt)).What == Kind::Ask);
@@ -117,14 +122,35 @@ TEST(SaveDecision, anAnswerIsOnlyForTheSavesItWasGivenFor)
 TEST(SaveDecision, equalCopiesAreOneSave)
 {
     CHECK(Outcome(Search({InS(DATA, 1), Beside(DATA, 1)})) == "/S/g.sav");
-    CHECK(DecideSave(Search({InS(DATA, 1), Beside(DATA, 1)}), std::nullopt, std::nullopt).Notices.empty());
     // copied into the new save folder since
-    CHECK(Outcome(Search({InS(DATA, 1), Beside(DATA, 1)}), Used(Beside(DATA), {Beside(DATA)})) == "/S/g.sav");
+    CHECK(Outcome(Search({InS(DATA, 1), Beside(DATA, 1)}), Used(Beside(DATA, 1), {Beside(DATA, 1)})) == "/S/g.sav");
     // without the save folder's copy, the one used last
-    CHECK(Outcome(Search({InS(NOTHING), Beside(DATA, 1), InA(DATA, 1)}), Used(InA(DATA), {InA(DATA)})) == "/A/g.sav");
+    CHECK(Outcome(Search({InS(NOTHING), Beside(DATA, 1), InA(DATA, 1)}), Used(InA(DATA, 1), {InA(DATA, 1)})) == "/A/g.sav");
     // then the game goes on in one of them, and both are known
     std::optional<SaveRecord> own = After(Search({InS(DATA, 1), Beside(DATA, 1)}));
     CHECK(Outcome(Search({InS(DATA, 7), Beside(DATA, 1)}), own) == "/S/g.sav");
+    // until something else changes the other one
+    CHECK(Outcome(Search({InS(DATA, 7), Beside(DATA, 8)}), own) == "ask");
+}
+
+TEST(SaveDecision, aKnownSaveThatChangedIsAskedAboutAgain)
+{
+    SaveRecord own = Used(Beside(DATA, 60), {Beside(DATA, 60), InS(DATA, 1)});
+    CHECK(Outcome(Search({InS(DATA, 1), Beside(DATA, 61)}), own) == "/roms/g.sav");
+    CHECK(Outcome(Search({InS(DATA, 2), Beside(DATA, 61)}), own) == "ask");
+}
+
+TEST(SaveDecision, aSaveMovedByHandIsUsedWithoutAQuestion)
+{
+    SaveRecord own = Used(Beside(DATA, 5), {Beside(DATA, 5)});
+    SaveSearch search = Search({InS(DATA, 5), Beside(NOTHING)});
+    SaveDecision decision = DecideSave(search, own, std::nullopt);
+    CHECK(decision.What == Kind::Use && decision.Save == 0);
+    // also with a second ROM of the name in the library
+    search.Others = {{"/copy/g.nds", Status::There, std::nullopt}};
+    CHECK(Outcome(search, own) == "/S/g.sav");
+    CHECK(Outcome(Search({InS(DATA, 6), Beside(NOTHING)}), own) == "ask");
+    CHECK(Outcome(Search({InS(DATA, 5), Beside(NOTHING), InA(DATA, 6)}), own) == "ask");
 }
 
 TEST(SaveDecision, twoDevicesWithASyncedFolder)
@@ -134,7 +160,7 @@ TEST(SaveDecision, twoDevicesWithASyncedFolder)
     SaveSearch synced = Search({InS(DATA, 1), Beside(DATA, 60)});
     SaveDecision decision = DecideSave(synced, own, std::nullopt);
     CHECK(decision.What == Kind::Ask && decision.Reason == AskReason::Several);
-    CHECK(decision.Preselected >= 0 && decision.Choices[decision.Preselected] == 1);
+    CHECK(decision.Preselected >= 0 && decision.Choices[decision.Preselected].Index == 1);
     own = After(synced, own, Pick(synced, own, synced.Saves[1].Id));
     CHECK(Outcome(synced, own) == "/roms/g.sav");
 }
@@ -155,12 +181,12 @@ TEST(SaveDecision, anOlderBuildsNewSaveBesideTheRomIsAskedAbout)
 {
     std::optional<SaveRecord> own = After(Search({InS(NOTHING), Beside(NOTHING), InA(DATA, 9)}));
     SaveDecision decision = DecideSave(Search({InS(NOTHING), Beside(DATA, 1), InA(DATA, 9)}), own, std::nullopt);
-    CHECK(decision.What == Kind::Ask && decision.Choices[decision.Preselected] == 2);
+    CHECK(decision.What == Kind::Ask && decision.Choices[decision.Preselected].Index == 2);
 }
 
 TEST(SaveDecision, theLastSaveOutOfReachIsNeverPassedOverSilently)
 {
-    std::optional<SaveRecord> own = Used(InA(DATA), {InA(DATA), Beside(DATA)});
+    std::optional<SaveRecord> own = Used(InA(DATA, 9), {InA(DATA, 9), Beside(DATA, 2)});
     SaveSearch away = Search({InS(NOTHING), Beside(DATA, 2), InA(AWAY)});
     SaveDecision decision = DecideSave(away, own, std::nullopt);
     CHECK(decision.What == Kind::Ask && decision.Reason == AskReason::LastAway && decision.Preselected == -1);
@@ -170,7 +196,7 @@ TEST(SaveDecision, theLastSaveOutOfReachIsNeverPassedOverSilently)
     CHECK(Outcome(away, own) == "/roms/g.sav");
     CHECK(Outcome(Search({InS(NOTHING), Beside(DATA, 2), InA(DATA, 9)}), own) == "ask");
     // deleted or moved by hand
-    CHECK(DecideSave(Search({InS(DATA, 9), Beside(NOTHING)}), Used(Beside(DATA)), std::nullopt).Reason == AskReason::LastGone);
+    CHECK(DecideSave(Search({InS(DATA, 9), Beside(NOTHING)}), Used(Beside(DATA, 1)), std::nullopt).Reason == AskReason::LastGone);
     CHECK(DecideSave(Search({InS(NOTHING), Beside(NOTHING)}), Used(Beside(DATA)), std::nullopt).Reason == AskReason::LastGone);
 }
 
@@ -181,7 +207,7 @@ TEST(SaveDecision, startNewAndThenTheDriveReturns)
     CHECK(decision.What == Kind::Ask && decision.Reason == AskReason::FolderAway && decision.OffersNew && decision.Preselected == -1);
     for (bool hadRecord : {false, true})
     {
-        std::optional<SaveRecord> own = hadRecord ? std::optional(Used(InA(DATA), {InA(DATA)})) : std::nullopt;
+        std::optional<SaveRecord> own = hadRecord ? std::optional(Used(InA(DATA, 9), {InA(DATA, 9)})) : std::nullopt;
         own = After(away, own, Pick(away, own));
         CHECK(own && own->Used.File == "/S/g.sav" && !own->HadData);
         // not again while it stays away, saved or not
@@ -191,13 +217,13 @@ TEST(SaveDecision, startNewAndThenTheDriveReturns)
         own = After(Search({InS(DATA, 1), Beside(NOTHING), InA(AWAY)}), own);
         CHECK(own->HadData);
         SaveDecision back = DecideSave(Search({InS(DATA, 1), Beside(NOTHING), InA(DATA, 9)}), own, std::nullopt);
-        CHECK(back.What == Kind::Ask && back.Choices.size() == 2 && back.Choices[back.Preselected] == 0);
+        CHECK(back.What == Kind::Ask && back.Choices.size() == 2 && back.Choices[back.Preselected].Index == 0);
     }
 }
 
 TEST(SaveDecision, anotherMissingFolderIsOnlyTold)
 {
-    std::optional<SaveRecord> own = Used(Beside(DATA), {Beside(DATA), InA(DATA)});
+    std::optional<SaveRecord> own = Used(Beside(DATA, 2), {Beside(DATA, 2), InA(DATA, 9)});
     SaveSearch away = Search({InS(NOTHING), Beside(DATA, 2), InA(AWAY)});
     SaveDecision decision = DecideSave(away, own, std::nullopt);
     CHECK(decision.What == Kind::Use && decision.Save == 1 && decision.Notices.size() == 2);
@@ -210,7 +236,7 @@ TEST(SaveDecision, theSaveFolderMissingRefusesUnlessTheLastSaveIsElsewhere)
     CHECK(Outcome(Search({InS(AWAY), Beside(NOTHING)})) == "refuse");
     CHECK(Outcome(Search({InS(AWAY), Beside(DATA, 2)})) == "refuse");
     CHECK(Outcome(Search({InS(AWAY), Beside(NOTHING)}), Used(InS(DATA))) == "refuse");
-    CHECK(Outcome(Search({InS(AWAY), Beside(DATA, 2)}), Used(Beside(DATA), {Beside(DATA)})) == "/roms/g.sav");
+    CHECK(Outcome(Search({InS(AWAY), Beside(DATA, 2)}), Used(Beside(DATA, 2), {Beside(DATA, 2)})) == "/roms/g.sav");
     SaveDecision decision = DecideSave(Search({InS(AWAY), Beside(DATA, 2)}), Used(InS(DATA)), std::nullopt);
     CHECK(decision.What == Kind::Ask && !decision.OffersNew && decision.Choices.size() == 1);
 }
@@ -223,7 +249,7 @@ TEST(SaveDecision, anEmptySaveIsAskedAboutOnlyWhenThereWasOne)
     CHECK(Outcome(Search({InS(EMPTY), Beside(NOTHING)}), own) == "/S/g.sav");
     CHECK(Outcome(Search({InS(NOTHING), Beside(NOTHING)}), own) == "/S/g.sav");
     // one that had something in it
-    SaveDecision decision = DecideSave(Search({InS(EMPTY), Beside(DATA, 2)}), Used(InS(DATA), {InS(DATA), Beside(DATA)}), std::nullopt);
+    SaveDecision decision = DecideSave(Search({InS(EMPTY), Beside(DATA, 2)}), Used(InS(DATA, 1), {InS(DATA, 1), Beside(DATA, 2)}), std::nullopt);
     CHECK(decision.What == Kind::Ask && decision.Reason == AskReason::LastEmpty && decision.Preselected == -1);
     // with backups, also when nothing is remembered
     FoundSave zeroed = InS(EMPTY), gone = InS(NOTHING);
@@ -259,6 +285,14 @@ TEST(SaveDecision, anotherGamesSaveIsNeverUsed)
     CHECK(Outcome(search) == "refuse");
     search.Others[0].Record = Used(Save("/more", SavePlace::Beside, DATA));
     CHECK(Outcome(search) == "/S/g.sav");
+    // one in the folder that has no owner is asked about, though that game has its own
+    search.Saves[0] = InS(DATA, 1);
+    CHECK(Outcome(search) == "ask");
+    // the other game's folder doesn't answer: its save is still its own, and nothing is wrongly refused
+    search.Others[0] = {"/more/g.nds", Status::Unknown, std::nullopt};
+    CHECK(Outcome(search) == "ask");
+    search.Others[0].Record = Used(InS(DATA));
+    CHECK(Outcome(search) == "refuse");
 }
 
 TEST(SaveDecision, aGameThatIsGoneMakesASaveUncertainOnly)
@@ -279,7 +313,7 @@ TEST(SaveDecision, aGameThatIsGoneMakesASaveUncertainOnly)
 TEST(SaveDecision, aMovedRomKeepsItsSave)
 {
     SaveSearch search = Search({InS(DATA, 1), Beside(DATA, 2)});
-    search.Others = {{"/old/g.nds", Status::Moved, Used(InS(DATA), {InS(DATA), Beside(DATA)})}};
+    search.Others = {{"/old/g.nds", Status::Moved, Used(InS(DATA, 1), {InS(DATA, 1), Beside(DATA, 2)})}};
     SaveDecision decision = DecideSave(search, std::nullopt, std::nullopt);
     CHECK(decision.What == Kind::Use && decision.Save == 0 && decision.TakesOver.size() == 1);
 }
@@ -304,15 +338,35 @@ TEST(SaveDecision, theSamePathOnAnotherDriveIsAnotherSave)
     CHECK(Outcome(Search({below, Beside(NOTHING)}), own) == "/S/g.sav");
 }
 
-TEST(SaveDecision, aSaveKeptByTheAppTurnsUpNext)
+TEST(SaveDecision, aWaitingSaveIsAskedAboutFirst)
 {
-    std::optional<SaveRecord> own = Used(InS(DATA), {InS(DATA)});
-    SaveSearch search = Search({InS(DATA, 1), Beside(NOTHING), Save("/profile/kept-saves/g", SavePlace::Kept, DATA, 2)});
+    using Why = WaitingSave::Why;
+    SaveRecord own = Used(InS(DATA, 1), {InS(DATA, 1)});
+    SaveSearch search = Search({InS(AWAY), Beside(NOTHING)});
+    search.Waiting = {{"/profile/working-saves/g.1", InS(AWAY).Id, Why::Away, {512, 2}, 100}};
+    // the folder is away: the kept one has the focus, and no refusal though the settings' folder is gone
     SaveDecision decision = DecideSave(search, own, std::nullopt);
-    CHECK(decision.What == Kind::Ask && decision.Choices[decision.Preselected] == 2);
-    // once decided, it's a save like the others
-    own = After(search, own, Pick(search, own, search.Saves[0].Id));
-    CHECK(Outcome(search, own) == "/S/g.sav");
+    CHECK(decision.What == Kind::Ask && decision.Reason == AskReason::Waiting && !decision.OffersNew);
+    CHECK(decision.Choices.size() == 1 && decision.Choices[0].IsWaiting && decision.Preselected == 0);
+    SaveAnswer kept {{}, "/profile/working-saves/g.1", decision.Seen};
+    decision = DecideSave(search, own, kept);
+    CHECK(decision.What == Kind::Use && decision.Waiting == 0 && decision.Save == 0 && !decision.IsNew && decision.Remember->HadData);
+    // changed by something else: both, the newer one focused; the other one goes to the backups
+    search.Saves[0] = InS(DATA, 3);
+    search.Waiting[0].Reason = Why::Changed;
+    for (int64_t time : {50, 150})
+    {
+        search.Saves[0].Time = time;
+        decision = DecideSave(search, own, std::nullopt);
+        CHECK(decision.Choices.size() == 2 && decision.Choices[decision.Preselected].IsWaiting == (time < 100));
+    }
+    decision = DecideSave(search, own, SaveAnswer {search.Saves[0].Id, {}, decision.Seen});
+    CHECK(decision.What == Kind::Use && !decision.Waiting && decision.Outdone == std::vector<size_t> {0});
+    // of a save the game doesn't use anymore: no question
+    own = Used(Beside(DATA, 4), {Beside(DATA, 4)});
+    search = Search({InS(AWAY), Beside(DATA, 4)});
+    search.Waiting = {{"/profile/working-saves/g.1", InS(AWAY).Id, Why::Away, {512, 2}, 100}};
+    CHECK(Outcome(search, own) == "/roms/g.sav");
 }
 
 TEST(SaveDecision, theTextsSayWhatHappens)
@@ -335,7 +389,7 @@ TEST(StartPlan, savAndStateDirWinByThemselves)
     request.SavArg = "/own.sav";
     StartPlan plan = PlanStart(search, std::nullopt, std::nullopt, request);
     CHECK(plan.Save.What == Kind::Use && plan.File == "/own.sav" && plan.MayMake && !plan.Save.Remember && plan.CopyFrom.empty());
-    CHECK(plan.States.Folders[0] == "/S");
+    CHECK(plan.States.Folders[0] == "/roms");
     request.StateDirArg = "/states";
     plan = PlanStart(search, std::nullopt, std::nullopt, request);
     CHECK(plan.States.Folders == std::vector<std::filesystem::path> {"/states"} && !plan.States.IsSaveFolder);
@@ -365,7 +419,7 @@ TEST(StartPlan, onlyANewSaveMayBeMadeWithASaveFolder)
     CHECK(PlanStart(search, std::nullopt, std::nullopt, {}).MayMake);
 }
 
-TEST(StatesDecision, eachPlaceWithStatesIsListedAndNoneIsShared)
+TEST(StatesDecision, eachPlaceWithStatesIsListed)
 {
     SaveSearch search = Search({InS(NOTHING), Beside(NOTHING)});
     search.States = {{"/S", "place", false, true, true, false}, {"/roms", "", true, false, true, true}, {"/profile/savestates", "", false, false, true, false},
@@ -374,12 +428,17 @@ TEST(StatesDecision, eachPlaceWithStatesIsListedAndNoneIsShared)
     StateFolders states = DecideStates(search);
     CHECK((states.Folders == Folders {"/S", "/roms", "/A"}) && states.IsSaveFolder && states.Place == "place" && states.Notice.empty());
     CHECK(states.Log.find("/B") != std::string::npos);
-    // another game of the name: beside the ROM instead of a refused start
+    // another game of the name: new ones go beside the ROM, and the ones there are stay in sight
+    search.States[0].HasStates = true;
     search.Others = {{"/more/g.nds", Status::There, std::nullopt}};
     states = DecideStates(search);
-    CHECK(states.Folders == Folders {"/roms"} && !states.IsSaveFolder && !states.Notice.empty());
+    CHECK((states.Folders == Folders {"/roms", "/S", "/A"}) && !states.IsSaveFolder && !states.Notice.empty());
     search.Others[0].State = Status::Gone;
-    CHECK(DecideStates(search).Folders.size() == 3);
+    CHECK(DecideStates(search).Folders[0] == "/S");
+    // a folder that's away is never touched
+    search.States[0].IsReachable = false;
+    states = DecideStates(search);
+    CHECK((states.Folders == Folders {"/roms", "/A"}) && !states.IsSaveFolder && !states.Notice.empty());
 }
 
 }

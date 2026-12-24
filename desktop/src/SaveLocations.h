@@ -30,6 +30,15 @@ std::optional<uint64_t> SizeOf(const std::filesystem::path& file);
 // the write time in seconds since 1970, 0 without one
 int64_t TimeOf(const std::filesystem::path& file);
 bool MakeFolder(const std::filesystem::path& folder);
+// the whole file; nothing when it can't be read whole or is larger than any save
+std::optional<std::string> Read(const std::filesystem::path& file);
+// [data] on the disk under another name first, then in [file]'s place in one step, with its permissions; false leaves [file] as it was
+bool Replace(const std::filesystem::path& file, const std::string& data);
+// Over [file] itself, and on the disk; false can leave it part old and part new.
+bool WriteInPlace(const std::filesystem::path& file, const std::string& data);
+bool IsWritable(const std::filesystem::path& file);
+void Remove(const std::filesystem::path& file);
+void RemoveFolder(const std::filesystem::path& folder);
 // the drive's root of a Windows path, or its network share ("\\server\share\")
 std::string DriveOf(const std::string& windowsPath);
 

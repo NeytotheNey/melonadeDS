@@ -1,13 +1,14 @@
 // Looks for a game's saves and savestates in every folder they can be in, each folder on its own thread; it changes no file.
 #pragma once
 
-#include <chrono>
+#include <atomic>
 #include <filesystem>
+#include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
-#include "SaveBackupNames.h"
 #include "SaveDecision.h"
 #include "SaveLocations.h"
 
@@ -32,20 +33,21 @@ struct SaveQuery
     };
     // the games with the ROM's save name that the library, the recent games and the records have
     std::vector<Namesake> Namesakes;
+    // what earlier runs couldn't bring back
+    std::vector<WaitingSave> Waiting;
 };
 
-// how long a folder may take to answer
-constexpr std::chrono::milliseconds SAVE_FOLDER_LIMIT(2000);
+// a wait that isn't the player's: 2 seconds, and on to 20 for a folder that the start depends on
+struct SearchWait
+{
+    std::function<void()> OnSlow;
+    std::shared_ptr<std::atomic<bool>> IsCancelled;
+};
 
-// a save folder is or was set, or the profile has kept saves; else the save is beside the ROM as it always was
-bool HasSaveFolders(const SaveSettings& settings, const std::filesystem::path& profileDir);
+// a save folder is or was set, the game has a record from one, or a save waits; else the save is beside the ROM as it always was
+bool IsTouched(const SaveQuery& query);
 
-// Any thread. With no save folder set it only looks where states of an "Internal" location are; else it waits [limit] at most.
-SaveSearch SearchSaves(const SaveQuery& query, FolderProbe& probe, std::chrono::milliseconds limit = SAVE_FOLDER_LIMIT);
-
-// the profile's folder for saves kept when their drive was gone, one folder each
-std::filesystem::path KeptSavesFolder(const std::filesystem::path& profileDir);
-// where the save [save] is kept now, in a folder no other one has
-std::filesystem::path KeptSaveFile(const std::filesystem::path& profileDir, const std::filesystem::path& save, const BackupTime& now);
+// Any thread. When nothing is touched it only looks where states of an "Internal" location are.
+SaveSearch SearchSaves(const SaveQuery& query, FolderProbe& probe, const SearchWait& wait = {});
 
 }

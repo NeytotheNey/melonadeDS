@@ -2,6 +2,7 @@
 #pragma once
 
 #include <any>
+#include <atomic>
 #include <chrono>
 #include <functional>
 #include <memory>
@@ -31,8 +32,18 @@ public:
         std::shared_ptr<Shared> Data;
     };
 
-    // The results in the jobs' order, empty for a folder that didn't answer in [limit]; any thread. One folder's jobs run one after another.
-    std::vector<std::any> Run(std::vector<Job> jobs, std::chrono::milliseconds limit);
+    // How long to wait: [Short], and on until [Long] while [NeedsMore] says so of the results so far, with [OnSlow] called once then.
+    struct Patience
+    {
+        std::chrono::milliseconds Short {2000}, Long {20000};
+        std::function<bool(const std::vector<std::any>& results)> NeedsMore;
+        std::function<void()> OnSlow;
+        // set from another thread, it ends the wait
+        std::shared_ptr<std::atomic<bool>> IsCancelled;
+    };
+    // The results in the jobs' order, empty for a folder that didn't answer in time; any thread. One folder's jobs run one after another.
+    std::vector<std::any> Run(const std::vector<Job>& jobs, const Patience& patience);
+    std::vector<std::any> Run(const std::vector<Job>& jobs, std::chrono::milliseconds limit) { return Run(jobs, Patience {limit, limit, {}, {}, {}}); }
     // Starts one job without waiting; nothing while an earlier one is still in that folder.
     std::optional<Ticket> Start(Job job);
     // the threads still in a folder

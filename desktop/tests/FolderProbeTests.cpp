@@ -1,4 +1,4 @@
-// Threads in folders that may never answer (src/FolderProbe.h), and the watch of the running game's save folder (src/SaveWatch.h)
+// Threads in folders that may never answer (src/FolderProbe.h), and the watch of a folder (src/SaveKeeper.h)
 #include <atomic>
 #include <chrono>
 #include <future>
@@ -8,8 +8,8 @@
 #include <vector>
 
 #include "FolderProbe.h"
+#include "SaveKeeper.h"
 #include "SaveTree.h"
-#include "SaveWatch.h"
 #include "Test.h"
 
 using namespace Frontend;
@@ -82,42 +82,72 @@ TEST(FolderProbe, workThatThrowsIsNoAnswer)
     CHECK(!answers[0].has_value() && std::any_cast<int>(answers[1]) == 1);
 }
 
-TEST(SaveWatch, aFolderThatGoesAndComesBackIsToldOnce)
+TEST(FolderProbe, itWaitsLongerOnlyForWhatIsNeeded)
+{
+    auto slow = [](const std::string& folder)
+    {
+        return FolderProbe::Job {folder, []() -> std::any
+        {
+            std::this_thread::sleep_for(150ms);
+            return 1;
+        }};
+    };
+    FolderProbe probe;
+    int slowCalls = 0;
+    FolderProbe::Patience patience {20ms, 5000ms, [](const std::vector<std::any>& results) { return !results[0].has_value(); }, [&] { slowCalls++; }, {}};
+    CHECK(probe.Run({slow("needed"), Answer("b", 2)}, patience)[0].has_value() && slowCalls == 1);
+    CHECK(!probe.Run({Answer("needed", 1), slow("b")}, patience)[1].has_value() && slowCalls == 1);
+    // a cancel ends it
+    std::promise<void> release;
+    std::shared_future<void> released = release.get_future().share();
+    patience.IsCancelled = std::make_shared<std::atomic<bool>>(false);
+    patience.OnSlow = [&] { *patience.IsCancelled = true; };
+    auto begin = std::chrono::steady_clock::now();
+    CHECK(!probe.Run({{"dead", [released]() -> std::any { released.wait(); return 1; }}}, patience)[0].has_value());
+    CHECK(std::chrono::steady_clock::now() - begin < 2000ms);
+    release.set_value();
+    CHECK(WaitFor([&] { return probe.RunningThreads() == 0; }));
+}
+
+TEST(FolderWatch, itTellsAFolderThatGoesAndOneThatNeverAnswers)
 {
     SaveTree tree;
-    SaveTree::Write(tree.InFolder, "");
     FolderProbe probe;
-    SaveWatch watch;
+    FolderWatch watch;
     int64_t now = 0;
-    // the events until nothing new came for a few looks
-    auto events = [&]
+    auto isAwayAfter = [&](int looks)
     {
-        std::vector<SaveWatch::Event> seen;
-        for (int look = 0; look < 6; look++)
+        for (int look = 0; look < looks; look++)
         {
-            now += SaveWatch::INTERVAL_MS;
-            SaveWatch::Event event = watch.Update(probe, now);
+            now += SaveKeeper::WATCH_MS;
+            watch.Update(probe, now);
             (void)WaitFor([&] { return probe.RunningThreads() == 0; });
-            if (event != SaveWatch::Event::None)
-                seen.push_back(event);
         }
-        return seen;
+        return watch.IsAway();
     };
-    using Events = std::vector<SaveWatch::Event>;
-    CHECK(events().empty());
-    watch.Begin(tree.InFolder, PlaceInFileSystem(tree.Saves), false);
-    CHECK(events().empty() && !watch.IsLost());
-    SaveTree::Write(tree.InFolder, "data");
-    CHECK(events() == Events {SaveWatch::Event::FirstData});
+    watch.Begin({tree.Saves, PlaceInFileSystem(tree.Saves)});
+    CHECK(!isAwayAfter(3));
     fs::rename(tree.Saves, tree.Root / "away");
-    CHECK(events() == Events {SaveWatch::Event::Lost} && watch.IsLost());
+    CHECK(isAwayAfter(3));
     fs::rename(tree.Root / "away", tree.Saves);
-    CHECK(events() == Events {SaveWatch::Event::Back} && !watch.IsLost());
-    watch.End();
-    CHECK(events().empty());
+    CHECK(!isAwayAfter(3));
     // the mount point that stays when the drive goes
-    watch.Begin(tree.InFolder, ".", true);
-    CHECK(events() == Events {SaveWatch::Event::Lost});
+    watch.Begin({tree.Saves, "."});
+    CHECK(isAwayAfter(3));
+    // behind a thread that's stuck in the folder: a minute of silence
+    std::promise<void> release;
+    std::shared_future<void> released = release.get_future().share();
+    CHECK(probe.Start({tree.Saves.native(), [released]() -> std::any { released.wait(); return 1; }}).has_value());
+    watch.Begin({tree.Saves, ""});
+    for (int64_t passed = 0; passed < SaveKeeper::SILENCE_MS; passed += SaveKeeper::WATCH_MS)
+    {
+        CHECK(!watch.IsAway());
+        watch.Update(probe, now += SaveKeeper::WATCH_MS);
+    }
+    watch.Update(probe, now += SaveKeeper::WATCH_MS);
+    CHECK(watch.IsAway());
+    release.set_value();
+    CHECK(WaitFor([&] { return probe.RunningThreads() == 0; }));
 }
 
 }

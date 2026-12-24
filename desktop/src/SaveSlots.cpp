@@ -145,6 +145,8 @@ const SaveSlots::Place& SaveSlots::PlaceOf(int slot) const
     {
         for (const Place& place : Places)
         {
+            if (place.Away)
+                continue;
             std::error_code error;
             fs::path file = place.Dir / FileName(Rom, slot);
             if (fs::is_regular_file(file, error) && fs::file_size(file, error) > 0 && !error)
@@ -152,6 +154,15 @@ const SaveSlots::Place& SaveSlots::PlaceOf(int slot) const
         }
     }
     return Places[0];
+}
+
+void SaveSlots::SetAway(const fs::path& folder, bool isAway)
+{
+    for (Place& place : Places)
+    {
+        if (place.Dir == folder)
+            place.Away = isAway;
+    }
 }
 
 fs::path SaveSlots::StatePath(int slot) const
@@ -177,6 +188,11 @@ std::vector<SaveSlots::Slot> SaveSlots::List() const
         Slot slot;
         slot.Number = i;
         slot.File = StatePath(i);
+        if (IsAway(i))
+        {
+            slots.push_back(std::move(slot));
+            continue;
+        }
 #ifdef _WIN32
         struct _stat64 st {};
         if (!Rom.empty() && _wstat64(slot.File.c_str(), &st) == 0 && (st.st_mode & _S_IFREG))

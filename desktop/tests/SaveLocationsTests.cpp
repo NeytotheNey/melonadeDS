@@ -11,6 +11,7 @@
 #include "SaveTree.h"
 #include "Settings.h"
 #include "Test.h"
+#include "sqlite/sqlite3.h"
 
 using namespace Frontend;
 namespace fs = std::filesystem;
@@ -69,7 +70,7 @@ TEST(SaveSearch, withoutASaveFolderTheSaveIsBesideTheRomUnseen)
     tree.Query.Settings = {};
     SaveTree::Write(tree.InFolder, "folder");
     SaveSearch search = tree.Find();
-    CHECK(!search.IsTouched && search.Saves.size() == 1 && search.Saves[0].Id.File == tree.Beside && search.Others.empty());
+    CHECK(!IsTouched(tree.Query) && !search.IsTouched && search.Saves.size() == 1 && search.Saves[0].Id.File == tree.Beside && search.Others.empty());
     CHECK(tree.Probe.RunningThreads() == 0);
     tree.Query.Rom = "/melonade-test-none/a.b/Game.1.nds";
     CHECK(tree.Find().Saves[0].Id.File == "/melonade-test-none/a.b/Game.1.sav");
@@ -89,7 +90,7 @@ TEST(SaveSearch, everyPlaceIsLookedInOnceInItsOrder)
     SaveTree::Write(tree.InFolder, "folder");
     SaveTree::Write(tree.Beside, "");
     CHECK((tree.Found() == Found {"roms/Game.sav:2", "saves/Game.sav:3", "older/Game.sav:1", "gone/Game.sav:0"}));
-    CHECK(tree.Find().RomSize == 3 && tree.Find().RomTime > 0 && tree.Find().Saves[1].Size == 6);
+    CHECK(tree.Find().RomSize == 3 && tree.Find().RomTime > 0 && tree.Find().Saves[1].Content.Size == 6);
 }
 
 TEST(SaveSearch, theRomsOwnFolderAsTheSaveFolderIsBesideTheRom)
@@ -164,9 +165,9 @@ TEST(SaveSearch, aLinkedSaveIsOneAndEqualSavesHaveOneHash)
     fs::remove(tree.Beside);
     SaveTree::Write(tree.Beside, "folder");
     SaveSearch search = tree.Find();
-    CHECK(search.Saves.size() == 2 && search.Saves[0].Hash == search.Saves[1].Hash);
+    CHECK(search.Saves.size() == 2 && search.Saves[0].Content == search.Saves[1].Content);
     SaveTree::Write(tree.Beside, "foldes");
-    CHECK(tree.Find().Saves[0].Hash != tree.Find().Saves[1].Hash);
+    CHECK(tree.Find().Saves[0].Content != tree.Find().Saves[1].Content);
 }
 
 TEST(SaveSearch, otherCapitalsAreFoundAsSaves)
@@ -216,24 +217,46 @@ TEST(SaveSearch, emptyAndMissingSavesTellOfTheirBackups)
     CHECK(tree.Find().Saves[0].HasBackups && tree.Find().Saves[0].State == SaveState::Empty);
 }
 
-TEST(SaveSearch, theLastSaveIsFoundWhenItsFolderLeftTheSettings)
+TEST(SaveSearch, theLastSaveIsFoundWhereverItIs)
 {
     SearchTree tree;
+    SaveRecord own;
+    own.Used = {(tree.Root / "lost" / "Game.sav").native(), ""};
+    own.HadData = true;
+    tree.Query.Own = own;
     SaveTree::Write(tree.Root / "lost" / "Game.sav", "data");
-    tree.Query.Own = SaveRecord {{(tree.Root / "lost" / "Game.sav").native(), ""}, true, {}, 0, 0};
     CHECK((tree.Found() == Found {"saves/Game.sav:1", "roms/Game.sav:1", "lost/Game.sav:3"}));
+    // also with the settings lost, and with other capitals when it's empty, deleted or away
+    tree.Query.Settings = {};
+    CHECK(IsTouched(tree.Query) && (tree.Found() == Found {"roms/Game.sav:1", "lost/Game.sav:3"}));
+    tree.Query.Own->Used.File = (tree.Root / "lost" / "GAME.sav").native();
+    fs::rename(tree.Root / "lost" / "Game.sav", tree.Root / "lost" / "GAME.sav");
+    auto reason = [&] { return DecideSave(tree.Find(), tree.Query.Own, std::nullopt).Reason; };
+    CHECK(reason() == AskReason::None);
+    SaveTree::Write(tree.Root / "lost" / "GAME.sav", "");
+    CHECK(reason() == AskReason::LastEmpty);
+    fs::remove(tree.Root / "lost" / "GAME.sav");
+    CHECK(reason() == AskReason::LastGone);
+    fs::remove(tree.Root / "lost");
+    CHECK(reason() == AskReason::LastAway);
 }
 
-TEST(SaveSearch, aSaveKeptInTheProfileIsFound)
+TEST(SaveSearch, aMovedRomsLastFolderIsLookedInToo)
 {
     SearchTree tree;
-    tree.Query.Settings = {};
-    fs::path kept = KeptSaveFile(tree.Profile, tree.Beside, {2026, 12, 24, 15, 4, 5});
-    CHECK(kept == tree.Profile / "kept-saves" / "Game.20261224-150405" / "Game.sav");
-    SaveTree::Write(kept, "kept");
-    CHECK(KeptSaveFile(tree.Profile, tree.Beside, {2026, 12, 24, 15, 4, 5}).parent_path().filename() == "Game.20261224-150405-2");
+    tree.Query.Settings.Folder = {};
+    tree.Query.Settings.Earlier = {{tree.Saves, ""}};
+    SaveRecord old;
+    old.Used = {(tree.Root / "before" / "Game.sav").native(), ""};
+    old.HadData = true;
+    SaveTree::Write(old.Used.File, "data");
+    int64_t time = SaveFiles::TimeOf(tree.Rom);
+    tree.Query.Namesakes = {{(tree.Root / "before" / "Game.nds").native(), 3, time, old}};
     SaveSearch search = tree.Find();
-    CHECK(search.IsTouched && search.Saves.size() == 2 && search.Saves[1].Where == SavePlace::Kept && search.Saves[1].State == SaveState::Data);
+    CHECK(search.Saves.size() == 3 && DecideSave(search, std::nullopt, std::nullopt).Save == 2);
+    // of a game that isn't this one, its folder is no business of this start
+    tree.Query.Namesakes[0].RomSize = 4;
+    CHECK(tree.Find().Saves.size() == 2);
 }
 
 TEST(SaveSearch, otherGamesAreThereGoneOrThisOneMoved)
@@ -400,19 +423,43 @@ TEST(SaveRecords, theyAreKeptWithoutASchemaVersion)
         version = db.SchemaVersion();
         // nothing is made by reading
         CHECK(db.LoadSaveRecords(records) && records.empty());
-        SaveRecord record {{"/S/Pok\xc3\xa9mon \"1\".sav", "."}, true, {{"/a.sav", ""}, {"/b.sav", "b"}}, 7, 8};
-        CHECK(db.StoreSaveRecord("/roms/G.nds", record) && db.StoreSaveRecord("/roms/g.nds", {}));
-        record.HadData = false;
+        SaveRecord record;
+        record.Used = {"/S/Pok\xc3\xa9mon \"1\".sav", "."};
+        record.Left = {512, 18446744073709551615ull};
+        record.Known = {{{"/a.sav", ""}, {1, 2}}, {{"/b.sav", "b"}, {3, 4}}};
+        record.Told = "told";
+        record.RomSize = 7;
+        record.RomTime = 8;
         CHECK(db.StoreSaveRecord("/roms/G.nds", record));
+        record.HadData = true;
+        CHECK(db.StoreSaveRecord("/roms/G.nds", record) && db.StoreSaveRecord("/roms/g.nds", record));
     }
     LibraryDb db;
     CHECK(db.Open(tree.Profile / "library.db") && db.SchemaVersion() == version);
     CHECK(db.LoadSaveRecords(records) && records.size() == 2);
     const SaveRecord& record = records["/roms/G.nds"];
-    CHECK(record.Used.File == "/S/Pok\xc3\xa9mon \"1\".sav" && record.Used.Place == "." && !record.HadData);
-    CHECK(record.Known.size() == 2 && record.Known[1].File == "/b.sav" && record.Known[1].Place == "b" && record.RomSize == 7 && record.RomTime == 8);
+    CHECK(record.Used.File == "/S/Pok\xc3\xa9mon \"1\".sav" && record.Used.Place == "." && record.HadData && record.Told == "told");
+    CHECK((record.Left == SaveContent {512, 18446744073709551615ull}) && record.RomSize == 7 && record.RomTime == 8);
+    CHECK(record.Known.size() == 2 && record.Known[1].Id.File == "/b.sav" && (record.Known[1].Content == SaveContent {3, 4}));
     records.clear();
     CHECK(db.DeleteSaveRecords({"/roms/G.nds"}) && db.LoadSaveRecords(records) && records.size() == 1);
+}
+
+TEST(SaveRecords, aDamagedTableIsSetAsideOnce)
+{
+    SaveTree tree;
+    std::map<std::string, SaveRecord> records;
+    sqlite3* raw = nullptr;
+    LibraryDb db;
+    CHECK(db.Open(tree.Profile / "library.db"));
+    CHECK(sqlite3_open((tree.Profile / "library.db").c_str(), &raw) == SQLITE_OK
+        && sqlite3_exec(raw, "CREATE TABLE game_saves (what TEXT)", nullptr, nullptr, nullptr) == SQLITE_OK);
+    sqlite3_close(raw);
+    CHECK(!db.LoadSaveRecords(records) && db.SetSaveRecordsAside());
+    CHECK(db.LoadSaveRecords(records) && records.empty());
+    SaveRecord record;
+    record.Used.File = "/a.sav";
+    CHECK(db.StoreSaveRecord("/a.nds", record) && db.LoadSaveRecords(records) && records.size() == 1);
 }
 
 TEST(SaveLocations, saveNamesAreComparedWithoutExtensionAndCase)
@@ -446,6 +493,13 @@ TEST(SaveSlots, eachSlotIsInTheFirstFolderThatHasIt)
     std::vector<SaveSlots::Slot> listed = slots.List();
     for (int slot = 0; slot < SaveSlots::kCount; slot++)
         CHECK(listed[slot].Exists == (slot == 0 || slot == 3 || slot == 8));
+    // a folder that's away isn't looked at
+    slots.SetAway(tree.Roms, true);
+    CHECK(slots.StatePath(3) == internal / "Game.ml3" && !slots.IsAway(3));
+    slots.SetAway(tree.Saves, true);
+    CHECK(slots.IsAway(5) && !slots.List()[5].Exists);
+    slots.SetAway(tree.Saves, false);
+    slots.SetAway(tree.Roms, false);
     // a new state in the configured folder is that slot's from then on
     CHECK(tree.Files() == before);
     SaveTree::Write(tree.Saves / "Game.ml3", "folder 3");

@@ -1,0 +1,83 @@
+// Brings what the running game saves from its working copy to the real save, off the UI thread, and watches the real save's folder; UI thread.
+#pragma once
+
+#include <chrono>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+
+#include "FolderProbe.h"
+#include "SaveLocations.h"
+#include "WorkingSave.h"
+
+namespace Frontend
+{
+
+// Asks about once a second whether a folder is there; gone, or silent for a minute, it's away.
+class FolderWatch
+{
+public:
+    void Begin(const SaveFolder& folder) { *this = FolderWatch(); Folder = folder; }
+    void Update(FolderProbe& probe, int64_t nowMs);
+    bool IsAway() const { return Away; }
+
+private:
+    SaveFolder Folder;
+    std::optional<FolderProbe::Ticket> Asked;
+    int64_t AskedAt = 0, SilentSince = 0;
+    bool Away = false;
+};
+
+class SaveKeeper
+{
+public:
+    // Away: the folder is gone or doesn't answer; Failing: the save can't be written there; Changed: something else changed it
+    enum class Trouble { None, Away, Failing, Changed };
+
+    void Begin(std::shared_ptr<WorkingSave> save, bool isAway, int keep);
+    // Each pass of the main loop; [isWriting]: the core is writing its file, or is about to.
+    void Update(FolderProbe& probe, int64_t nowMs, bool isWriting);
+    struct Ending
+    {
+        bool IsWaiting = false;
+        // what the real save has as far as the app knows
+        SaveContent Left;
+    };
+    // The game is over: what's left is brought back within [limit], or waits in the profile. A copy without anything left is deleted.
+    Ending End(FolderProbe& probe, std::chrono::milliseconds limit);
+    // over the changed save, which goes into the save backups, as the player said
+    void Overwrite() { IsForced = true; }
+
+    bool IsActive() const { return Save != nullptr; }
+    Trouble State() const { return Now; }
+    void SetKeep(int keep) { Keep = keep; }
+
+    static constexpr int64_t STEP_MS = 100, LOOK_MS = 500, WATCH_MS = 1000, SILENCE_MS = 60 * 1000;
+
+private:
+    void TakeStep(FolderProbe& probe, int64_t nowMs, bool isWriting);
+    void DeliverStep(FolderProbe& probe, int64_t nowMs);
+    void OnDelivered(FolderProbe& probe, const Delivery& delivery);
+    void StartLocal(FolderProbe& probe, std::function<std::any()> work);
+
+    std::shared_ptr<WorkingSave> Save;
+    Trouble Now = Trouble::None;
+    int Keep = 0;
+    bool IsForced = false;
+    // work in the profile: one job at a time, as the files belong together
+    std::optional<FolderProbe::Ticket> Local;
+    int64_t LookedAt = 0;
+    // the core's file as it was taken last: its size and time
+    std::pair<uint64_t, int64_t> Seen;
+    // work in the real save's folder, and since when it hasn't answered
+    std::optional<FolderProbe::Ticket> Remote;
+    DeliveryJob Sending;
+    bool IsWatch = false;
+    int64_t AskedAt = 0, CheckedAt = 0, SilentSince = 0;
+    int Failures = 0;
+};
+
+}

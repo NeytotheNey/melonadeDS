@@ -61,6 +61,12 @@ public:
 
     // The calls below do file work. Backs up [save], which nothing may write meanwhile; a failure is logged.
     BackupResult BackUp(const std::filesystem::path& save, int keep);
+    // the same, and true only when a backup with the save's content is on the disk itself, or there's nothing to back up
+    bool BackUpOnDisk(const std::filesystem::path& save, int keep);
+    // The backup file [backup] of another folder among [save]'s; true too when they have its content already.
+    bool Adopt(const std::filesystem::path& backup, const std::filesystem::path& save, int keep);
+    // [data] as a backup of [save], which stays as it is
+    bool Add(const std::filesystem::path& save, const std::string& data, int keep);
     // newest first; nothing when they can't be read
     std::optional<std::vector<SaveBackup>> List(const std::filesystem::path& save) const;
     // Backs up the current save, then puts the backup [name] in its place in one step; refused while a game uses [save].
@@ -77,6 +83,10 @@ public:
 private:
     // never deletes the backup [kept]; [holder] is the backup that has the save now, with Created and Unchanged
     BackupResult BackUp(const std::filesystem::path& save, int keep, const std::string& kept, std::string& holder);
+    // BackUp once more in the next second when this one's name is taken, and its result on the disk itself; false when that fails
+    bool BackUpOnDisk(const std::filesystem::path& save, int keep, const std::string& kept);
+    // [data] as the backup [name], or with the time now if that's taken; true too when a backup has it already
+    bool Add(const std::filesystem::path& save, const std::vector<char>& data, const std::string& name, int keep);
     RestoreResult RestoreNow(const std::filesystem::path& save, const std::string& name, int keep);
 
     std::mutex Lock;

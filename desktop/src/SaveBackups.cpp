@@ -241,29 +241,8 @@ RestoreResult SaveBackups::RestoreNow(const fs::path& save, const std::string& n
         fprintf(stderr, "save backup: %s isn't restored: it can't be read whole\n", name.c_str());
         return RestoreResult::Failed;
     }
-    std::string holder;
-    BackupResult backup = BackUp(save, keep, name, holder);
-    if (backup == BackupResult::Skipped)
-    {
-        // a backup made this second may not hold the current save, so it's tried again in the next one
-        std::this_thread::sleep_for(std::chrono::seconds(1));
-        backup = BackUp(save, keep, name, holder);
-    }
-    if (backup == BackupResult::Failed || backup == BackupResult::Skipped)
+    if (!BackUpOnDisk(save, keep, name))
         return RestoreResult::BackupFailed;
-    // the backup, its place in the folder and the folder itself on the disk first, or a power cut could take both saves
-    fs::path folder = FolderOf(save), parent = save.has_parent_path() ? save.parent_path() : fs::path(".");
-    auto isOnDisk = [&](const fs::path& path)
-    {
-        FlushResult flushed = FlushToDisk(path);
-        // an older backup may be read-only, which Windows doesn't flush
-        return flushed == FlushResult::Done || (flushed == FlushResult::NotOpened && backup == BackupResult::Unchanged);
-    };
-    if (!holder.empty() && !(isOnDisk(folder / PathFromUtf8(holder)) && isOnDisk(folder) && isOnDisk(parent)))
-    {
-        fprintf(stderr, "save backup: %s can't be put on the disk, so nothing is restored\n", holder.c_str());
-        return RestoreResult::BackupFailed;
-    }
 
     // a link to a save elsewhere stays one
     std::error_code linkError, error;
@@ -276,6 +255,77 @@ RestoreResult SaveBackups::RestoreNow(const fs::path& save, const std::string& n
     printf("save backup: %s restored (%zu bytes)\n", name.c_str(), data.size());
     fflush(stdout);
     return RestoreResult::Restored;
+}
+
+bool SaveBackups::BackUpOnDisk(const fs::path& save, int keep)
+{
+    return BackUpOnDisk(save, keep, "");
+}
+
+bool SaveBackups::BackUpOnDisk(const fs::path& save, int keep, const std::string& kept)
+{
+    std::string holder;
+    BackupResult backup = BackUp(save, keep, kept, holder);
+    if (backup == BackupResult::Skipped)
+    {
+        // a backup made this second may not hold the current save, so it's tried again in the next one
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        backup = BackUp(save, keep, kept, holder);
+    }
+    if (backup == BackupResult::Failed || backup == BackupResult::Skipped)
+        return false;
+    // the backup, its place in the folder and the folder itself on the disk first, or a power cut could take both saves
+    fs::path folder = FolderOf(save), parent = save.has_parent_path() ? save.parent_path() : fs::path(".");
+    auto isOnDisk = [&](const fs::path& path)
+    {
+        FlushResult flushed = FlushToDisk(path);
+        // an older backup may be read-only, which Windows doesn't flush
+        return flushed == FlushResult::Done || (flushed == FlushResult::NotOpened && backup == BackupResult::Unchanged);
+    };
+    if (!holder.empty() && !(isOnDisk(folder / PathFromUtf8(holder)) && isOnDisk(folder) && isOnDisk(parent)))
+    {
+        fprintf(stderr, "save backup: %s can't be put on the disk, so the save stays as it is\n", holder.c_str());
+        return false;
+    }
+    return true;
+}
+
+bool SaveBackups::Adopt(const fs::path& backup, const fs::path& save, int keep)
+{
+    std::vector<char> data;
+    std::string name = PathToUtf8(backup.filename());
+    ReadResult read = ParseBackupTime(PathToUtf8(save.filename()), name) ? ReadWhole(backup, data) : ReadResult::Nothing;
+    return read == ReadResult::Nothing || (read == ReadResult::Usable && Add(save, data, name, keep));
+}
+
+bool SaveBackups::Add(const fs::path& save, const std::string& data, int keep)
+{
+    return Add(save, std::vector<char>(data.begin(), data.end()), BackupName(PathToUtf8(save.filename()), Now()), keep);
+}
+
+bool SaveBackups::Add(const fs::path& save, const std::vector<char>& data, const std::string& name, int keep)
+{
+    const std::string saveName = PathToUtf8(save.filename());
+    std::vector<SaveBackup> backups;
+    std::vector<char> other;
+    if (!ListFolder(FolderOf(save), saveName, backups))
+        return false;
+    for (const SaveBackup& there : backups)
+    {
+        if (there.Size == data.size() && ReadWhole(FolderOf(save) / PathFromUtf8(there.Name), other) == ReadResult::Usable && other == data)
+            return true;
+    }
+    fs::path file = FolderOf(save) / PathFromUtf8(name);
+    std::error_code error;
+    if (fs::exists(file, error))
+        file = FolderOf(save) / PathFromUtf8(BackupName(saveName, Now()));
+    if (fs::exists(file, error) || !WriteFileAtomically(file, data.data(), data.size(), ".tmp", true))
+        return false;
+    backups.clear();
+    if (ListFolder(FolderOf(save), saveName, backups))
+        Prune(FolderOf(save), backups, keep, {PathToUtf8(file.filename())});
+    printf("save backup: %s (%zu bytes)\n", PathToUtf8(file.filename()).c_str(), data.size());
+    return true;
 }
 
 void SaveBackups::Run(std::function<void()> job)

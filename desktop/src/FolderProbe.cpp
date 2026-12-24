@@ -1,5 +1,6 @@
 #include "FolderProbe.h"
 
+#include <algorithm>
 #include <condition_variable>
 #include <cstdio>
 #include <mutex>
@@ -81,14 +82,15 @@ bool FolderProbe::StartLocked(const std::shared_ptr<Shared>& state, const Job& j
     return true;
 }
 
-std::vector<std::any> FolderProbe::Run(std::vector<Job> jobs, std::chrono::milliseconds limit)
+std::vector<std::any> FolderProbe::Run(const std::vector<Job>& jobs, const Patience& patience)
 {
-    auto until = std::chrono::steady_clock::now() + limit;
+    // how often a cancel is looked for
+    constexpr std::chrono::milliseconds STEP(50);
+    const auto begin = std::chrono::steady_clock::now();
     std::vector<std::shared_ptr<Ticket::Shared>> tickets(jobs.size());
     std::vector<bool> started(jobs.size());
     for (std::shared_ptr<Ticket::Shared>& ticket : tickets)
         ticket = std::make_shared<Ticket::Shared>();
-    std::unique_lock lock(State->Lock);
     auto isFinished = [&]
     {
         bool isAllDone = true;
@@ -100,15 +102,32 @@ std::vector<std::any> FolderProbe::Run(std::vector<Job> jobs, std::chrono::milli
         }
         return isAllDone;
     };
-    (void)State->Done.wait_until(lock, until, isFinished); // (what isn't there by then counts as no answer)
-    lock.unlock();
-    std::vector<std::any> results;
-    for (const std::shared_ptr<Ticket::Shared>& ticket : tickets)
+    // what isn't there by then counts as no answer
+    auto waitUntil = [&](std::chrono::steady_clock::time_point until)
     {
-        std::lock_guard guard(ticket->Lock);
-        results.push_back(ticket->IsDone ? ticket->Result : std::any());
+        std::unique_lock lock(State->Lock);
+        bool isDone = isFinished();
+        while (!isDone && std::chrono::steady_clock::now() < until && !(patience.IsCancelled && *patience.IsCancelled))
+            isDone = State->Done.wait_until(lock, std::min(until, std::chrono::steady_clock::now() + STEP), isFinished);
+        return isDone;
+    };
+    auto results = [&]
+    {
+        std::vector<std::any> answers;
+        for (const std::shared_ptr<Ticket::Shared>& ticket : tickets)
+        {
+            std::lock_guard guard(ticket->Lock);
+            answers.push_back(ticket->IsDone ? ticket->Result : std::any());
+        }
+        return answers;
+    };
+    if (!waitUntil(begin + patience.Short) && patience.NeedsMore && patience.NeedsMore(results()))
+    {
+        if (patience.OnSlow)
+            patience.OnSlow();
+        (void)waitUntil(begin + patience.Long);
     }
-    return results;
+    return results();
 }
 
 std::optional<FolderProbe::Ticket> FolderProbe::Start(Job job)

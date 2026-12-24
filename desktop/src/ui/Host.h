@@ -9,6 +9,7 @@
 #include "picojson/picojson.h"
 #include "SaveBackups.h"
 #include "SaveSlots.h"
+#include "SaveStart.h"
 #include "cheats/CheatModel.h"
 #include "layout/LayoutEditing.h"
 
@@ -91,6 +92,9 @@ struct Host
     // The save backups of the game at [romPath] and a restore, off the UI thread; [done] comes in a later pass, when the asker may be gone.
     std::function<void(const std::string& romPath, std::function<void(std::optional<std::vector<Frontend::SaveBackup>> backups)> done)> ListSaveBackups;
     std::function<void(const std::string& romPath, const Frontend::SaveBackup& backup, std::function<void(Frontend::RestoreResult result)> done)> RestoreSaveBackup;
+
+    // the games whose last save waits in the profile for its folder; [done] comes in a later pass, when the asker may be gone
+    std::function<void(std::function<void(std::vector<Frontend::WaitingGame> games)> done)> ListWaitingSaves;
 
     // Queued game actions (stop, quit, open dialog, boot); BootRom is false with a toast while another game starts.
     std::function<void()> QuitToStart;

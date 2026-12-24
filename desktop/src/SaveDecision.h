@@ -1,6 +1,7 @@
 // Which save a game starts with, and where its savestates go: the rules, on what SaveSearch found; no files and no UI.
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -10,6 +11,13 @@
 namespace Frontend
 {
 
+// a save's content, by its size and hash; an empty or missing one is all 0
+struct SaveContent
+{
+    uint64_t Size = 0, Hash = 0;
+    bool operator==(const SaveContent&) const = default;
+};
+
 // a save by its path (UTF-8) and its folder's place on its drive (PlaceInFileSystem), empty when that isn't known
 struct SaveId
 {
@@ -18,40 +26,56 @@ struct SaveId
     bool Is(const SaveId& other) const { return File == other.File && (Place == other.Place || Place.empty() || other.Place.empty()); }
 };
 
-// What the app remembers per game, in library.db: the save it used last and the saves there were at that time.
+struct KnownSave
+{
+    SaveId Id;
+    SaveContent Content;
+};
+
+// What the app remembers per game, in library.db: the save it used last, as the game left it, and the saves there were at that time.
 struct SaveRecord
 {
     SaveId Used;
+    SaveContent Left;
     // the save had something in it; a game's first one is empty until the game saves
     bool HadData = false;
-    std::vector<SaveId> Known;
+    std::vector<KnownSave> Known;
+    // what the last toast about the save in use was for, so it's told once
+    std::string Told;
     // the ROM's file, to know it again when it's moved
     uint64_t RomSize = 0;
     int64_t RomTime = 0;
 };
 
-enum class SavePlace { Beside, SaveFolder, Earlier, Kept };
+enum class SavePlace { Beside, SaveFolder, Earlier };
 enum class SaveState { Unreachable, Nothing, Empty, Data };
 
 struct FoundSave
 {
     SaveId Id;
+    // other paths to the same file, through links
+    std::vector<SaveId> Aliases;
     SavePlace Where = SavePlace::Beside;
     SaveState State = SaveState::Nothing;
     // why it's Unreachable, after "The save folder ..." or, for a file, "The save ..."
     std::string Problem;
     // its name has other capitals than the ROM's
     bool IsOtherSpelling = false;
-    uint64_t Size = 0, Hash = 0;
+    SaveContent Content;
     int64_t Time = 0; // seconds since 1970
     bool HasBackups = false;
+
+    bool Is(const SaveId& save) const
+    {
+        return Id.Is(save) || std::any_of(Aliases.begin(), Aliases.end(), [&](const SaveId& alias) { return alias.Is(save); });
+    }
 };
 
 // another game with this save name
 struct OtherGame
 {
-    // Moved: the file is gone from there and is the ROM that starts now
-    enum class Status { There, Gone, Moved };
+    // Moved: the file is gone from there and is the ROM that starts now; Unknown: its folder doesn't answer
+    enum class Status { There, Gone, Moved, Unknown };
     std::string Rom;
     Status State = Status::There;
     std::optional<SaveRecord> Record;
@@ -68,6 +92,18 @@ struct FoundStates
     bool IsReachable = true, HasStates = false;
 };
 
+// What this game saved in an earlier run, and what isn't in its real save yet (WorkingSave.h).
+struct WaitingSave
+{
+    // its real save's folder is away, the real save was changed by something else, or it can't be written
+    enum class Why { Away, Changed, Failed };
+    std::filesystem::path Folder;
+    SaveId Target;
+    Why Reason = Why::Away;
+    SaveContent Content;
+    int64_t Time = 0;
+};
+
 struct SaveSearch
 {
     std::string Rom;
@@ -76,19 +112,23 @@ struct SaveSearch
     // the place the settings name first, then the search's order; never empty
     std::vector<FoundSave> Saves;
     std::vector<OtherGame> Others;
+    // each one's real save is among Saves
+    std::vector<WaitingSave> Waiting;
     // where new states go first
     std::vector<FoundStates> States;
     uint64_t RomSize = 0;
     int64_t RomTime = 0;
 };
 
-enum class AskReason { None, Several, LastAway, LastGone, LastEmpty, HasBackups, FolderAway, MaybeAnothers };
+enum class AskReason { None, Waiting, Several, LastAway, LastGone, LastEmpty, HasBackups, FolderAway, MaybeAnothers };
 
 // the player's pick, for the search it was asked about
 struct SaveAnswer
 {
     // empty: a new save
     SaveId Picked;
+    // or the one that waits in this folder of the profile
+    std::filesystem::path Waiting;
     std::string Seen;
 };
 
@@ -99,13 +139,22 @@ struct SaveDecision
     // Use: the save in the search, and whether it only begins
     size_t Save = 0;
     bool IsNew = false;
-    // for toasts
+    // Use: the waiting save in the search that the game goes on with, and the ones that go to the save's backups instead
+    std::optional<size_t> Waiting;
+    std::vector<size_t> Outdone;
+    // for toasts, the one about the save last
     std::vector<std::string> Notices;
     // Refuse and Ask: why, for the player; Log has it on one line
     std::string Error, Log;
     // Ask: the saves to pick from, and the one with the focus (-1: not to start)
     AskReason Reason = AskReason::None;
-    std::vector<size_t> Choices;
+    struct Choice
+    {
+        // in the search's Waiting, else in its Saves
+        bool IsWaiting = false;
+        size_t Index = 0;
+    };
+    std::vector<Choice> Choices;
     int Preselected = -1;
     bool OffersNew = false, OffersBackups = false;
     std::string Seen;

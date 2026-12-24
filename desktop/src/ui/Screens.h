@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "Library.h"
-#include "SaveDecision.h"
+#include "SaveStart.h"
 #include "Screen.h"
 
 namespace Frontend { struct CheatRom; struct LuaScriptStatus; }
@@ -29,14 +29,15 @@ std::unique_ptr<Screen> MakeGameDetailsScreen(const Frontend::LibraryEntry& entr
 std::unique_ptr<Screen> MakeGameSettingsScreen(const Frontend::LibraryEntry& entry, bool atMods = false);
 // the save backups of the game at [romPath], to restore one
 std::unique_ptr<Screen> MakeSaveBackupsScreen(const std::string& romPath);
-// which save a game starts with, as [decision] asks; [picked] gets the answer once it's closed (SaveQuestionScreens.cpp)
-std::unique_ptr<Screen> MakeSaveQuestion(std::shared_ptr<const Frontend::SaveSearch> search, const Frontend::SaveDecision& decision,
-    const std::optional<Frontend::SaveRecord>& own, const std::string& romPath, std::function<void(const Frontend::SaveAnswer& answer)> picked);
-// the running game's save folder is gone, until [isLost] says it's back
-constexpr const char* SAVE_FOLDER_LOST_ID = "save-folder-lost";
-std::unique_ptr<Screen> MakeSaveFolderLost(const std::string& save, std::function<bool()> isLost);
-// the player stops the game while what it saved can't be written: to play on, to [keep] a copy, or to [stop] without it
-std::unique_ptr<Screen> MakeProgressAtRisk(const std::string& save, std::function<bool()> isAtRisk, std::function<void()> keep, std::function<void()> stop);
+// which save a game starts with, as [files]' decision asks; [picked] gets the answer once it's closed (SaveQuestionScreens.cpp)
+std::unique_ptr<Screen> MakeSaveQuestion(std::shared_ptr<const Frontend::StartFiles> files, const std::optional<Frontend::SaveRecord>& own,
+    const std::string& romPath, std::function<void(const Frontend::SaveAnswer& answer)> picked);
+// the running game's save can't get to its folder, until [isWaiting] says it's there
+constexpr const char* SAVE_WAITS_ID = "save-waits";
+std::unique_ptr<Screen> MakeSaveWaits(const std::string& save, std::function<bool()> isWaiting);
+// a start that takes long, as the folder of the game's save doesn't answer yet; [cancel] ends it
+constexpr const char* SAVE_SEARCH_ID = "save-search";
+std::unique_ptr<Screen> MakeSaveSearchScreen(std::function<void()> cancel);
 // the box over the menus while [name], a zip or 7z, is unpacked to be played; [cancel] has to close it, as does whoever opened it once it's done
 constexpr const char* UNPACKING_ID = "unpacking";
 std::unique_ptr<Screen> MakeUnpackingScreen(const std::string& name, std::function<void()> cancel);

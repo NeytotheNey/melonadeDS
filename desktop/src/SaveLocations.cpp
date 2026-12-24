@@ -14,9 +14,11 @@
 #include <chrono>
 #include <cstdio>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 #include <utility>
 
+#include "FileUtil.h"
 #include "Settings.h"
 
 namespace fs = std::filesystem;
@@ -109,6 +111,89 @@ bool MakeFolder(const fs::path& folder)
     std::error_code error;
     fs::create_directories(folder, error);
     return IsFolder(folder);
+}
+
+std::optional<std::string> Read(const fs::path& file)
+{
+    // larger than any cart's save memory
+    constexpr uint64_t MAX_BYTES = 64 * 1024 * 1024;
+    std::optional<uint64_t> size = IsFile(file) ? SizeOf(file) : std::nullopt;
+    if (!size || *size > MAX_BYTES)
+        return std::nullopt;
+    std::ifstream in(file, std::ios::binary);
+    std::string data((std::istreambuf_iterator<char>(in)), {});
+    return in.is_open() && data.size() == *size ? std::optional(std::move(data)) : std::nullopt;
+}
+
+bool IsWritable(const fs::path& file)
+{
+    return std::ofstream(file, std::ios::binary | std::ios::app).is_open();
+}
+
+bool Replace(const fs::path& file, const std::string& data)
+{
+    std::error_code error;
+    fs::path temp = file;
+    temp += ".tmp";
+    {
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        out.write(data.data(), (std::streamsize)data.size());
+        // the last of it is only written when the file closes
+        out.close();
+        if (out.fail())
+        {
+            fs::remove(temp, error);
+            return false;
+        }
+    }
+    fs::file_status old = fs::status(file, error);
+    if (!error && fs::exists(old))
+        fs::permissions(temp, old.permissions(), error); // (some drives have none to set)
+    error.clear();
+    if (FlushToDisk(temp) == FlushResult::Done)
+        fs::rename(temp, file, error);
+    else
+        error = std::make_error_code(std::errc::io_error);
+    if (error)
+    {
+        std::error_code ignored;
+        fs::remove(temp, ignored);
+        return false;
+    }
+    (void)FlushToDisk(file.has_parent_path() ? file.parent_path() : "."); // (the new file is in place either way)
+    return true;
+}
+
+bool WriteInPlace(const fs::path& file, const std::string& data)
+{
+    {
+        // without cutting the file off first, so a full disk has room for it
+        std::fstream out(file, std::ios::binary | std::ios::in | std::ios::out);
+        out.write(data.data(), (std::streamsize)data.size());
+        out.close();
+        if (out.fail())
+            return false;
+    }
+    std::error_code error;
+    if (SizeOf(file) != data.size())
+        fs::resize_file(file, data.size(), error);
+    return !error && FlushToDisk(file) == FlushResult::Done && Read(file) == data;
+}
+
+void Remove(const fs::path& file)
+{
+    std::error_code error;
+    // (one that isn't there is no error)
+    if (!fs::remove(file, error) && error)
+        fprintf(stderr, "saves: can't delete %s\n", PathToUtf8(file).c_str());
+}
+
+void RemoveFolder(const fs::path& folder)
+{
+    std::error_code error;
+    fs::remove_all(folder, error);
+    if (error)
+        fprintf(stderr, "saves: can't delete %s\n", PathToUtf8(folder).c_str());
 }
 
 std::string DriveOf(const std::string& windowsPath)

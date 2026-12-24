@@ -10,6 +10,7 @@
 #include "SaveBackups.h"
 #include "SaveSlots.h"
 #include "Settings.h"
+#include "WorkingSave.h"
 
 namespace fs = std::filesystem;
 
@@ -19,8 +20,6 @@ namespace Frontend
 namespace
 {
 
-// larger than any cart's save memory
-constexpr uintmax_t MAX_SAVE_BYTES = 64 * 1024 * 1024;
 constexpr const char* ROM_EXTENSIONS[] = {".nds", ".dsi", ".ids", ".zip", ".7z"};
 
 constexpr const char* BESIDE_PROBLEM = "The ROM's folder can't be listed, so the game's save can't be looked for there.";
@@ -43,16 +42,11 @@ struct Spot
 {
     SaveFolder Folder;
     SavePlace Where;
+    // file names in it that are looked at whatever is there: the save used last, and one that waits to get there
+    std::vector<std::string> Names;
+    // only there for this game, if that turns out to be the ROM from before it was moved
+    std::string Rom;
 };
-
-uint64_t HashOf(const std::string& data)
-{
-    // FNV-1a, to tell equal saves from different ones
-    uint64_t hash = 14695981039346656037ull;
-    for (unsigned char c : data)
-        hash = (hash ^ c) * 1099511628211ull;
-    return hash;
-}
 
 // What's at [file]; a link to nothing, a folder and a file that can't be read whole are Unreachable, as a save may be behind them.
 FoundSave LookAt(const fs::path& file)
@@ -63,20 +57,12 @@ FoundSave LookAt(const fs::path& file)
         return save;
     save.State = SaveState::Unreachable;
     save.Problem = "The game's save is there but can't be read, so the game isn't started without it.";
-    std::optional<uint64_t> size = SaveFiles::IsFile(file) ? SaveFiles::SizeOf(file) : std::nullopt;
-    if (!size || *size > MAX_SAVE_BYTES)
+    std::optional<std::string> data = SaveFiles::Read(file);
+    if (!data)
         return save;
-    if (*size > 0)
-    {
-        std::ifstream in(file, std::ios::binary);
-        std::string data((std::istreambuf_iterator<char>(in)), {});
-        if (data.size() != *size)
-            return save;
-        save.Hash = HashOf(data);
-    }
     save.Problem.clear();
-    save.State = *size > 0 ? SaveState::Data : SaveState::Empty;
-    save.Size = *size;
+    save.State = data->empty() ? SaveState::Empty : SaveState::Data;
+    save.Content = ContentOf(*data);
     save.Time = SaveFiles::TimeOf(file);
     return save;
 }
@@ -128,11 +114,16 @@ FolderFindings LookInFolder(const Spot& spot, const fs::path& rom)
     found.Real = SaveFiles::RealPath(spot.Folder.Path);
     const std::string name = PathToUtf8(rom.stem()) + ".sav";
     std::vector<fs::path> files = {spot.Folder.Path / PathFromUtf8(name)};
+    for (const std::string& known : spot.Names)
+    {
+        if (known != name)
+            files.push_back(spot.Folder.Path / PathFromUtf8(known));
+    }
     std::vector<std::string> otherRoms;
     for (fs::directory_iterator it(spot.Folder.Path, error), end; !error && it != end; it.increment(error))
     {
         std::string other = PathToUtf8(it->path().filename());
-        if (other != name && EqualsIgnoringCase(other, name))
+        if (other != name && EqualsIgnoringCase(other, name) && !std::count(spot.Names.begin(), spot.Names.end(), other))
             files.push_back(it->path());
         if (isBeside && it->path().filename() != rom.filename() && IsRomName(PathToUtf8(it->path().extension())))
             otherRoms.push_back(PathToUtf8(it->path().stem()));
@@ -148,6 +139,7 @@ FolderFindings LookInFolder(const Spot& spot, const fs::path& rom)
         FoundSave save = LookAt(file);
         save.Where = spot.Where;
         save.IsOtherSpelling = &file != &files[0];
+        const bool isKnown = std::count(spot.Names.begin(), spot.Names.end(), PathToUtf8(file.filename())) > 0;
         // beside its ROMs, a save with the capitals of another one is that one's
         bool isAnothers = save.IsOtherSpelling && std::count(otherRoms.begin(), otherRoms.end(), PathToUtf8(file.stem()));
         std::string realText = SaveFiles::RealPath(file);
@@ -156,7 +148,7 @@ FolderFindings LookInFolder(const Spot& spot, const fs::path& rom)
         // a drive that ignores case lists the one file under its own name
         bool isListed = std::count(found.RealFiles.begin(), found.RealFiles.end(), realText)
             || (save.IsOtherSpelling && SaveFiles::IsSameFile(file, files[0]));
-        if (save.IsOtherSpelling && (save.State != SaveState::Data || isAnothers || isListed))
+        if (save.IsOtherSpelling && !isKnown && (save.State != SaveState::Data || isAnothers || isListed))
             continue;
         if (save.State != SaveState::Data)
         {
@@ -185,22 +177,34 @@ fs::path RomFolderOf(const fs::path& rom)
 std::vector<Spot> SpotsOf(const SaveQuery& query)
 {
     const SaveSettings& settings = query.Settings;
-    std::vector<Spot> spots = {{{RomFolderOf(query.Rom), ""}, SavePlace::Beside}};
+    std::vector<Spot> spots = {{{RomFolderOf(query.Rom), ""}, SavePlace::Beside, {}, ""}};
     if (!settings.Folder.Path.empty())
-        spots.insert(settings.IsBesideRom ? spots.end() : spots.begin(), {settings.Folder, SavePlace::SaveFolder});
-    auto add = [&](const SaveFolder& folder, SavePlace where)
+        spots.insert(settings.IsBesideRom ? spots.end() : spots.begin(), {settings.Folder, SavePlace::SaveFolder, {}, ""});
+    auto add = [&](const SaveFolder& folder, const std::string& name, const std::string& rom)
     {
-        if (std::none_of(spots.begin(), spots.end(), [&](const Spot& spot) { return IsSameFolder(spot.Folder, folder); }))
-            spots.push_back({folder, where});
+        auto known = std::find_if(spots.begin(), spots.end(), [&](const Spot& spot) { return spot.Rom.empty() && IsSameFolder(spot.Folder, folder); });
+        if (known == spots.end())
+            known = spots.insert(spots.end(), {folder, SavePlace::Earlier, {}, rom});
+        if (!name.empty())
+            known->Names.push_back(name);
     };
     for (const SaveFolder& earlier : settings.Earlier)
-        add(earlier, SavePlace::Earlier);
-    std::error_code error;
-    for (fs::directory_iterator it(KeptSavesFolder(query.ProfileDir), error), end; !error && it != end; it.increment(error))
-        add({it->path(), ""}, SavePlace::Kept);
-    // the save used last, should its folder have left the settings
-    if (query.Own && !query.Own->Used.File.empty())
-        add({PathFromUtf8(query.Own->Used.File).parent_path(), query.Own->Used.Place}, SavePlace::Earlier);
+        add(earlier, "", "");
+    // the save used last and the ones that wait, should their folder have left the settings
+    auto addSave = [&](const SaveId& save, const std::string& rom)
+    {
+        fs::path file = PathFromUtf8(save.File);
+        add({file.parent_path(), save.Place}, PathToUtf8(file.filename()), rom);
+    };
+    if (query.Own)
+        addSave(query.Own->Used, "");
+    for (const WaitingSave& waiting : query.Waiting)
+        addSave(waiting.Target, "");
+    for (const SaveQuery::Namesake& other : query.Namesakes)
+    {
+        if (!query.Own && other.Record)
+            addSave(other.Record->Used, other.Rom);
+    }
     return spots;
 }
 
@@ -210,12 +214,12 @@ FolderProbe::Job LookForNamesake(const SaveQuery::Namesake& other, const fs::pat
     return {PathToUtf8(file.parent_path()), [file, rom, other]() -> std::any
     {
         if (!SaveFiles::IsNothing(file))
-            return std::optional(SaveFiles::IsSameFile(file, rom) ? OtherGame::Status::Moved : OtherGame::Status::There);
+            return std::any(SaveFiles::IsSameFile(file, rom) ? OtherGame::Status::Moved : OtherGame::Status::There);
         if (IsOnMissingDrive(file))
-            return std::optional(OtherGame::Status::There);
+            return std::any(OtherGame::Status::There);
         // the ROM's own file from before it was moved or renamed
         bool isThisOne = other.RomSize > 0 && SaveFiles::SizeOf(rom) == other.RomSize && SaveFiles::TimeOf(rom) == other.RomTime;
-        return std::optional(isThisOne ? OtherGame::Status::Moved : OtherGame::Status::Gone);
+        return std::any(isThisOne ? OtherGame::Status::Moved : OtherGame::Status::Gone);
     }};
 }
 
@@ -224,20 +228,33 @@ void AddFindings(SaveSearch& search, const Spot& spot, const FolderFindings& fou
 {
     if (!found.Problem.empty())
     {
-        FoundSave save;
-        fs::path name = rom.stem();
-        name += ".sav";
-        save.Id = {PathToUtf8(spot.Folder.Path / name), spot.Folder.Place};
-        save.Where = spot.Where;
-        save.State = SaveState::Unreachable;
-        save.Problem = found.Problem;
-        search.Saves.push_back(std::move(save));
+        std::vector<std::string> names = {PathToUtf8(rom.stem()) + ".sav"};
+        for (const std::string& known : spot.Names)
+        {
+            if (known != names[0])
+                names.push_back(known);
+        }
+        for (const std::string& name : names)
+        {
+            FoundSave save;
+            save.Id = {PathToUtf8(spot.Folder.Path / PathFromUtf8(name)), spot.Folder.Place};
+            save.Where = spot.Where;
+            save.State = SaveState::Unreachable;
+            save.Problem = found.Problem;
+            save.IsOtherSpelling = name != names[0];
+            search.Saves.push_back(std::move(save));
+            seen.push_back("");
+        }
         return;
     }
     for (size_t i = 0; i < found.Saves.size(); i++)
     {
-        if (std::count(seen.begin(), seen.end(), found.RealFiles[i]))
+        auto known = std::find(seen.begin(), seen.end(), found.RealFiles[i]);
+        if (known != seen.end())
+        {
+            search.Saves[(size_t)(known - seen.begin())].Aliases.push_back({found.Saves[i].Id.File, found.Place});
             continue;
+        }
         seen.push_back(found.RealFiles[i]);
         FoundSave save = found.Saves[i];
         // the ROM's own folder and the app's need no check of their drive
@@ -254,8 +271,6 @@ void AddStates(SaveSearch& search, const SaveQuery& query, const std::vector<Spo
     std::vector<FoundStates> states;
     for (size_t i = 0; i < spots.size(); i++)
     {
-        if (spots[i].Where == SavePlace::Kept)
-            continue;
         states.push_back({spots[i].Folder.Path, spots[i].Where == SavePlace::Beside ? "" : found[i].Place, spots[i].Where == SavePlace::Beside,
             spots[i].Where == SavePlace::SaveFolder, found[i].Problem.empty(), found[i].HasStates});
     }
@@ -278,32 +293,17 @@ void AddStates(SaveSearch& search, const SaveQuery& query, const std::vector<Spo
 
 }
 
-bool HasSaveFolders(const SaveSettings& settings, const fs::path& profileDir)
+bool IsTouched(const SaveQuery& query)
 {
-    return !settings.Folder.Path.empty() || !settings.Earlier.empty() || SaveFiles::IsFolder(KeptSavesFolder(profileDir));
+    return !query.Settings.Folder.Path.empty() || !query.Settings.Earlier.empty() || query.Own || !query.Waiting.empty();
 }
 
-fs::path KeptSavesFolder(const fs::path& profileDir)
-{
-    return profileDir / "kept-saves";
-}
-
-fs::path KeptSaveFile(const fs::path& profileDir, const fs::path& save, const BackupTime& now)
-{
-    // "Game.20261224-150405"
-    std::string name = BackupName(PathToUtf8(save.stem()), now);
-    name.resize(name.size() - std::string_view(".bak").size());
-    fs::path folder = KeptSavesFolder(profileDir) / PathFromUtf8(name);
-    for (int i = 2; !SaveFiles::IsNothing(folder); i++)
-        folder = KeptSavesFolder(profileDir) / PathFromUtf8(name + "-" + std::to_string(i));
-    return folder / save.filename();
-}
-
-SaveSearch SearchSaves(const SaveQuery& query, FolderProbe& probe, std::chrono::milliseconds limit)
+SaveSearch SearchSaves(const SaveQuery& query, FolderProbe& probe, const SearchWait& wait)
 {
     SaveSearch search;
     search.Rom = PathToUtf8(query.Rom);
-    search.IsTouched = HasSaveFolders(query.Settings, query.ProfileDir);
+    search.IsTouched = IsTouched(query);
+    search.Waiting = query.Waiting;
     std::vector<Spot> spots = SpotsOf(query);
     if (!search.IsTouched)
     {
@@ -325,7 +325,25 @@ SaveSearch SearchSaves(const SaveQuery& query, FolderProbe& probe, std::chrono::
         for (const SaveQuery::Namesake& other : query.Namesakes)
             jobs.push_back(LookForNamesake(other, query.Rom));
     }
-    std::vector<std::any> answers = jobs.empty() ? std::vector<std::any>() : probe.Run(jobs, limit);
+    // on for a folder that a save has to be in, and for any while no save was found
+    FolderProbe::Patience patience;
+    patience.OnSlow = wait.OnSlow;
+    patience.IsCancelled = wait.IsCancelled;
+    patience.NeedsMore = [&](const std::vector<std::any>& results)
+    {
+        bool hasData = false, isMissing = false, isNeeded = false;
+        for (size_t i = 0; i < folders; i++)
+        {
+            const FolderFindings* findings = std::any_cast<FolderFindings>(&results[i]);
+            hasData = hasData || (findings && std::any_of(findings->Saves.begin(), findings->Saves.end(),
+                [](const FoundSave& save) { return save.State == SaveState::Data; }));
+            const bool isOwn = spots[i].Rom.empty() && (i == 0 || spots[i].Where == SavePlace::Beside || !spots[i].Names.empty());
+            isMissing = isMissing || !findings;
+            isNeeded = isNeeded || (!findings && isOwn);
+        }
+        return isNeeded || (isMissing && !hasData);
+    };
+    std::vector<std::any> answers = jobs.empty() ? std::vector<std::any>() : probe.Run(jobs, patience);
 
     std::vector<FolderFindings> found(spots.size());
     if (!search.IsTouched && query.Settings.States == SaveSettings::StateLocation::Internal)
@@ -341,8 +359,23 @@ SaveSearch SearchSaves(const SaveQuery& query, FolderProbe& probe, std::chrono::
     // the ROM's own folder as the save folder is the same as none
     if (search.IsTouched && spots[0].Where == SavePlace::SaveFolder && found[0].Problem.empty() && found[0].Real == found[1].Real)
     {
-        spots.erase(spots.begin());
-        found.erase(found.begin());
+        // last, so its saves only name the ones beside the ROM once more
+        std::rotate(spots.begin(), spots.begin() + 1, spots.end());
+        std::rotate(found.begin(), found.begin() + 1, found.end());
+    }
+    for (size_t i = folders; i < answers.size(); i++)
+    {
+        const SaveQuery::Namesake& other = query.Namesakes[i - folders];
+        const auto* state = std::any_cast<OtherGame::Status>(&answers[i]);
+        search.Others.push_back({other.Rom, state ? *state : OtherGame::Status::Unknown, other.Record});
+    }
+    for (size_t i = spots.size(); i-- > 0;)
+    {
+        auto isMoved = [&](const OtherGame& other) { return other.Rom == spots[i].Rom && other.State == OtherGame::Status::Moved; };
+        if (spots[i].Rom.empty() || std::any_of(search.Others.begin(), search.Others.end(), isMoved))
+            continue;
+        spots.erase(spots.begin() + (std::ptrdiff_t)i);
+        found.erase(found.begin() + (std::ptrdiff_t)i);
     }
     std::vector<std::string> seen;
     for (size_t i = 0; search.IsTouched && i < spots.size(); i++)
@@ -353,13 +386,6 @@ SaveSearch SearchSaves(const SaveQuery& query, FolderProbe& probe, std::chrono::
             search.RomSize = found[i].RomSize;
             search.RomTime = found[i].RomTime;
         }
-    }
-    // a game that doesn't answer may well be there
-    for (size_t i = folders; i < answers.size(); i++)
-    {
-        const SaveQuery::Namesake& other = query.Namesakes[i - folders];
-        const auto* state = std::any_cast<std::optional<OtherGame::Status>>(&answers[i]);
-        search.Others.push_back({other.Rom, state ? state->value_or(OtherGame::Status::There) : OtherGame::Status::There, other.Record});
     }
     AddStates(search, query, spots, found);
     return search;

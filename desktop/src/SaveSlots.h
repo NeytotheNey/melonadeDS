@@ -29,6 +29,9 @@ public:
     void SetGame(const std::filesystem::path& rom, const std::filesystem::path& stateDir, const std::filesystem::path& profileDir,
         const std::vector<std::filesystem::path>& others = {});
     void Clear() { Rom.clear(); }
+    // UI thread: the states in [folder] aren't looked at while it's away
+    void SetAway(const std::filesystem::path& folder, bool isAway);
+    bool IsAway(int slot) const { return PlaceOf(slot).Away; }
     bool HasGame() const { return !Rom.empty(); }
 
     // [rom]'s "Pokemon Platinum.ml3"
@@ -52,7 +55,11 @@ public:
 
 private:
     // a folder of states, and the one with the pictures of the states in it
-    struct Place { std::filesystem::path Dir, ShotDir; };
+    struct Place
+    {
+        std::filesystem::path Dir, ShotDir;
+        bool Away = false;
+    };
     const Place& PlaceOf(int slot) const;
 
     std::filesystem::path Rom;

@@ -280,12 +280,13 @@ void GameSession::BackUpAfterStateLoad(MelonDSAndroid::MelonInstance& instance)
     if (instance.isNdsSavePending())
         fprintf(stderr, "save backup: none after this state load, as the save is still to be written\n");
     else
-        (void)Backups.BackUp(PathFromUtf8(RunningSave), KeptOnStateLoad);
+        (void)Backups.BackUp(PathFromUtf8(PlayedSave), KeptOnStateLoad);
 }
 
 void GameSession::ApplySaveBackupSettings()
 {
     KeptOnStateLoad = SaveBackupsToKeep();
+    RunningKeeper.SetKeep(KeptOnStateLoad);
     BacksUpOnStateLoad = settings.GetBool("save_backup_on_state_load", true);
 }
 
@@ -299,16 +300,17 @@ bool GameSession::HasOwnSaveFolder() const
     return settings.IsOverridden("sram_dir") || settings.IsOverridden("use_rom_dir");
 }
 
-bool GameSession::HasUntouchedSaves() const
-{
-    return !HasSaveFolders(SaveSettings::Read(settings), profileDir);
-}
-
 std::map<std::string, SaveRecord> GameSession::SaveRecords() const
 {
     std::map<std::string, SaveRecord> records;
-    if (!library.Database().LoadSaveRecords(records))
-        fprintf(stderr, "saves: which save each game used last can't be read\n");
+    if (library.Database().IsOpen() && !library.Database().LoadSaveRecords(records))
+    {
+        // a new table from the next store on, or every start would ask again
+        records.clear();
+        bool isAside = library.Database().SetSaveRecordsAside();
+        HasLostRecords = true;
+        fprintf(stderr, "saves: which save each game used last can't be read%s\n", isAside ? ", so it starts over" : "");
+    }
     for (const auto& [path, record] : UnstoredRecords)
         records[path] = record;
     return records;
@@ -316,7 +318,6 @@ std::map<std::string, SaveRecord> GameSession::SaveRecords() const
 
 void GameSession::StoreRecord(const std::string& path, const SaveRecord& record)
 {
-    RunningRecord = record;
     if (library.Database().StoreSaveRecord(path, record))
         UnstoredRecords.erase(path);
     else
@@ -345,8 +346,6 @@ SaveQuery GameSession::SaveQueryOf(const std::string& path) const
 {
     SaveQuery query;
     const std::string own = Library::NormalizePath(path);
-    // with a save folder the save's whole path is remembered
-    query.Rom = PathFromUtf8(HasUntouchedSaves() ? path : own);
     query.ProfileDir = profileDir;
     query.Settings = SaveSettings::Read(settings);
     std::map<std::string, SaveQuery::Namesake> games;
@@ -363,19 +362,18 @@ SaveQuery GameSession::SaveQueryOf(const std::string& path) const
         if (SharesSaveName(recent, own))
             games.try_emplace(recent, SaveQuery::Namesake {recent, 0, 0, std::nullopt});
     }
-    if (!HasUntouchedSaves())
+    for (const auto& [rom, record] : SaveRecords())
     {
-        for (const auto& [rom, record] : SaveRecords())
-        {
-            if (rom == own && !HasOwnSaveFolder())
-                query.Own = record;
-            if (SharesSaveName(rom, own) || SharesSaveName(record.Used.File, own))
-                games[rom] = {rom, record.RomSize, record.RomTime, record};
-        }
+        if (rom == own && !HasOwnSaveFolder())
+            query.Own = record;
+        if (SharesSaveName(rom, own) || SharesSaveName(record.Used.File, own))
+            games[rom] = {rom, record.RomSize, record.RomTime, record};
     }
     games.erase(own);
     for (auto& [rom, game] : games)
         query.Namesakes.push_back(std::move(game));
+    // with a save folder the save's whole path is remembered
+    query.Rom = PathFromUtf8(IsTouched(query) || !WorkingSave::FoldersIn(profileDir).empty() ? own : path);
     return query;
 }
 
@@ -407,31 +405,8 @@ std::function<std::optional<fs::path>()> GameSession::BackedUpSaveFinder(const s
     };
 }
 
-void GameSession::FindSaves(const std::string& path, std::function<void(std::shared_ptr<const SaveSearch> search)> found)
+StartRequest GameSession::RequestFor(const std::string& path, bool commandLine) const
 {
-    if (HasUntouchedSaves())
-    {
-        found(nullptr);
-        return;
-    }
-    // (the threads in the folders are the probe's own; this one waits for them for the limit at most)
-    Backups.Run([this, query = SaveQueryOf(path), probe = Probe, found = std::move(found)]() mutable
-    {
-        auto search = std::make_shared<const SaveSearch>(SearchSaves(query, probe));
-        messenger.Post([search, found = std::move(found)] { found(search); });
-    });
-}
-
-bool GameSession::IsSaveRestoring(const std::string& path)
-{
-    fs::path beside = PathFromUtf8(path).replace_extension(".sav");
-    return RestoringGame == Library::NormalizePath(path) || Backups.IsRestoring(temporaryProfile ? TestSaveOf(path) : beside);
-}
-
-bool GameSession::Plan(const std::string& path, bool commandLine, const StartInput& input)
-{
-    const SaveQuery query = SaveQueryOf(path);
-    std::shared_ptr<const SaveSearch> search = input.Search ? input.Search : std::make_shared<const SaveSearch>(SearchSaves(query, Probe));
     StartRequest request;
     if (commandLine)
     {
@@ -443,64 +418,103 @@ bool GameSession::Plan(const std::string& path, bool commandLine, const StartInp
         request.TestSave = TestSaveOf(path);
         request.TestStates = profileDir / "states";
     }
-    Starting = PlanStart(*search, query.Own, input.Answer, request);
-    const SaveDecision& decision = Starting.Save;
+    return request;
+}
+
+StartFiles GameSession::PrepareNow(const std::string& path, bool commandLine, const std::optional<SaveAnswer>& answer)
+{
+    StartOptions options {settings.GetBool("save_backup_on_game_start", true), SaveBackupsToKeep()};
+    return PrepareStart(SaveQueryOf(path), RequestFor(path, commandLine), answer, options, Probe);
+}
+
+void GameSession::PrepareBoot(const std::string& path, bool commandLine, const std::optional<SaveAnswer>& answer, SearchWait wait,
+    std::function<void(std::shared_ptr<StartFiles> files)> found)
+{
+    SaveQuery query = SaveQueryOf(path);
+    if (!IsTouched(query) && WorkingSave::FoldersIn(profileDir).empty())
+    {
+        found(nullptr);
+        return;
+    }
+    if (IsSaveRestoring(path))
+    {
+        // Boot says so
+        found(nullptr);
+        return;
+    }
+    StartingGame = Library::NormalizePath(path);
+    StartOptions options {settings.GetBool("save_backup_on_game_start", true), SaveBackupsToKeep()};
+    // (the threads in the folders are the probe's own; this one waits for them, and not longer than the limits)
+    Backups.Run([this, query = std::move(query), request = RequestFor(path, commandLine), answer, options, probe = Probe, wait, found = std::move(found)]() mutable
+    {
+        auto files = std::make_shared<StartFiles>(PrepareStart(std::move(query), request, answer, options, probe, wait));
+        messenger.Post([this, files, found = std::move(found)]
+        {
+            StartingGame.clear();
+            found(files);
+        });
+    });
+}
+
+bool GameSession::IsSaveRestoring(const std::string& path)
+{
+    fs::path beside = PathFromUtf8(path).replace_extension(".sav");
+    return RestoringGame == Library::NormalizePath(path) || Backups.IsRestoring(temporaryProfile ? TestSaveOf(path) : beside);
+}
+
+bool GameSession::Accept(const std::shared_ptr<StartFiles>& files)
+{
+    const SaveDecision& decision = files->Plan.Save;
     if (decision.What == SaveDecision::Kind::Use)
         return true;
     BootError = decision.Error;
     if (decision.What == SaveDecision::Kind::Ask)
-        Question = SaveQuestion {search, decision};
+        Question = files;
     std::string error = BootError;
     std::replace(error.begin(), error.end(), '\n', ' ');
     fprintf(stderr, "saves: the game isn't started: %s (%s)\n", error.c_str(), decision.Log.c_str());
     return false;
 }
 
-bool GameSession::IsProgressAtRisk() const
-{
-    return IsSaveFolderLost() && Emu->isNdsSavePending();
-}
-
-void GameSession::WatchSave(int64_t nowMs)
+void GameSession::KeepSave(int64_t nowMs)
 {
     if (!Emu)
         return;
-    SaveWatch::Event event = SaveFolderWatch.Update(Probe, nowMs);
-    if (event == SaveWatch::Event::Lost)
-        fprintf(stderr, "saves: the folder of %s is gone; what the game saves waits in memory\n", RunningSave.c_str());
-    // again now and then, as waking up from sleep lets the writes go
-    if (SaveFolderWatch.IsLost() && (event == SaveWatch::Event::Lost || nowMs - HeldAt >= SaveWatch::INTERVAL_MS / 2))
-    {
-        HeldAt = nowMs;
-        Emu->setSavesHeld(true);
-    }
-    if (event == SaveWatch::Event::Back)
-    {
-        Emu->setSavesHeld(false);
-        printf("saves: the folder of %s is back\n", RunningSave.c_str());
-    }
-    if (event == SaveWatch::Event::Lost || event == SaveWatch::Event::Back)
-        OnSaveFolder(event == SaveWatch::Event::Lost);
-    if (event == SaveWatch::Event::FirstData && RunningRecord)
-    {
-        SaveRecord record = *RunningRecord;
-        record.HadData = true;
-        record.Known.push_back(record.Used);
-        StoreRecord(Library::NormalizePath(RomPath), record);
-    }
+    RunningKeeper.Update(Probe, nowMs, Emu->isNdsSavePending());
+    StatesWatch.Update(Probe, nowMs);
+    const SaveKeeper::Trouble trouble = RunningKeeper.State();
+    if (RunningKeeper.IsActive())
+        Slots.SetAway(PathFromUtf8(RunningSave).parent_path(), trouble == SaveKeeper::Trouble::Away);
+    if (!StatesFolder.Path.empty())
+        Slots.SetAway(StatesFolder.Path, StatesWatch.IsAway());
+    if (trouble == ToldTrouble)
+        return;
+    const char* const texts[] = {"is in its folder again", "waits: its folder can't be reached", "waits: it can't be written", "waits: something else changed the file"};
+    printf("saves: the save for %s %s\n", RunningSave.c_str(), texts[(int)trouble]);
+    ToldTrouble = trouble;
+    OnSaveTrouble(trouble);
 }
 
-void GameSession::KeepSave(std::function<void(bool isKept)> done)
+void GameSession::FinishSave()
 {
-    fs::path file = KeptSaveFile(profileDir, PathFromUtf8(RunningSave), LocalBackupTime());
-    emuThread.Post([this, file, done = std::move(done)](MelonDSAndroid::MelonInstance& instance)
+    if (!RunningKeeper.IsActive())
+        return;
+    SaveKeeper::Ending ending = RunningKeeper.End(Probe, std::chrono::seconds(2));
+    if (ending.IsWaiting)
     {
-        const u8* save = instance.getNds()->GetNDSSave();
-        u32 size = instance.getNds()->GetNDSSaveLength();
-        bool isKept = save && size > 0 && WriteFileAtomically(file, save, size, ".tmp", true);
-        fprintf(stderr, "saves: %s %s\n", isKept ? "a copy is kept in" : "no copy can be kept in", PathToUtf8(file).c_str());
-        messenger.Post([done, isKept] { done(isKept); });
-    });
+        const std::string folder = PathToUtf8(PathFromUtf8(RunningSave).parent_path());
+        printf("saves: the save of %s waits in the profile for %s\n", RomPath.c_str(), folder.c_str());
+        OnSaveNotice("The save of " + PathToUtf8(PathFromUtf8(RomPath).stem()) + " waits for its folder: Settings > Saves");
+    }
+    if (!RunningRecord)
+        return;
+    SaveRecord record = std::move(*RunningRecord);
+    RunningRecord.reset();
+    record.Left = ending.Left;
+    record.HadData = record.HadData || ending.IsWaiting || ending.Left.Size > 0;
+    std::erase_if(record.Known, [&](const KnownSave& known) { return known.Id.Is(record.Used); });
+    record.Known.push_back({record.Used, record.Left});
+    StoreRecord(Library::NormalizePath(RomPath), record);
 }
 
 bool GameSession::HardcoreNow()
@@ -658,7 +672,7 @@ void GameSession::Stop()
     }
     emuThread.Stop();
     Emu = nullptr;
-    SaveFolderWatch.End();
+    FinishSave();
     Backups.MarkStopped();
     // the achievements' game unloaded, now that no frame can run
     achievements.EndSession();
@@ -690,7 +704,7 @@ void GameSession::Stop()
 #endif
 }
 
-bool GameSession::Boot(const std::string& path, bool commandLine, std::string romFile, StartInput input)
+bool GameSession::Boot(const std::string& path, bool commandLine, std::string romFile, std::shared_ptr<StartFiles> files)
 {
     // before the game that runs now is stopped for nothing
     Question.reset();
@@ -699,20 +713,28 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
         BootError = RESTORING_TEXT;
         return false;
     }
-    if (!Plan(path, commandLine, input))
+    if (!files)
+        files = std::make_shared<StartFiles>(PrepareNow(path, commandLine, std::nullopt));
+    if (!Accept(files))
         return false;
-    const bool wasRunning = Emu != nullptr;
-    Stop();
+    if (Emu)
+    {
+        // the game that runs until now may still write its save
+        files.reset();
+        Stop();
+        files = std::make_shared<StartFiles>(PrepareNow(path, commandLine, std::nullopt));
+        if (!Accept(files))
+            return false;
+    }
+    Starting = std::move(files);
     BootError.clear();
-    // the game that ran until now may have written its save since
-    if (wasRunning && !Plan(path, commandLine, {nullptr, input.Answer}))
-        return false;
     if (romFile.empty())
     {
         std::string error;
         romFile = library.PrepareNow(path, error);
         if (romFile.empty())
         {
+            Starting.reset();
             fprintf(stderr, "can't open %s: %s\n", path.c_str(), error.c_str());
             return false;
         }
@@ -744,6 +766,8 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     // from here a failed boot undoes the game's layout and camera, as a stop does
     auto bootFailed = [&]
     {
+        // its working copy goes with it
+        Starting.reset();
         BootHardcore = IsRewindHeld = false;
         ResetGameView();
         return false;
@@ -763,10 +787,11 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
         std::make_shared<Net>(), std::make_unique<MelonDSAndroid::ScreenshotRenderer>(ScreenshotBuffer.data()), opts.ConsoleType);
     instance->setDebugOverrides(ApplySwitches(opts, *instance->getNds()));
 
-    if (!LoadCartAndSave(*instance, path, romFile, commandLine))
+    if (!LoadCartAndSave(*instance, path, romFile))
         return bootFailed();
     LoadGbaSlot(*instance, game, commandLine);
     StartSession(std::move(instance), path, romFile, commandLine, identity.RaHash);
+    Starting.reset();
     return true;
 }
 
@@ -866,68 +891,90 @@ RomConfig::GbaSlot GameSession::GbaSlotOf(const RomConfig& game, bool commandLin
     return opts.GbaRomPath == "rumble" ? RomConfig::GbaSlot::RumblePak : RomConfig::GbaSlot::GbaRom;
 }
 
-bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const std::string& path, const std::string& romFile, bool commandLine)
+bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const std::string& path, const std::string& romFile)
 {
-    const SaveDecision& decision = Starting.Save;
-    std::string savePath = PathToUtf8(Starting.File);
+    const StartPlan& plan = Starting->Plan;
+    std::shared_ptr<WorkingSave> working = Starting->Working;
+    const std::string savePath = PathToUtf8(plan.File), playedPath = working ? PathToUtf8(working->PlayFile()) : savePath;
     // Test runs copy the save into the temp profile so they never write a real save.
-    if (!Starting.CopyFrom.empty())
+    if (!plan.CopyFrom.empty())
     {
         std::error_code saveError;
-        (void)SaveFiles::MakeFolder(Starting.File.parent_path()); // (the copy or the start fails without it, and says so)
-        if (!fs::exists(Starting.File, saveError) && fs::exists(Starting.CopyFrom, saveError)
-            && !fs::copy_file(Starting.CopyFrom, Starting.File, saveError))
-            fprintf(stderr, "saves: %s can't be copied for this run\n", PathToUtf8(Starting.CopyFrom).c_str());
+        (void)SaveFiles::MakeFolder(plan.File.parent_path()); // (the copy or the start fails without it, and says so)
+        if (!fs::exists(plan.File, saveError) && fs::exists(plan.CopyFrom, saveError) && !fs::copy_file(plan.CopyFrom, plan.File, saveError))
+            fprintf(stderr, "saves: %s can't be copied for this run\n", PathToUtf8(plan.CopyFrom).c_str());
     }
-    // from here a restore of this save is refused
-    if (!Backups.MarkRunning(PathFromUtf8(savePath)))
+    // from here a restore of this save is refused (with a working copy, one of any save of this game)
+    if (!working && !Backups.MarkRunning(PathFromUtf8(savePath)))
     {
         BootError = RESTORING_TEXT;
         return false;
     }
     RunningSave = savePath;
-    if (!decision.Log.empty())
-        printf("saves: %s\n", decision.Log.c_str());
-    if (!Starting.States.Log.empty())
-        printf("save states: %s\n", Starting.States.Log.c_str());
+    PlayedSave = playedPath;
+    if (!plan.Save.Log.empty())
+        printf("saves: %s\n", plan.Save.Log.c_str());
+    if (!plan.States.Log.empty())
+        printf("save states: %s\n", plan.States.Log.c_str());
     ApplySaveBackupSettings();
     // before the core has the .sav, so nothing writes it: the last game's writer ended with it
-    if (settings.GetBool("save_backup_on_game_start", true))
+    if (!working && settings.GetBool("save_backup_on_game_start", true))
         (void)Backups.BackUp(PathFromUtf8(savePath), SaveBackupsToKeep());
     std::vector<u8> sav;
-    if (ReadFile(savePath, sav) && !sav.empty())
-        printf("save: %s\n", savePath.c_str());
-    // a save that was found and is gone by now isn't made again
-    bool isThere = Starting.MayMake ? EnsureSaveFile(savePath)
-        : SaveFiles::IsFile(Starting.File) || (decision.IsNew && MakeNewSave(Starting.File));
-    if (!isThere || !instance.loadRom(romFile, savePath))
+    if (ReadFile(playedPath, sav) && !sav.empty())
+        printf("save: %s%s\n", savePath.c_str(), working ? " (through a working copy)" : "");
+    if ((!working && !EnsureSaveFile(savePath)) || !instance.loadRom(romFile, playedPath))
     {
         fprintf(stderr, "can't load ROM %s with the save %s (not a DS ROM the core can parse, or a file it can't read or write)\n",
             romFile.c_str(), savePath.c_str());
-        if (!isThere)
+        if (!working && !SaveFiles::IsFile(plan.File))
             BootError = "The game's save can't be made.\n\n" + savePath;
-        else if (!Platform::CheckFileWritable(savePath))
+        else if (!working && !Platform::CheckFileWritable(savePath))
             BootError = "The game's save can't be written to, so the game isn't started.\n\n" + savePath;
         Backups.MarkStopped();
         return false;
     }
-    for (const std::string& notice : decision.Notices)
-        OnSaveNotice(notice);
-    if (!Starting.States.Notice.empty())
-        OnSaveNotice(Starting.States.Notice);
-    RunningRecord.reset();
-    if (decision.Remember && !temporaryProfile && !HasOwnSaveFolder())
-    {
-        // (a game that this save was thought to be of gets asked again)
-        if (!decision.TakesOver.empty())
-            (void)library.Database().DeleteSaveRecords(decision.TakesOver);
-        for (const std::string& rom : decision.TakesOver)
-            UnstoredRecords.erase(rom);
-        StoreRecord(Library::NormalizePath(path), *decision.Remember);
-    }
-    bool isWatched = decision.Remember && !temporaryProfile;
-    SaveFolderWatch.Begin(isWatched ? Starting.File : fs::path(), isWatched ? PlaceInFileSystem(Starting.File.parent_path()) : "", !decision.IsNew);
+    if (working)
+        BeginKeeping(path, instance.getNds()->GetNDSSaveLength());
+    TellNotices();
     return true;
+}
+
+void GameSession::BeginKeeping(const std::string& path, uint64_t saveSize)
+{
+    const SaveDecision& decision = Starting->Plan.Save;
+    Starting->Working->SetFullSize(saveSize);
+    const bool isAway = decision.Waiting && Starting->Search.Waiting[*decision.Waiting].Reason != WaitingSave::Why::Changed;
+    RunningKeeper.Begin(Starting->Working, isAway, SaveBackupsToKeep());
+    ToldTrouble = RunningKeeper.State();
+    if (!decision.Remember || HasOwnSaveFolder())
+        return;
+    // (a game that this save was thought to be of gets asked again)
+    if (!decision.TakesOver.empty())
+        (void)library.Database().DeleteSaveRecords(decision.TakesOver);
+    for (const std::string& rom : decision.TakesOver)
+        UnstoredRecords.erase(rom);
+    SaveRecord record = *decision.Remember;
+    record.HadData = record.HadData || Starting->HasData;
+    RunningRecord = record;
+    StoreRecord(Library::NormalizePath(path), record);
+}
+
+void GameSession::TellNotices()
+{
+    // as many toasts as there's room for; the one about the save comes last, so it stays
+    constexpr size_t MAX_NOTICES = 3;
+    std::vector<std::string> notices;
+    if (std::exchange(HasLostRecords, false) && Starting->Search.IsTouched)
+        notices.push_back("Which save each game used last was lost, so the app asks again");
+    if (!Starting->Plan.States.Notice.empty())
+        notices.push_back(Starting->Plan.States.Notice);
+    notices.insert(notices.end(), Starting->Notices.begin(), Starting->Notices.end());
+    notices.insert(notices.end(), Starting->Plan.Save.Notices.begin(), Starting->Plan.Save.Notices.end());
+    if (notices.size() > MAX_NOTICES)
+        notices.erase(notices.begin(), notices.end() - MAX_NOTICES);
+    for (const std::string& notice : notices)
+        OnSaveNotice(notice);
 }
 
 void GameSession::LoadGbaSlot(MelonDSAndroid::MelonInstance& instance, const RomConfig& game, bool commandLine)
@@ -974,10 +1021,11 @@ void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> in
     // no sync while a game runs (one running stops), as the app's EmulatorViewModel
     metadata.GameStarted();
     // the slots' folders; the player's save folder is never made anew
-    const std::vector<fs::path>& stateDirs = Starting.States.Folders;
-    HasStatesInSaveFolder = Starting.States.IsSaveFolder;
-    StatesPlace = Starting.States.Place;
-    if (!HasStatesInSaveFolder)
+    const StateFolders& states = Starting->Plan.States;
+    const std::vector<fs::path>& stateDirs = states.Folders;
+    StatesFolder = states.IsSaveFolder ? SaveFolder {stateDirs[0], states.Place} : SaveFolder();
+    StatesWatch.Begin(StatesFolder);
+    if (!states.IsSaveFolder)
         (void)SaveFiles::MakeFolder(stateDirs[0]); // (saving a state makes it too, and says when it can't)
     Slots.SetGame(Frontend::PathFromUtf8(path), stateDirs[0], profileDir, {stateDirs.begin() + 1, stateDirs.end()});
     CurrentFrame = 0;

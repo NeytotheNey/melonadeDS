@@ -24,9 +24,9 @@
 #include "PlayTime.h"
 #include "RomConfig.h"
 #include "SaveBackups.h"
-#include "SaveSearch.h"
+#include "SaveKeeper.h"
 #include "SaveSlots.h"
-#include "SaveWatch.h"
+#include "SaveStart.h"
 #include "camera/WideCameraController.h"
 #include "camera/WidescreenLaunch.h"
 
@@ -93,16 +93,11 @@ public:
         DesktopEventMessenger& messenger, const std::filesystem::path& profileDir, bool temporaryProfile, SDL_Window* emuWindow,
         SDL_GLContext emuContext, const EmulatorThread::Callbacks& callbacks, LayoutPicks picks);
 
-    // What a start knows already: the saves that were found, and the player's pick between them.
-    struct StartInput
-    {
-        std::shared_ptr<const SaveSearch> Search;
-        std::optional<SaveAnswer> Answer;
-    };
     // Boots [path] (UTF-8, it names the save and slots) from [romFile] if set, false on failure; the command line's game gets --state and --at
-    bool Boot(const std::string& path, bool commandLine, std::string romFile = "", StartInput input = {});
-    // Looks for the saves of the game at [path] off the UI thread, then calls [found] on it; at once when no save folder was ever set
-    void FindSaves(const std::string& path, std::function<void(std::shared_ptr<const SaveSearch> search)> found);
+    bool Boot(const std::string& path, bool commandLine, std::string romFile = "", std::shared_ptr<StartFiles> files = nullptr);
+    // The files for a boot of [path], made off the UI thread; [found] is called at once, without any, while its saves are untouched.
+    void PrepareBoot(const std::string& path, bool commandLine, const std::optional<SaveAnswer>& answer, SearchWait wait,
+        std::function<void(std::shared_ptr<StartFiles> files)> found);
     void Stop();
     const LayoutChoice& ResolveLayout(LayoutFrom* from, bool withScript = true) const
     {
@@ -130,16 +125,14 @@ public:
     std::function<std::optional<std::filesystem::path>()> BackedUpSaveFinder(const std::string& path) const;
     bool IsRunning(const std::string& path) const;
     // the save the game at [path] used last, none when that isn't known
-    std::optional<SaveRecord> SaveRecordOf(const std::string& path) const { return HasUntouchedSaves() ? std::nullopt : SaveQueryOf(path).Own; }
+    std::optional<SaveRecord> SaveRecordOf(const std::string& path) const { return SaveQueryOf(path).Own; }
     // the records of the saves in [folders] end, as the player had them forgotten
     void ForgetSavesIn(const std::vector<SaveFolder>& folders);
-    // each pass of the main loop: the drive of the running game's save, whose writes wait while it's gone
-    void WatchSave(int64_t nowMs);
-    // the running game saved something that isn't on the disk, and its folder is gone
-    bool IsProgressAtRisk() const;
-    bool IsSaveFolderLost() const { return Emu && SaveFolderWatch.IsLost(); }
-    // The running game's save into a folder of its own in the profile, where the next start finds it; [done] comes on the UI thread.
-    void KeepSave(std::function<void(bool isKept)> done);
+    // each pass of the main loop: what the running game saved goes to its real save
+    void KeepSave(int64_t nowMs);
+    // the game has ended, with its last write: the rest of the way of its save, for a moment at most, and its record
+    void FinishSave();
+    SaveKeeper& Keeper() { return RunningKeeper; }
     const std::string& SaveInUse() const { return RunningSave; }
     // each pass of the main loop: the play time, on while the game runs unpaused
     void UpdatePlayTime() { PlayTime.Update(Emu && !emuThread.IsParked()); }
@@ -205,36 +198,32 @@ public:
     bool RaLoadSettled = false;
     // Why the last boot failed, in words for the player, and the question it waits for if the player has to pick a save.
     std::string BootError;
-    struct SaveQuestion
-    {
-        std::shared_ptr<const SaveSearch> Search;
-        SaveDecision Decision;
-    };
-    std::optional<SaveQuestion> Question;
+    std::shared_ptr<StartFiles> Question;
     SaveBackups Backups;
     FolderProbe Probe;
     // UI thread: the game (Library::NormalizePath) whose save is being restored, which doesn't start meanwhile
     std::string RestoringGame;
+    // and the one whose files are being prepared for a start, which none is restored for
+    std::string StartingGame;
     // a game starts with a save or a new one that the player should know about; in words for a toast
     std::function<void(const std::string& text)> OnSaveNotice = [](const std::string&) {};
-    // the running game's save folder is gone (true) or back
-    std::function<void(bool isLost)> OnSaveFolder = [](bool) {};
-    // the running game's new states go to the player's save folder, whose place on its drive this is
-    bool HasStatesInSaveFolder = false;
-    std::string StatesPlace;
+    // the running game's save can't get to its folder, or can again
+    std::function<void(SaveKeeper::Trouble trouble)> OnSaveTrouble = [](SaveKeeper::Trouble) {};
+    // the folder of the running game's new states, when it's the player's save folder
+    SaveFolder StatesFolder;
 
 private:
     SaveQuery SaveQueryOf(const std::string& path) const;
     std::map<std::string, SaveRecord> SaveRecords() const;
     // sram_dir and use_rom_dir of this run only (--setting) aren't remembered
     bool HasOwnSaveFolder() const;
-    // no folder was ever set and nothing is kept in the profile, so the save is beside the ROM as it always was
-    bool HasUntouchedSaves() const;
     void StoreRecord(const std::string& path, const SaveRecord& record);
     // a test run's copy of the game's save in its temporary profile
     std::filesystem::path TestSaveOf(const std::string& path) const;
-    // the plan for this start; false, with BootError or Question set and logged, when it can't go on
-    bool Plan(const std::string& path, bool commandLine, const StartInput& input);
+    StartFiles PrepareNow(const std::string& path, bool commandLine, const std::optional<SaveAnswer>& answer);
+    StartRequest RequestFor(const std::string& path, bool commandLine) const;
+    // false, with BootError and Question set and logged, when the game can't start with [files]
+    bool Accept(const std::shared_ptr<StartFiles>& files);
     bool IsSaveRestoring(const std::string& path);
     WideCameraCallbacks CameraCallbacks();
     // Makes a camera session for the booting game from its settings, with command-line flags over them.
@@ -250,7 +239,10 @@ private:
     // the command line's --gba for its game, else the game's own setting
     RomConfig::GbaSlot GbaSlotOf(const RomConfig& game, bool commandLine) const;
     // the ROM with its save; false when the ROM doesn't load
-    bool LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const std::string& path, const std::string& romFile, bool commandLine);
+    bool LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const std::string& path, const std::string& romFile);
+    // the game loaded its working copy, whose changes go to the real save from now on, and its record
+    void BeginKeeping(const std::string& path, uint64_t saveSize);
+    void TellNotices();
     // what's in the GBA slot; a GBA ROM that doesn't load leaves it empty
     void LoadGbaSlot(MelonDSAndroid::MelonInstance& instance, const RomConfig& game, bool commandLine);
     // [instance] becomes the game running now, on the emulator thread, with its slots, Lua scripts and achievements' session
@@ -260,15 +252,18 @@ private:
     // the game booted in hardcore, which keeps rewind off
     bool IsRewindHeld = false;
     PlayTimeTracker PlayTime;
-    // the running game's .sav, set before the emulator thread starts
-    std::string RunningSave;
-    SaveWatch SaveFolderWatch;
-    int64_t HeldAt = 0;
+    // the running game's save, and the file the core writes, which is a copy with a save folder set; set before the emulator thread starts
+    std::string RunningSave, PlayedSave;
+    SaveKeeper RunningKeeper;
+    SaveKeeper::Trouble ToldTrouble = SaveKeeper::Trouble::None;
+    FolderWatch StatesWatch;
     // the start under way, from the checks to the session
-    StartPlan Starting;
-    // the running game's record, for its first data; records the database couldn't take, for this run
+    std::shared_ptr<StartFiles> Starting;
+    // the running game's record, for when it ends; records the database couldn't take, for this run
     std::optional<SaveRecord> RunningRecord;
     std::map<std::string, SaveRecord> UnstoredRecords;
+    // the records couldn't be read, which the next start tells
+    mutable bool HasLostRecords = false;
     std::atomic_bool BacksUpOnStateLoad = true;
     std::atomic<int> KeptOnStateLoad = SAVE_BACKUPS_KEPT;
 

@@ -1219,35 +1219,83 @@ int main(int argc, char** argv)
     // the command line's ROM, unless --open asks for the library
     bool openLibrary = opts.OpenScreen == "start" || opts.OpenScreen == "library" || opts.OpenScreen == "library/details"
         || opts.OpenScreen == "library/settings" || opts.OpenScreen == "library/settings/mods";
-    // from the library, once the player picked a save for the command line's game
-    std::function<void(const Frontend::SaveAnswer&)> bootAgain = [&](const Frontend::SaveAnswer& answer)
+    // the command line's game: at once while its saves are untouched or in a test run, else once its files are there, with the menus alive
+    std::function<void(const Frontend::SaveAnswer&)> bootAgain;
+    auto isBootCancelled = std::make_shared<std::atomic<bool>>(false);
+    bool isBootWaiting = false;
+    auto bootCommandLine = [&](std::shared_ptr<Frontend::StartFiles> files)
     {
-        messenger->Post([&, answer]
-        {
-            bool hasStarted = session.Boot(opts.RomPath, true, "", {nullptr, answer});
-            if (hasStarted)
-                ui.CloseAll();
-            else
-                Frontend::ShowRefusedStart(ui, session, opts.RomPath, bootAgain);
-        });
-    };
-    if (!opts.RomPath.empty() && !openLibrary)
-    {
-        bool hasBooted = session.Boot(opts.RomPath, true);
-        if (!hasBooted && (opts.Hidden || opts.Frames != 0 || session.BootError.empty()))
-            return failStart();
-        if (hasBooted)
+        isBootWaiting = false;
+        bool hasStarted = session.Boot(opts.RomPath, true, "", std::move(files));
+        if (hasStarted)
         {
             // the card for a game another program starts too, as the app has
             ui.StartLaunch(opts.RomPath);
             ui.LaunchBooted(true);
+            ui.CloseAll();
         }
-        else
+        return hasStarted;
+    };
+    auto prepareCommandLine = [&](const std::optional<Frontend::SaveAnswer>& answer, std::function<void(std::shared_ptr<Frontend::StartFiles>)> found)
+    {
+        isBootWaiting = true;
+        Frontend::SearchWait wait;
+        wait.IsCancelled = isBootCancelled;
+        wait.OnSlow = [&]
         {
-            // started from Steam, there's nowhere else to say why
-            ui.ShowStart();
+            messenger->Post([&]
+            {
+                if (isBootWaiting)
+                    ui.Push(Ui::MakeSaveSearchScreen([&]
+                    {
+                        *isBootCancelled = true;
+                        isBootWaiting = false;
+                        ui.Pop();
+                    }));
+            });
+        };
+        session.PrepareBoot(opts.RomPath, true, answer, wait, std::move(found));
+    };
+    auto bootFromLibrary = [&](std::shared_ptr<Frontend::StartFiles> files)
+    {
+        if (*isBootCancelled)
+            return;
+        if (ui.TopId() == Ui::SAVE_SEARCH_ID)
+            ui.Pop();
+        // started from Steam, there's nowhere else to say why it doesn't start
+        if (!bootCommandLine(std::move(files)))
             Frontend::ShowRefusedStart(ui, session, opts.RomPath, bootAgain);
+    };
+    bootAgain = [&](const Frontend::SaveAnswer& answer) { prepareCommandLine(answer, bootFromLibrary); };
+    if (!opts.RomPath.empty() && !openLibrary)
+    {
+        const bool isScripted = opts.Hidden || opts.Frames != 0;
+        std::shared_ptr<Frontend::StartFiles> files;
+        // most drives answer before the library would show for a moment
+        constexpr auto MOMENT = std::chrono::milliseconds(1000);
+        bool hasFiles = isScripted, isShown = false;
+        if (!isScripted)
+        {
+            prepareCommandLine(std::nullopt, [&](std::shared_ptr<Frontend::StartFiles> found)
+            {
+                hasFiles = true;
+                if (isShown)
+                    bootFromLibrary(std::move(found));
+                else
+                    files = std::move(found);
+            });
+            for (auto until = std::chrono::steady_clock::now() + MOMENT; !hasFiles && std::chrono::steady_clock::now() < until; SDL_Delay(2))
+                messenger->Drain();
         }
+        const bool isReady = hasFiles, hasBooted = isReady && bootCommandLine(files);
+        if (isReady && !hasBooted && (isScripted || session.BootError.empty()))
+            return failStart();
+        if (!hasBooted)
+            ui.ShowStart();
+        if (!isReady)
+            isShown = true;
+        else if (!hasBooted)
+            Frontend::ShowRefusedStart(ui, session, opts.RomPath, bootAgain);
     }
     else
         ui.ShowStart(opts.OpenScreen == "library/details" ? Ui::LibraryOpen::Details
@@ -2086,7 +2134,7 @@ int main(int argc, char** argv)
         takeSleepStep(sleepHold.OnPass(session.Emu && session.Emu->areSavesPending(), isPlayerPaused(), nowMs()));
         redraw = redraw || sleepHold.WantsPresents();
         session.UpdatePlayTime();
-        session.WatchSave(nowMs());
+        session.KeepSave(nowMs());
         // no game or a paused one, and the sound faded out: the audio device pauses
         audio.PauseWhenSilent();
         steps.End("the app's own tasks");
@@ -2159,6 +2207,7 @@ int main(int argc, char** argv)
     input.StopRumble();
     emuThread.Stop();
     session.Emu = nullptr;
+    session.FinishSave();
     achievements.EndSession();
     // the scripts' last storage, which the instance's stop put in the outbox
     messenger->EndLuaSession();

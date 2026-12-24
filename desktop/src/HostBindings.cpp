@@ -1,6 +1,7 @@
 #include "HostBindings.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <future>
 #include <utility>
@@ -291,19 +292,19 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     // the start that counts: a cancelled one's file may still come
     auto bootTurn = std::make_shared<unsigned>(0);
     // Menu game start: [file] is the ROM to load, or empty with [error] when unpacking failed; [again] starts it once more with the player's pick.
-    auto bootFromMenus = [&](const std::string& path, const std::string& file, const std::string& error, const GameSession::StartInput& input,
+    auto bootFromMenus = [&](const std::string& path, const std::string& file, const std::string& error, std::shared_ptr<StartFiles> files,
         std::function<void(const SaveAnswer&)> again)
     {
         menuBooting = false;
         // the last boot's, which Boot doesn't clear without a file
         session.BootError.clear();
-        bool hasStarted = !file.empty() && session.Boot(path, false, file, input);
+        bool hasStarted = !file.empty() && session.Boot(path, false, file, std::move(files));
         ui.LaunchBooted(hasStarted);
         if (hasStarted)
             ui.CloseAll();
         else
         {
-            if (ui.TopId() == Ui::UNPACKING_ID)
+            if (ui.TopId() == Ui::UNPACKING_ID || ui.TopId() == Ui::SAVE_SEARCH_ID)
                 ui.Pop();
             if (!error.empty())
                 fprintf(stderr, "can't open %s: %s\n", path.c_str(), error.c_str());
@@ -325,18 +326,38 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             if (!next || menuBooting)
                 return;
             menuBooting = true;
-            ui.StartLaunch(path);
             messenger->Post([next, path, file, picked] { (*next)(path, file, "", picked); });
         };
         if (file.empty())
         {
-            bootFromMenus(path, file, error, {}, again);
+            bootFromMenus(path, file, error, nullptr, again);
             return;
         }
-        session.FindSaves(path, [bootFromMenus, bootTurn, turn = *bootTurn, path, file, answer, again](std::shared_ptr<const SaveSearch> search)
+        SearchWait wait;
+        wait.IsCancelled = std::make_shared<std::atomic<bool>>(false);
+        // the unpacking's box is there already, with its own Cancel
+        wait.OnSlow = [&, turn = *bootTurn, bootTurn, isCancelled = wait.IsCancelled]
         {
-            if (turn == *bootTurn)
-                bootFromMenus(path, file, "", {std::move(search), answer}, again);
+            messenger->Post([&, turn, bootTurn, isCancelled]
+            {
+                auto cancel = [&, bootTurn, isCancelled]
+                {
+                    ++*bootTurn;
+                    menuBooting = false;
+                    *isCancelled = true;
+                    ui.Pop();
+                };
+                if (turn == *bootTurn && menuBooting && ui.TopId() != Ui::UNPACKING_ID)
+                    ui.Push(Ui::MakeSaveSearchScreen(cancel));
+            });
+        };
+        session.PrepareBoot(path, false, answer, wait, [&, bootFromMenus, bootTurn, turn = *bootTurn, path, file, again](std::shared_ptr<StartFiles> files)
+        {
+            // (a cancelled one's files go with their last holder)
+            if (turn != *bootTurn)
+                return;
+            ui.StartLaunch(path);
+            bootFromMenus(path, file, "", std::move(files), again);
         });
     };
     auto cancelBoot = [&, bootTurn]
@@ -366,15 +387,11 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             {
                 if (turn != *bootTurn)
                     return;
-                // the box's place is the card's now
-                if (!file.empty())
-                    ui.StartLaunch(path);
                 (*startFromMenus)(path, file, error, std::nullopt);
             });
         }
         else
         {
-            ui.StartLaunch(path);
             messenger->Post([path, startFromMenus] { (*startFromMenus)(path, path, "", std::nullopt); });
         }
         return true;

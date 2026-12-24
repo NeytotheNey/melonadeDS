@@ -39,7 +39,7 @@ void BindBackups(Ui::Host& host, GameSession& session, DesktopEventMessenger& me
     host.RestoreSaveBackup = [&](const std::string& romPath, const SaveBackup& backup, auto done)
     {
         // whichever of its places the backup is from
-        if (session.IsRunning(romPath))
+        if (session.IsRunning(romPath) || session.StartingGame == Library::NormalizePath(romPath))
         {
             messenger.Post([done] { done(RestoreResult::GameRunning); });
             return;
@@ -60,22 +60,29 @@ void BindBackups(Ui::Host& host, GameSession& session, DesktopEventMessenger& me
     };
 }
 
-// The save states while the running game's save folder may be gone: none is written where its drive was, and none loaded over a waiting save.
-void BindStates(Ui::Host& host, Ui::App& ui, GameSession& session, DesktopEventMessenger& messenger)
+// The save states while their folder may be gone: none is written where its drive was, and the UI doesn't wait for it.
+void BindStates(Ui::Host& host, GameSession& session, DesktopEventMessenger& messenger)
 {
     host.SaveSlot = [&, save = std::move(host.SaveSlot)](int slot, std::function<void(bool)> done)
     {
-        if (!session.Emu || !session.HasStatesInSaveFolder)
+        if (!session.Emu || session.StatesFolder.Path.empty())
         {
             save(slot, std::move(done));
             return;
         }
+        if (session.Slots.IsAway(slot))
+        {
+            fprintf(stderr, "slot %d: its folder isn't there\n", slot);
+            done(false);
+            return;
+        }
         fs::path folder = session.Slots.StatePath(slot).parent_path();
         // an older state's folder was there when the game started; the save folder has its place on the drive
-        std::string place = folder == session.Slots.NewStatesFolder() ? session.StatesPlace : "";
-        session.Backups.Run([&, slot, save, done, folder, place, probe = session.Probe]() mutable
+        SaveFolder target {folder, folder == session.StatesFolder.Path ? session.StatesFolder.Place : ""};
+        session.Backups.Run([&, slot, save, done, target, probe = session.Probe]() mutable
         {
-            std::vector<std::any> answer = probe.Run({{PathToUtf8(folder), [folder, place]() -> std::any { return IsThere({folder, place}); }}}, SAVE_FOLDER_LIMIT);
+            std::vector<std::any> answer = probe.Run({{PathToUtf8(target.Path), [target]() -> std::any { return IsThere(target); }}},
+                std::chrono::seconds(2));
             const bool* isThere = std::any_cast<bool>(&answer[0]);
             messenger.Post([slot, save, done, isOk = isThere && *isThere]
             {
@@ -83,69 +90,41 @@ void BindStates(Ui::Host& host, Ui::App& ui, GameSession& session, DesktopEventM
                     save(slot, done);
                 else
                 {
-                    fprintf(stderr, "slot %d: the save folder isn't there\n", slot);
+                    fprintf(stderr, "slot %d: its folder isn't there\n", slot);
                     done(false);
                 }
             });
         });
     };
-    // loading one writes the waiting save first, wherever that goes
-    auto isHeldBack = [&]
-    {
-        if (!session.IsProgressAtRisk())
-            return false;
-        ui.Toast("Not while the drive of the game's save is gone");
-        return true;
-    };
-    host.LoadSlot = [isHeldBack, load = std::move(host.LoadSlot)](int slot, std::function<void(bool)> done)
-    {
-        isHeldBack() ? done(false) : load(slot, std::move(done));
-    };
-    host.LoadRewind = [isHeldBack, load = std::move(host.LoadRewind)](int frame, std::function<void(bool)> done)
-    {
-        isHeldBack() ? done(false) : load(frame, std::move(done));
-    };
 }
 
-// The player is told when the drive goes and before what the game saved is lost.
-void BindLostFolder(Ui::Host& host, Ui::App& ui, GameSession& session)
+// The player is told when the save can't get to its folder; what the game saves is in the profile meanwhile.
+void BindSaveTrouble(Ui::App& ui, GameSession& session)
 {
-    session.OnSaveFolder = [&](bool isLost)
+    using Trouble = SaveKeeper::Trouble;
+    session.OnSaveTrouble = [&](Trouble trouble)
     {
-        // an open one shows by itself that the drive is back
-        if (ui.HasScreen(Ui::SAVE_FOLDER_LOST_ID))
-            return;
-        if (isLost)
-            ui.Push(Ui::MakeSaveFolderLost(session.SaveInUse(), [&] { return session.IsSaveFolderLost(); }));
-        else
-            ui.Toast("The drive is back: the game's save goes there again");
-    };
-    auto guard = [&](std::function<void()> stop)
-    {
-        return [&, stop = std::move(stop)]
+        if (trouble == Trouble::Changed)
         {
-            if (!session.IsProgressAtRisk())
-            {
-                stop();
-                return;
-            }
-            if (ui.HasScreen("save-at-risk"))
-                return;
-            auto keep = [&, stop]
-            {
-                session.KeepSave([&, stop](bool isKept)
-                {
-                    if (isKept)
-                        stop();
-                    else
-                        ui.Toast("The copy can't be kept, so the game goes on");
-                });
-            };
-            ui.Push(Ui::MakeProgressAtRisk(session.SaveInUse(), [&] { return session.IsProgressAtRisk(); }, keep, stop));
-        };
+            Ui::QuestionSpec question;
+            question.Id = "save-changed";
+            question.Title = "Something else changed the save";
+            question.Body = "The game goes on, and what it saves is kept by the app. Should it replace the other one, which goes to the save backups? "
+                "Otherwise the next start of the game asks.\n\n" + session.SaveInUse();
+            question.Yes = "Replace";
+            question.No = "Ask at the next start";
+            question.Accept = [&session](Ui::App&) { session.Keeper().Overwrite(); };
+            ui.Push(Ui::MakeQuestionScreen(std::move(question)));
+            return;
+        }
+        // an open one shows by itself that it's over
+        if (ui.HasScreen(Ui::SAVE_WAITS_ID))
+            return;
+        if (trouble == Trouble::None)
+            ui.Toast("The game's save is in its folder again");
+        else
+            ui.Push(Ui::MakeSaveWaits(session.SaveInUse(), [&] { return session.Emu && session.Keeper().State() != Trouble::None; }));
     };
-    host.QuitToStart = guard(std::move(host.QuitToStart));
-    host.Quit = guard(std::move(host.Quit));
 }
 
 // what a changed folder setting means for the saves there are
@@ -170,8 +149,15 @@ void OnFolderSetting(Ui::Host& host, Ui::App& ui, GameSession& session, const st
 void BindSaves(Ui::Host& host, Ui::App& ui, GameSession& session, DesktopEventMessenger& messenger)
 {
     BindBackups(host, session, messenger);
-    BindStates(host, ui, session, messenger);
-    BindLostFolder(host, ui, session);
+    BindStates(host, session, messenger);
+    BindSaveTrouble(ui, session);
+    host.ListWaitingSaves = [&](auto done)
+    {
+        session.Backups.Run([&, done, profile = host.Settings->Dir()]
+        {
+            messenger.Post([done, games = ListWaitingGames(profile)] { done(games); });
+        });
+    };
     // in a later pass, once the menus the game started from are closed
     session.OnSaveNotice = [&](const std::string& text) { messenger.Post([&, text] { ui.Toast(text); }); };
     host.ChangeSetting = [&, change = std::move(host.ChangeSetting)](const std::string& key, const picojson::value& value)
@@ -193,9 +179,8 @@ void ShowRefusedStart(Ui::App& ui, GameSession& session, const std::string& path
 {
     if (session.Question)
     {
-        const GameSession::SaveQuestion question = std::move(*session.Question);
-        session.Question.reset();
-        ui.Push(Ui::MakeSaveQuestion(question.Search, question.Decision, session.SaveRecordOf(path), path, std::move(startAgain)));
+        std::shared_ptr<const StartFiles> files = std::exchange(session.Question, nullptr);
+        ui.Push(Ui::MakeSaveQuestion(files, session.SaveRecordOf(path), path, std::move(startAgain)));
         return;
     }
     if (session.BootError.empty())
