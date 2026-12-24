@@ -495,8 +495,8 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
         firmwareSave->CheckFlush();
 
     frame++;
-    // The last capture's screenshot, once the GPU has it
-    if (screenshotRenderer->isScreenshotReadbackPending()) [[unlikely]]
+    // The last capture's screenshot, once the GPU has it. With the OpenGL thread the next capture or a pause gets it, as asking waits for the jobs
+    if (!glThread && screenshotRenderer->isScreenshotReadbackPending()) [[unlikely]]
         finishRewindScreenshot(false);
     rewindManager.PrepareNextRewindSaveState();
 
