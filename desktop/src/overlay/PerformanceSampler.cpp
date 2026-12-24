@@ -66,18 +66,32 @@ struct PerformanceSampler::Worker
 
 PerformanceSampler::PerformanceSampler(EmulatorThread& game) : Work(std::make_shared<Worker>(game)) {}
 
-PerformanceSampler::~PerformanceSampler()
+void PerformanceSampler::Quit()
 {
     {
         std::lock_guard guard(Work->GameLock);
-        Work->Game->KeepFrameIntervals(false);
+        if (Work->Game)
+            Work->Game->KeepFrameIntervals(false);
         Work->Game = nullptr;
     }
+    std::lock_guard guard(Work->Lock);
+    Work->IsQuitting = true;
+    Work->Wake.notify_all();
+}
+
+void PerformanceSampler::Leave()
+{
+    Quit();
+    if (Thread.joinable())
+        Thread.detach();
+}
+
+PerformanceSampler::~PerformanceSampler()
+{
+    Quit();
     if (!Thread.joinable())
         return;
     std::unique_lock lock(Work->Lock);
-    Work->IsQuitting = true;
-    Work->Wake.notify_all();
     bool hasEnded = Work->Ended.wait_for(lock, QUIT_WAIT, [this] { return Work->HasEnded; });
     lock.unlock();
     if (hasEnded)

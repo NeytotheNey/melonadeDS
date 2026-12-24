@@ -27,6 +27,8 @@ public:
     explicit PerformanceSampler(EmulatorThread& game);
     // Waits for the thread for a moment only: one stuck in a sensor is left behind with what it uses, and no longer reaches the game.
     ~PerformanceSampler();
+    // Ends the thread without waiting for it, as the destructor would for a moment; this object is of no use after it.
+    void Leave();
 
     // UI thread: a new run with [config], or none. Neither waits, and an earlier run's sample is dropped.
     void Start(const OverlayConfig& config) { Want(config); }
@@ -38,6 +40,8 @@ private:
     // all the thread uses, which it owns too
     struct Worker;
     void Want(std::optional<OverlayConfig> config);
+    // the thread doesn't reach the game any more, and ends once it's out of a sensor
+    void Quit();
 
     std::shared_ptr<Worker> Work;
     std::thread Thread;

@@ -103,6 +103,15 @@ void PerformanceOverlay::ApplySettings(const Frontend::Settings& settings)
 {
     Settings = ReadOverlay(settings);
     IsStale = true;
+    // switched off, also from a menu, which only parks the thread
+    if (Sampler && (!Settings.IsEnabled || Settings.Config.Monitors.IsEmpty()))
+    {
+        Sampler->Leave();
+        Sampler.reset();
+        Sampled.reset();
+        Sample.reset();
+        List.reset();
+    }
 }
 
 bool PerformanceOverlay::Update(bool isGameRunning, const std::optional<ShownScreen>& top, const std::optional<ShownScreen>& bottom)

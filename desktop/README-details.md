@@ -517,7 +517,7 @@ it on and off. Menus and P hide it, and it starts over after them.
   this process has used the most by `/proc/self/fdinfo`. The CPU's temperature comes from its hwmon chip, else a thermal zone, else the
   battery's sensor stands in. A value that can't be read is left out, and its switch says so.
 - A thread of its own reads them once a second (0.3 to 1.3 ms here), and the letters are laid out once per reading, so a frame only draws
-  the finished list. Off, there's no thread and nothing is read or kept. Quitting
+  the finished list. Menus and a pause park the thread, and switching the overlay off ends it; then nothing is read or kept. Quitting
   waits a quarter of a second for a reading and leaves a stuck one behind. `MELONADE_TEST_OVERLAY_LOG=1` prints each reading.
 
 ### The file browser
