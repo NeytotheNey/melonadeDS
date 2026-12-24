@@ -23,6 +23,10 @@ public:
     void Begin(const SaveFolder& folder) { *this = FolderWatch(); Folder = folder; }
     void Update(FolderProbe& probe, int64_t nowMs);
     bool IsAway() const { return Away; }
+    // it's away, or at least slower to answer than anybody would wait for
+    bool IsSilent(int64_t nowMs) const { return Away || (SilentSince && nowMs - SilentSince > SLOW_MS); }
+
+    static constexpr int64_t SLOW_MS = 1000;
 
 private:
     SaveFolder Folder;
@@ -53,6 +57,7 @@ public:
 
     bool IsActive() const { return Save != nullptr; }
     Trouble State() const { return Now; }
+    bool IsSilent(int64_t nowMs) const { return Now == Trouble::Away || (SilentSince && nowMs - SilentSince > FolderWatch::SLOW_MS); }
     void SetKeep(int keep) { Keep = keep; }
 
     static constexpr int64_t STEP_MS = 100, LOOK_MS = 500, WATCH_MS = 1000, SILENCE_MS = 60 * 1000;

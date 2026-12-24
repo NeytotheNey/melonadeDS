@@ -221,6 +221,8 @@ public:
     std::function<void(const std::string& text)> OnSaveNotice = [](const std::string&) {};
     // the running game's save can't get to its folder, or can again
     std::function<void(SaveKeeper::Trouble trouble)> OnSaveTrouble = [](SaveKeeper::Trouble) {};
+    // the slots have other states now, as a folder of theirs is gone or back
+    std::function<void()> OnSlotsChanged = [] {};
     // the folder of the running game's new states, when it's the player's save folder
     SaveFolder StatesFolder;
 

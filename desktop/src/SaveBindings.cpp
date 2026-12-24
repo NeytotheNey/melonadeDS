@@ -151,6 +151,7 @@ void BindSaves(Ui::Host& host, Ui::App& ui, GameSession& session, DesktopEventMe
     BindBackups(host, session, messenger);
     BindStates(host, session, messenger);
     BindSaveTrouble(ui, session);
+    session.OnSlotsChanged = [&] { ui.SlotsChanged(); };
     host.ListWaitingSaves = [&](auto done)
     {
         session.Backups.Run([&, done, profile = host.Settings->Dir()]

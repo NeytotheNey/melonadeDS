@@ -494,10 +494,15 @@ void GameSession::KeepSave(int64_t nowMs)
     RunningKeeper.Update(Probe, nowMs, Emu->isNdsSavePending());
     StatesWatch.Update(Probe, nowMs);
     const SaveKeeper::Trouble trouble = RunningKeeper.State();
-    if (RunningKeeper.IsActive())
-        Slots.SetAway(PathFromUtf8(RunningSave).parent_path(), trouble == SaveKeeper::Trouble::Away);
+    // the save's folder can have states too
+    const fs::path saveFolder = PathFromUtf8(RunningSave).parent_path();
+    bool isNews = false;
+    if (RunningKeeper.IsActive() && saveFolder != StatesFolder.Path)
+        isNews = Slots.SetAway(saveFolder, RunningKeeper.IsSilent(nowMs));
     if (!StatesFolder.Path.empty())
-        Slots.SetAway(StatesFolder.Path, StatesWatch.IsAway());
+        isNews = Slots.SetAway(StatesFolder.Path, StatesWatch.IsSilent(nowMs)) || isNews;
+    if (isNews)
+        OnSlotsChanged();
     if (trouble == ToldTrouble)
         return;
     const char* const texts[] = {"is in its folder again", "waits: its folder can't be reached", "waits: it can't be written", "waits: something else changed the file"};
@@ -1158,7 +1163,9 @@ void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> in
         std::error_code dirError;
         MakeFolders(stateDirs[0], dirError);
     }
-    Slots.SetGame(Frontend::PathFromUtf8(path), stateDirs[0], profileDir, {stateDirs.begin() + 1, stateDirs.end()});
+    // (with untouched settings the slots are looked at as ever)
+    Slots.SetGame(Frontend::PathFromUtf8(path), stateDirs[0], profileDir, {stateDirs.begin() + 1, stateDirs.end()},
+        Starting->Search.IsTouched ? std::optional(Probe) : std::nullopt);
     ResetRun();
     AddRecentRom(settings, path);
     library.MarkPlayed(path);

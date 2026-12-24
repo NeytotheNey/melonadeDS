@@ -827,7 +827,7 @@ private:
         bool isForgetting = !earlier.empty() && DangerRow(app, "##earliersaves", "Earlier save folders", earlier, "Forget");
         if (!earlier.empty())
             Track("earliersaves");
-        NoteText(app, "Applies when a game starts. Saves you have are never moved, copied or deleted: each game goes on with the save it used last, wherever that "
+        NoteText(app, "Applies when a game starts. Saves you have are never moved or deleted: each game goes on with the save it used last, wherever that "
             "is, and asks when another one turns up. New games need the folder picked here to be there. A GBA game in slot 2 always saves beside its ROM.");
         if (isForgetting)
             AskForgetFolders(app);

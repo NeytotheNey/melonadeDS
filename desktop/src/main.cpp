@@ -1542,7 +1542,7 @@ int main(int argc, char** argv)
                 ui.Toast("Loading states is off in hardcore mode");
                 break;
             }
-            if (!save && !std::filesystem::exists(session.Slots.StatePath(0), ec))
+            if (!save && !session.Slots.HasState(0))
             {
                 ui.Toast("The quick slot is empty");
                 break;

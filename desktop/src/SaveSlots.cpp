@@ -10,6 +10,8 @@
 #include <sys/stat.h>
 
 #include <algorithm>
+#include <any>
+#include <chrono>
 #include <cstdio>
 #include <ctime>
 
@@ -122,9 +124,11 @@ std::string SlotName(int slot)
     return slot == 0 ? "Quick slot" : "Slot " + std::to_string(slot);
 }
 
-void SaveSlots::SetGame(const fs::path& rom, const fs::path& stateDir, const fs::path& profileDir, const std::vector<fs::path>& others)
+void SaveSlots::SetGame(const fs::path& rom, const fs::path& stateDir, const fs::path& profileDir, const std::vector<fs::path>& others,
+    const std::optional<FolderProbe>& probe)
 {
     Rom = rom;
+    Probe = probe;
     fs::path first = stateDir.empty() ? rom.parent_path() : stateDir;
     if (first.empty())
         first = ".";
@@ -140,30 +144,68 @@ fs::path SaveSlots::FileName(const fs::path& rom, int slot)
     return name;
 }
 
+SaveSlots::Files SaveSlots::LookIn(const fs::path& folder, const fs::path& rom)
+{
+    Files files;
+    for (int i = 0; i < kCount; i++)
+    {
+        fs::path file = folder / FileName(rom, i);
+#ifdef _WIN32
+        struct _stat64 st {};
+        files[i].IsThere = _wstat64(file.c_str(), &st) == 0 && (st.st_mode & _S_IFREG);
+#else
+        struct stat st {};
+        files[i].IsThere = stat(file.c_str(), &st) == 0 && S_ISREG(st.st_mode);
+#endif
+        if (!files[i].IsThere)
+            continue;
+        std::error_code error;
+        files[i].IsEmpty = FileSize(file, error) == 0 || error;
+        // the write time to the 100 ns, so a slot saved twice in a second still gets its new picture
+        files[i].Stamp = (long long)fs::last_write_time(file, error).time_since_epoch().count();
+        files[i].When = FormatTime(st.st_mtime);
+    }
+    return files;
+}
+
+SaveSlots::Files SaveSlots::FilesOf(const Place& place) const
+{
+    if (place.Away || Rom.empty())
+        return {};
+    if (!Probe)
+        return LookIn(place.Dir, Rom);
+    std::vector<std::any> answer = FolderProbe(*Probe).Run({{PathToUtf8(place.Dir), [dir = place.Dir, rom = Rom]() -> std::any { return LookIn(dir, rom); }}},
+        std::chrono::seconds(1));
+    const Files* files = std::any_cast<Files>(&answer[0]);
+    place.Away = !files;
+    return files ? *files : Files();
+}
+
 const SaveSlots::Place& SaveSlots::PlaceOf(int slot) const
 {
     if (Places.size() > 1)
     {
         for (const Place& place : Places)
         {
-            if (place.Away)
-                continue;
-            std::error_code error;
-            fs::path file = place.Dir / FileName(Rom, slot);
-            if (fs::is_regular_file(file, error) && FileSize(file, error) > 0 && !error)
+            const FileInfo file = FilesOf(place)[(size_t)std::clamp(slot, 0, kCount - 1)];
+            if (file.IsThere && !file.IsEmpty)
                 return place;
         }
     }
     return Places[0];
 }
 
-void SaveSlots::SetAway(const fs::path& folder, bool isAway)
+bool SaveSlots::SetAway(const fs::path& folder, bool isAway)
 {
+    bool isNews = false;
     for (Place& place : Places)
     {
-        if (place.Dir == folder)
-            place.Away = isAway;
+        if (place.Dir != folder || place.Away == isAway)
+            continue;
+        place.Away = isAway;
+        isNews = true;
     }
+    return isNews;
 }
 
 fs::path SaveSlots::StatePath(int slot) const
@@ -183,32 +225,28 @@ std::string SaveSlots::FileNames() const
 
 std::vector<SaveSlots::Slot> SaveSlots::List() const
 {
+    std::vector<Files> found;
+    for (const Place& place : Places)
+        found.push_back(FilesOf(place));
     std::vector<Slot> slots;
     for (int i = 0; i < kCount; i++)
     {
+        // as PlaceOf has it
+        size_t at = 0;
+        while (Places.size() > 1 && at < Places.size() && (!found[at][i].IsThere || found[at][i].IsEmpty))
+            at++;
+        at = at < Places.size() ? at : 0;
+        const FileInfo& file = found[at][i];
         Slot slot;
         slot.Number = i;
-        slot.File = StatePath(i);
-        if (IsAway(i))
-        {
-            slots.push_back(std::move(slot));
-            continue;
-        }
-#ifdef _WIN32
-        struct _stat64 st {};
-        if (!Rom.empty() && _wstat64(slot.File.c_str(), &st) == 0 && (st.st_mode & _S_IFREG))
-#else
-        struct stat st {};
-        if (!Rom.empty() && stat(slot.File.c_str(), &st) == 0 && S_ISREG(st.st_mode))
-#endif
+        slot.File = Places[at].Dir / FileName(Rom, i);
+        if (file.IsThere)
         {
             slot.Exists = true;
-            // the write time, so a slot saved again gets its new picture (on Windows not within the same second, as it's in whole ones)
-            std::error_code timeError;
-            slot.Stamp = (long long)fs::last_write_time(slot.File, timeError).time_since_epoch().count();
-            slot.When = FormatTime(st.st_mtime);
+            slot.Stamp = file.Stamp;
+            slot.When = file.When;
             std::error_code ec;
-            fs::path shot = ScreenshotPath(i);
+            fs::path shot = Places[at].ShotDir / (std::to_string(i) + ".png");
             if (fs::is_regular_file(shot, ec))
                 slot.Screenshot = shot;
         }
