@@ -403,15 +403,15 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     updateRenderView();
 
     // Cleared first, so a configuration that arrives during updateRenderer() is applied on the next frame
-    if (isRenderConfigurationDirty.exchange(false))
+    bool isRendererUpdateDue = isRenderConfigurationDirty.exchange(false);
+    if (isRendererUpdateDue || hasLuaChangedGlThread())
     {
         auto start = std::chrono::steady_clock::now();
         stopGlThread();
-        if (!hasLostGlContext)
-        {
+        if (isRendererUpdateDue && !hasLostGlContext)
             updateRenderer();
+        if (!hasLostGlContext)
             startGlThread();
-        }
         if (hasLostGlContext) [[unlikely]]
         {
             // The app's stop for an internal error, as nothing can be drawn anymore
@@ -755,6 +755,10 @@ void MelonInstance::startGlThread()
     const char* unsupported = currentRenderer != Renderer::OpenGl ? "the renderer isn't OpenGL"
         : !isWanted ? "it's off"
         : adaptive3DMode != 0 ? "adaptive 3D is on" : nullptr;
+    // A script's frames wait for each job, which is slower than direct calls
+    isGlThreadOffForLua = !unsupported && luaEngine.isAnyScriptRunning();
+    if (isGlThreadOffForLua)
+        unsupported = "a Lua script is active";
     if (!unsupported)
     {
         frontendContext.releaseGlContext();
@@ -785,6 +789,11 @@ void MelonInstance::stopGlThread()
     takeGlContextBack();
     nds->GPU.SetGLThread(nullptr);
     glThread = nullptr;
+}
+
+bool MelonInstance::hasLuaChangedGlThread() const
+{
+    return luaEngine.isAnyScriptRunning() ? glThread != nullptr : isGlThreadOffForLua;
 }
 
 bool MelonInstance::needsGlThreadSync(bool isDepthWanted)

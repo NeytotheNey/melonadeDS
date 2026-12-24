@@ -144,6 +144,8 @@ public:
     void start(LuaHost* host, std::shared_ptr<MelonEventMessenger> eventMessenger);
     /** Whether any script is running, or the player switched one since the last frame. */
     bool isActive() const { return activeScriptCount > 0 || isScriptSwitchPending.load(std::memory_order_relaxed); }
+    /** Whether any script is running, without a switch that is still pending; emulator thread only. */
+    bool isAnyScriptRunning() const { return activeScriptCount > 0; }
     /** Reloads scripts after a reset, calls on_state_loaded() and on_frame(), and returns the input changes for the next frame. */
     LuaInputOverride runFrame(int frame, const LuaUserInput& userInput);
     /** Calls on_frame_end() and draws into [getOverlay]; must follow every [runFrame], so last drawings go away. */
