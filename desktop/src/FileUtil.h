@@ -13,6 +13,7 @@ namespace Frontend
 bool WriteFileAtomically(const std::filesystem::path& file, const void* data, size_t size, const char* tempSuffix = ".tmp",
     bool isDurable = false);
 // What was written to [path] so far put on the disk itself; for a folder its list of files (nothing to do on Windows).
-bool FlushToDisk(const std::filesystem::path& path);
+enum class FlushResult { Done, NotOpened, Failed };
+FlushResult FlushToDisk(const std::filesystem::path& path);
 
 }

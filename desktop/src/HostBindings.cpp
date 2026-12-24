@@ -278,6 +278,8 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     auto bootFromMenus = [&](const std::string& path, const std::string& file, const std::string& error)
     {
         menuBooting = false;
+        // the last boot's, which Boot doesn't clear without a file
+        session.BootError.clear();
         bool hasStarted = !file.empty() && session.Boot(path, false, file);
         ui.LaunchBooted(hasStarted);
         if (hasStarted)

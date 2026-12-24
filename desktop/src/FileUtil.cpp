@@ -15,26 +15,26 @@ namespace fs = std::filesystem;
 namespace Frontend
 {
 
-bool FlushToDisk(const fs::path& path)
+FlushResult FlushToDisk(const fs::path& path)
 {
 #ifdef _WIN32
     std::error_code ec;
     if (fs::is_directory(path, ec))
-        return true;
+        return FlushResult::Done;
     HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
     if (file == INVALID_HANDLE_VALUE)
-        return false;
+        return FlushResult::NotOpened;
     bool ok = FlushFileBuffers(file);
     CloseHandle(file);
-    return ok;
+    return ok ? FlushResult::Done : FlushResult::Failed;
 #else
     int file = open(path.c_str(), O_RDONLY | O_CLOEXEC);
     if (file < 0)
-        return false;
+        return FlushResult::NotOpened;
     // some network file systems can't flush a folder, and say so
     bool ok = fsync(file) == 0 || errno == EINVAL || errno == ENOTSUP;
     close(file);
-    return ok;
+    return ok ? FlushResult::Done : FlushResult::Failed;
 #endif
 }
 
@@ -53,7 +53,7 @@ bool WriteFileAtomically(const fs::path& file, const void* data, size_t size, co
         out.close();
         ok = !out.fail();
     }
-    ok = ok && (!isDurable || FlushToDisk(temp));
+    ok = ok && (!isDurable || FlushToDisk(temp) == FlushResult::Done);
 #ifdef _WIN32
     // MoveFileEx replaces the old file in one step
     ok = ok && MoveFileExW(temp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);

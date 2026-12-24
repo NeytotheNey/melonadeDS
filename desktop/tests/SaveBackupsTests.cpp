@@ -8,6 +8,7 @@
 #include <fstream>
 #include <future>
 #include <iterator>
+#include <stdexcept>
 
 #include "SaveBackups.h"
 #include "Test.h"
@@ -260,6 +261,21 @@ TEST(SaveBackups, aRestoreKeepsAsManyAsItIsToldTo)
     CHECK(f.Backups.Restore(f.Save, "Game.sav.20261101-000010.bak", 50) == RestoreResult::Restored);
     CHECK(f.Files().size() == 41);
     CHECK(Folder::Read(f.Save) == "backup 10");
+}
+
+TEST(SaveBackups, aRestoreThatThrowsFailsAndTheNextOneWorks)
+{
+    Folder f("melonade-tests-backup-throws");
+    Folder::Write(f.Save, "one");
+    CHECK(f.BackUp() == BackupResult::Created);
+    Folder::Write(f.Save, "two");
+    f.Backups.Now = []() -> BackupTime { throw std::runtime_error("no clock"); };
+    CHECK(f.Restore("Game.sav.20261119-114700.bak") == RestoreResult::Failed);
+    CHECK(Folder::Read(f.Save) == "two");
+    CHECK(!f.Backups.IsRestoring(f.Save));
+    f.Backups.Now = [] { return BackupTime {2026, 11, 20, 0, 0, 0}; };
+    CHECK(f.Restore("Game.sav.20261119-114700.bak") == RestoreResult::Restored);
+    CHECK(Folder::Read(f.Save) == "one");
 }
 
 TEST(SaveBackups, aGameDoesntStartWhileItsSaveIsRestored)

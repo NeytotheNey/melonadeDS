@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <exception>
 #include <fstream>
 #include <thread>
 
@@ -200,19 +201,33 @@ RestoreResult SaveBackups::Restore(const fs::path& save, const std::string& name
             return RestoreResult::Failed;
         RestoringText = PathText(save);
     }
-    std::string key = SaveKey(save);
-    bool isRunning;
+    // however this ends, or the game and every restore would be refused from then on
+    struct Ending
     {
-        std::lock_guard guard(Lock);
-        isRunning = Running == key;
-        if (!isRunning)
+        SaveBackups& Backups;
+        ~Ending()
+        {
+            std::lock_guard guard(Backups.Lock);
+            Backups.Restoring.clear();
+            Backups.RestoringText.clear();
+        }
+    } ending {*this};
+    try
+    {
+        std::string key = SaveKey(save);
+        {
+            std::lock_guard guard(Lock);
+            if (Running == key)
+                return RestoreResult::GameRunning;
             Restoring = key;
+        }
+        return RestoreNow(save, name, keep);
     }
-    RestoreResult result = isRunning ? RestoreResult::GameRunning : RestoreNow(save, name, keep);
-    std::lock_guard guard(Lock);
-    Restoring.clear();
-    RestoringText.clear();
-    return result;
+    catch (const std::exception& e)
+    {
+        fprintf(stderr, "save backup: %s isn't restored: %s\n", name.c_str(), e.what());
+        return RestoreResult::Failed;
+    }
 }
 
 RestoreResult SaveBackups::RestoreNow(const fs::path& save, const std::string& name, int keep)
@@ -236,7 +251,13 @@ RestoreResult SaveBackups::RestoreNow(const fs::path& save, const std::string& n
         return RestoreResult::BackupFailed;
     // the backup, its place in the folder and the folder itself on the disk first, or a power cut could take both saves
     fs::path folder = FolderOf(save), parent = save.has_parent_path() ? save.parent_path() : fs::path(".");
-    if (!holder.empty() && !(FlushToDisk(folder / PathFromUtf8(holder)) && FlushToDisk(folder) && FlushToDisk(parent)))
+    auto isOnDisk = [&](const fs::path& path)
+    {
+        FlushResult flushed = FlushToDisk(path);
+        // an older backup may be read-only, which Windows doesn't flush
+        return flushed == FlushResult::Done || (flushed == FlushResult::NotOpened && backup == BackupResult::Unchanged);
+    };
+    if (!holder.empty() && !(isOnDisk(folder / PathFromUtf8(holder)) && isOnDisk(folder) && isOnDisk(parent)))
     {
         fprintf(stderr, "save backup: %s can't be put on the disk, so nothing is restored\n", holder.c_str());
         return RestoreResult::BackupFailed;
