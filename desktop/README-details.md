@@ -348,8 +348,8 @@ window (a 1080p TV is 1.5x), never smaller than the monitor's own scale; a narro
 
 ### Menu input
 
-**Input**: keyboard (arrows, Enter, Esc or Backspace = back, X or Delete = clear, Y and I = the controller's Y and
-Select, M = Start, Q/W or Page Up/Down = tabs), mouse, and
+**Input**: keyboard (arrows, Enter, Esc or Backspace = back, Delete = clear, Y, I and M = the controller's Y, Select and
+Start, X = its X where that only clears a search, Q/W or Page Up/Down = tabs), mouse, and
 controllers (D-pad or left stick, A = choose, B = back, X = clear, Y and Select = what a screen's hints say, L/R = tabs, Start or
 Guide = back to the game, or with no game the library's menu), A and B where each pad's face layout puts them.
 While a menu is open the game is paused and gets no input; keys and buttons held when it closes stay

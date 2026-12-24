@@ -512,15 +512,17 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/AchievementsLogicTests.cpp
     src/achievements/AchievementsLogic.cpp
     src/achievements/AchievementsLogic.h)
-# the Terminal look's colors, sizes and motion (src/ui/TerminalColors, TerminalMath), which need only ImGui's types
+# the Terminal look's colors, sizes, presses and motion, and the menus' keys, which need only ImGui's and SDL's headers
 target_sources(melonade-desktop-tests PRIVATE
     tests/TerminalLookTests.cpp
     src/ui/TerminalColors.cpp
     src/ui/TerminalColors.h
     src/ui/TerminalMath.cpp
     src/ui/TerminalMath.h
-    src/ui/Theme.h)
-target_include_directories(melonade-desktop-tests PRIVATE "${IMGUI_DIR}")
+    src/ui/Theme.h
+    src/Controls.cpp
+    src/Controls.h)
+target_include_directories(melonade-desktop-tests PRIVATE "${IMGUI_DIR}" $<TARGET_PROPERTY:SDL2::SDL2,INTERFACE_INCLUDE_DIRECTORIES>)
 # the app's and the desktop's audio drift control (AudioDriftController), plain logic with no audio output
 target_sources(melonade-desktop-tests PRIVATE
     tests/AudioDriftControllerTests.cpp

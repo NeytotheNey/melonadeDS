@@ -1,4 +1,4 @@
-// The controls every screen uses, drawn the Terminal way (more in Terminal.h); their icons aren't drawn, except Check as a tick.
+// The controls every screen uses, drawn the Terminal way (more in Terminal.h); their icons aren't drawn.
 #pragma once
 
 #include <functional>
@@ -29,7 +29,7 @@ std::vector<std::string> WrapLines(App& app, ImFont* font, float size, const std
 // the focus frame inside [min, max] (window pixels), always square
 void FocusRing(App& app, ImDrawList* draw, ImVec2 min, ImVec2 max, float rounding);
 
-// A line of a menu: capitals, and a hint at the end or under them ([hint] may be null); true when chosen
+// A line of a menu: capitals, a hint at the end or under them, and a tick with Icon::Check and [isDefault] (a list's picked one); true when chosen
 bool MenuRow(App& app, const char* id, ImWchar icon, const char* label, const char* hint, bool isDefault = false, bool enabled = true);
 // A settings row with an ON or OFF box, faded and unfocusable when disabled; true when chosen (the caller flips the value)
 bool ToggleRow(App& app, const char* id, ImWchar icon, const char* label, const char* detail, bool value, bool isDefault = false,

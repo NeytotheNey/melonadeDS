@@ -33,8 +33,10 @@ public:
     virtual bool Back(App&) { return false; }
     // L / R (Q / W, Page Up / Page Down)
     virtual void Tab(App&, int /*direction*/) {}
-    // X (X, Delete): clears what has the focus, where a screen has something to clear
+    // X (Delete): clears what has the focus, where a screen has something to clear
     virtual void Clear(App&) {}
+    // the keyboard's X is Clear too: only for a harmless one (the library's search), as X is the DS's A in a game
+    virtual bool TakesXKey() const { return false; }
     // the Delete key, which is Clear unless a screen gives it a meaning of its own (the layout editor: remove the selected screen)
     virtual void DeleteKey(App& app) { Clear(app); }
     // Y (Y)

@@ -12,6 +12,7 @@ namespace
 // Jersey 10 draws on a grid of 75 units in a 1400-unit em
 constexpr float EM_FONT_PIXELS = 1400.f / 75.f;
 constexpr float SQRT_2 = 1.41421356f;
+constexpr double HOLD_SECONDS = 0.5;
 
 // the part of the convex [outline] where [sign] * (x - y) is at most [limit]
 CutOutline CutWhere(const CutOutline& outline, float sign, float limit)
@@ -191,6 +192,48 @@ std::vector<float> ShareWidths(const std::vector<float>& wanted, float room)
     for (float& width : widths)
         width += share;
     return widths;
+}
+
+PressKind ItemPress::Update(const PressInput& input)
+{
+    // Enter activates its item for one frame, and may do so again while it's held
+    if (input.IsActivated && !(IsHeld(input.Item) && By == PressBy::Enter))
+    {
+        Item = input.Item;
+        By = input.By;
+        StartedAt = input.Now;
+        LastFrame = input.Frame;
+        HasFired = false;
+    }
+    if (!IsHeld(input.Item))
+        return PressKind::None;
+    // away for a frame, or the mouse went off it
+    if (input.Frame - LastFrame > 1 || (By == PressBy::Mouse && !input.IsHovered))
+    {
+        Drop();
+        return PressKind::None;
+    }
+    LastFrame = input.Frame;
+    if (By == PressBy::Enter ? input.IsEnterDown : input.IsActive)
+    {
+        if (HasFired || input.Now - StartedAt < HOLD_SECONDS)
+            return PressKind::None;
+        HasFired = true;
+        return PressKind::Long;
+    }
+    bool isShort = !HasFired;
+    Drop();
+    return isShort ? PressKind::Short : PressKind::None;
+}
+
+double MotionTimer::ElapsedMs(double now)
+{
+    if (IsPending)
+    {
+        IsPending = false;
+        StartedAt = now;
+    }
+    return (now - StartedAt) * 1000;
 }
 
 int MotionMs(MotionKind kind)

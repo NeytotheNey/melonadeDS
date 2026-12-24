@@ -17,6 +17,8 @@ namespace Ui
 bool LoadResource(int id, std::vector<unsigned char>& out);
 // [wholeAdvance]: each letter on a whole pixel, for the mono font
 ImFont* AddFont(std::vector<unsigned char>& data, const char* name, bool wholeAdvance = false);
+// [data]'s letters for those the font added last lacks, [scale] times its size
+void MergeFont(std::vector<unsigned char>& data, const char* name, float scale);
 // the system's CJK fonts merged into the font added last, [scale] times its size
 #ifdef _WIN32
 void AddFallbacks(const std::vector<const wchar_t*>& files, float scale, std::vector<std::pair<HANDLE, const void*>>& mapped);

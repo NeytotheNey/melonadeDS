@@ -92,13 +92,14 @@ class Motion
 {
 public:
     explicit Motion(MotionKind kind) : Kind(kind) {}
-    void Start(App& app);
+    // it runs from the first Progress after this
+    void Start(App&) { Timer.Start(); }
     // the menus keep drawing while it's under 1
-    float Progress(App& app) const;
+    float Progress(App& app);
 
 private:
     MotionKind Kind;
-    double StartedAt = -1e9;
+    MotionTimer Timer;
 };
 // Seconds that keep running, for a motion without an end, which keeps the menus drawing; 0 without full effects
 double LoopSeconds(App& app);
@@ -153,8 +154,6 @@ int SelectorRow(App& app, const char* id, const char* title, const char* summary
 int ChoicesRow(App& app, const char* id, const char* title, const char* summary, const std::vector<std::string>& values, int index,
     const std::vector<ImU32>& swatches = {}, bool isDefault = false);
 
-// How an item was pressed: let go before half a second (Short), or still held then (Long).
-enum class PressKind { None, Short, Long };
 // After an item, in place of its own press: confirm (A, Enter) or the mouse, held for Long.
 PressKind HoldPress(App& app);
 

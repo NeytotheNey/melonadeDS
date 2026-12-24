@@ -32,16 +32,26 @@ MenuAction MenuKeyAction(SDL_Keycode key)
     {
     case SDLK_ESCAPE: return MenuAction::Back;
     case SDLK_BACKSPACE: return MenuAction::Back;
-    case SDLK_x:
     case SDLK_DELETE: return MenuAction::Clear;
-    case SDLK_y: return MenuAction::Extra;
-    case SDLK_i: return MenuAction::Details;
-    case SDLK_m: return MenuAction::Menu;
     // the DS's L and R keys, and Page Up / Page Down
     case SDLK_q:
     case SDLK_PAGEUP: return MenuAction::TabPrev;
     case SDLK_w:
     case SDLK_PAGEDOWN: return MenuAction::TabNext;
+    default: return MenuAction::None;
+    }
+}
+
+MenuAction MenuLetterAction(SDL_Keycode key, Uint16 modifiers, bool takesX)
+{
+    if (modifiers & (KMOD_CTRL | KMOD_ALT | KMOD_GUI))
+        return MenuAction::None;
+    switch (key)
+    {
+    case SDLK_x: return takesX ? MenuAction::Clear : MenuAction::None;
+    case SDLK_y: return MenuAction::Extra;
+    case SDLK_i: return MenuAction::Details;
+    case SDLK_m: return MenuAction::Menu;
     default: return MenuAction::None;
     }
 }

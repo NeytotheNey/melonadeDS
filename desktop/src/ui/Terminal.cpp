@@ -296,14 +296,9 @@ float ToggleBoxAt(App& app, ImVec2 end, bool on, const RowInk& ink)
 
 // ---- motion
 
-void Motion::Start(App& app)
+float Motion::Progress(App& app)
 {
-    StartedAt = app.Now();
-}
-
-float Motion::Progress(App& app) const
-{
-    float progress = MotionProgress(Kind, app.Style().Effects, (app.Now() - StartedAt) * 1000);
+    float progress = MotionProgress(Kind, app.Style().Effects, Timer.ElapsedMs(app.Now()));
     if (progress < 1)
         app.KeepMoving();
     return progress;

@@ -20,7 +20,6 @@ constexpr float CONTROL_HEIGHT = 44;
 constexpr float BAR = 3;
 constexpr float DISABLED = 0.4f;
 constexpr float DISABLED_SUMMARY = 0.65f; // a disabled row's summary often says why, so it stays readable
-constexpr double HOLD_SECONDS = 0.5;
 constexpr int SUMMARY_LINES = 3;
 constexpr int TITLE_LINES = 2;
 
@@ -131,29 +130,23 @@ void RowBackAt(App& app, ImVec2 min, ImVec2 max, bool active)
 
 PressKind HoldPress(App& app)
 {
-    App::ItemPress& press = app.Press;
-    ImGuiID id = ImGui::GetItemID();
-    auto enterDown = [] { return ImGui::IsKeyDown(ImGuiKey_Enter) || ImGui::IsKeyDown(ImGuiKey_KeypadEnter); };
-    // Enter activates an item for one frame, and again as it repeats, so a press of Enter is followed by the key itself
-    if (ImGui::IsItemActivated() && !(press.Id == id && press.IsEnter))
-    {
-        bool isMouse = GImGui->ActiveIdSource == ImGuiInputSource_Mouse;
-        press = {id, app.Now(), false, isMouse, !isMouse && enterDown()};
-    }
-    if (press.Id != id)
-        return PressKind::None;
-    bool isDown = press.IsEnter ? enterDown() : ImGui::IsItemActive();
-    if (isDown)
-    {
+    auto isDown = [](ImGuiKey key) { return ImGui::IsKeyDown(key); };
+    auto isFresh = [](ImGuiKey key) { return ImGui::GetKeyData(key)->DownDuration == 0; };
+    PressInput input;
+    input.Item = ImGui::GetItemID();
+    input.IsActive = ImGui::IsItemActive();
+    input.IsHovered = ImGui::IsItemHovered();
+    input.IsEnterDown = isDown(ImGuiKey_Enter) || isDown(ImGuiKey_KeypadEnter);
+    input.By = GImGui->ActiveIdSource == ImGuiInputSource_Mouse ? PressBy::Mouse : input.IsEnterDown ? PressBy::Enter : PressBy::Button;
+    // an Enter held since another item doesn't press this one
+    input.IsActivated = ImGui::IsItemActivated()
+        && (input.By != PressBy::Enter || isFresh(ImGuiKey_Enter) || isFresh(ImGuiKey_KeypadEnter));
+    input.Now = app.Now();
+    input.Frame = ImGui::GetFrameCount();
+    PressKind kind = app.Press.Update(input);
+    if (app.Press.IsHeld(input.Item))
         app.KeepMoving();
-        if (press.HasFired || app.Now() - press.StartedAt < HOLD_SECONDS)
-            return PressKind::None;
-        press.HasFired = true;
-        return PressKind::Long;
-    }
-    bool isShort = !press.HasFired && (!press.IsMouse || ImGui::IsItemHovered());
-    press = {};
-    return isShort ? PressKind::Short : PressKind::None;
+    return kind;
 }
 
 // what [row] shows at its end, before [right]; returns where the texts have to stop

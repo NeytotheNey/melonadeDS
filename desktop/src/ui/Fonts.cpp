@@ -69,6 +69,17 @@ ImFont* AddFont(std::vector<unsigned char>& data, const char* name, bool wholeAd
     return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(data.data(), (int)data.size(), 18.0f, &config);
 }
 
+void MergeFont(std::vector<unsigned char>& data, const char* name, float scale)
+{
+    ImFontConfig config;
+    config.FontDataOwnedByAtlas = false;
+    config.MergeMode = true;
+    config.PixelSnapH = true;
+    config.ExtraSizeScale = scale;
+    snprintf(config.Name, sizeof(config.Name), "%s", name);
+    ImGui::GetIO().Fonts->AddFontFromMemoryTTF(data.data(), (int)data.size(), 18.0f, &config);
+}
+
 // Windows CJK fonts are merged and mapped, not shipped; without them those titles show as boxes.
 #ifdef _WIN32
 void AddFallbacks(const std::vector<const wchar_t*>& files, float scale, std::vector<std::pair<HANDLE, const void*>>& mapped)

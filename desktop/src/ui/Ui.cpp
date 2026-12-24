@@ -93,6 +93,8 @@ bool App::Init(SDL_Window* window, SDL_GLContext context, Host& host, bool hidde
     fallbacks(true, "medium");
     Icons = AddFont(FontData[2], "Material Symbols Outlined");
     Jersey = AddFont(FontData[3], "Jersey 10");
+    // the Greek, Cyrillic and Latin letters Jersey lacks, their capitals as tall as its own
+    MergeFont(FontData[4], "JetBrains Mono (big)", 0.9f);
     // Jersey's capitals fill half its size, so a CJK font at the full size would tower over them
     fallbacks(true, "big", 0.85f);
     Mono = AddFont(FontData[4], "JetBrains Mono", true);
@@ -244,13 +246,17 @@ void App::BuildFrame()
         Screen* covered = top->IsDialog() && Stack.size() > 1 ? Stack[Stack.size() - 2].get() : nullptr;
         if (covered && !covered->ShowsCovered())
             covered = nullptr;
+        ImGuiWindow* coveredWindow = nullptr;
         Screen* lowest = covered ? covered : top;
         if (!lowest->Overlay() || lowest->Dims())
             background->AddRectFilled(viewport->Pos, end, lowest->Overlay() ? WithAlpha(Colors_.Scrim, 0.6f) : Terminal_.Ground);
         if (covered)
-            DrawScreen(*covered, true);
+            coveredWindow = DrawScreen(*covered, true);
         bool wantedFocus = top->WantFocus;
         DrawScreen(*top, false);
+        // after the dialog's Begin, which puts a new window behind the ones there
+        if (coveredWindow)
+            ImGui::BringWindowToDisplayBack(coveredWindow);
         // the item to focus is gone (or there's no default): the default next frame, then nothing
         if (wantedFocus && top->WantFocus && Top() == top)
         {
@@ -267,7 +273,7 @@ void App::BuildFrame()
     Closed.clear();
 }
 
-void App::DrawScreen(Screen& screen, bool isCovered)
+ImGuiWindow* App::DrawScreen(Screen& screen, bool isCovered)
 {
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->Pos);
@@ -281,23 +287,18 @@ void App::DrawScreen(Screen& screen, bool isCovered)
     if (KeyboardOpen() || isCovered)
         flags |= ImGuiWindowFlags_NoInputs;
     ImGui::Begin(screen.Id(), nullptr, flags);
-    if (isCovered)
-    {
-        // a new window goes behind the ones there, so the dialog would be under its screen
-        ImGui::BringWindowToDisplayBack(ImGui::GetCurrentWindow());
-        screen.Draw(*this);
-        ImGui::End();
-        return;
-    }
-    if (screen.IsDialog() && Stack.size() > 1 && Stack[Stack.size() - 2]->ShowsCovered())
+    ImGuiWindow* window = ImGui::GetCurrentWindow();
+    if (!isCovered && screen.IsDialog() && Stack.size() > 1 && Stack[Stack.size() - 2]->ShowsCovered())
     {
         ImVec2 end(viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y);
         ImGui::GetWindowDrawList()->AddRectFilled(viewport->Pos, end, WithAlpha(Terminal_.Ground, 0.6f));
     }
-    Drawing = &screen;
+    // a covered screen's items neither take nor remember the focus
+    Drawing = isCovered ? nullptr : &screen;
     screen.Draw(*this);
     Drawing = nullptr;
     ImGui::End();
+    return window;
 }
 
 void App::Render()
@@ -371,6 +372,7 @@ void App::Push(std::unique_ptr<Screen> screen)
         SwallowButtons.clear();
         SwallowStick = false;
     }
+    Press.Drop();
     screen->WantFocus = true;
     Stack.push_back(std::move(screen));
     printf("ui: %s\n", Stack.back()->Id());
@@ -381,6 +383,7 @@ void App::Pop()
 {
     if (Stack.empty())
         return;
+    Press.Drop();
     Closed.push_back(std::move(Stack.back()));
     Stack.pop_back();
     if (Stack.empty())
@@ -402,6 +405,7 @@ void App::CloseAll()
 {
     if (Stack.empty())
         return;
+    Press.Drop();
     while (!Stack.empty())
     {
         Closed.push_back(std::move(Stack.back()));
@@ -833,6 +837,8 @@ bool App::ProcessEvent(const SDL_Event& event)
             return true;
         }
         MenuAction action = Frontend::MenuKeyAction(key);
+        if (action == MenuAction::None)
+            action = Frontend::MenuLetterAction(key, event.key.keysym.mod, Top() && Top()->TakesXKey());
         if (action != MenuAction::None)
         {
             // a held key repeats: only its first press counts, so holding Esc doesn't close one menu after another
@@ -845,7 +851,8 @@ bool App::ProcessEvent(const SDL_Event& event)
             }
             return true;
         }
-        if (Busy && down)
+        // ImGui repeats held keys itself; one held since before the menus opened would count as pressed again
+        if (down && (Busy || event.key.repeat))
             return true;
         // the rest (arrows, Enter, Space, Tab) is ImGui's keyboard navigation
         ImGui_ImplSDL2_ProcessEvent(&copy);

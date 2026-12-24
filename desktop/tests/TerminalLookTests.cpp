@@ -1,6 +1,7 @@
 // The Terminal look's pure parts: colors, the pixel font's sizes, cells, cut corners and motion (the values are the app's)
 #include "Test.h"
 
+#include "Controls.h"
 #include "ui/TerminalColors.h"
 #include "ui/TerminalMath.h"
 
@@ -12,6 +13,31 @@ namespace
 ImU32 Rgb(unsigned rgb)
 {
     return IM_COL32((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, 0xFF);
+}
+
+// item 7 pressed by [by] in frame 1 at time 10, then held
+ItemPress Pressed(PressBy by)
+{
+    ItemPress press;
+    PressInput input;
+    input.Item = 7;
+    input.By = by;
+    input.IsActivated = input.IsActive = input.IsHovered = input.IsEnterDown = true;
+    input.Now = 10;
+    input.Frame = 1;
+    press.Update(input);
+    return press;
+}
+
+PressInput Later(int frame, double seconds, bool isDown, bool isHovered = true)
+{
+    PressInput input;
+    input.Item = 7;
+    input.IsActive = input.IsEnterDown = isDown;
+    input.IsHovered = isHovered;
+    input.Now = 10 + seconds;
+    input.Frame = frame;
+    return input;
 }
 
 }
@@ -192,4 +218,80 @@ TEST(TerminalLook, titlesSlipInStepsAndWipesEaseOut)
     CHECK_NEAR(0.5f, MotionProgress(MotionKind::Shear, TerminalEffects::Full, 91), 0.001f);
     float quarter = MotionProgress(MotionKind::Wipe, TerminalEffects::Full, 50), half = MotionProgress(MotionKind::Wipe, TerminalEffects::Full, 100);
     CHECK(quarter > 0.25f && half > quarter && half > 0.5f && half < 1);
+}
+
+TEST(MenuKeys, xClearsOnlyWhereTheScreenTakesIt)
+{
+    using Frontend::MenuAction;
+    CHECK(Frontend::MenuLetterAction(SDLK_x, 0, false) == MenuAction::None);
+    CHECK(Frontend::MenuLetterAction(SDLK_x, 0, true) == MenuAction::Clear);
+    CHECK(Frontend::MenuKeyAction(SDLK_x) == MenuAction::None);
+    CHECK(Frontend::MenuKeyAction(SDLK_DELETE) == MenuAction::Clear);
+}
+
+TEST(MenuKeys, lettersWithAModifierAreNotTheMenus)
+{
+    using Frontend::MenuAction;
+    CHECK(Frontend::MenuLetterAction(SDLK_y, 0, false) == MenuAction::Extra);
+    CHECK(Frontend::MenuLetterAction(SDLK_i, KMOD_LSHIFT, false) == MenuAction::Details);
+    CHECK(Frontend::MenuLetterAction(SDLK_m, KMOD_CAPS | KMOD_NUM, false) == MenuAction::Menu);
+    for (SDL_Keycode key : {SDLK_x, SDLK_y, SDLK_i, SDLK_m})
+    {
+        for (int modifier : {KMOD_LCTRL, KMOD_RCTRL, KMOD_LALT, KMOD_RALT, KMOD_LGUI, KMOD_RGUI})
+            CHECK(Frontend::MenuLetterAction(key, (Uint16)modifier, true) == MenuAction::None);
+    }
+}
+
+TEST(ItemPress, aPressIsShortWhenLetGoAndLongOnceWhenHeld)
+{
+    for (PressBy by : {PressBy::Mouse, PressBy::Enter, PressBy::Button})
+    {
+        ItemPress tapped = Pressed(by);
+        CHECK(tapped.Update(Later(2, 0.1, true)) == PressKind::None);
+        CHECK(tapped.Update(Later(3, 0.2, false)) == PressKind::Short);
+        CHECK(tapped.Update(Later(4, 0.3, false)) == PressKind::None);
+        ItemPress held = Pressed(by);
+        CHECK(held.Update(Later(2, 0.6, true)) == PressKind::Long);
+        CHECK(held.Update(Later(3, 0.7, true)) == PressKind::None);
+        CHECK(held.Update(Later(4, 0.8, false)) == PressKind::None);
+    }
+}
+
+TEST(ItemPress, aPressOfAnItemThatWasAwayIsDropped)
+{
+    // not drawn in frame 2
+    ItemPress away = Pressed(PressBy::Button);
+    CHECK(away.Update(Later(3, 0.2, false)) == PressKind::None);
+    CHECK(!away.IsHeld(7));
+    ItemPress awayHeld = Pressed(PressBy::Button);
+    CHECK(awayHeld.Update(Later(3, 0.6, true)) == PressKind::None);
+    CHECK(awayHeld.Update(Later(4, 0.7, false)) == PressKind::None);
+    // dropped by a screen that opened or closed
+    ItemPress dropped = Pressed(PressBy::Enter);
+    dropped.Drop();
+    CHECK(dropped.Update(Later(2, 0.1, false)) == PressKind::None);
+}
+
+TEST(ItemPress, theMouseHasToBeOnTheItem)
+{
+    ItemPress left = Pressed(PressBy::Mouse);
+    CHECK(left.Update(Later(2, 0.6, true, false)) == PressKind::None);
+    // coming back doesn't bring the press back
+    CHECK(left.Update(Later(3, 0.7, true)) == PressKind::None);
+    CHECK(left.Update(Later(4, 0.8, false)) == PressKind::None);
+    // a controller's press doesn't care where the pointer is
+    ItemPress button = Pressed(PressBy::Button);
+    CHECK(button.Update(Later(2, 0.6, true, false)) == PressKind::Long);
+}
+
+TEST(TerminalLook, aMotionRunsFromTheFirstFrameThatAsks)
+{
+    MotionTimer timer;
+    CHECK(timer.ElapsedMs(100) > 1e6);
+    timer.Start();
+    // the menus were idle for 20 seconds
+    CHECK_NEAR(0, (float)timer.ElapsedMs(120), 0);
+    CHECK_NEAR(50, (float)timer.ElapsedMs(120.05), 0.01f);
+    timer.Start();
+    CHECK_NEAR(0, (float)timer.ElapsedMs(130), 0);
 }

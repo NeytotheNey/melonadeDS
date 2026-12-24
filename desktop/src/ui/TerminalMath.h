@@ -53,6 +53,46 @@ CutOutline CutCorners(ImVec2 min, ImVec2 max, float topRight, float bottomLeft, 
 // widths that fill [room]: the [wanted] ones and an equal share of the rest, or equal ones when they don't fit
 std::vector<float> ShareWidths(const std::vector<float>& wanted, float room);
 
+// How an item was pressed: let go before half a second (Short), or still held then (Long).
+enum class PressKind { None, Short, Long };
+enum class PressBy { Mouse, Enter, Button };
+// what HoldPress sees of an item in one frame
+struct PressInput
+{
+    unsigned Item = 0;
+    bool IsActivated = false, IsActive = false, IsHovered = false, IsEnterDown = false;
+    PressBy By = PressBy::Button;
+    double Now = 0;
+    int Frame = 0;
+};
+// The one press going on, which counts only while its item is drawn every frame.
+class ItemPress
+{
+public:
+    PressKind Update(const PressInput& input);
+    void Drop() { *this = {}; }
+    bool IsHeld(unsigned item) const { return Item != 0 && Item == item; }
+
+private:
+    unsigned Item = 0;
+    PressBy By = PressBy::Button;
+    double StartedAt = 0;
+    int LastFrame = 0;
+    bool HasFired = false;
+};
+
+// The time of a motion that runs once, which starts with the first frame that asks, as the last one can be long ago.
+class MotionTimer
+{
+public:
+    void Start() { IsPending = true; }
+    double ElapsedMs(double now);
+
+private:
+    bool IsPending = false;
+    double StartedAt = -1e9;
+};
+
 // what moves once: a title slipping out of line, a picture appearing row by row or from the left, a tint, the art splitting in two
 enum class MotionKind { Shear, Print, Wipe, TintFade, Split };
 int MotionMs(MotionKind kind);

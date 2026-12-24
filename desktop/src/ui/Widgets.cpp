@@ -136,8 +136,8 @@ bool MenuRow(App& app, const char* id, ImWchar icon, const char* label, const ch
         sub = WithAlpha(sub, 0.65f);
     }
     float left = pos.x + app.Px(19), right = max.x - app.Px(16), cy = pos.y + size.y / 2;
-    // of the old rows' icons only the check means something: the picked one of a list
-    if (icon == Icon::Check)
+    // the picked one of a list, which has the check and the first focus; an action has at most the check
+    if (icon == Icon::Check && isDefault)
     {
         ImVec2 tick = TextSize(app, app.Mono, MONO_16, TICK);
         right -= tick.x;

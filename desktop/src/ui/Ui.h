@@ -22,8 +22,11 @@
 #include "Screen.h"
 #include "Screens.h"
 #include "TerminalColors.h"
+#include "TerminalMath.h"
 #include "Theme.h"
 #include "PlatformOGL.h"
+
+struct ImGuiWindow;
 
 namespace Ui
 {
@@ -121,8 +124,7 @@ public:
     // the screen being drawn gives the focus to its default item again (from that item on, in this frame or the next), as when it opened
     void RefocusDefault();
 
-    // the item HoldPress (Terminal.h) sees pressed
-    struct ItemPress { ImGuiID Id = 0; double StartedAt = 0; bool HasFired = false, IsMouse = false, IsEnter = false; };
+    // the item HoldPress (Terminal.h) sees pressed; opening and closing screens drop it, and a screen that swaps its items in place can too
     ItemPress Press;
     // a value picked in a list over the screen, for the row [item] it opened from (SelectorRow); -1 when there's none
     void OfferPick(ImGuiID item, int index) { PickItem = item; PickIndex = index; }
@@ -145,7 +147,7 @@ private:
     void ApplyScale(int w, int h, float framebufferScale);
     void DrawToasts();
     // a screen in its full-window ImGui window; a covered one takes no input and no focus
-    void DrawScreen(Screen& screen, bool isCovered);
+    ImGuiWindow* DrawScreen(Screen& screen, bool isCovered);
     void SendAction(Frontend::MenuAction action);
     void DrawKeyboard();
     void KeyboardType(const char* utf8);
