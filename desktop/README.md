@@ -178,7 +178,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | Flag | What it does |
 |---|---|
 | `--rom-folder DIR` | a folder for the game library, repeated for more; for the run only, in place of the saved `rom_search_dirs`, never written |
-| `--no-sync` | no network at all for the run: the [metadata sync](#metadata-and-art) makes no requests (the art on disk still shows, and the ROMs' hashes are still computed) |
+| `--no-sync` | no network at all for the run, the DS's [Wi-Fi](README-details.md#wi-fi) included: the [metadata sync](#metadata-and-art) makes no requests (the art on disk still shows, and the ROMs' hashes are still computed) |
 | `--sync-now` | scan the library and sync at the start, without the library screen (with `--open settings/achievements`, say), with RetroAchievements' hash library fetched whatever its age |
 | `--ra-web-api-key KEY` | a RetroAchievements Web API key for this run only, never stored |
 | `--metadata-base-url URL`, `--thumbnails-base-url URL`, `--dat-url URL` | the sync's hosts for this run (a local test server), in place of retroachievements.org, the libretro thumbnails and the DAT's address. [more](README-details.md#--metadata-base-url---thumbnails-base-url-and---dat-url) |
@@ -260,8 +260,14 @@ F10 = fit of the focused detached window.
 | `frame_pacing_smooth_30fps` | `true`, `false` | Frame interpolation: in-between 3D scenes in 30 fps games, not with Software (default off, as in the app; `--smooth30`) |
 | `frame_pacing_lock_60hz` | `true`, `false` | Force 60 Hz: exclusive fullscreen runs the monitor at a multiple of 60 Hz (default off, unlike the app: switching a PC monitor's mode blanks it and moves other windows) |
 | `enable_jit` | `true`, `false` | from the next game on (desktop default off) |
+| `adaptive_3d` | `"0"` off, `"1"` auto, `"2"` half rate, `"3"` third rate | [Adaptive 3D](README-details.md#adaptive-3d): draws the 3D scene less often, OpenGL and Compute only (default off, as in the app) |
 | `console_type` | `ds`, `dsi` | from the next game on; DSi needs the custom BIOS and both folders below |
 | `use_custom_bios`, `bios_dir`, `dsi_bios_dir`, `show_bios` | | the custom BIOS and firmware (off: FreeBIOS) and the boot screen, from the next game on |
+| `firmware_settings_nickname`, `_message`, `_language`, `_colour`, `_birthday` | text; text; `"0"`-`"5"`; 0-15; `DD/MM` | the generated [firmware](README-details.md#firmware)'s player, from the next game on (defaults `melonDS`, none, `"1"` English, 0, `01/01`) |
+| `internal_mac_address`, `internal_randomize_mac_address` | `00:09:BF:XX:XX:XX`; `true`, `false` | the generated firmware's [MAC address](README-details.md#firmware), and a new one at every start (default off) |
+| `custom_randomize_mac_address` | `true`, `false` | a new MAC address at every start with your own firmware (default off) |
+| `sync_rtc_to_device` | `true`, `false` | the DS clock moves forward to the computer's when the game goes on after a pause or a sleep, by 5 s or more and never backward (default on, as in the app; never with `--fixed-time`) |
+| (`wfcsettings.bin`, `firmware-*.bin`) | | what games change in the [firmware](README-details.md#firmware), next to `settings.json` |
 | `cheats_enabled` | `true`, `false` | the [cheats](README-details.md#cheats) that are on reach the game (the app's key, default off) |
 | (`cheats.db`) | | the imported cheats and your own (SQLite), next to `settings.json` |
 | `fast_forward_speed_multiplier` | `"-1"` (unlimited), `"1.5"`, `"2"`, `"3"`, `"4"`, `"8"` | |
@@ -273,6 +279,8 @@ F10 = fit of the focused detached window.
 | `sound_enabled` | `true`, `false` | |
 | `volume` | 0-256 | |
 | `audio_latency` | `low`, `medium`, `high` | the callback's size and the buffered sound, see [Sound](#sound) |
+| `audio_interpolation` | `none`, `linear`, `cosine`, `cubic` | smooths the DS's samples (default `none`, as in the app) |
+| `audio_bitrate` | `auto`, `bit10`, `bit16` | `auto` is 10 bits for DS games and 16 for DSi games (default `bit16`, unlike the app's `auto`) |
 | `mute_fast_forward_audio` | `true`, `false` | (default on, as in the app) |
 | `desktop_rumble` | `true`, `false` | controllers rumble when the game does |
 | `input_layout_id` | a layout's id | the global [layout](#layouts-and-backgrounds) (the app's key; default the app's Default). F2 and the pause menu change it when the one in use is the global one. [more](README-details.md#input_layout_id) |
@@ -588,7 +596,7 @@ A scripted check, e.g. comparing renderers on the same frame:
 
 - No JIT by default: in this core the x86-64 JIT runs slower than the interpreter. [more](README-details.md#no-jit-by-default)
 - The screens are drawn with the app's filters, deband, layouts and backgrounds, but not with its on-screen controls. [more](README-details.md#drawing-layouts-and-pacing)
-- DS mode only (no DSi NAND), no multiplayer, Wi-Fi, mic or camera.
+- No local multiplayer, mic or camera.
 - The library reads banner titles in Windows' display language (English when the banner has none in it); the app reads English.
 - The game settings have no microphone source yet, and they're kept by RetroAchievements hash. [more](README-details.md#game-settings-and-camera)
 - A hidden run (`--hidden`) takes no input from real controllers, only `--ui-script`'s and its `--virtual-pad`'s, and never

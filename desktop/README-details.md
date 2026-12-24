@@ -140,6 +140,35 @@ one is made if it's missing, as the app does, and the app's `SaveManager` writes
 only, and in a test run, with its temporary profile, a game without one gets a copy of its save there), and the
 Compute program cache and log (`melonade.log`) next to the exe.
 
+### Firmware
+
+Without a dump of your own the DS starts with a generated firmware (`src/FirmwareProfile.cpp`): Settings > BIOS and firmware > Internal
+firmware settings has the player it tells games about, the app's settings. Nothing changed, it's the core's own firmware, with the
+nickname melonDS. A profile made from now on gets a random MAC address at its first start and keeps it; an older one stays with the
+core's fixed one, as a changed address makes games think they're on another DS, which can upset their timed events.
+
+What a game writes into the firmware is kept in the profile folder (`src/FirmwareStore.cpp`), a second after the last change and at the
+game's end: the generated firmware's Wi-Fi settings in `wfcsettings.bin`, the app's file, and for a dump its Wi-Fi settings and user data
+in `firmware-ds-XXXXXXXX.bin` or `firmware-dsi-XXXXXXXX.bin`, named by the dump's CRC-32. They're laid over the dump at each start, and
+`firmware.bin` itself is only read. A damaged file is left out (`wfcsettings.bin` is renamed to `.bad`), and one that can't be written is
+given up on, so neither holds up a start or the computer's sleep. The DSi's `nand.bin` is the console's storage, which a DSi game writes to.
+
+**Boot DS firmware** and **Boot DSi firmware** in the library's More menu start your own firmware without a game. They need the BIOS folders
+of the settings, whether Use custom BIOS and firmware is on or not. No save, backup, state, rewind, cheat, script or play time goes with it.
+
+### Wi-Fi
+
+The DS's Wi-Fi goes through melonDS's user-mode network (Slirp), as in the app: the DS sees the access point melonAP and reaches the
+internet through the computer, with no rights or setup. It runs on a thread of its own (`src/NetSetup.cpp`), which starts with the DS's first
+packet, as a name lookup without an answer can take many seconds; a stopping game waits 0.3 s for it at most. `--no-sync` and hidden runs
+have no network; the test switch `MELONADE_TEST_WIFI=1` gives them one. Local multiplayer isn't there yet.
+
+### Adaptive 3D
+
+The app's setting, on the shared code (`MelonInstance::updateAdaptive3D`): half and third rate always draw every second or third 3D scene,
+and Auto only once the emulator thread can't hold full speed, never while fast forwarding or in the first frame after a pause. OpenGL and
+Compute only. `--set Adaptive3D=N` sets the core's switch, which the setting's modes write over.
+
 ### Save backups
 
 **Save backups** (`src/SaveBackups.cpp`, its rules in `src/SaveBackupNames.cpp`): the app's (`SaveBackupManager.kt`), with its folder, names,
@@ -431,7 +460,8 @@ first and then resumes, and Start resumes.
   on the layout in use; "New layout from this one" for a built-in one).
 - **System**: Settings, Reset, Exit (to the library), Quit melonadeDS.
 
-A screen opened from the menu goes back to the tab it was opened from.
+A screen opened from the menu goes back to the tab it was opened from. Over the [firmware](#firmware) there is no States tab, nor the Game tab's
+states and rewind.
 
 ### Mods
 
@@ -543,13 +573,13 @@ Settings opens on its menu, and `--open settings/NAME` on the page:
 | `video` | Display | the renderer (Vulkan only where it runs), internal resolution, the renderer settings, Smooth textures (only shown with Compute), the screen filter in the app's list and order, smooth gradients, DS screen colors, screen shadow, and frame pacing: VSync, Force 60 Hz, Triple buffering (off limits while VSync is off) and Frame interpolation (not on Software) |
 | `display` | Screens | together or detached, the global layout's list, swap, fullscreen and its mode, each detached screen's fit, the bottom window's title bar and on-top |
 | `controls` | Controls | the input setup, rumble |
-| `audio` | Audio | on or off, volume in 10% steps, mute while fast forwarding, latency |
-| `performance` | Performance | JIT, fast-forward speed, and the [performance overlay](#performance-overlay)'s own page |
+| `audio` | Audio | on or off, volume in 10% steps, mute while fast forwarding, latency, interpolation, bitrate |
+| `performance` | Performance | JIT, fast-forward speed, [Adaptive 3D](#adaptive-3d), and the [performance overlay](#performance-overlay)'s own page |
 | `library` | Game library | the ROM folders (A changes one through the folder picker, X removes it), Add a ROM folder, Rescan the library |
 | `saves` | Saves and rewind | the [save backups](#save-backups): when a game starts, when a save state is loaded, how many are kept; and [rewind](#rewind): on or off, the time between states, how far they go back, the window's edge, and the memory they can take |
 | `achievements` | RetroAchievements | the [account and its settings](#settings--retroachievements), and the [details and art](#game-library-settings) of the games |
 | `cheats` | Cheats | on or off, the games with cheats, importing a database and deleting it, see [Cheats](#cheats) |
-| `emulation` | BIOS and firmware | console, custom BIOS and its folders through the folder picker (X clears one), boot screen |
+| `emulation` | BIOS and firmware | console, the internal [firmware](#firmware)'s own page (`--open settings/emulation/firmware`), custom BIOS and its folders through the folder picker (X clears one), boot screen, a random MAC address for your own firmware, and the clock |
 | `appearance` | Appearance | theme, accent, effects and crests, with a preview beside or over them where there's room; a change shows at once |
 
 A change is saved at once and applied to a running game where the core allows it; the rows that wait for the next game say so, and a toast
@@ -594,7 +624,7 @@ Open ROM), nothing found in them (Add a ROM folder, Rescan, Open ROM), or nothin
 | Y | Y | Sort and filter: alphabetically or recently played (chosen again, the order turns around); all, played or not played (not saved, as in the app) |
 | L / R | Q / W | the other view |
 | Select | I | the game's details |
-| Start | M | More, a small menu under the last button: Settings, ROM folders, Rescan the library, Open ROM, Quit |
+| Start | M | More, a small menu under the last button: Settings, ROM folders, Rescan the library, Open ROM, [Boot DS firmware and Boot DSi firmware](#firmware), Quit |
 
 The D-pad moves between games; up from the strip or the first row goes to the four buttons for the search, sort, view and More, and down
 comes back. With the mouse or touch a press on another game shows it and one on the shown game, its picture or PLAY starts it; a held
