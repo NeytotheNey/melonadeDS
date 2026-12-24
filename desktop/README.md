@@ -293,9 +293,9 @@ Dear ImGui screens in `src/ui/`, one file each, on a small stack (`ui/Ui.cpp`): 
 | Library | No game running: see [Game library](#game-library). |
 | Game details | A game chosen in the library: its icon, title, file, codes, size, when it was last played and its game settings that aren't the default. Play is focused, Game settings is beside it. [more](README-details.md#game-details) |
 | Game settings | The game with PLAY, over two tabs (L / R): Configuration (display name, boot system, layout, GBA slot) and Mods (widescreen and Lua scripts). They're kept by the ROM's RetroAchievements hash and apply the next time the game starts. [more](README-details.md#game-settings) |
-| Pause menu | Esc, Guide, or Select + Start held: Resume, Save state, Load state, the screens, Layout, Edit layout, Mods, Settings, Reset, Quit to library, Quit. [more](README-details.md#pause-menu) |
+| Pause menu | Esc, Guide, or Select + Start held: Resume and four tabs (L / R), Game, States, Tools and System, beside the frozen game. Start resumes from anywhere in it. [more](README-details.md#pause-menu) |
 | Mods | The Lua scripts on a game's Mods tab: the script folder, each script's switch and options. The pause menu's Mods starts or stops a script for this session only. [more](README-details.md#mods) |
-| Save state / Load state | The app's nine slots next to the ROM (`<rom>.ml0`, the quick slot, to `.ml8`), each with a screenshot. Saving over a used slot asks first. [more](README-details.md#save-state-and-load-state) |
+| Save state / Load state | The app's nine slots next to the ROM (`<rom>.ml0`, the quick slot, to `.ml8`), each with a screenshot, on the pause menu's States tab. Saving over a used slot asks first; Y, X or Delete deletes one. [more](README-details.md#save-state-and-load-state) |
 | Settings | A menu of nine pages beside the open one, or one of them at a time in a narrow window. L / R steps through the pages and a change is saved at once. `--open settings/audio` opens a page. [more](README-details.md#settings-screen) |
 | Buttons and hotkeys | Settings > Controls, `--open input`: each DS button and hotkey with a primary and an alternate binding, one device at a time. [more](README-details.md#buttons-and-hotkeys) |
 | File browser | Picks files and folders with a controller alone in SteamOS Game Mode, or when Linux has no desktop portal. [more](README-details.md#the-file-browser) |
@@ -337,12 +337,13 @@ point `--sav` at a copy and `--state-dir` at a test folder, so slot saves never 
     confirm
     right
     right
-    down
+    right
     confirm
     frame 1400
-    pad start
+    menu
     down
-    down
+    right
+    confirm
     confirm
     ...
 

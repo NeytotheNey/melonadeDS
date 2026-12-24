@@ -386,11 +386,21 @@ PLAY only takes a press that began on this screen, as on the details.
 
 ### Pause menu
 
-**Pause menu** (the Pause binding: Esc, Guide, or Select + Start held; over the last frame, dimmed): Resume, Save state, Load state,
-Detached screens, Swap screens, Layout (the list of layouts, the one in use marked; a pick is stored where that one came from: the
-game's own layout, the run's `--layout`, or the global one, and a line over the list says which), Edit layout (the [layout
-editor](README.md#layout-editor) on the layout in use; "New layout from this one" for a built-in one), Mods (while the game runs
-[Lua scripts](README.md#lua-scripts)), Settings, Reset, Quit to library, Quit.
+**Pause menu** (the Pause binding: Esc, Guide, or Select + Start held; `src/ui/PauseScreen.cpp`), the app's: the game's last frame in two
+inks, cut into strips (`src/ui/FrozenFrame.cpp`), beside the menu, or over it in a window narrower than 600 or taller than wide
+(`src/ui/PauseLayout.cpp`). The menu shows at once, and the frame comes in a pass or more later. L / R switch the tabs, B goes to the Game tab
+first and then resumes, and Start resumes.
+
+- **Game**: Resume, Save state and Load state (the States tab in that mode, on the quick slot or the newest state), Swap screens (which
+  resumes), Exit game, and the quick slot and slots 1 to 3: a used one loads, an empty one opens the States tab on it.
+- **States** (`--open pause/save`, `pause/load`): see [Save state and Load state](#save-state-and-load-state).
+- **Tools**: Mods (while the game runs [Lua scripts](README.md#lua-scripts)), Achievements (while it has some), Detached screens (not in
+  SteamOS Game Mode), Layout (the list of layouts, the one in use marked; a pick is stored where that one came from: the game's own layout,
+  the run's `--layout`, or the global one, and a line over the list says which), Edit layout (the [layout editor](README.md#layout-editor)
+  on the layout in use; "New layout from this one" for a built-in one).
+- **System**: Settings, Reset, Exit (to the library), Quit melonadeDS.
+
+A screen opened from the menu goes back to the tab it was opened from.
 
 ### Mods
 
@@ -409,14 +419,14 @@ from 0 in the list's order) open them over a running game.
 
 ### Save state and Load state
 
-**Save state / Load state**: the app's nine slots next to the ROM (`<rom>.ml0`, the quick slot, to
+**Save state / Load state** (the pause menu's States tab, `src/ui/StatesScreen.cpp`): the app's nine slots next to the ROM (`<rom>.ml0`, the quick slot, to
 `.ml8`, so states move between phone and PC), saved and loaded through `MelonInstance` on the
 emulator thread. Loading a state takes its save into memory only (`SaveManager::SyncFromState`), so
-the `.sav` on disk isn't touched until the game saves again. Each slot shows a screenshot (a 256x384
-PNG, top over bottom, as the app's), kept in the profile's `ss_screenshots` folder like the app keeps
+the `.sav` on disk isn't touched until the game saves again. Each slot has a screenshot (a 256x384
+PNG, top over bottom, as the app's; the card shows the top screen), kept in the profile's `ss_screenshots` folder like the app keeps
 them in its own files; they don't travel with the states. The screenshot is read from the frame the
 game is paused on, since the app's `ScreenshotRenderer` only takes one as the next frame runs. Saving over a used slot asks
-first, and X (Delete) on a used slot deletes it, once asked, to the recycle bin (on Linux the trash, through the [desktop portal](#the-desktop-portal-on-linux)) with its screenshot.
+first, and Y, X, Delete or holding a used slot for half a second deletes it, once asked, to the recycle bin (on Linux the trash, through the [desktop portal](#the-desktop-portal-on-linux)) with its screenshot.
 
 ### The file browser
 
@@ -682,16 +692,16 @@ a state from the app mostly carries over, a state without the section or with pr
 softcore with the scripts still off). While the session is hardcore (`Achievements::IsHardcoreSession`: hardcore at its start, and not
 logged out or with a failed login since):
 
-- **No state loads**: the pause menu has no Load state, the states screen stays on its Save tab (switching to Load toasts "Loading
-  states is off in hardcore mode"), the quick-load hotkey toasts the same, `Host::LoadSlot` refuses, `--open pause/load` opens the
+- **No state loads**: the pause menu has no Load state, its States tab has only Save and its quick slots only save, the quick-load
+  hotkey toasts "Loading states is off in hardcore mode", `Host::LoadSlot` refuses, `--open pause/load` opens the
   pause menu alone, and the command line's `--state` and `--at N:state` are skipped with `ra: --state ignored in hardcore mode` (and
   `ra: --at N:state ignored ...`) on stderr. Saving states, fast forward and the WideMelon camera stay.
 - **No Lua**: no script starts (the session gets an empty launch), `--lua-script` is skipped with `ra: --lua-script ignored in hardcore
   mode`, the pause menu has no Mods, and a game's settings show "Lua scripts are off while hardcore mode is on." over their script rows,
   disabled (options left out) whenever a game started now would be hardcore.
 - **Stopping with unlocks still unsent** (`HasPendingUnlocks`, between `rc_client`'s disconnected and reconnected events), in any
-  session: Quit to library, Quit melonadeDS and closing the window ask "Some unlocks haven't reached RetroAchievements yet." with Keep
-  playing (focused) and Stop anyway. A hidden run, which can't show the question, quits without asking on a window close.
+  session: Exit game, Quit melonadeDS and closing the window ask "Some unlocks haven't reached RetroAchievements yet." with Stop
+  anyway and Keep playing (focused). A hidden run, which can't show the question, quits without asking on a window close.
 
 ### Settings > RetroAchievements
 
@@ -729,7 +739,7 @@ that stops takes its indicators and the popups still waiting with it.
 
 ### Where popups and indicators draw
 
-Both draw over the game without taking any input, also under the pause menu and its dimming, in the main window only when the screens
+Both draw over the game without taking any input, under the menus (which cover them), in the main window only when the screens
 are detached, and in `--window-shot` and the `shot` script step but never in the game's own frame (`--screenshot`, `--at F:shot`, the
 `screenshot` step, F12). While a popup is up the window is drawn every pass, as with a toast; an indicator alone is drawn with each frame
 the game presents. Nothing is allocated between events: the text is fitted once per popup and scale and kept.

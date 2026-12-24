@@ -268,6 +268,8 @@ add_executable(melonade-desktop
     src/ui/FileBrowserScreen.cpp
     src/ui/Fonts.cpp
     src/ui/Fonts.h
+    src/ui/FrozenFrame.cpp
+    src/ui/FrozenFrame.h
     src/ui/GameDetailsScreen.cpp
     src/ui/GameSettingsScreen.cpp
     src/ui/GameTint.cpp
@@ -293,6 +295,9 @@ add_executable(melonade-desktop
     src/ui/MosaicLayout.cpp
     src/ui/MosaicLayout.h
     src/ui/PanelScreen.cpp
+    src/ui/PauseLayout.cpp
+    src/ui/PauseLayout.h
+    src/ui/PauseMenu.h
     src/ui/PauseScreen.cpp
     src/ui/RaOverlay.cpp
     src/ui/RaOverlay.h
@@ -534,6 +539,11 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/SettingsPagesTests.cpp
     src/ui/SettingsPages.cpp
     src/ui/SettingsPages.h)
+# the pause menu's sizes and places (src/ui/PauseLayout), the same way
+target_sources(melonade-desktop-tests PRIVATE
+    tests/PauseLayoutTests.cpp
+    src/ui/PauseLayout.cpp
+    src/ui/PauseLayout.h)
 # the app's and the desktop's audio drift control (AudioDriftController), plain logic with no audio output
 target_sources(melonade-desktop-tests PRIVATE
     tests/AudioDriftControllerTests.cpp

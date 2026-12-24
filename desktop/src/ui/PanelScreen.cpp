@@ -1,6 +1,7 @@
-// A centered card over the dimmed screen with a title, text and caller-drawn rows.
+// The dialogs over the dimmed screen: one with a title, text and caller-drawn rows, and one that asks a question.
 #include <algorithm>
 
+#include "PauseMenu.h"
 #include "Screens.h"
 #include "Terminal.h"
 #include "Ui.h"
@@ -53,6 +54,39 @@ private:
     float RowsHeight = 0;
 };
 
+class QuestionScreen : public Screen
+{
+public:
+    explicit QuestionScreen(QuestionSpec spec) : Spec(std::move(spec)) {}
+
+    const char* Id() const override { return Spec.Id.c_str(); }
+    bool Overlay() const override { return true; }
+    bool IsDialog() const override { return true; }
+
+    void Draw(App& app) override
+    {
+        float padding = app.Px(DIALOG_PADDING), width = std::min(ImGui::GetWindowSize().x - 2 * padding, app.Px(560)) - 2 * padding;
+        float height = TextSize(app, app.Mono, MONO_14, Spec.Body.c_str(), width).y + app.Px(8);
+        Dialog dialog = DialogBox(app, Spec.Title, 560, height, true);
+        TextAt(app, app.Mono, MONO_14, ImVec2(dialog.Min.x + padding, dialog.Content.y), app.Terminal().Text, Spec.Body.c_str(), width);
+        int pressed = DialogButtons(app, dialog, {{Spec.Yes, Spec.IsYesDefault, Spec.IsYesDanger}, {Spec.No, !Spec.IsYesDefault}});
+        if (pressed < 0)
+            return;
+        // (closed screens are kept until the frame ends)
+        app.Pop();
+        if (pressed == 0)
+            Spec.Accept(app);
+    }
+
+private:
+    QuestionSpec Spec;
+};
+
+}
+
+std::unique_ptr<Screen> MakeQuestionScreen(QuestionSpec spec)
+{
+    return std::make_unique<QuestionScreen>(std::move(spec));
 }
 
 std::unique_ptr<Screen> MakePanelScreen(const std::string& id, const std::string& title, const std::string& body, std::function<void(App&)> rows)
