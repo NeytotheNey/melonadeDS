@@ -26,22 +26,6 @@ constexpr auto READ_EVERY = std::chrono::milliseconds(10);
 // the readings that may fail in a row before the last one is given up, 1 s
 constexpr int MAX_FAILURES = 100;
 
-std::string FirstLine(const fs::path& file)
-{
-    std::ifstream in(file);
-    std::string line;
-    std::getline(in, line);
-    return line;
-}
-
-float NumberIn(const fs::path& file, float fallback)
-{
-    std::string text = FirstLine(file);
-    char* end = nullptr;
-    float value = strtof(text.c_str(), &end);
-    return end != text.c_str() && std::isfinite(value) ? value : fallback;
-}
-
 }
 
 std::optional<MountMatrix> ParseMountMatrix(std::string_view text)
@@ -75,9 +59,40 @@ std::array<float, 3> Mounted(const MountMatrix& mount, const std::array<float, 3
     return result;
 }
 
+IioSensor& IioSensor::operator=(IioSensor&& other) noexcept
+{
+    std::swap(Files, other.Files);
+    std::swap(Scale, other.Scale);
+    std::swap(Offset, other.Offset);
+    std::swap(Mount, other.Mount);
+    return *this;
+}
+
+#ifdef __linux__
+
+namespace
+{
+
+std::string FirstLine(const fs::path& file)
+{
+    std::ifstream in(file);
+    std::string line;
+    std::getline(in, line);
+    return line;
+}
+
+float NumberIn(const fs::path& file, float fallback)
+{
+    std::string text = FirstLine(file);
+    char* end = nullptr;
+    float value = strtof(text.c_str(), &end);
+    return end != text.c_str() && std::isfinite(value) ? value : fallback;
+}
+
+}
+
 IioSensor::IioSensor(const fs::path& device, const std::string& kind)
 {
-#ifdef __linux__
     std::string prefix = "in_" + kind + "_";
     for (int axis = 0; axis < 3; axis++)
         Files[axis] = open((device / (prefix + "xyz"[axis] + "_raw")).c_str(), O_RDONLY | O_CLOEXEC);
@@ -93,33 +108,20 @@ IioSensor::IioSensor(const fs::path& device, const std::string& kind)
             break;
         }
     }
-#endif
 }
 
 IioSensor::~IioSensor()
 {
-#ifdef __linux__
     for (int file : Files)
     {
         if (file >= 0)
             close(file);
     }
-#endif
-}
-
-IioSensor& IioSensor::operator=(IioSensor&& other) noexcept
-{
-    std::swap(Files, other.Files);
-    std::swap(Scale, other.Scale);
-    std::swap(Offset, other.Offset);
-    std::swap(Mount, other.Mount);
-    return *this;
 }
 
 std::optional<std::array<float, 3>> IioSensor::Read() const
 {
     std::array<float, 3> values {};
-#ifdef __linux__
     for (int axis = 0; axis < 3; axis++)
     {
         char text[32];
@@ -134,10 +136,15 @@ std::optional<std::array<float, 3>> IioSensor::Read() const
         values[axis] = ((float)raw + Offset) * Scale;
     }
     return Mounted(Mount, values);
-#else
-    return std::nullopt;
-#endif
 }
+
+#else
+
+IioSensor::IioSensor(const fs::path&, const std::string&) {}
+IioSensor::~IioSensor() = default;
+std::optional<std::array<float, 3>> IioSensor::Read() const { return std::nullopt; }
+
+#endif
 
 IioMotion IioMotion::Find(const fs::path& devices)
 {
