@@ -228,7 +228,7 @@ private fun GamesArea(modifier: Modifier, isArt: Boolean, room: ContentRoom, sta
     Box(modifier.fillMaxWidth()) {
         if (isArt) {
             content(Modifier.fillMaxSize(), room)
-            if (statusBar > 0.dp && !TerminalTheme.colors.dark) StatusBarScrim(statusBar)
+            if (statusBar > 0.dp) StatusBarScrim(statusBar)
         } else {
             Column(Modifier.fillMaxSize()) {
                 val start = room.padding.calculateStartPadding(LocalLayoutDirection.current) + room.sizes.margin
@@ -245,7 +245,7 @@ private fun GamesArea(modifier: Modifier, isArt: Boolean, room: ContentRoom, sta
 
 private val SCRIM_FADE = 16.dp
 
-/** Keeps the light theme's black clock and icons in the [statusBar] apart from the name's black letters, and fades out just under it. */
+/** Keeps the clock and icons in the [statusBar] apart from the name's filled letters, and fades out just under it. */
 @Composable
 private fun StatusBarScrim(statusBar: Dp) {
     val ground = TerminalTheme.colors.ground

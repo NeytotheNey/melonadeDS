@@ -1,6 +1,8 @@
 package me.magnum.melonds.ui.common.component.romlist
 
 import android.graphics.Bitmap
+import android.graphics.ColorFilter
+import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.runtime.Composable
@@ -30,7 +32,7 @@ import java.nio.ByteBuffer
 import kotlin.math.roundToInt
 
 // With this much blur in so few pixels, no pixel grid shows once the picture fills a screen
-private const val BACKDROP_SIZE = 64
+internal const val BACKDROP_SIZE = 64
 private const val BLUR_RADIUS = 2
 private const val BLUR_PASSES = 3
 private const val CHANNELS = 4
@@ -84,14 +86,18 @@ private fun backdropOf(bitmap: Bitmap?) = CoverBackdrop(bitmap?.let { BitmapPain
 private object BackdropBlur : Transformation {
     override val cacheKey = "backdrop"
 
-    override suspend fun transform(input: Bitmap, size: Size): Bitmap {
-        // A cover with 16 bits a channel is decoded as such
-        val output = createBitmap(input.width, input.height).applyCanvas { drawBitmap(input, null, Rect(0, 0, input.width, input.height), null) }
-        val pixels = ByteBuffer.allocate(output.byteCount)
-        output.copyPixelsToBuffer(pixels)
-        output.copyPixelsFromBuffer(ByteBuffer.wrap(blurPixels(pixels.array(), input.width, input.height)))
-        return output
-    }
+    override suspend fun transform(input: Bitmap, size: Size): Bitmap = blurredCopy(input, input.width, input.height)
+}
+
+/** A blurred copy of [input], [width] x [height] pixels large and in the colors that [filter] turns its own into. */
+internal fun blurredCopy(input: Bitmap, width: Int, height: Int, filter: ColorFilter? = null): Bitmap {
+    val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = filter }
+    // Drawn, as a cover with 16 bits a channel is decoded as such
+    val output = createBitmap(width, height).applyCanvas { drawBitmap(input, null, Rect(0, 0, width, height), paint) }
+    val pixels = ByteBuffer.allocate(output.byteCount)
+    output.copyPixelsToBuffer(pixels)
+    output.copyPixelsFromBuffer(ByteBuffer.wrap(blurPixels(pixels.array(), width, height)))
+    return output
 }
 
 /** Blurs [pixels] of four bytes each, about as a Gaussian blur of 2.4 pixels would; the edge goes on outside, and clear pixels don't darken others as long as the colors are premultiplied. */

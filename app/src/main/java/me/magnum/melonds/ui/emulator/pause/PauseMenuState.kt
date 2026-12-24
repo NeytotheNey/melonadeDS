@@ -78,6 +78,12 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
     var pendingDelete by mutableStateOf<SaveStateSlot?>(null)
         private set
 
+    /** Whether the reset waits for the player to confirm it. */
+    var isResetPending by mutableStateOf(false)
+        private set
+
+    private val isConfirming: Boolean get() = pendingDelete != null || isResetPending
+
     /** The slot being deleted off the main thread; the host runs the delete and reports back to [onSlotDeleted]. */
     var deleting by mutableStateOf<SaveStateSlot?>(null)
         private set
@@ -115,27 +121,32 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
 
     /** Moves the focus to an item that is there, for once the items of a [refresh] are composed. */
     internal fun ensureFocus() {
-        if (pendingDelete == null) focus.ensureFocus(tab)
+        if (!isConfirming) focus.ensureFocus(tab)
     }
 
     /** Opens [tab] with the focus on [focusTag], or on the tab's first item. */
     fun openTab(tab: PauseMenuTab, focusTag: String? = null) {
-        // Reopening the open tab without a focus tag changes nothing, so its focus and any pending delete stay
+        // Reopening the open tab without a focus tag changes nothing, so its focus and any open confirm stay
         if (tab !in tabs || (tab == this.tab && focusTag == null)) return
         pendingDelete = null
+        isResetPending = false
         this.tab = tab
         focus.focused = focusTag ?: if (tab == PauseMenuTab.GAME) TAG_RESUME else null
         // A tab still composed from a quick round trip won't register again to claim a null focus
         focus.ensureFocus(tab)
     }
 
-    // The screen whose items keys may act on: the open tab, or none while the delete confirm (driven from here) is up
-    private val currentScreen: PauseMenuTab? get() = if (pendingDelete != null) null else tab
+    // The screen whose items keys may act on: the open tab, or none while a confirm (driven from here) is up
+    private val currentScreen: PauseMenuTab? get() = if (isConfirming) null else tab
 
-    /** Cancels a pending delete or goes back to the Game tab; returns false when already on Game with nothing to cancel, so the caller closes the menu. */
+    /** Cancels an open confirm or goes back to the Game tab; returns false when already on Game with nothing to cancel, so the caller closes the menu. */
     fun back(): Boolean {
         if (pendingDelete != null) {
             cancelDelete()
+            return true
+        }
+        if (isResetPending) {
+            cancelReset()
             return true
         }
         if (tab == PauseMenuTab.GAME) return false
@@ -144,11 +155,11 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
     }
 
     /** Handles the menu's controller keys: D-pad moves, A selects, B goes back, Y deletes a slot, L and R switch tabs, START resumes. */
-    fun handleKey(event: KeyEvent, onResume: () -> Unit): Boolean {
+    fun handleKey(event: KeyEvent, actions: PauseMenuActions): Boolean {
         if (isCovered) return event.keyCode in NAVIGATION_KEYS
         return when (event.action) {
             KeyEvent.ACTION_DOWN -> onKeyDown(event)
-            KeyEvent.ACTION_UP -> onKeyUp(event.keyCode, onResume)
+            KeyEvent.ACTION_UP -> onKeyUp(event.keyCode, actions)
             else -> false
         }
     }
@@ -158,7 +169,7 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
         if (isFirstPress && event.keyCode in RELEASE_KEYS) {
             pressedKeys.add(event.keyCode)
         }
-        if (pendingDelete != null && moveInDeleteConfirm(event.keyCode, isFirstPress)) return true
+        if (isConfirming && moveInConfirm(event.keyCode, isFirstPress)) return true
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> focus.move(currentScreen, 0, -1)
             KeyEvent.KEYCODE_DPAD_DOWN -> focus.move(currentScreen, 0, 1)
@@ -171,12 +182,12 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
         return true
     }
 
-    private fun onKeyUp(keyCode: Int, onResume: () -> Unit): Boolean {
+    private fun onKeyUp(keyCode: Int, actions: PauseMenuActions): Boolean {
         val wasPressed = pressedKeys.remove(keyCode)
         when (keyCode) {
-            in SELECT_KEYS -> if (wasPressed) select()
-            KeyEvent.KEYCODE_BUTTON_B -> if (wasPressed && !back()) onResume()
-            KeyEvent.KEYCODE_BUTTON_START -> if (wasPressed) onResume()
+            in SELECT_KEYS -> if (wasPressed) select(actions)
+            KeyEvent.KEYCODE_BUTTON_B -> if (wasPressed && !back()) actions.onResume()
+            KeyEvent.KEYCODE_BUTTON_START -> if (wasPressed) actions.onResume()
             KeyEvent.KEYCODE_BUTTON_Y -> if (wasPressed) focusedSlot()?.let { requestDelete(it) }
             !in NAVIGATION_KEYS -> return false
         }
@@ -191,11 +202,11 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
         openTab(PauseMenuTab.STATES, focusTag)
     }
 
-    // Driven from here, not from the registered items that lag a composition behind, and repeats are swallowed so a held D-pad can't pick Delete
-    private fun moveInDeleteConfirm(keyCode: Int, isFirstPress: Boolean): Boolean {
+    // Driven from here, not from the registered items that lag a composition behind, and repeats are swallowed so a held D-pad can't pick Delete or Reset
+    private fun moveInConfirm(keyCode: Int, isFirstPress: Boolean): Boolean {
         val target = when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP -> TAG_DELETE_CONFIRM
-            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN -> TAG_DELETE_CANCEL
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP -> TAG_CONFIRM
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN -> TAG_CONFIRM_CANCEL
             else -> return false
         }
         if (isFirstPress) {
@@ -204,15 +215,34 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
         return true
     }
 
-    private fun select() {
+    private fun select(actions: PauseMenuActions) {
         val slot = pendingDelete
-        if (slot == null) {
-            focus.select(currentScreen)
-        } else if (focus.focused == TAG_DELETE_CONFIRM) {
-            confirmDelete(slot)
-        } else {
-            cancelDelete()
+        val isConfirmed = focus.focused == TAG_CONFIRM
+        when {
+            slot != null -> if (isConfirmed) confirmDelete(slot) else cancelDelete()
+            isResetPending -> if (isConfirmed) confirmReset(actions) else cancelReset()
+            else -> focus.select(currentScreen)
         }
+    }
+
+    /** Asks to confirm the reset, with the focus on Cancel. */
+    fun requestReset() {
+        if (tab != PauseMenuTab.SYSTEM || isResetPending) return
+        isResetPending = true
+        focus.focused = TAG_CONFIRM_CANCEL
+    }
+
+    /** Resets the game, which closes the menu, if that still waits for confirmation. */
+    fun confirmReset(actions: PauseMenuActions) {
+        if (!isResetPending) return
+        cancelReset()
+        content.options[PauseEntry.RESET]?.let { actions.onOptionSelected(it) }
+    }
+
+    fun cancelReset() {
+        if (!isResetPending) return
+        isResetPending = false
+        focus.focused = TAG_RESET
     }
 
     /** Whether [slot] can't be used yet: the slots aren't listed or it's being deleted, so taps and keys on it are ignored. */
@@ -228,7 +258,7 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
     fun requestDelete(slot: SaveStateSlot) {
         if (tab != PauseMenuTab.STATES || !slot.exists || pendingDelete != null || deleting != null) return
         pendingDelete = slot
-        focus.focused = TAG_DELETE_CANCEL
+        focus.focused = TAG_CONFIRM_CANCEL
     }
 
     /** Starts deleting [slot] if it's still the one waiting for confirmation. */
@@ -274,8 +304,9 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
 
     companion object {
         const val TAG_RESUME = "pause_resume"
-        const val TAG_DELETE_CONFIRM = "pause_delete_confirm"
-        const val TAG_DELETE_CANCEL = "pause_delete_cancel"
+        const val TAG_RESET = "pause_reset"
+        const val TAG_CONFIRM = "pause_confirm"
+        const val TAG_CONFIRM_CANCEL = "pause_confirm_cancel"
 
         private val SELECT_KEYS = setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
         private val RELEASE_KEYS = SELECT_KEYS + setOf(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_Y)

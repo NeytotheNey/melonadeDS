@@ -22,8 +22,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Fill
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
@@ -43,7 +41,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.collectLatest
 import me.magnum.melonds.ui.common.terminal.bigStyle
-import me.magnum.melonds.ui.common.terminal.linePx
 import me.magnum.melonds.ui.common.terminal.rememberTerminalMotion
 import me.magnum.melonds.ui.common.terminal.terminalBigFontPx
 import java.text.Normalizer
@@ -53,7 +50,6 @@ import kotlin.math.ceil
 private val COPY_GAP = 70.dp
 /** What a name moves in a second. */
 private val SPEED = 40.dp
-private val OUTLINE = 2.dp
 
 /** How far a game's name has moved, which lasts as long as its picture; for the main thread only. */
 internal class NameScroll {
@@ -105,7 +101,7 @@ internal fun copiesFor(height: Float, period: Float): Int = ceil(height / period
 
 /** [name] from the bottom edge up with letters about as tall as [letters] is wide, at the start edge, moving down without an end; it stands at its start without full effects, and where it is while [isPaused] or out of use. */
 @Composable
-internal fun MovingName(name: String, letters: Dp, scroll: NameScroll, isPaused: () -> Boolean, isOutline: Boolean, color: () -> Color, modifier: Modifier) {
+internal fun MovingName(name: String, letters: Dp, scroll: NameScroll, isPaused: () -> Boolean, color: () -> Color, modifier: Modifier) {
     val line = rememberNameLine(name, letters)
     val density = LocalDensity.current
     val period = line.layout.size.width + with(density) { COPY_GAP.toPx() }
@@ -118,8 +114,8 @@ internal fun MovingName(name: String, letters: Dp, scroll: NameScroll, isPaused:
         onDispose { scroll.remove(layer) }
     }
     Spacer(
-        modifier.width(with(density) { (line.rise + line.depth).toDp() } + OUTLINE * 2).drawBehind {
-            layer.draw(this, line, period, isOutline, color(), if (moves) scroll.offset(period) else 0f)
+        modifier.width(with(density) { ceil(line.rise + line.depth).toDp() }).drawBehind {
+            layer.draw(this, line, period, color(), if (moves) scroll.offset(period) else 0f)
         },
     )
 }
@@ -139,7 +135,7 @@ private fun ScrollEffect(scroll: NameScroll, speed: Float, period: Float, isPaus
 }
 
 /** What a [NameLayer] has recorded. */
-private data class NameCopies(val line: NameLine, val period: Float, val isOutline: Boolean, val color: Color, val size: Size, val layoutDirection: LayoutDirection)
+private data class NameCopies(val line: NameLine, val period: Float, val color: Color, val size: Size, val layoutDirection: LayoutDirection)
 
 /** Shows a name's copies in render nodes of its own, whose clip keeps what a move draws again to the name's column; that of a Compose layer is an outline, with which every move draws the whole window. */
 internal class NameLayer(private val view: View) {
@@ -148,9 +144,9 @@ internal class NameLayer(private val view: View) {
     private var recorded: NameCopies? = null
 
     /** Draws the name [offset] px down from its start, and records it only when something else about it is new. */
-    fun draw(scope: DrawScope, line: NameLine, period: Float, isOutline: Boolean, color: Color, offset: Float) {
+    fun draw(scope: DrawScope, line: NameLine, period: Float, color: Color, offset: Float) {
         val canvas = scope.drawContext.canvas.nativeCanvas
-        val content = NameCopies(line, period, isOutline, color, scope.size, scope.layoutDirection)
+        val content = NameCopies(line, period, color, scope.size, scope.layoutDirection)
         if (!canvas.isHardwareAccelerated) {
             // A preview or a picture of the view
             scope.clipRect { translate(top = offset) { drawCopies(drawContext.canvas, content) } }
@@ -189,17 +185,15 @@ private inline fun RenderNode.record(draw: (RecordingCanvas) -> Unit) {
 
 private fun DrawScope.drawCopies(canvas: Canvas, copies: NameCopies) {
     val line = copies.line
-    val stroke = linePx(OUTLINE)
-    val edge = if (copies.isOutline) stroke / 2 else 0f
     // At a left edge the letters touch it with their tops, and at a right one with the lowest part of any, so that no tail is cut off
-    val left = if (copies.layoutDirection == LayoutDirection.Ltr) edge + line.leftShift else copies.size.width - line.depth - edge
+    val left = if (copies.layoutDirection == LayoutDirection.Ltr) line.leftShift else copies.size.width - line.depth
     repeat(copiesFor(copies.size.height, copies.period)) { copy ->
         canvas.save()
         // Turned to the left, the letters' tops point left in either layout direction
         canvas.translate(left, copies.size.height - copy * copies.period)
         canvas.rotate(-90f)
         canvas.translate(0f, line.baseline - line.layout.firstBaseline)
-        line.layout.multiParagraph.paint(canvas, copies.color, drawStyle = if (copies.isOutline) Stroke(stroke) else Fill)
+        line.layout.multiParagraph.paint(canvas, copies.color)
         canvas.restore()
     }
 }
