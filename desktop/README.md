@@ -184,7 +184,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--sync-now` | scan the library and sync at the start, without the library screen (with `--open settings/achievements`, say), with RetroAchievements' hash library fetched whatever its age |
 | `--ra-web-api-key KEY` | a RetroAchievements Web API key for this run only, never stored |
 | `--metadata-base-url URL`, `--thumbnails-base-url URL`, `--dat-url URL` | the sync's hosts for this run (a local test server), in place of retroachievements.org, the libretro thumbnails and the DAT's address. [more](README-details.md#--metadata-base-url---thumbnails-base-url-and---dat-url) |
-| `--sync-backoff S` | a sync that stopped early tries again after S seconds, then twice that (default 900, the app's 15 minutes), for tests |
+| `--sync-backoff S` | a sync that stopped early tries again after S seconds, then twice that (default 900), for tests |
 
 #### RetroAchievements flags
 

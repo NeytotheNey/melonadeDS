@@ -730,7 +730,7 @@ It says which game id each ROM's RetroAchievements hash is, and which hashes Ret
 `fetch_status` 0 ok or 1 not found aren't asked again; 2 failed is retried every sync), half a second apart, in batches of 20 with the
 art after each batch: box art, else the title screen, else the icon, plus the title screen beside box art, which no view shows now, from
 `media.retroachievements.org`, two downloads at a time in random order. The app's rules: a 429 stops the run and it tries again 15
-minutes later (then 30, 60, ...; five runs in all, as the app's `MAX_RUN_ATTEMPTS`), counting only while no game runs; a 5xx, a 404, a redirect, no connection or an answer that isn't game data marks that game
+minutes later (then 30, 60, ...; five runs in all), counting only while no game runs; a 5xx, a 404, a redirect, no connection or an answer that isn't game data marks that game
 failed and stops the same way; another 4xx or a malformed answer marks the game failed and goes on; 401/403 (the key) stops for good.
 Three "not found" in a row trigger one control call for game 1: an answer means they stand, anything else counts them as failed and
 stops. An image that fails for good (404, too large, not an image) has its path cleared, which moves the game to its next kind; three
