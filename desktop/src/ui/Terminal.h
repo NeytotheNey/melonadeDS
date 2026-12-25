@@ -171,7 +171,7 @@ bool BoxButton(App& app, const char* id, const BoxButtonSpec& spec, bool isDefau
 // The big filled button with cut corners and a hatch band; [size] is the letters' and [chip] names a controller button
 bool ResumeButton(App& app, const char* id, const char* text, float width, float height, float size, const char* chip = nullptr,
     bool isDefault = false);
-// The button that starts a game, with one cut corner.
+// The button that starts a game, with one cut corner, filled: with the accent in the dark theme, black in a light one.
 bool PlayButton(App& app, const char* id, const char* text, float width, float height, float size, bool isDefault = false, bool enabled = true);
 
 struct TabSpec
