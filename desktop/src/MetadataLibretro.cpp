@@ -277,8 +277,9 @@ MetadataSync::Outcome MetadataSync::LibretroPhase()
     std::vector<Job> jobs;
     {
         std::lock_guard guard(Data);
+        // its download failed, as when the host is down
         if (DatGames.empty())
-            return Outcome::Done;
+            return Outcome::RetryLater;
         std::set<std::pair<std::string, int>> queued;
         for (const LibraryEntry& e : *entries)
         {

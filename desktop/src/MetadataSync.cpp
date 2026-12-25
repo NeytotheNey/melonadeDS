@@ -600,7 +600,7 @@ void MetadataSync::Run()
         Activity.clear();
         if (outcome == Outcome::RetryLater && RetryAttempts + 1 < kMaxRunAttempts)
         {
-            // 15 minutes (Config::BackoffMs), doubling
+            // a minute (Config::BackoffMs), doubling
             RetryPending = true;
             RetryAt = std::chrono::steady_clock::now() + std::chrono::milliseconds((int64_t)Cfg.BackoffMs << RetryAttempts);
             RetryAttempts++;
