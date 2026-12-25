@@ -47,6 +47,8 @@ struct Spot
     std::vector<std::string> Names;
     // only there for this game, if that turns out to be the ROM from before it was moved
     std::string Rom;
+    // the start waits for it, as the game's own save is or was going there
+    bool IsNeeded = false;
 };
 
 // What's at [file]; a link to nothing, a folder and a file that can't be read whole are Unreachable, as a save may be behind them.
@@ -189,23 +191,25 @@ std::vector<Spot> SpotsOf(const SaveQuery& query)
             known = spots.insert(spots.end(), {folder, SavePlace::Earlier, {}, rom});
         if (!name.empty())
             known->Names.push_back(name);
+        return known;
     };
     for (const SaveFolder& earlier : settings.Earlier)
         add(earlier, "", "");
     // the save used last and the ones that wait, should their folder have left the settings
-    auto addSave = [&](const SaveId& save, const std::string& rom)
+    auto addSave = [&](const SaveId& save, const std::string& rom, bool isNeeded)
     {
         fs::path file = PathFromUtf8(save.File);
-        add({file.parent_path(), save.Place}, PathToUtf8(file.filename()), rom);
+        auto spot = add({file.parent_path(), save.Place}, PathToUtf8(file.filename()), rom);
+        spot->IsNeeded = spot->IsNeeded || isNeeded;
     };
     if (query.Own)
-        addSave(query.Own->Used, "");
+        addSave(query.Own->Used, "", true);
     for (const WaitingSave& waiting : query.Waiting)
-        addSave(waiting.Target, "");
+        addSave(waiting.Target, "", !query.Own || query.Own->Used.Is(waiting.Target));
     for (const SaveQuery::Namesake& other : query.Namesakes)
     {
         if (!query.Own && other.Record)
-            addSave(other.Record->Used, other.Rom);
+            addSave(other.Record->Used, other.Rom, false);
     }
     return spots;
 }
@@ -337,7 +341,7 @@ SaveSearch SearchSaves(const SaveQuery& query, FolderProbe& probe, const SearchW
             const FolderFindings* findings = std::any_cast<FolderFindings>(&results[i]);
             hasData = hasData || (findings && std::any_of(findings->Saves.begin(), findings->Saves.end(),
                 [](const FoundSave& save) { return save.State == SaveState::Data; }));
-            const bool isOwn = spots[i].Rom.empty() && (i == 0 || spots[i].Where == SavePlace::Beside || !spots[i].Names.empty());
+            const bool isOwn = spots[i].Rom.empty() && (i == 0 || spots[i].Where == SavePlace::Beside || spots[i].IsNeeded);
             isMissing = isMissing || !findings;
             isNeeded = isNeeded || (!findings && isOwn);
         }

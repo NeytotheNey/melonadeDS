@@ -9,6 +9,7 @@
 #include "PauseMenu.h"
 #include "PosixCompat.h"
 #include "SaveBackupNames.h"
+#include "SaveLocations.h"
 #include "Screens.h"
 #include "Settings.h"
 #include "Terminal.h"
@@ -70,7 +71,8 @@ std::vector<SaveRow> RowsOf(const SaveSearch& search, const SaveDecision& decisi
         {
             const FoundSave& there = search.Saves[0];
             rows.push_back({"Put the kept save " + std::string(Frontend::PlaceText(there.Where)), ShortFolder(there.Id.File) + (there.Content.Size
-                ? ". The save there, from " + DateText(there.Time) + ", goes to the save backups" : ". There's no save yet")});
+                ? ". The save there, from " + DateText(there.Time) + ", becomes one of the newest " + std::to_string(search.Keep) + " save backups"
+                : ". There's no save yet")});
             continue;
         }
         if (choice.IsWaiting)
@@ -88,7 +90,7 @@ std::vector<SaveRow> RowsOf(const SaveSearch& search, const SaveDecision& decisi
         if (!Frontend::PossibleOwner(search, own, save).empty())
             detail += ", but it may be another game's";
         if (save.IsOtherSpelling)
-            detail += ", with other capitals";
+            detail += Frontend::SharesSaveName(save.Id.File, search.Rom) ? ", with other capitals" : ", with another name";
         rows.push_back({DateText(save.Time), detail + ": " + ShortFolder(save.Id.File)});
     }
     return rows;

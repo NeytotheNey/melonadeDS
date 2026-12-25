@@ -150,13 +150,21 @@ Open OpenWaiting(StartFiles& start, const SaveQuery& query, FolderProbe& probe, 
     return waiting;
 }
 
+// for a folder this start doesn't depend on
+FolderProbe::Patience ShortPatience()
+{
+    FolderProbe::Patience patience;
+    patience.Long = patience.Short;
+    return patience;
+}
+
 // BringBack in the real save's folder's own thread; Away when that doesn't answer
-Delivery::Result BringBackInTime(const std::shared_ptr<WorkingSave>& save, bool isForced, int keep, FolderProbe& probe, const SearchWait& wait)
+Delivery::Result BringBackInTime(const std::shared_ptr<WorkingSave>& save, bool isForced, int keep, FolderProbe& probe, const FolderProbe::Patience& patience)
 {
     // (a thread that's stuck there may still finish later, which the state in the profile knows about)
     return BringBack(*save, isForced, keep, [&](const DeliveryJob& job)
     {
-        std::vector<std::any> answer = probe.Run({{FolderText(job.Target), [job]() -> std::any { return Deliver(job); }}}, PatienceFor(wait));
+        std::vector<std::any> answer = probe.Run({{FolderText(job.Target), [job]() -> std::any { return Deliver(job); }}}, patience);
         const auto* delivery = std::any_cast<Delivery>(&answer[0]);
         return delivery ? *delivery : Delivery {Delivery::Result::Away};
     });
@@ -201,7 +209,10 @@ void BringBackAll(StartFiles& start, Open& waiting, SaveQuery& query, int keep, 
         std::shared_ptr<const std::string> data = save->Waiting();
         const int64_t time = save->WaitingTime();
         const bool isRenamed = kept.Whose == Owner::Renamed;
-        const Delivery::Result result = isRenamed ? LookForTarget(*save, probe, wait) : BringBackInTime(save, false, keep, probe, wait);
+        // (when the game uses another save by now, this one can come back at a later start as well)
+        const bool isNeeded = !query.Own || query.Own->Used.Is(state.Target);
+        const Delivery::Result result = isRenamed ? LookForTarget(*save, probe, wait)
+            : BringBackInTime(save, false, keep, probe, isNeeded ? PatienceFor(wait) : ShortPatience());
         if (kept.Whose == Owner::Namesake && data)
             AddNamesake(query, state, ContentOf(*data));
         if (result == Delivery::Result::Done && !isRenamed)
@@ -276,7 +287,7 @@ std::string PutSave(const std::shared_ptr<WorkingSave>& save, const PutPlan& pla
     // from here on it waits for this place, also after a crash
     if (!save->MoveTo(plan.Target, plan.There))
         return "The app can't write to its own folder, so nothing was changed. Is the disk full?\n\n" + PathToUtf8(save->Folder());
-    if (BringBackInTime(save, false, keep, probe, wait) != Delivery::Result::Done)
+    if (BringBackInTime(save, false, keep, probe, PatienceFor(wait)) != Delivery::Result::Done)
         return "The save can't be written there now. The app keeps it, and tries again when the game starts.\n\n" + plan.Target.File;
     if (!save->HasAnything())
         save->Remove();
@@ -328,7 +339,7 @@ void MakeWorkingCopy(StartFiles& start, const SaveQuery& query, Open& waiting, c
             start.HasData = true;
             return;
         }
-        else if (BringBackInTime(save, true, options.Keep, probe, wait) != Delivery::Result::Done)
+        else if (BringBackInTime(save, true, options.Keep, probe, PatienceFor(wait)) != Delivery::Result::Done)
         {
             Refuse(start, "The save in the folder can't be backed up or written to, so nothing was changed. The app keeps the other one.\n\n" + picked.Id.File);
             return;
@@ -353,6 +364,13 @@ void MakeWorkingCopy(StartFiles& start, const SaveQuery& query, Open& waiting, c
         }
         save->Remove();
     }
+    // before a new save is made
+    if (!HasRoom(query.ProfileDir, options.NeededRoom))
+    {
+        Refuse(start, "The disk with the app's settings is full, so the game couldn't save. Make room there, then start it again.\n\n"
+            + PathToUtf8(query.ProfileDir));
+        return;
+    }
     std::vector<std::any> answer = probe.Run({{FolderText(picked.Id), [id = picked.Id, isNew = decision.IsNew, options]() -> std::any
     {
         return TakeRealSave(id, isNew, options);
@@ -370,12 +388,6 @@ void MakeWorkingCopy(StartFiles& start, const SaveQuery& query, Open& waiting, c
     state.Target = picked.Id;
     state.Base = ContentOf(real->Data);
     start.HasData = !real->Data.empty();
-    if (!HasRoom(query.ProfileDir, options.NeededRoom))
-    {
-        Refuse(start, "The disk with the app's settings is full, so the game couldn't save. Make room there, then start it again.\n\n"
-            + PathToUtf8(query.ProfileDir));
-        return;
-    }
     start.Working = WorkingSave::Create(query.ProfileDir, state, real->Data);
     if (!start.Working)
         Refuse(start, "The app can't make its working copy of the save. Is the disk full?\n\n" + PathToUtf8(WorkingSavesFolder(query.ProfileDir)));

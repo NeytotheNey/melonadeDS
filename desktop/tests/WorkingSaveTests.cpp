@@ -440,6 +440,9 @@ TEST(SaveStart, withoutRoomForItsSavesNoGameStarts)
     StartFiles start = PrepareStart(query, {}, std::nullopt, {false, 10, UINT64_MAX}, tree.Probe);
     CHECK(start.Plan.Save.What == SaveDecision::Kind::Refuse && !start.Working && start.Plan.Save.Error.find("full") != std::string::npos);
     CHECK(tree.Folders().empty() && Text(tree.InFolder) == OLD);
+    // no empty new one is left either
+    fs::remove(tree.InFolder);
+    CHECK(PrepareStart(query, {}, std::nullopt, {false, 10, UINT64_MAX}, tree.Probe).Plan.Save.What == SaveDecision::Kind::Refuse && !fs::exists(tree.InFolder));
     // with untouched settings nothing is kept in the profile
     query.Settings = {};
     CHECK(PrepareStart(query, {}, std::nullopt, {false, 10, UINT64_MAX}, tree.Probe).Plan.Save.What == SaveDecision::Kind::Use);
@@ -561,6 +564,29 @@ TEST(SaveStart, aRenamedRomIsAskedAboutTheSaveThatWaits)
     SaveTree::Write(tree.Roms / "My Game.nds", "rom");
     fs::last_write_time(tree.Roms / "My Game.nds", fs::last_write_time(tree.Rom));
     CHECK(tree.StartOf(tree.Roms / "My Game.nds").Plan.Save.What == SaveDecision::Kind::Use && Text(tree.InFolder) == OLD);
+}
+
+TEST(SaveStart, aDeadFolderOfAnotherSaveHoldsAStartUpForAMomentOnly)
+{
+    WorkTree tree;
+    const fs::path second = tree.Root / "second";
+    SaveTree::Write(second / "Game.sav", OTHER);
+    tree.Wait(NEW);
+    SaveRecord own;
+    own.Used = {PathToUtf8(second / "Game.sav"), ""};
+    own.Left = ContentOf(OTHER);
+    own.HadData = true;
+    own.Known = {{own.Used, own.Left}};
+    std::promise<void> release;
+    std::shared_future<void> released = release.get_future().share();
+    CHECK(tree.Probe.Start({PathToUtf8(tree.Saves), [released]() -> std::any { released.wait(); return 1; }}).has_value());
+    auto begin = std::chrono::steady_clock::now();
+    StartFiles start = tree.StartOf(tree.Rom, std::nullopt, second, {}, own);
+    const auto took = std::chrono::steady_clock::now() - begin;
+    release.set_value();
+    CHECK(start.Plan.Save.What == SaveDecision::Kind::Use && start.Working && Text(start.Working->PlayFile()) == OTHER);
+    // the search looks into that folder too
+    CHECK(start.Search.Waiting.size() == 1 && took < 8s);
 }
 
 TEST(SaveStart, aWaitingSaveThatIsInUseStopsTheStart)
