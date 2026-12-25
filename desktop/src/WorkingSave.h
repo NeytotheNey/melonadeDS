@@ -58,6 +58,8 @@ public:
     // Takes what the core wrote since, if it's whole, onto the disk as waiting; any thread, not while the core writes.
     enum class Taken { Nothing, New, CutOff };
     Taken Take();
+    // the core's file isn't a whole save: nothing was saved yet, it's being written, or the profile's disk is full
+    bool IsCutOff() const;
     // what waits for the real save, with its time; nothing when all of it is there
     std::shared_ptr<const std::string> Waiting() const;
     int64_t WaitingTime() const;
@@ -78,6 +80,7 @@ private:
     WorkingSave(std::filesystem::path folder, WorkingState state, std::unique_ptr<Lock> lock);
     // with Guard held
     bool StoreState();
+    bool IsWhole(uint64_t size) const;
 
     std::filesystem::path Dir;
     std::unique_ptr<Lock> Held;

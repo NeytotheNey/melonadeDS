@@ -41,7 +41,7 @@ Open OpenWaiting(const SaveQuery& query, std::vector<std::string>& notices)
         if (std::shared_ptr<WorkingSave> save = WorkingSave::Open(folder, &wasCutOff))
             waiting.push_back(std::move(save));
         if (wasCutOff)
-            notices.push_back("The app ended while the game saved: that last save is lost");
+            notices.push_back("The game's last save wasn't written whole: the one before it counts");
     }
     return waiting;
 }

@@ -120,6 +120,33 @@ TEST(WorkingSave, aCrashAnywhereOnTheWayLosesNothing)
     }
 }
 
+TEST(WorkingSave, withoutRoomInTheProfileTheCoresOwnFileIsKept)
+{
+    for (bool hasOlder : {false, true})
+    {
+        WorkTree tree;
+        std::shared_ptr<WorkingSave> save = tree.Make(OLD);
+        if (hasOlder)
+        {
+            SaveTree::Write(save->PlayFile(), OTHER);
+            CHECK(save->Take() == WorkingSave::Taken::New);
+        }
+        // nothing can be made in the folder, but the core's file can be written over
+        SaveTree::Write(save->PlayFile(), NEW);
+        tree.Lock(save->Folder(), fs::perms::owner_read | fs::perms::owner_exec);
+        CHECK(save->Take() == WorkingSave::Taken::New && save->Waiting() && *save->Waiting() == NEW);
+        fs::path folder = save->Folder();
+        save.reset();
+        // a next start that has no room either loses nothing
+        save = WorkingSave::Open(folder);
+        CHECK(save && save->Waiting() && *save->Waiting() == NEW && Text(save->PlayFile()) == NEW);
+        save.reset();
+        fs::permissions(folder, fs::perms::owner_all);
+        (void)tree.Start();
+        CHECK(Text(tree.InFolder) == NEW && tree.BackedUp() == std::vector {OLD});
+    }
+}
+
 TEST(WorkingSave, aCrashWithNothingSavedLeavesNothing)
 {
     WorkTree tree;

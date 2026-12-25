@@ -284,6 +284,7 @@ private:
     std::string RunningSave, PlayedSave;
     SaveKeeper RunningKeeper;
     SaveKeeper::Trouble ToldTrouble = SaveKeeper::Trouble::None;
+    bool IsToldFull = false;
     FolderWatch StatesWatch;
     // the start under way, from the checks to the session
     std::shared_ptr<StartFiles> Starting;

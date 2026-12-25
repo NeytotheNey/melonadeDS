@@ -492,6 +492,11 @@ void GameSession::KeepSave(int64_t nowMs)
     if (!Emu)
         return;
     RunningKeeper.Update(Probe, nowMs, Emu->isNdsSavePending());
+    if (const bool isFull = RunningKeeper.IsActive() && RunningKeeper.IsProfileFull(nowMs); isFull != std::exchange(IsToldFull, isFull) && isFull)
+    {
+        fprintf(stderr, "saves: %s can't be written, so what the game saves is lost with it\n", PathToUtf8(WorkingSavesFolder(profileDir)).c_str());
+        OnSaveNotice("The game can't save: is the disk with the app's settings full?");
+    }
     StatesWatch.Update(Probe, nowMs);
     const SaveKeeper::Trouble trouble = RunningKeeper.State();
     // the save's folder can have states too
@@ -516,6 +521,8 @@ void GameSession::FinishSave()
     if (!RunningKeeper.IsActive())
         return;
     SaveKeeper::Ending ending = RunningKeeper.End(Probe, std::chrono::seconds(2));
+    if (ending.IsCutOff)
+        OnSaveNotice("The game's last save couldn't be written: is the disk with the app's settings full?");
     if (ending.IsWaiting)
     {
         const std::string folder = PathToUtf8(PathFromUtf8(RunningSave).parent_path());
@@ -1074,6 +1081,7 @@ void GameSession::BeginKeeping(const std::string& path, uint64_t saveSize)
     const bool isAway = decision.Waiting && Starting->Search.Waiting[*decision.Waiting].Reason != WaitingSave::Why::Changed;
     RunningKeeper.Begin(Starting->Working, isAway, SaveBackupsToKeep());
     ToldTrouble = RunningKeeper.State();
+    IsToldFull = false;
     if (!decision.Remember || HasOwnSaveFolder())
         return;
     // (a game that this save was thought to be of gets asked again)

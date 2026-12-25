@@ -258,20 +258,37 @@ bool WorkingSave::StoreState()
     return WriteDurably(Dir / STATE, picojson::value(root).serialize(true));
 }
 
+bool WorkingSave::IsWhole(uint64_t size) const
+{
+    return Now.FullSize ? size == Now.FullSize : size >= Played.Size && size > 0;
+}
+
+bool WorkingSave::IsCutOff() const
+{
+    const std::optional<uint64_t> size = SaveFiles::SizeOf(PlayFile());
+    std::lock_guard guard(Guard);
+    return size && !IsWhole(*size);
+}
+
 WorkingSave::Taken WorkingSave::Take()
 {
-    std::optional<std::string> data = SaveFiles::Read(PlayFile());
+    const fs::path file = PlayFile();
+    std::optional<std::string> data = SaveFiles::Read(file);
     if (!data)
         return Taken::Nothing;
     SaveContent content = ContentOf(*data);
     std::lock_guard guard(Guard);
     if (IsRemoved || content == Played)
         return Taken::Nothing;
-    if (Now.FullSize ? content.Size != Now.FullSize : content.Size < Played.Size || content.Size == 0)
+    if (!IsWhole(content.Size))
         return Taken::CutOff;
     // on the disk before the real save hears of it, and the state before the real save is touched
+    // (on a full disk the core's own file is the copy there, which the next start takes just as well)
     if (!WriteDurably(Dir / WAITING, *data))
-        return Taken::Nothing;
+    {
+        fprintf(stderr, "saves: %s can't be written\n", PathToUtf8(Dir / WAITING).c_str());
+        (void)FlushToDisk(file);
+    }
     Data = std::make_shared<const std::string>(std::move(*data));
     Played = content;
     // the oldest ones are long replaced by newer ones, or never got there
@@ -304,7 +321,10 @@ bool WorkingSave::KeepReplaced(const std::string& old)
     if (!WriteDurably(Dir / REPLACED, old))
         return false;
     Now.IsInPlace = true;
-    return StoreState();
+    if (StoreState())
+        return true;
+    Now.IsInPlace = false;
+    return false;
 }
 
 std::string WorkingSave::Replaced() const

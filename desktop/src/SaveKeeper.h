@@ -47,6 +47,8 @@ public:
     struct Ending
     {
         bool IsWaiting = false;
+        // the core couldn't write the last save whole; the folder stays, so the next start can tell it as well
+        bool IsCutOff = false;
         // what the real save has as far as the app knows
         SaveContent Left;
     };
@@ -58,9 +60,11 @@ public:
     bool IsActive() const { return Save != nullptr; }
     Trouble State() const { return Now; }
     bool IsSilent(int64_t nowMs) const { return Now == Trouble::Away || (SilentSince && nowMs - SilentSince > FolderWatch::SLOW_MS); }
+    // the core has tried to write its file for a while
+    bool IsProfileFull(int64_t nowMs) const { return WritingSince && nowMs - WritingSince > STUCK_MS && Save->IsCutOff(); }
     void SetKeep(int keep) { Keep = keep; }
 
-    static constexpr int64_t STEP_MS = 100, LOOK_MS = 500, WATCH_MS = 1000, SILENCE_MS = 60 * 1000;
+    static constexpr int64_t STEP_MS = 100, LOOK_MS = 500, WATCH_MS = 1000, SILENCE_MS = 60 * 1000, STUCK_MS = 15 * 1000;
 
 private:
     void TakeStep(FolderProbe& probe, int64_t nowMs, bool isWriting);
@@ -82,6 +86,7 @@ private:
     DeliveryJob Sending;
     bool IsWatch = false;
     int64_t AskedAt = 0, CheckedAt = 0, SilentSince = 0;
+    int64_t WritingSince = 0;
     int Failures = 0;
 };
 

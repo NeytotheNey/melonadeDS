@@ -64,6 +64,7 @@ void SaveKeeper::Update(FolderProbe& probe, int64_t nowMs, bool isWriting)
 {
     if (!Save)
         return;
+    WritingSince = !isWriting ? 0 : WritingSince ? WritingSince : nowMs;
     if (Local && Local->IsDone())
         Local.reset();
     if (!Local && nowMs - LookedAt >= LOOK_MS)
@@ -176,7 +177,8 @@ SaveKeeper::Ending SaveKeeper::End(FolderProbe& probe, std::chrono::milliseconds
     };
     finishLocal();
     // the core has written its last by now
-    if (Save->Take() == WorkingSave::Taken::CutOff)
+    ending.IsCutOff = Save->Take() == WorkingSave::Taken::CutOff || (WritingSince && Save->IsCutOff());
+    if (ending.IsCutOff)
         fprintf(stderr, "saves: the core's last save is cut off\n");
     AskedAt = CheckedAt = 0;
     while (Save->HasAnything() && (Now == Trouble::None || Now == Trouble::Failing) && SteadyMs() < until)
@@ -188,7 +190,7 @@ SaveKeeper::Ending SaveKeeper::End(FolderProbe& probe, std::chrono::milliseconds
     }
     ending.IsWaiting = Save->Waiting() != nullptr;
     ending.Left = Save->State().Base;
-    if (!Save->HasAnything())
+    if (!Save->HasAnything() && !ending.IsCutOff)
         Save->Remove();
     Save.reset();
     return ending;

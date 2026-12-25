@@ -200,6 +200,9 @@ toast when the game ends. Only the same game (its ROM's path, or its file after 
 nothing but the player's pick between two saves ends the waiting. A working copy with nothing waiting is deleted when the game ends, or at the game's next
 start after a crash, and the real save counts again.
 
+Without room for `waiting.data` on the profile's disk, the core's own file is the copy that waits. When the core can't write that either, a toast says so
+after 15 seconds and at the game's end.
+
 The start's backup is made of the real save and put on the disk first; while a save folder is set, the game doesn't start without it (unless "Back up when a
 game starts" is off). A state load's is made of the working copy, so nothing holds it up, and is put beside the real save with the next
 change. Two runs of the app don't share a working copy.
