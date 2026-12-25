@@ -37,6 +37,16 @@ TEST(SaveBackupNames, otherFilesAreNotRead)
         CHECK_NONE(ParseBackupTime("Game.sav", name));
 }
 
+TEST(SaveBackupNames, aLongNameHasAShortOneOfItsOwn)
+{
+    const std::string name = std::string(39, 'a') + "\xc3\xa9 (Europe).sav", other = std::string(39, 'a') + "\xc3\xa9 (Japan).sav";
+    // not cut in the middle of a character
+    CHECK(ShortSaveName(name).starts_with(std::string(39, 'a') + "~") && ShortSaveName(name).ends_with(".sav") && ShortSaveName(name).size() == 39 + 13);
+    CHECK(ShortSaveName(name) != ShortSaveName(other) && ShortSaveName(name) == ShortSaveName(name));
+    const BackupTime time {2026, 11, 19, 11, 47, 7};
+    CHECK(ParseBackupTime(BackupName(name, time)) == time && !ParseBackupTime("a.bak") && !ParseBackupTime(".20261119-114707.bak"));
+}
+
 TEST(SaveBackupNames, impossibleDatesAreNotRead)
 {
     for (const char* name : {"Game.sav.20261131-114707.bak", "Game.sav.20261119-254707.bak", "Game.sav.20270229-000000.bak",

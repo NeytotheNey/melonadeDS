@@ -7,6 +7,7 @@
 #include <thread>
 
 #include "FileUtil.h"
+#include "SaveLocations.h"
 #include "Settings.h"
 
 namespace fs = std::filesystem;
@@ -47,6 +48,37 @@ fs::path FolderOf(const fs::path& save)
     return save.parent_path() / SAVE_BACKUP_FOLDER;
 }
 
+#ifdef _WIN32
+size_t AbsoluteLength(const fs::path& path)
+{
+    std::error_code error;
+    const fs::path whole = AbsolutePath(path, error);
+    return (error ? path : whole).native().size();
+}
+#endif
+
+// when [name], a backup of [save], was made; its name can be the short one
+std::optional<BackupTime> TimeOfBackup(const std::string& saveName, const std::string& name)
+{
+    std::optional<BackupTime> time = ParseBackupTime(saveName, name);
+    return time ? time : ParseBackupTime(ShortSaveName(saveName), name);
+}
+
+// The file name of [save]'s backup, with ShortSaveName where the whole name is too long for one (or for Windows, the path).
+std::string BackupNameOf(const fs::path& save, const BackupTime& time)
+{
+    const std::string saveName = PathToUtf8(save.filename()), name = BackupName(saveName, time);
+    // with ".tmp" while it's written
+#ifdef _WIN32
+    constexpr size_t MAX_PATH_LENGTH = 259;
+    const bool isTooLong = AbsoluteLength(FolderOf(save) / PathFromUtf8(name)) + 4 > MAX_PATH_LENGTH;
+#else
+    constexpr size_t MAX_NAME_BYTES = 255;
+    const bool isTooLong = name.size() + 4 > MAX_NAME_BYTES;
+#endif
+    return isTooLong ? BackupName(ShortSaveName(saveName), time) : name;
+}
+
 // [save]'s backups in [folder], newest first; false when it can't be listed whole. A folder that isn't there has none.
 bool ListFolder(const fs::path& folder, const std::string& saveName, std::vector<SaveBackup>& out)
 {
@@ -57,7 +89,7 @@ bool ListFolder(const fs::path& folder, const std::string& saveName, std::vector
     for (; !error && it != end; it.increment(error))
     {
         std::string name = PathToUtf8(it->path().filename());
-        std::optional<BackupTime> time = ParseBackupTime(saveName, name);
+        std::optional<BackupTime> time = TimeOfBackup(saveName, name);
         std::error_code fileError;
         if (!time || !it->is_regular_file(fileError))
             continue;
@@ -66,6 +98,12 @@ bool ListFolder(const fs::path& folder, const std::string& saveName, std::vector
     }
     std::sort(out.begin(), out.end(), [](const SaveBackup& a, const SaveBackup& b) { return a.Time > b.Time; });
     return !error;
+}
+
+// [other] is only there to be used again
+bool HasContent(const fs::path& folder, const SaveBackup& backup, const std::vector<char>& data, std::vector<char>& other)
+{
+    return backup.Size == data.size() && ReadWhole(folder / PathFromUtf8(backup.Name), other) == ReadResult::Usable && other == data;
 }
 
 void Prune(const fs::path& folder, const std::vector<SaveBackup>& newestFirst, int keep, const std::vector<std::string>& kept)
@@ -146,10 +184,10 @@ std::optional<std::vector<SaveBackup>> SaveBackups::List(const fs::path& save) c
 BackupResult SaveBackups::BackUp(const fs::path& save, int keep)
 {
     std::string holder;
-    return BackUp(save, keep, "", holder);
+    return BackUp(save, keep, "", holder, false);
 }
 
-BackupResult SaveBackups::BackUp(const fs::path& save, int keep, const std::string& kept, std::string& holder)
+BackupResult SaveBackups::BackUp(const fs::path& save, int keep, const std::string& kept, std::string& holder, bool mayShorten)
 {
     auto fail = [&](const char* why)
     {
@@ -177,7 +215,7 @@ BackupResult SaveBackups::BackUp(const fs::path& save, int keep, const std::stri
     }
 
     BackupTime now = Now();
-    std::string name = BackupName(saveName, now);
+    std::string name = mayShorten ? BackupNameOf(save, now) : BackupName(saveName, now);
     fs::path file = folder / PathFromUtf8(name);
     std::error_code error;
     if (fs::exists(file, error))
@@ -234,7 +272,7 @@ RestoreResult SaveBackups::RestoreNow(const fs::path& save, const std::string& n
 {
     // read before the new backup is made, so a prune can't take it first
     std::vector<char> data;
-    if (!ParseBackupTime(PathToUtf8(save.filename()), name) || ReadWhole(FolderOf(save) / PathFromUtf8(name), data) != ReadResult::Usable)
+    if (!TimeOfBackup(PathToUtf8(save.filename()), name) || ReadWhole(FolderOf(save) / PathFromUtf8(name), data) != ReadResult::Usable)
     {
         fprintf(stderr, "save backup: %s isn't restored: it can't be read whole\n", name.c_str());
         return RestoreResult::Failed;
@@ -263,12 +301,12 @@ bool SaveBackups::BackUpOnDisk(const fs::path& save, int keep)
 bool SaveBackups::BackUpOnDisk(const fs::path& save, int keep, const std::string& kept)
 {
     std::string holder;
-    BackupResult backup = BackUp(save, keep, kept, holder);
+    BackupResult backup = BackUp(save, keep, kept, holder, true);
     if (backup == BackupResult::Skipped)
     {
         // a backup made this second may not hold the current save, so it's tried again in the next one
         std::this_thread::sleep_for(std::chrono::seconds(1));
-        backup = BackUp(save, keep, kept, holder);
+        backup = BackUp(save, keep, kept, holder, true);
     }
     if (backup == BackupResult::Failed || backup == BackupResult::Skipped)
         return false;
@@ -288,41 +326,66 @@ bool SaveBackups::BackUpOnDisk(const fs::path& save, int keep, const std::string
     return true;
 }
 
+BackupTime SaveBackups::FreeTime(const fs::path& save)
+{
+    const BackupTime now = Now();
+    if (IsMissing(FolderOf(save) / PathFromUtf8(BackupNameOf(save, now))))
+        return now;
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    return Now();
+}
+
 bool SaveBackups::Adopt(const fs::path& backup, const fs::path& save, int keep)
 {
-    std::vector<char> data;
-    std::string name = PathToUtf8(backup.filename());
-    ReadResult read = ParseBackupTime(PathToUtf8(save.filename()), name) ? ReadWhole(backup, data) : ReadResult::Nothing;
-    return read == ReadResult::Nothing || (read == ReadResult::Usable && Add(save, data, name, keep));
-}
-
-bool SaveBackups::Add(const fs::path& save, const std::string& data, int keep)
-{
-    return Add(save, std::vector<char>(data.begin(), data.end()), BackupName(PathToUtf8(save.filename()), Now()), keep);
-}
-
-bool SaveBackups::Add(const fs::path& save, const std::vector<char>& data, const std::string& name, int keep)
-{
-    const std::string saveName = PathToUtf8(save.filename());
+    const fs::path folder = FolderOf(save);
+    std::vector<char> data, other;
     std::vector<SaveBackup> backups;
-    std::vector<char> other;
-    if (!ListFolder(FolderOf(save), saveName, backups))
+    const std::optional<BackupTime> time = ParseBackupTime(PathToUtf8(backup.filename()));
+    const ReadResult read = time ? ReadWhole(backup, data) : ReadResult::Nothing;
+    if (read != ReadResult::Usable)
+        return read == ReadResult::Nothing;
+    if (!ListFolder(folder, PathToUtf8(save.filename()), backups))
         return false;
-    for (const SaveBackup& there : backups)
-    {
-        if (there.Size == data.size() && ReadWhole(FolderOf(save) / PathFromUtf8(there.Name), other) == ReadResult::Usable && other == data)
-            return true;
-    }
-    fs::path file = FolderOf(save) / PathFromUtf8(name);
-    std::error_code error;
-    if (fs::exists(file, error))
-        file = FolderOf(save) / PathFromUtf8(BackupName(saveName, Now()));
-    if (fs::exists(file, error) || !WriteFileAtomically(file, data.data(), data.size(), ".tmp", true))
+    if (std::any_of(backups.begin(), backups.end(), [&](const SaveBackup& there) { return HasContent(folder, there, data, other); }))
+        return true;
+    fs::path file = folder / PathFromUtf8(BackupNameOf(save, *time));
+    if (!IsMissing(file))
+        file = folder / PathFromUtf8(BackupNameOf(save, FreeTime(save)));
+    if (!IsMissing(file) || !WriteFileAtomically(file, data.data(), data.size(), ".tmp", true))
         return false;
     backups.clear();
-    if (ListFolder(FolderOf(save), saveName, backups))
-        Prune(FolderOf(save), backups, keep, {PathToUtf8(file.filename())});
+    if (ListFolder(folder, PathToUtf8(save.filename()), backups))
+        Prune(folder, backups, keep, {PathToUtf8(file.filename())});
     printf("save backup: %s (%zu bytes)\n", PathToUtf8(file.filename()).c_str(), data.size());
+    return true;
+}
+
+bool SaveBackups::Add(const fs::path& save, const std::string& text, int keep)
+{
+    const fs::path folder = FolderOf(save);
+    const std::vector<char> data(text.begin(), text.end());
+    std::vector<char> other;
+    std::vector<SaveBackup> backups;
+    if (data.empty())
+        return true;
+    if (!ListFolder(folder, PathToUtf8(save.filename()), backups))
+        return false;
+    if (!backups.empty() && HasContent(folder, backups[0], data, other))
+        return SaveFiles::IsOnDisk(folder / PathFromUtf8(backups[0].Name));
+    const BackupTime now = FreeTime(save);
+    const std::string name = BackupNameOf(save, now);
+    if (!IsMissing(folder / PathFromUtf8(name)) || !WriteFileAtomically(folder / PathFromUtf8(name), data.data(), data.size(), ".tmp", true))
+        return false;
+    // the same content once more would push out another backup
+    std::erase_if(backups, [&](const SaveBackup& old)
+    {
+        std::error_code error;
+        return HasContent(folder, old, data, other) && fs::remove(folder / PathFromUtf8(old.Name), error);
+    });
+    auto older = std::find_if(backups.begin(), backups.end(), [&](const SaveBackup& backup) { return backup.Time < now; });
+    backups.insert(older, {name, now, data.size()});
+    Prune(folder, backups, keep, {name});
+    printf("save backup: %s (%zu bytes)\n", name.c_str(), data.size());
     return true;
 }
 

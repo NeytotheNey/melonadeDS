@@ -24,6 +24,10 @@ struct PlayRow
     int64_t PlayTime = 0;   // ms in all
 };
 
+// The save records in a file of their own, for a library.db that can't be used; reading false: there's none, or it's damaged.
+bool ReadSaveRecords(const std::filesystem::path& file, std::map<std::string, SaveRecord>& out);
+bool WriteSaveRecords(const std::filesystem::path& file, const std::map<std::string, SaveRecord>& records);
+
 class LibraryDb
 {
 public:

@@ -77,6 +77,31 @@ std::optional<BackupTime> ParseBackupTime(const std::string& saveName, const std
     return IsValid(time) ? std::optional(time) : std::nullopt;
 }
 
+std::optional<BackupTime> ParseBackupTime(const std::string& fileName)
+{
+    const size_t end = 1 + TIME_PATTERN.size() + EXTENSION.size();
+    return fileName.size() > end ? ParseBackupTime(fileName.substr(0, fileName.size() - end), fileName) : std::nullopt;
+}
+
+std::string CutText(const std::string& text, size_t maxBytes)
+{
+    size_t end = std::min(text.size(), maxBytes);
+    while (end > 0 && end < text.size() && ((unsigned char)text[end] & 0xC0) == 0x80)
+        end--;
+    return text.substr(0, end);
+}
+
+std::string ShortSaveName(const std::string& saveName)
+{
+    // FNV-1a
+    uint32_t hash = 2166136261u;
+    for (unsigned char c : saveName)
+        hash = (hash ^ c) * 16777619u;
+    char text[16];
+    snprintf(text, sizeof(text), "~%08x.sav", (unsigned)hash);
+    return CutText(saveName, 40) + text;
+}
+
 std::vector<std::string> BackupsToPrune(const std::vector<std::string>& newestFirst, int keep, const std::vector<std::string>& kept)
 {
     std::vector<std::string> pruned;

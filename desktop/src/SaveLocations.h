@@ -28,6 +28,8 @@ int64_t TimeOf(const std::filesystem::path& file);
 std::optional<std::string> Read(const std::filesystem::path& file);
 // [data] on the disk under another name first, then in [file]'s place in one step, with its permissions; false leaves [file] as it was
 bool Replace(const std::filesystem::path& file, const std::string& data);
+// what [file] and its folder have is on the disk itself, as far as the file system can tell
+bool IsOnDisk(const std::filesystem::path& file);
 // Over [file] itself, and on the disk; false can leave it part old and part new.
 bool WriteInPlace(const std::filesystem::path& file, const std::string& data);
 bool IsWritable(const std::filesystem::path& file);

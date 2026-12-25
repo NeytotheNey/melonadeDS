@@ -65,7 +65,7 @@ public:
     bool BackUpOnDisk(const std::filesystem::path& save, int keep);
     // The backup file [backup] of another folder among [save]'s; true too when they have its content already.
     bool Adopt(const std::filesystem::path& backup, const std::filesystem::path& save, int keep);
-    // [data] as a backup of [save], which stays as it is
+    // [data] as the newest backup of [save], on the disk itself, and an older one of the same content goes; [save] stays as it is
     bool Add(const std::filesystem::path& save, const std::string& data, int keep);
     // newest first; nothing when they can't be read
     std::optional<std::vector<SaveBackup>> List(const std::filesystem::path& save) const;
@@ -81,12 +81,12 @@ public:
     std::function<BackupTime()> Now = LocalBackupTime;
 
 private:
-    // never deletes the backup [kept]; [holder] is the backup that has the save now, with Created and Unchanged
-    BackupResult BackUp(const std::filesystem::path& save, int keep, const std::string& kept, std::string& holder);
+    // Never deletes the backup [kept]; [holder] is the backup that has the save now, with Created and Unchanged. [mayShorten]: see BackupNameOf
+    BackupResult BackUp(const std::filesystem::path& save, int keep, const std::string& kept, std::string& holder, bool mayShorten);
     // BackUp once more in the next second when this one's name is taken, and its result on the disk itself; false when that fails
     bool BackUpOnDisk(const std::filesystem::path& save, int keep, const std::string& kept);
-    // [data] as the backup [name], or with the time now if that's taken; true too when a backup has it already
-    bool Add(const std::filesystem::path& save, const std::vector<char>& data, const std::string& name, int keep);
+    // the time now, or a second later when this second's name is taken
+    BackupTime FreeTime(const std::filesystem::path& save);
     RestoreResult RestoreNow(const std::filesystem::path& save, const std::string& name, int keep);
 
     std::mutex Lock;

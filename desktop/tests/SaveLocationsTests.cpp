@@ -532,6 +532,31 @@ TEST(SaveRecords, aDamagedTableIsSetAsideOnce)
     CHECK(db.StoreSaveRecord("/a.nds", record) && db.LoadSaveRecords(records) && records.size() == 1);
 }
 
+TEST(SaveRecords, withoutAUsableDatabaseTheyHaveAFile)
+{
+    SaveTree tree;
+    const fs::path file = tree.Profile / "game-saves.json";
+    std::map<std::string, SaveRecord> records, read;
+    CHECK(!ReadSaveRecords(file, read));
+    SaveRecord& record = records["/roms/Pok\xc3\xa9mon \"1\".nds"];
+    record.Used = {"/S/a \\ b.sav", "."};
+    record.Left = {512, 18446744073709551615ull};
+    record.HadData = true;
+    record.Known = {{{"/a.sav", ""}, {1, 2}}, {{"/b.sav", "b"}, {3, 4}}};
+    record.Told = "told";
+    record.RomSize = 7;
+    record.RomTime = -8;
+    CHECK(WriteSaveRecords(file, records) && ReadSaveRecords(file, read) && read.size() == 1);
+    const SaveRecord& back = read.begin()->second;
+    CHECK(read.begin()->first == records.begin()->first && back.Used.File == record.Used.File && back.Used.Place == "." && back.Left == record.Left);
+    CHECK(back.HadData && back.Told == "told" && back.RomSize == 7 && back.RomTime == -8 && back.Known.size() == 2 && back.Known[1].Content == (SaveContent {3, 4}));
+    SaveTree::Write(file, "{\"a\": 1, \"b\": {\"used\": [1, 2]}, \"c\": {}}");
+    read.clear();
+    CHECK(ReadSaveRecords(file, read) && read.empty());
+    SaveTree::Write(file, "not json");
+    CHECK(!ReadSaveRecords(file, read));
+}
+
 TEST(SaveLocations, saveNamesAreComparedWithoutExtensionAndCase)
 {
     CHECK(SharesSaveName("/a/Game.nds", "/b/Game.zip"));

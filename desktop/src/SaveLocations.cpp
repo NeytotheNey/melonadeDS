@@ -134,6 +134,11 @@ bool Replace(const fs::path& file, const std::string& data)
     return true;
 }
 
+bool IsOnDisk(const fs::path& file)
+{
+    return FlushToDisk(file) != FlushResult::Failed && FlushToDisk(file.has_parent_path() ? file.parent_path() : ".") != FlushResult::Failed;
+}
+
 bool WriteInPlace(const fs::path& file, const std::string& data)
 {
     {
