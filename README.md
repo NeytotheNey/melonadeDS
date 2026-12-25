@@ -3,7 +3,7 @@
 # melonadeDS
 Yes its AI.
 
-A fork of the [melonDS Android port](https://github.com/rafaelvcaetano/melonDS-android), itself an Android port of [melonDS](https://melonds.kuribo64.net/), a DS and DSi emulator. Needs Android 10 or newer.
+A fork of the [melonDS Android port](https://github.com/rafaelvcaetano/melonDS-android), itself an Android port of [melonDS](https://melonds.kuribo64.net/), a DS and DSi emulator. Needs Android 10 or newer. The release has an Android APK and a portable 64-bit Windows zip. On Linux and SteamOS, build the desktop app yourself with `./desktop/build-linux.sh`.
 
 The game library, unfolded and in portrait, with placeholder games:
 
@@ -16,10 +16,12 @@ The game library, unfolded and in portrait, with placeholder games:
 # What this fork adds
 *  Optimizations for OpenGL and Compute (it's probably faster for your device, idk)
 *  Compute for Mali devices (probably)
-*  Quickly added Vulkan (not finished) because I had a free reset. Use [WatermelonDS](https://github.com/SapphireRhodonite/WatermelonDS) for a stable Vulkan experience
+*  Quickly added Vulkan (not finished) because I had a free reset. The Vulkan and SporkGL renderers are both experimental. Use [WatermelonDS](https://github.com/SapphireRhodonite/WatermelonDS) for a stable Vulkan experience
 *  Edge rendering
 *  LUA scripts
-*  Frame interpolation for 30fps games
+*  Frame interpolation for 30fps games, which moves 3D characters and objects too, not just the camera
+*  Adaptive 3D (experimental), which draws the 3D less often when your device can't keep up
+*  Covers and game details for DS games from libretro, no account needed
 *  Terminal-style menus in a dark (true black), a light and a manila theme, with four accent colors, and an English-only UI
 *  Controller button styles, in game and in the layout editor
 *  A layout editor with snapping, a grid and aspect-ratio locks
@@ -31,7 +33,7 @@ The game library, unfolded and in portrait, with placeholder games:
 *  Precise depth (off by default), which fixes flickering ground shadows and decals
 *  Frame pacing to the display's vsync, with an optional 60 Hz lock
 *  Settings backup and restore, and automatic save backups you can restore from the game's details screen
-*  A performance log and a debug log
+*  A performance overlay, a performance log and a debug log
 *  GBA games with the [mGBA](https://mgba.io) core (save states, rewind, cheats, RetroAchievements and Lua scripts work too)
 
 Not supported: local multiplayer and DSi SD cards. Full speed needs a 64 bit device with JIT and thread rendering on; 32 bit devices have no JIT and run poorly.
@@ -40,7 +42,7 @@ Not supported: local multiplayer and DSi SD cards. Full speed needs a 64 bit dev
 ROMs must already be scanned by melonadeDS. Then point the frontend at:
 *  Package: `io.github.neytotheney.melonadeds` (`io.github.neytotheney.melonadeds.nightly` for nightly). This is a different package from upstream melonDS (`me.magnum.melonds`), so it installs beside it.
 *  Activity: `me.magnum.melonds.ui.emulator.EmulatorActivity`
-*  Intent data: the ROM's URI (NDS, ZIP or 7z), with [read permission granted](https://developer.android.com/reference/android/content/Intent#FLAG_GRANT_READ_URI_PERMISSION). The older `uri` and `PATH` string extras still work but are deprecated.
+*  Intent data: the ROM's URI (NDS, GBA, ZIP or 7z), with [read permission granted](https://developer.android.com/reference/android/content/Intent#FLAG_GRANT_READ_URI_PERMISSION). The older `uri` and `PATH` string extras still work but are deprecated.
 
 Pegasus metadata: [melonds.metadata.txt](./.github/pegasus/melonds.metadata.txt), [melonds-nightly.metadata.txt](./.github/pegasus/melonds-nightly.metadata.txt).
 
@@ -60,6 +62,8 @@ Flavors are `gitHub` (also builds 32 bit ARM) or `playStore`, crossed with `prod
 
 Run `./gradlew :app:lint` before you commit. It checks the app with Android Lint and fails only on issues that are not in `app/lint-baseline.xml`; the full report is in `app/build/reports/`. After you fix old issues, run `./gradlew :app:updateLintBaseline` to drop them from the baseline.
 
-There's also a Windows desktop build in `desktop/` for testing the core and renderers without a phone (see `desktop/README.md`).
+There's also a desktop app for Windows and Linux in `desktop/` (see [desktop/README.md](desktop/README.md)). It plays DS games only, no GBA.
+
+The Windows zip is portable. Unzip it to a folder you can write to (not Program Files) and run `melonade-desktop.exe`. It isn't signed, so SmartScreen warns you: click More info, then Run anyway. `portable.txt` keeps the settings in that folder, and saves go next to the ROM. To update, unzip the new version over the old folder.
 
 Release builds need `MELONDS_KEYSTORE`, `MELONDS_KEYSTORE_PASSWORD`, `MELONDS_KEY_ALIAS` and `MELONDS_KEY_PASSWORD` in `local.properties`.

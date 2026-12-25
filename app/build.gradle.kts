@@ -222,7 +222,7 @@ aboutLibraries {
         )
         allowedLicensesMap = mapOf(
             "BSD-2-Clause" to listOf("com.atlassian.commonmark", "native:xxhash", "native:freebios"),
-            "BSD-3-Clause" to listOf("androidx.camera:camera-core", "native:libslirp"),
+            "BSD-3-Clause" to listOf("androidx.camera:camera-core", "native:libslirp", "native:inih"),
         )
     }
 }

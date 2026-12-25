@@ -116,6 +116,7 @@ The app downloads these for the game library; they aren't part of it.
 | [Teakra](https://github.com/wwylele/teakra) | Weiyi Wang | MIT | DSi DSP emulation |
 | DraStic free BIOS | Gilead Kutnick | BSD-2-Clause | Replacement DS BIOS |
 | [libslirp](https://gitlab.freedesktop.org/slirp/libslirp) | Danny Gasparovski and contributors | BSD-3-Clause and MIT | Network stack |
+| [inih](https://github.com/benhoyt/inih) | Ben Hoyt | BSD-3-Clause | INI files, part of mGBA |
 | [FatFs](http://elm-chan.org/fsw/ff/) | ChaN | FatFs License | FAT file systems |
 | [blip_buf](http://www.slack.net/~ant/) | Shay Green | LGPL-2.1-or-later | Audio buffer |
 | [xxHash](https://github.com/Cyan4973/xxHash) | Yann Collet | BSD-2-Clause | Hashing |

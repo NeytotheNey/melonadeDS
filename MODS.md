@@ -312,8 +312,8 @@ The desktop tests run the engine against a fake core (`desktop/tests/LuaEngineTe
 ## Remaining
 
 - On-disk script savestate slots, if anyone asks.
-- WideMelon on the software renderer is shelved; notes in [notes/shelved/widemelon-software.md](notes/shelved/widemelon-software.md).
-- A WideMelon improvement pass, mainly 2D in the wings: notes and ideas in [notes/plans/plan-widemelon.md](notes/plans/plan-widemelon.md).
+- WideMelon on the software renderer is shelved.
+- A WideMelon improvement pass, mainly 2D in the wings.
 - Smaller idea: a pause-menu widescreen/layout toggle (the core handles a width change).
 
 ## Keeping this file short
