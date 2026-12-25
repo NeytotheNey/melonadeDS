@@ -73,7 +73,9 @@ cp melonDS-android-lib/src/tiny-AES-c/unlicense.txt "$L/tiny-AES-c.txt"
 cp melonDS-android-lib/freebios/drastic_bios_readme.txt "$L/DraStic-BIOS.txt"
 cp desktop/licenses/xxhash.txt "$L/xxHash.txt"
 # the compiler's runtime, linked statically
-cp "$MINGW/share/licenses/gcc/COPYING.RUNTIME" "$L/GCC-runtime.txt"
+GCC_LICENSES="$MINGW/share/licenses/gcc-libs"
+[ -d "$GCC_LICENSES" ] || GCC_LICENSES="$MINGW/share/licenses/gcc" # the folder's name depends on the package's version
+cp "$GCC_LICENSES/COPYING.RUNTIME" "$L/GCC-runtime.txt"
 cp "$MINGW/share/licenses/crt/COPYING.MinGW-w64-runtime.txt" "$L/MinGW-w64-runtime.txt"
 cp "$MINGW/share/licenses/winpthreads/COPYING" "$L/winpthreads.txt"
 rm -f "$BUILD/release/$ZIP"
