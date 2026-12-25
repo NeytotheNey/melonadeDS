@@ -225,12 +225,13 @@ void LibraryScreen::ScrollStrip(App& app, const StripPlaces& strip, ImVec2 min, 
     float seconds = (float)std::clamp(now - StripMovedAt, 0.0, 0.05);
     StripMovedAt = now;
     // the neighbors stay in sight, so there is always one to press
-    if (StripShown != Visible[strip.Selected]->Id || StripIndex != strip.Selected || StripWidth != room)
+    bool isNew = StripWidth != room || StripChip != strip.Chip;
+    if (StripShown != Visible[strip.Selected]->Id || StripIndex != strip.Selected || isNew)
         StripTarget = ScrollToWhole(StripTarget, strip.Left(strip.Selected), strip.Width(strip.Selected), room, strip.Total(), strip.Chip);
-    bool isNew = StripWidth != room;
     StripShown = Visible[strip.Selected]->Id;
     StripIndex = strip.Selected;
     StripWidth = room;
+    StripChip = strip.Chip;
 
     const ImGuiIO& io = ImGui::GetIO();
     float wheel = io.MouseWheelH != 0 ? io.MouseWheelH : io.MouseWheel;
@@ -289,8 +290,10 @@ void LibraryScreen::DrawChip(App& app, const Place& place, const StripPlaces& st
     const Frontend::ArtRef* cover = CoverOf(e);
     if (!cover || !FramedCover(app, *cover, at, end, ink, 1))
         GameEmblem(app, Crests, e, at, end, ink);
+    // black on the tint would leave too little of it to tell the shown game
+    bool hasLightRing = c.Dark && isShown;
     if (isFocused || isHovered)
-        BoxAt(app, min, max, {0, ink, isFocused ? 2.f : 1.f, 1});
+        BoxAt(app, min, max, {0, hasLightRing ? c.Text : ink, isFocused ? 2.f : 1.f, hasLightRing ? 0.f : 1.f});
 }
 
 void LibraryScreen::DrawStrip(App& app, const Place& place)

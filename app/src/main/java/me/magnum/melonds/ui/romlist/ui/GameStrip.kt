@@ -111,7 +111,6 @@ internal fun GameStrip(
                     val romMetadata = metadata.metadataFor(rom)
                     // Only the chips that change recompose
                     val isSelected by remember(key, selectedKey) { derivedStateOf { selectedKey() == key } }
-                    val growth = if (isSelected) SELECTED_GROWTH else 0.dp
                     GameChip(
                         rom = rom,
                         title = romMetadata.displayTitle(rom),
@@ -119,8 +118,8 @@ internal fun GameStrip(
                         isSelected = isSelected,
                         art = art,
                         actions = actions,
-                        artSize = artSize + growth,
-                        modifier = Modifier.width(chip + growth).fillMaxHeight(),
+                        artSize = artSize,
+                        modifier = Modifier.width(if (isSelected) chip + SELECTED_GROWTH else chip).fillMaxHeight(),
                     )
                 }
             }
@@ -143,13 +142,15 @@ private fun GameChip(rom: Rom, title: String, cover: GameCover?, isSelected: Boo
     val focus = rememberPixelFocus()
     val isTintGround = isSelected == colors.dark
     val ink = if (isTintGround) (if (colors.dark) colors.onAccent else colors.ink) else tint.value
+    // Black on the tint would leave too little of it to tell the selected game
+    val hasLightRing = colors.dark && isSelected
     Box(
         modifier
             .reportsRomFocus(rom)
             .focusRequester(rememberReturningFocusRequester(rom))
             .then(focus.modifier)
             .drawBehind { drawRect(if (isTintGround) tint.value else if (colors.dark) colors.ground else colors.ink) }
-            .then(if (focus.showsRing) Modifier.terminalBox(border = ink, borderWidth = 2.dp, borderInset = 1.dp) else Modifier)
+            .then(if (focus.showsRing) Modifier.terminalBox(border = if (hasLightRing) colors.text else ink, borderWidth = 2.dp, borderInset = if (hasLightRing) 0.dp else 1.dp) else Modifier)
             .combinedClickable(
                 interactionSource = null,
                 indication = null,
@@ -165,11 +166,14 @@ private fun GameChip(rom: Rom, title: String, cover: GameCover?, isSelected: Boo
             },
         contentAlignment = Alignment.Center,
     ) {
-        val picture = rememberCover(cover, DpSize(artSize, artSize), Scale.FILL)
+        val selectedSize = artSize + SELECTED_GROWTH
+        val size = if (isSelected) selectedSize else artSize
+        // One picture for both sizes, so that a new selection has nothing to load
+        val picture = rememberCover(cover, DpSize(selectedSize, selectedSize), Scale.FILL)
         if (picture != null) {
-            FramedCover(picture, ink, borderWidth = 1.dp, Modifier.size(artSize))
+            FramedCover(picture, ink, borderWidth = 1.dp, Modifier.size(size))
         } else {
-            GameEmblem(rom, title, art, ink, Modifier.size(artSize))
+            GameEmblem(rom, title, art, ink, Modifier.size(size))
         }
     }
 }

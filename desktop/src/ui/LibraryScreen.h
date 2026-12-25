@@ -177,7 +177,7 @@ private:
     uint64_t LayerGen = 0;
     double NamesMovedAt = 0;
     // the strip's place, and where it goes for StripShown at StripIndex
-    float StripScroll = 0, StripTarget = 0, StripWidth = 0;
+    float StripScroll = 0, StripTarget = 0, StripWidth = 0, StripChip = 0;
     int64_t StripShown = 0;
     int StripIndex = -1;
     double StripMovedAt = 0;
