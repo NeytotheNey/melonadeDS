@@ -38,9 +38,11 @@ import me.magnum.melonds.impl.diagnostics.DebugSwitches
 import me.magnum.melonds.impl.diagnostics.LogTags
 import me.magnum.melonds.ui.emulator.model.RuntimeRendererConfiguration
 import me.magnum.melonds.ui.emulator.render.BackgroundLayer
+import me.magnum.melonds.ui.emulator.render.DrawnPictures
 import me.magnum.melonds.ui.emulator.render.EmulatorRenderer
 import me.magnum.melonds.ui.emulator.render.FrontTimer
 import me.magnum.melonds.ui.emulator.render.ScreenShadowLayer
+import me.magnum.melonds.ui.emulator.render.SkipScreenCheck
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.ceil
@@ -145,6 +147,10 @@ class DSRenderer(context: Context) : EmulatorRenderer {
     private var drawnDepthOfField: DepthOfField? = null
     private var drawnShade: Shade? = null
     private var drawnSun: Sun? = null
+    // debug.melonade.skipscreen (default 1, 2 checks) read per game: skips a new frame whose shown screens have the last draw's pictures; GL thread only
+    private var skipScreenMode = 0
+    private val drawnPictures = DrawnPictures()
+    private var skipScreenCheck: SkipScreenCheck? = null
     private var screenQuadScreens = SCREENS_NONE
     // OVERLAY_SCREEN_* bitmask of screens currently shown by this renderer; GL thread only
     private var screensShownMask = OVERLAY_SCREEN_TOP or OVERLAY_SCREEN_BOTTOM
@@ -517,14 +523,20 @@ class DSRenderer(context: Context) : EmulatorRenderer {
             isDebandFoldOn = DebugSwitches.readInt("debandfold", 1) != 0
             isFrontTimeOn = DebugSwitches.readInt("gltimers", 0) != 0
             isSkipRepeatOn = DebugSwitches.readInt("skiprepeat", 1) != 0
+            skipScreenMode = DebugSwitches.readInt("skipscreen", 1)
+            skipScreenCheck = if (skipScreenMode == 2) SkipScreenCheck() else null
             // A new game restarts the frame sequence and can reuse texture names
-            drawnFrameSequence = 0L
+            forgetDraw()
         }
-        if (isSkipRepeatOn && mayKeepLastDraw && !hasLayoutChanged &&
-            isLastDrawRepeated(presentFrameWrapper, currentTiltShift, currentBloom, currentDepthOfField, currentShade, currentSun)) {
-            if (isFrontTimeOn) {
-                frontTimer.skip(width.toInt(), height.toInt())
-            }
+        val hasLuaEffect = currentTiltShift != null || currentBloom != null || currentDepthOfField != null || currentShade != null || currentSun != null
+        val canSkip = mayKeepLastDraw && !hasLayoutChanged
+        if (canSkip && isLastDrawRepeated(presentFrameWrapper, currentTiltShift, currentBloom, currentDepthOfField, currentShade, currentSun)) {
+            noteSkip(presentFrameWrapper, isRepeat = true)
+            return true
+        }
+        val areScreensUnchanged = canSkip && areScreensUnchanged(presentFrameWrapper, hasLuaEffect)
+        if (areScreensUnchanged && skipScreenMode == 1) {
+            noteSkip(presentFrameWrapper, isRepeat = false)
             return true
         }
         val debandScreenShader = pickScreenShader(presentFrameWrapper, filter, halvesAt1xShader, currentTiltShift, currentBloom, currentDepthOfField,
@@ -547,7 +559,7 @@ class DSRenderer(context: Context) : EmulatorRenderer {
             if (isTiming) {
                 frontTimer.end()
             }
-            drawnFrameSequence = 0L
+            forgetDraw()
             return false
         }
 
@@ -565,10 +577,11 @@ class DSRenderer(context: Context) : EmulatorRenderer {
         if (isTiming) {
             frontTimer.end()
         }
+        skipScreenCheck?.onDraw(width.toInt(), height.toInt(), areScreensUnchanged)
         // A pass that couldn't draw is tried again on the next present, so a frame drawn without it isn't one to repeat
-        if (isSkipRepeatOn && screenTexture?.isComplete == false) {
-            drawnFrameSequence = 0L
-        } else if (isSkipRepeatOn) {
+        if (screenTexture?.isComplete == false) {
+            forgetDraw()
+        } else {
             drawnFrameSequence = presentFrameWrapper.frameSequence
             drawnTextureId = presentFrameWrapper.textureId
             drawnTiltShift = currentTiltShift
@@ -576,8 +589,15 @@ class DSRenderer(context: Context) : EmulatorRenderer {
             drawnDepthOfField = currentDepthOfField
             drawnShade = currentShade
             drawnSun = currentSun
+            drawnPictures.remember(presentFrameWrapper, screensShownMask, hasLuaEffect)
         }
         return false
+    }
+
+    // The next frame is drawn whatever it shows
+    private fun forgetDraw() {
+        drawnFrameSequence = 0L
+        drawnPictures.forget()
     }
 
     /** Runs [filter]'s pre-passes, or takes the output another surface made from the same inputs in this present. */
@@ -742,10 +762,16 @@ class DSRenderer(context: Context) : EmulatorRenderer {
 
     // The checks drawFrame() makes before its skip, without the updates it would make on a change
     override fun isUnchangedRepeat(presentFrameWrapper: PresentFrameWrapper): Boolean {
-        // A new frame, as on most vsyncs in play, returns before the lock
-        if (!isSkipRepeatOn || switchesGeneration != DebugSwitches.generation || !presentFrameWrapper.isValidFrame ||
-            presentFrameWrapper.frameSequence != drawnFrameSequence) {
+        if (switchesGeneration != DebugSwitches.generation) {
             return false
+        }
+        val isRepeat = isLastDrawRepeated(presentFrameWrapper, tiltShift, bloom, depthOfField, shade, sun)
+        // A new frame with a changed picture, as on most vsyncs in play, returns before the lock
+        if (!isRepeat) {
+            val hasLuaEffect = tiltShift != null || bloom != null || depthOfField != null || shade != null || sun != null
+            if (skipScreenMode != 1 || !areScreensUnchanged(presentFrameWrapper, hasLuaEffect)) {
+                return false
+            }
         }
         synchronized(configurationLock) {
             if (mustUpdateConfiguration || presentFrameWrapper.topScreenWidth != frameTopScreenWidth ||
@@ -754,18 +780,27 @@ class DSRenderer(context: Context) : EmulatorRenderer {
                 return false
             }
         }
-        if (!isLastDrawRepeated(presentFrameWrapper, tiltShift, bloom, depthOfField, shade, sun)) {
-            return false
-        }
-        if (isFrontTimeOn) {
-            frontTimer.skip(width.toInt(), height.toInt())
-        }
+        noteSkip(presentFrameWrapper, isRepeat)
         return true
+    }
+
+    /** debug.melonade.skipscreen: whether [frame]'s shown screens have the pictures of the last draw, over the same background. */
+    private fun areScreensUnchanged(frame: PresentFrameWrapper, hasLuaEffect: Boolean): Boolean {
+        return skipScreenMode != 0 && drawnPictures.areShownBy(frame, screensShownMask, hasLuaEffect) && backgroundLayer.isUnchangedSinceDraw()
+    }
+
+    // The surface shows [frame] from now on, so another present of it is a repeat
+    private fun noteSkip(frame: PresentFrameWrapper, isRepeat: Boolean) {
+        drawnFrameSequence = frame.frameSequence
+        drawnTextureId = frame.textureId
+        if (isFrontTimeOn) {
+            frontTimer.skip(width.toInt(), height.toInt(), isRepeat)
+        }
     }
 
     /** debug.melonade.skiprepeat: whether [frame] with these Lua effects would draw what the last draw did. */
     private fun isLastDrawRepeated(frame: PresentFrameWrapper, tiltShift: TiltShift?, bloom: Bloom?, depthOfField: DepthOfField?, shade: Shade?, sun: Sun?): Boolean {
-        if (!frame.isValidFrame || frame.frameSequence == 0L || frame.frameSequence != drawnFrameSequence || frame.textureId != drawnTextureId ||
+        if (!isSkipRepeatOn || !frame.isValidFrame || frame.frameSequence == 0L || frame.frameSequence != drawnFrameSequence || frame.textureId != drawnTextureId ||
             tiltShift != drawnTiltShift || bloom != drawnBloom || depthOfField != drawnDepthOfField || shade != drawnShade || sun != drawnSun) {
             return false
         }

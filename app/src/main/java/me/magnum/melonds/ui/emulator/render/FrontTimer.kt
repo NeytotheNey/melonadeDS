@@ -27,8 +27,10 @@ internal class FrontTimer {
     private var windowStartNs = 0L
     private var draws = 0
     private var newFrames = 0
-    // Repeats not drawn (debug.melonade.skiprepeat), so draws plus skipped is every frame presented to the surface
+    // Repeats not drawn (debug.melonade.skiprepeat), so draws plus skipped plus unchanged is every frame presented to the surface
     private var skipped = 0
+    // New frames not drawn, as their screens' pictures didn't change (debug.melonade.skipscreen)
+    private var unchanged = 0
     private var samples = 0
     private var busy = 0
     private var disjoint = 0
@@ -74,13 +76,17 @@ internal class FrontTimer {
         return true
     }
 
-    /** Counts a repeat the renderer didn't draw (debug.melonade.skiprepeat), and logs once a second as [begin] does. */
-    fun skip(surfaceWidth: Int, surfaceHeight: Int) {
+    /** Counts a repeat (debug.melonade.skiprepeat) or a new frame (skipscreen) that wasn't drawn, and logs once a second as [begin] does. */
+    fun skip(surfaceWidth: Int, surfaceHeight: Int, isRepeat: Boolean) {
         if (!isUsable) {
             return
         }
         rollWindow(surfaceWidth, surfaceHeight)
-        skipped++
+        if (isRepeat) {
+            skipped++
+        } else {
+            unchanged++
+        }
     }
 
     // Logs the window's line once a second and starts the next window
@@ -90,9 +96,9 @@ internal class FrontTimer {
         val isStale = windowStartNs == 0L || elapsedNs >= 2 * NS_PER_SECOND
         if (!isStale && elapsedNs >= NS_PER_SECOND) {
             DebugLog.info(LogTags.DEBUG, String.format(Locale.US, "FRONTTIME: surface %dx%d draws/s %.1f new/s %.1f samples %d pre_us %d pre_max_us %d " +
-                "draw_us %d draw_max_us %d busy %d disjoint %d bad %d skipped/s %.1f", surfaceWidth, surfaceHeight, draws * 1e9 / elapsedNs,
+                "draw_us %d draw_max_us %d busy %d disjoint %d bad %d skipped/s %.1f unchanged/s %.1f", surfaceWidth, surfaceHeight, draws * 1e9 / elapsedNs,
                 newFrames * 1e9 / elapsedNs, samples, preSumNs / 1000 / maxOf(samples, 1), preMaxNs / 1000,
-                drawSumNs / 1000 / maxOf(samples, 1), drawMaxNs / 1000, busy, disjoint, bad, skipped * 1e9 / elapsedNs))
+                drawSumNs / 1000 / maxOf(samples, 1), drawMaxNs / 1000, busy, disjoint, bad, skipped * 1e9 / elapsedNs, unchanged * 1e9 / elapsedNs))
         }
         // A window over two seconds is stale (the switch was off, a new game, or nothing drew): it and the slots started in it are dropped
         if (isStale) {
@@ -103,6 +109,7 @@ internal class FrontTimer {
             draws = 0
             newFrames = 0
             skipped = 0
+            unchanged = 0
             samples = 0
             busy = 0
             disjoint = 0

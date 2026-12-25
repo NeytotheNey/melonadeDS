@@ -23,7 +23,8 @@ Any non-zero value also turns on the frontend's `FRONTTIME` line (tag `melonade-
 | `busy` | samples dropped because their queries weren't done three draws later |
 | `disjoint` | samples dropped because a disjoint event came |
 | `bad` | samples dropped because a range read over a second (as GLTIME's) |
-| `skipped/s` | repeats `skiprepeat` didn't draw. `draws/s` plus `skipped/s` is every frame presented to the surface. |
+| `skipped/s` | repeats `skiprepeat` didn't draw |
+| `unchanged/s` | new frames `skipscreen` didn't draw. `draws/s` plus `skipped/s` plus `unchanged/s` is every frame presented to the surface. |
 
 ## capread
 
@@ -278,11 +279,24 @@ Frontend (`notes/plans/plan-deband-outcap.md` part A), default 1 since 11-15 (`0
 
 ## skiprepeat
 
-Frontend (F1 in `notes/plans/plan-retroid-perf.md`), default 1 since 12-08 (Duo Compute 4x title: GPU ms/frame -11%, fps +12%). `0` for A/Bs draws every frame presented, as before.
+Frontend (F1 in `notes/plans/plan-retroid-perf.md`), default 1 since 12-08 (Duo Compute 4x title: GPU ms/frame -11%, fps +12%). `0` for A/Bs draws every frame presented, as before, when `skipscreen` is `0` too.
 
-On, it doesn't draw or swap a surface when the frame presented is the one it last drew and nothing it draws changed, so SurfaceFlinger keeps showing that buffer. Anything else draws: a new frame, an invalid frame, a new or resized surface or view, a failed swap, a settings, layout or screen-area change, the WideMelon camera's window moving, a Lua tilt-shift, bloom, depth of field, shading or sun change, a background loading or being placed, and the first frame of each game.
+On, it doesn't draw or swap a surface when the frame presented is the one it last drew and nothing it draws changed, so SurfaceFlinger keeps showing that buffer. Anything else draws: a new frame (see `skipscreen`), an invalid frame, a new or resized surface or view, a failed swap, a settings, layout or screen-area change, the WideMelon camera's window moving, a Lua tilt-shift, bloom, depth of field, shading or sun change, a background loading or being placed, and the first frame of each game.
 
 Read by the Kotlin renderer at each game start, so it's not in the perf log's active switches. The perf log's display samples don't change: a skipped draw is a sample with `new_frame` 0 like any repeat, and its `render_ms` is the shorter CPU time. A render where every surface skipped stays out of the mean that sets how long the presenter waits for a new frame. With `gltimers` on, `FRONTTIME`'s `skipped/s` counts them. Check it with `screencap -d` of both displays (`shotdiff.py`), as for any frontend change.
+
+## skipscreen
+
+Core and frontend, default 1. With two displays, the bottom screen's surface was drawn 60 times a second though its picture rarely changes.
+
+The compositor (`GLCompositor::PictureId`, OpenGL and Compute) gives each screen of a frame a picture id. The same id means the same pixels, 0 means unknown. A screen keeps its id only when it has no 3D, hi-res capture, held wings or GPU 2D shadow lines, and its lines, control words and every setting that shapes the output equal those of a kept copy. A screen that changes on every frame is copied on every 8th frame only, so a skip can start up to 8 frames after it stops changing. Software, GBA and one-screen frames have no ids.
+
+`DSRenderer` (`DrawnPictures`) skips a new frame when all screens the surface shows have the ids of its last draw. The frame's size, its `comp1x` fields and the background must be the same too. Lua drawings on a shown screen or any Lua effect, now or in the last draw, force a draw, and so does everything `skiprepeat` lists. A moving WideMelon camera window forces a draw of every surface.
+
+- `0`: no compare in the core, no skip in the app.
+- `2`: a check. It draws where `1` would skip, reads the surface back before the swap and compares it with the last draw that `1` would make too. A `SKIPSCREENCHECK` line (tag `melonade-debug`) comes once a second per surface: its size, `draws`, `compared` draws, `different` ones and `max_pixels`, the most pixels that differed in one draw. Both must be 0. It's slow, as every draw is read back.
+
+Read at each game start by both sides. With `gltimers` or `scenestats` on, a `SKIPSCREEN` line (tag `melonade`) comes once a second: `frames`, `sametop` and `samebottom` (frames where that screen kept its id), and `cpu_us` and `cpu_max_us`, the mean and longest CPU time of the compare and copy per frame. `FRONTTIME`'s `unchanged/s` counts the skipped draws.
 
 ## outcap
 
@@ -565,3 +579,4 @@ The experiment codes are the ones in `notes/plans/plan-gpu-discovery.md` and the
 | `glpace` | | 1 since 11-17 | free while the GPU keeps up |
 | `skiprepeat` | F1 | 1 since 12-08 | Duo Compute 4x title: GPU ms/frame -11%, fps +12% |
 | `glbuforphan` | | 1 since 12-09 | Shield TV 8x single-screen overworld: 53.5 to 59.6 fps |
+| `skipscreen` | | 1 since 12-25 | not measured on a device yet |
