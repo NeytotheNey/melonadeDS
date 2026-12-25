@@ -284,7 +284,10 @@ void LibraryScreen::DrawChip(App& app, const Place& place, const StripPlaces& st
     ImU32 tint = e.GameTint ? e.GameTint : c.Dark ? c.Dim : c.Ground;
     bool isOnTint = isShown == c.Dark;
     ImU32 ink = !isOnTint ? tint : c.Dark ? c.OnAccent : c.Ink;
-    FillAt(ImGui::GetWindowDrawList(), min, max, isOnTint ? tint : c.Dark ? c.Ground : c.Ink);
+    // the strip's lines stay in sight, but under the focus ring
+    float line = LineWidth(app);
+    FillAt(ImGui::GetWindowDrawList(), ImVec2(min.x, min.y + line), ImVec2(max.x, max.y - (place.Sizes.IsWide ? 0 : line)),
+        isOnTint ? tint : c.Dark ? c.Ground : c.Ink);
     float art = Snap(app, app.Px(place.Sizes.Strip - 2 * CHIP_ART_GAP + (isShown ? SHOWN_GROWTH : 0)));
     ImVec2 at = Snap(app, ImVec2((min.x + max.x - art) / 2, (min.y + max.y - art) / 2)), end(at.x + art, at.y + art);
     const Frontend::ArtRef* cover = CoverOf(e);
@@ -311,6 +314,11 @@ void LibraryScreen::DrawStrip(App& app, const Place& place)
     ImGui::BeginChild("##strip", ImVec2(max.x - min.x, max.y - min.y), ImGuiChildFlags_NavFlattened,
         ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBackground);
     ScrollStrip(app, strip, min, max);
+    ImU32 line = c.Dark ? c.Line : c.Ink;
+    float width = LineWidth(app);
+    FillAt(ImGui::GetWindowDrawList(), min, ImVec2(max.x, min.y + width), line);
+    if (!place.Sizes.IsWide)
+        FillAt(ImGui::GetWindowDrawList(), ImVec2(min.x, max.y - width), max, line);
     auto draw = [&](int i)
     {
         float left = min.x + strip.Left(i) - StripScroll;
@@ -327,12 +335,6 @@ void LibraryScreen::DrawStrip(App& app, const Place& place)
         if (i < first || i > last)
             draw(i);
     }
-    // over the chips, which reach the edges
-    ImU32 line = c.Dark ? c.Line : c.Ink;
-    float width = LineWidth(app);
-    FillAt(ImGui::GetWindowDrawList(), min, ImVec2(max.x, min.y + width), line);
-    if (!place.Sizes.IsWide)
-        FillAt(ImGui::GetWindowDrawList(), ImVec2(min.x, max.y - width), max, line);
     ImGui::EndChild();
 }
 
