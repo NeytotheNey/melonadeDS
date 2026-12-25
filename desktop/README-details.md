@@ -150,15 +150,24 @@ the ROM, unseen, and nothing below happens. A save is never moved or deleted, an
   newest first. A save whose name only has other capitals counts, an empty file doesn't, and equal copies count as one.
 - **The save used last:** the app remembers it for each game with its content, and the saves there were then (`game_saves` in [library.db](#librarydb)). The
   game goes on with it wherever it is, also when it was moved by hand. With several saves the app asks only when one turns up that wasn't there at the
-  last decision, or when something else changed one of the others. The choice is kept.
+  last decision, or when something else changed one of the others. The choice is kept. When something else changed the one used last, it's used, and a toast says so.
 - **It also asks** when the save used last can't be reached, isn't there anymore or is empty now, when an empty or missing save has backups, when no save
   is found but one of the folders can't be reached, and when a save may be another game's. "Don't start" has the focus then.
 - **A new save** only starts in the place the settings name, and a toast says so. "Start with a new save" while a folder is away is asked about again
   once the folder is back and has a save.
 - **No start** when the save folder in use can't be reached, unless the save used last is somewhere else, and none with a save that another game of the
   same file name uses. The folder is never made.
+- **A ROM renamed without its save** starts a new one, with that toast; the old save stays under its old name. Saves in a folder the app was never given aren't
+  found.
+- **Which drive:** on Linux the app remembers where the folder is on its drive, so the empty mount point of a drive that's away isn't taken for it. Another drive
+  at the same place with the same folder counts as the same one, and on Windows only the path counts. A folder typed into `settings.json` by hand has nothing
+  remembered: pick it in the settings instead.
+- **An older build** ignores the save folder and uses the save beside the ROM. This one then asks if a save waits or a save it didn't use last changed, and only
+  tells if the one used last did.
 - **Earlier folders:** picking another folder, or clearing it (X), makes the old one an earlier folder (`desktop_earlier_sram_dirs`). The same path on another
   drive is another folder. The Saves page lists them, and Forget empties the list, not the folders.
+
+Without a usable `library.db` the saves used last are kept in `game-saves.json` in the profile.
 
 The question lists each save's date and folder. A refused start says why in a dialog that stays until it's closed, over the library also when the game was
 started from outside. A hidden run ends instead, with the reason in the log.
@@ -182,30 +191,43 @@ change to the real save within about a second, off the UI thread:
 2. The real save is only replaced while it has the content the app left there itself. Something else changed it: the player is asked, during play or at the
    next start, and the save that isn't picked goes to the save backups.
 3. It's replaced in one step, through a file beside it, and keeps its permissions; a linked save stays a link. Where that can't be done (no right to make files
-   in the folder, some network shares), its content is first put on the disk in the profile as `replaced.data`, and then it's written over in place.
+   in the folder, some network shares), its content is first put on the disk in the profile as `replaced.data`, and the new one as `writing.data`, and then
+   it's written over in place. The real save is read once more right before either; what something else writes in the instant after that is lost without a backup.
 4. `state.json` notes that the real save has it, and `waiting.data` goes.
 
 A crash or a power cut between any two steps leaves files that the next start of the game understands, and it finishes the way before it looks for saves:
 
 | Left behind | The next start |
 |---|---|
-| the core's file differs, no `waiting.data` | takes it, if it's whole; one that was cut off is told, and the save before it counts |
+| the core's file is newer than `waiting.data`, or there's none | takes it, if it's whole, and `waiting.data` becomes a backup |
+| the core's file was cut off | tells it, and gives the game what's in `waiting.data`, or the real save |
 | `waiting.data`, the real save as the app left it | backs the real save up and replaces it |
 | `waiting.data`, and the real save has that content | only clears up |
 | `replaced.data`, the real save part old and part new | writes it over in place again |
 | `waiting.data`, the real save has something else | asks |
 
 What can't get to its folder, as the drive is gone or full, waits in the profile across exits, and the game plays on; a dialog says so when it happens, and a
-toast when the game ends. Only the same game (its ROM's path, or its file after a move) gets it back. The Saves page lists the games with a waiting save, and
-nothing but the player's pick between two saves ends the waiting. A working copy with nothing waiting is deleted when the game ends, or at the game's next
-start after a crash, and the real save counts again.
+toast when the game ends. A working copy with nothing waiting is deleted when the game ends, or at the game's next start after a crash, and the real save
+counts again. Deleting the profile deletes the saves that wait in it.
 
-Without room for `waiting.data` on the profile's disk, the core's own file is the copy that waits. When the core can't write that either, a toast says so
-after 15 seconds and at the game's end.
+**Whose it is:** the game's, by its ROM's path, the same file at another path (a link, other capitals on Windows), or its file after a move. A ROM of the same
+name in another place brings the save back to its folder too, but it's the other game's save then: the start asks or refuses by the rules above. A ROM that seems
+to be the old one with a new name is asked about it once, and no save that a kept one waits for is used without a question. While a kept save is in use, by
+another window of the app or a virus scanner, the game doesn't start; the app tries for 1.5 seconds first.
 
-The start's backup is made of the real save and put on the disk first; while a save folder is set, the game doesn't start without it (unless "Back up when a
-game starts" is off). A state load's is made of the working copy, so nothing holds it up, and is put beside the real save with the next
-change. Two runs of the app don't share a working copy.
+**A folder that never comes back:** the question also offers to put the kept save into the place the settings name (the save folder, or beside the ROM), and so
+does the Saves page, which lists the games with a waiting save. The save that's there goes into the save backups first, and the game goes on in the new place.
+
+**What isn't picked** goes to the save backups when both are for one place. It's one of the newest there, so it's deleted once enough newer ones exist ("Backups to
+keep per game"). A backup restored while a save waits isn't replaced by that one: the next start asks.
+
+Without room for `waiting.data` on the profile's disk, the core's own file is the copy that waits. When the core can't write that either, a dialog says so
+after 15 seconds and when the game ends, and what it saves is written once there's room. With less than 4 MB there, no game starts with a save folder set.
+
+The start's backup is made of the real save and put on the disk first; while a save folder is set, the game doesn't start without it. When the game ends, the save it
+left becomes a backup as well, so nothing that changes the save later takes the last session; an older backup of the same content goes, and the next start makes
+no second one. Both are off with "Back up when a game starts". A state load's backup is made of the working copy, so nothing holds it up, and is put beside the
+real save with the next change. A name too long for a backup's gets a shorter one with a hash. Two runs of the app don't share a working copy.
 
 ### Firmware
 
