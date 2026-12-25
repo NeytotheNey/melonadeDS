@@ -711,7 +711,7 @@ The library's details and art (`src/MetadataSync.cpp`) come from RetroAchievemen
 `RomMetadataSyncPlanner`, `notes/plans/plan-launcher.md` sections 2 and 3), with the libretro thumbnails as the fallback that needs no
 account. A sync runs on a worker thread after each library scan, when a Web API key is saved, on Refresh metadata and with `--sync-now`,
 never while a game runs: a game starting stops it (its requests are cancelled, a key test's too) and the library coming back asks for it
-again. A scan that finishes while a sync runs, or while one waits to try again, leaves it as it is (the app's KEEP). Removing the key
+again. A scan that finishes while a sync runs leaves it as it is; one that waits to try again starts over at once, as in the app. Removing the key
 stops only the RetroAchievements part of a running sync, and turning the libretro thumbnails off only theirs.
 
 ### ROM hashes
@@ -729,8 +729,8 @@ It says which game id each ROM's RetroAchievements hash is, and which hashes Ret
 **RetroAchievements**, with a Web API key: `API_GetGame` once per distinct game for the life of the install (rows with
 `fetch_status` 0 ok or 1 not found aren't asked again; 2 failed is retried every sync), half a second apart, in batches of 20 with the
 art after each batch: box art, else the title screen, else the icon, plus the title screen beside box art, which no view shows now, from
-`media.retroachievements.org`, two downloads at a time in random order. The app's rules: a 429 stops the run and it tries again 15
-minutes later (then 30, 60, ...; five runs in all), counting only while no game runs; a 5xx, a 404, a redirect, no connection or an answer that isn't game data marks that game
+`media.retroachievements.org`, two downloads at a time in random order. The app's rules: a 429 stops the run and it tries again a
+minute later (then 2, 4, ...; nine runs in all), counting only while no game runs; a 5xx, a 404, a redirect, no connection or an answer that isn't game data marks that game
 failed and stops the same way; another 4xx or a malformed answer marks the game failed and goes on; 401/403 (the key) stops for good.
 Three "not found" in a row trigger one control call for game 1: an answer means they stand, anything else counts them as failed and
 stops. An image that fails for good (404, too large, not an image) has its path cleared, which moves the game to its next kind; three

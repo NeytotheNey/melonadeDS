@@ -307,13 +307,15 @@ void MetadataSync::Request()
 {
     {
         std::lock_guard guard(Lock);
-        // the app's KEEP: a sync that's running, or waiting out a back-off, stays as it is (it or the next scan sees the new games)
-        if (Running || RetryPending)
+        // as the app's policyForNewGames: a running sync stays as it is, one that waits to try again starts over now
+        if (Running)
         {
-            printf("metadata: a sync is %s: kept as it is\n", Running ? "running" : "waiting to try again");
+            printf("metadata: a sync is running: kept as it is\n");
             fflush(stdout);
             return;
         }
+        if (RetryPending)
+            RetryAttempts = 0;
         Requested = true;
     }
     Wake.notify_all();
@@ -600,7 +602,7 @@ void MetadataSync::Run()
         Activity.clear();
         if (outcome == Outcome::RetryLater && RetryAttempts + 1 < kMaxRunAttempts)
         {
-            // 15 minutes (Config::BackoffMs), doubling
+            // a minute (Config::BackoffMs), doubling
             RetryPending = true;
             RetryAt = std::chrono::steady_clock::now() + std::chrono::milliseconds((int64_t)Cfg.BackoffMs << RetryAttempts);
             RetryAttempts++;

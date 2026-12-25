@@ -240,7 +240,7 @@ void Usage()
         "                              URL/Named_Titles/<name>.png\n"
         "  --dat-url URL               the No-Intro DS DAT's address for this run (default: libretro-database's)\n"
         "  --sync-backoff S            a sync that stopped early tries again after S seconds, then twice that, ...\n"
-        "                              (default 900), for tests\n"
+        "                              (default 60), for tests\n"
         "  --ui-script FILE            drive the menus from FILE, one step a line: up, down, left, right, confirm,\n"
         "                              back, tab-next, tab-prev, menu, text STRING, key NAME, pad NAME, wait N,\n"
         "                              wait-scan (until the library's scan is done), wait-sync (until the metadata\n"

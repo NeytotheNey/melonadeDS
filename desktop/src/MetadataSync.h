@@ -39,7 +39,7 @@ public:
         std::string DatUrl = "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/no-intro/Nintendo%20-%20Nintendo%20DS.dat";
         std::string UserAgent = "melonadeDS-desktop";
         int ApiDelayMs = 500;   // between two API calls, as the app
-        int BackoffMs = 15 * 60 * 1000; // the first wait after a run that stopped early, doubling (--sync-backoff for tests)
+        int BackoffMs = 60 * 1000; // the first wait after a run that stopped early, doubling (--sync-backoff for tests)
     };
 
     // waits for a stuck worker as long as it takes, since it uses this object
