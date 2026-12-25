@@ -5,9 +5,13 @@ Yes its AI.
 
 A fork of the [melonDS Android port](https://github.com/rafaelvcaetano/melonDS-android), itself an Android port of [melonDS](https://melonds.kuribo64.net/), a DS and DSi emulator. Needs Android 10 or newer.
 
-|Settings|Layout Editor|Button Styles|
-|---|---|---|
-|![Settings](./.github/images/settings.png)|![Layout editor](./.github/images/layout_editor.png)|![Button styles](./.github/images/button_styles.png)|
+The game library, unfolded and in portrait, with placeholder games:
+
+<img src="./.github/images/library_unfolded.png" alt="The game library on an unfolded phone" height="440"> <img src="./.github/images/library.png" alt="The game library in portrait" height="440">
+
+|Library as a list|Settings|Layout editor|Button styles|
+|---|---|---|---|
+|![The game library as a list](./.github/images/library_list.png)|![Settings](./.github/images/settings.png)|![Layout editor](./.github/images/layout_editor.png)|![Button styles](./.github/images/button_styles.png)|
 
 # What this fork adds
 *  Optimizations for OpenGL and Compute (it's probably faster for your device, idk)
