@@ -200,7 +200,8 @@ toast when the game ends. Only the same game (its ROM's path, or its file after 
 nothing but the player's pick between two saves ends the waiting. A working copy with nothing waiting is deleted when the game ends, or at the game's next
 start after a crash, and the real save counts again.
 
-The start's backup is made of the real save. A state load's is made of the working copy, so nothing holds it up, and is put beside the real save with the next
+The start's backup is made of the real save and put on the disk first; while a save folder is set, the game doesn't start without it (unless "Back up when a
+game starts" is off). A state load's is made of the working copy, so nothing holds it up, and is put beside the real save with the next
 change. Two runs of the app don't share a working copy.
 
 ### Firmware
@@ -242,7 +243,7 @@ it before the core opens it at a game's start, and after each savestate load (`-
 `melon.state.load`). A load first writes what the game had saved, and the backup is made before the game runs on, so nothing writes the
 `.sav` meanwhile. A save equal to the newest backup isn't copied again, an empty one never, and one that can't be read whole makes no backup.
 The oldest beyond "Backups to keep per game" go when the next one is made. A backup that fails is only logged (`save backup: ...`), and
-the game starts all the same. The save is the one in use: `--sav`'s, or a test run's copy in its temporary profile. The GBA slot's game
+the game starts all the same, but not [with a save folder](#the-working-copy). The save is the one in use: `--sav`'s, or a test run's copy in its temporary profile. The GBA slot's game
 has none, as in the app.
 
 A game's settings list its backups with their dates and sizes, read off the UI thread. A chosen one is restored once asked: the current

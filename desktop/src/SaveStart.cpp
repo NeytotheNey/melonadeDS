@@ -135,11 +135,13 @@ RealSave TakeRealSave(const SaveId& id, bool isNew, const StartOptions& options)
         return {"The game's save can't be made.\n\n" + id.File, ""};
     if (!SaveFiles::IsWritable(file))
         return {"The game's save can't be written to, so the game isn't started.\n\n" + id.File, ""};
-    if (options.BacksUp)
-        (void)SaveBackups().BackUp(file, options.Keep); // (one that fails is logged, and the game starts all the same)
     std::optional<std::string> data = SaveFiles::Read(file);
     if (!data)
         return {"The game's save can't be read, so the game isn't started without it.\n\n" + id.File, ""};
+    // what's read here is what the game's first save replaces, so exactly that has to be on the disk once more
+    if (options.BacksUp && !data->empty() && (!SaveBackups().BackUpOnDisk(file, options.Keep) || SaveFiles::Read(file) != data))
+        return {"The game's save can't be backed up, so the game isn't started. Is its folder full or read-only? To play without a backup, "
+            "switch off \"Back up when a game starts\" in Settings > Saves and rewind.\n\n" + id.File, ""};
     return {"", std::move(*data)};
 }
 

@@ -68,7 +68,7 @@ struct WorkTree : SaveTree
     }
 
     // what a start does with S as the save folder
-    StartFiles Start(const std::optional<SaveAnswer>& answer = std::nullopt, const std::optional<SaveRecord>& own = std::nullopt)
+    StartFiles Start(const std::optional<SaveAnswer>& answer = std::nullopt, const std::optional<SaveRecord>& own = std::nullopt, bool backsUp = false)
     {
         SaveQuery query;
         query.Rom = Rom;
@@ -78,7 +78,7 @@ struct WorkTree : SaveTree
         if (!fs::exists(Saves))
             query.Settings.Folder.Place = PlaceInFileSystem(Root) + "/saves";
         query.Own = own;
-        return PrepareStart(query, {}, answer, {false, 10}, Probe);
+        return PrepareStart(query, {}, answer, {backsUp, 10}, Probe);
     }
 
     FolderProbe Probe;
@@ -281,6 +281,25 @@ TEST(SaveStart, theSaveThatIsntPickedGoesToTheBackups)
         CHECK(kept.size() == 2 && std::count(kept.begin(), kept.end(), "before the load") == 1 && std::count(kept.begin(), kept.end(), takesWaiting ? OTHER : NEW) == 1);
         CHECK(tree.Folders().size() == 1);
     }
+}
+
+TEST(SaveStart, withoutItsBackupOnTheDiskNoGameStarts)
+{
+    WorkTree tree;
+    StartFiles start = tree.Start(std::nullopt, std::nullopt, true);
+    CHECK(start.Working && tree.BackedUp() == std::vector {OLD});
+    start = {};
+    // something else has the folder's name
+    fs::remove_all(tree.Saves / "save-backups");
+    SaveTree::Write(tree.Saves / "save-backups", "a file");
+    start = tree.Start(std::nullopt, std::nullopt, true);
+    CHECK(!start.Working && start.Plan.Save.What == SaveDecision::Kind::Refuse && Text(tree.InFolder) == OLD);
+    // the player's own choice
+    CHECK(tree.Start().Working);
+    // an empty save has nothing to lose
+    SaveTree::Write(tree.InFolder, "");
+    start = tree.Start(std::nullopt, std::nullopt, true);
+    CHECK(start.Working || start.Plan.Save.What == SaveDecision::Kind::Ask);
 }
 
 TEST(SaveStart, onlyItsOwnGameSeesAWaitingSave)
