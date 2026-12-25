@@ -7,11 +7,12 @@
 #   desktop/build-linux.sh --test     the Linux build, then the desktop's unit tests (the exit code is theirs)
 #   desktop/build-linux.sh --windows  the MinGW-w64 cross build into build-desktop-windows/: the exe with SDL2.dll next to it
 #   desktop/build-linux.sh --install [PREFIX]  the Linux build, then installed into PREFIX (~/.local by default)
+#   desktop/build-linux.sh --check    only prints the install command for what's missing (install.sh runs it)
 set -euo pipefail
 
 usage() {
     cat <<'EOF'
-Usage: desktop/build-linux.sh [--test] [--install [PREFIX]] | --windows
+Usage: desktop/build-linux.sh [--test] [--install [PREFIX]] | --windows | --check
 
 Builds melonade-desktop (Release) into build-desktop-linux/ at the repo root.
 On SteamOS the build runs in a podman container, made on the first run (it needs
@@ -24,17 +25,21 @@ the network and about 2 GB of disk); --windows isn't supported there.
              also install into PREFIX (~/.local by default): the binary in bin/,
              its fonts and controller mappings in share/melonadeDS/, the icon and
              the menu entry in share/icons/ and share/applications/
+  --check    build nothing; print the command that installs the missing packages, or
+             nothing when none is missing or on SteamOS
   --help     show this text
 EOF
 }
 
 TEST=0
 WINDOWS=0
+CHECK=0
 INSTALL=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --test) TEST=1 ;;
         --windows) WINDOWS=1 ;;
+        --check) CHECK=1 ;;
         --install)
             INSTALL="$HOME/.local"
             # the next argument is the prefix unless it's an option
@@ -51,8 +56,8 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-if [ "$WINDOWS" = 1 ] && { [ "$TEST" = 1 ] || [ -n "$INSTALL" ]; }; then
-    echo "--test and --install are for the Linux build; the Windows build can't run or install here" >&2
+if [ "$WINDOWS" = 1 ] && { [ "$TEST" = 1 ] || [ "$CHECK" = 1 ] || [ -n "$INSTALL" ]; }; then
+    echo "--test, --check and --install are for the Linux build; the Windows build can't run or install here" >&2
     exit 2
 fi
 
@@ -114,7 +119,7 @@ packages() {
 
 # Prints the install command for the missing names (the arguments) and stops
 missing() {
-    local index
+    local index command
     case "$FAMILY" in
         arch) index=0 ;;
         debian) index=1 ;;
@@ -126,14 +131,20 @@ missing() {
             exit 1 ;;
     esac
     packages "$index" "$@"
+    case "$FAMILY" in
+        # -Syu: Arch supports no install without the system's update, and an old package list names files the mirrors no longer have
+        arch) command="sudo pacman -Syu --needed ${PKGS[*]}" ;;
+        debian) command="sudo apt update && sudo apt install ${PKGS[*]}" ;;
+        fedora) command="sudo dnf install ${PKGS[*]}" ;;
+        suse) command="sudo zypper install ${PKGS[*]}" ;;
+    esac
+    if [ "$CHECK" = 1 ]; then
+        echo "$command"
+        exit 0
+    fi
     echo "Missing: $*" >&2
     echo "Install them with:" >&2
-    case "$FAMILY" in
-        arch) echo "    sudo pacman -S --needed ${PKGS[*]}" >&2 ;;
-        debian) echo "    sudo apt update && sudo apt install ${PKGS[*]}" >&2 ;;
-        fedora) echo "    sudo dnf install ${PKGS[*]}" >&2 ;;
-        suse) echo "    sudo zypper install ${PKGS[*]}" >&2 ;;
-    esac
+    echo "    $command" >&2
     echo "Then run this script again." >&2
     exit 1
 }
@@ -284,6 +295,10 @@ if command -v pkg-config >/dev/null; then
 else
     # no pkg-config to ask: name all the libraries (the package managers skip what's installed)
     need+=("${LIBS[@]}")
+fi
+if [ "$CHECK" = 1 ]; then
+    [ ${#need[@]} -eq 0 ] || [ "${ID:-}" = steamos ] || missing "${need[@]}"
+    exit 0
 fi
 # what runs the build's commands: nothing, or SteamOS's container (its compiler is new enough, so it skips the check below)
 RUN=()

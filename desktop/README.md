@@ -27,6 +27,14 @@ The exe is a GUI program (no console window). The fonts, the icon, the version i
 `gl/pc_gl_loader.h/.cpp` are generated from `gl/khronos/GLES3/gl32.h` by `gl/gen_gl_loader.py`;
 run it again only if that header changes.
 
+### Install on Linux
+
+One command gets the source, builds it and installs the app:
+
+    curl -fsSL https://raw.githubusercontent.com/NeytotheNey/melonadeDS/main/desktop/install.sh | bash
+
+It shows the command that installs the missing packages and asks before it runs it. The source goes into `~/.local/src/melonadeDS`, the app into `~/.local`. Run the command again to update; it stops if you changed the source there. It needs 1 GB of free disk plus the packages (on SteamOS plus about 2 GB for the build container).
+
 ### Build on Linux
 
 One script, from any folder:
@@ -43,6 +51,7 @@ On SteamOS the same command builds in a podman container, as the system is read-
 | `--test` | Also builds and runs `melonade-desktop-tests`. The exit code is the tests'. |
 | `--windows` | Cross builds `build-desktop-windows/melonade-desktop.exe` with MinGW-w64, `SDL2.dll` next to it. It downloads SDL2's MinGW release once. Not on SteamOS. |
 | `--install [PREFIX]` | Also installs into PREFIX, `~/.local` by default: the binary in `bin/`, the fonts and `gamecontrollerdb.txt` in `share/melonadeDS/`, the icon and the menu entry in `share/`. [more](README-details.md#building-on-linux) |
+| `--check` | Builds nothing. Prints the command that installs the missing packages, if any. |
 | `--help` | Prints the options. |
 
 On Linux one part of the Windows app is still missing: the window frame's size (the window manager draws the frame).
