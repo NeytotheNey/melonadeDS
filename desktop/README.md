@@ -239,7 +239,7 @@ F10 = fit of the focused detached window.
 
 ### Settings
 
-- Settings live in `settings.json` in the profile folder: `%APPDATA%\melonadeDS\` by default, the exe's folder when a `portable.txt` sits next to the exe, or `--profile DIR`.
+- Settings live in `settings.json` in the profile folder: `%APPDATA%\melonadeDS\` by default, the exe's folder when a `portable.txt` sits next to the exe, or `--profile DIR`. When that folder can't be written to, a visible start says that settings and the library will be lost.
 - A scripted run (`--hidden` or `--frames`) without `--profile` gets a fresh temporary profile that's removed when it ends, so test runs never read or change the real one, visible or not.
 - Keys the app has use its preference names and value types (list settings are strings); desktop-only ones start with `desktop_`. Keys the desktop doesn't know are kept.
 - Flags that set a setting apply to that run only and are never written. Hotkeys change and save the others. [more](README-details.md#run-only-settings)

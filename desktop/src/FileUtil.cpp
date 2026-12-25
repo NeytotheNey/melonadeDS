@@ -291,6 +291,16 @@ FlushResult FlushToDisk(const fs::path& path)
 #endif
 }
 
+bool CanWriteIn(const fs::path& folder)
+{
+    fs::path probe = folder / "write-test";
+    if (!WriteFileAtomically(probe, "", 0))
+        return false;
+    std::error_code ec;
+    fs::remove(probe, ec);
+    return true;
+}
+
 bool WriteFileAtomically(const fs::path& file, const void* data, size_t size, const char* tempSuffix, bool isDurable)
 {
     std::error_code ec;

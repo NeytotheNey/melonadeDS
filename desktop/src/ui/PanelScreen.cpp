@@ -4,6 +4,7 @@
 
 #include "PauseMenu.h"
 #include "Screens.h"
+#include "SettingsRows.h"
 #include "Terminal.h"
 #include "Ui.h"
 #include "Widgets.h"
@@ -146,6 +147,17 @@ std::unique_ptr<Screen> MakeQuestionScreen(QuestionSpec spec)
 std::unique_ptr<Screen> MakePanelScreen(const std::string& id, const std::string& title, const std::string& body, std::function<void(App&)> rows)
 {
     return std::make_unique<PanelScreen>(id, title, body, std::move(rows));
+}
+
+std::unique_ptr<Screen> MakeReadOnlyScreen(const std::string& folder)
+{
+    return MakePanelScreen("read-only", "Settings won't be kept", "melonadeDS can't write to this folder:\n" + folder
+        + "\n\nYour settings, game library and login are lost when you close the app. Move the folder to a place you can write to, "
+          "such as Documents, and start the app again.", [](App& app)
+    {
+        if (PanelButtons(app, {{"OK", true}}) == 0)
+            app.Pop();
+    });
 }
 
 }

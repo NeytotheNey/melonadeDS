@@ -45,5 +45,7 @@ std::filesystem::path WriteTarget(const std::filesystem::path& file, std::error_
 bool IsDeadLink(const std::filesystem::path& file);
 // Makes [file], empty, when nothing is there; false when it can't, and for a dead link, whose own file may be on a drive that is away.
 bool EnsureFile(const std::filesystem::path& file);
+// Whether a file can be made in [folder], tried with one that is removed again.
+bool CanWriteIn(const std::filesystem::path& folder);
 
 }

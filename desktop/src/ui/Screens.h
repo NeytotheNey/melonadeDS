@@ -79,5 +79,7 @@ std::unique_ptr<Screen> MakeFileBrowserScreen(const std::string& title, const st
 // A card with a title, [body] and [rows]; a chosen row pops the card first. [id] is its log name.
 std::unique_ptr<Screen> MakePanelScreen(const std::string& id, const std::string& title, const std::string& body,
     std::function<void(App&)> rows);
+// Says that [folder], the profile, can't be written to and what that loses (id "read-only").
+std::unique_ptr<Screen> MakeReadOnlyScreen(const std::string& folder);
 
 }
