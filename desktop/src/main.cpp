@@ -1345,6 +1345,9 @@ int main(int argc, char** argv)
         // the player's own binding takes a fixed key's place
         if (input.TakesKey(key, mod))
             return;
+        // Alt+F4 closes the window, and must not raise the resolution on the way
+        if (mod & KMOD_ALT)
+            return;
         switch (key)
         {
         case SDLK_p:
