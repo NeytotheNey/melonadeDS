@@ -711,7 +711,7 @@ The library's details and art (`src/MetadataSync.cpp`) come from RetroAchievemen
 `RomMetadataSyncPlanner`, `notes/plans/plan-launcher.md` sections 2 and 3), with the libretro thumbnails as the fallback that needs no
 account. A sync runs on a worker thread after each library scan, when a Web API key is saved, on Refresh metadata and with `--sync-now`,
 never while a game runs: a game starting stops it (its requests are cancelled, a key test's too) and the library coming back asks for it
-again. A scan that finishes while a sync runs, or while one waits to try again, leaves it as it is (the app's KEEP). Removing the key
+again. A scan that finishes while a sync runs leaves it as it is; one that waits to try again starts over at once, as in the app. Removing the key
 stops only the RetroAchievements part of a running sync, and turning the libretro thumbnails off only theirs.
 
 ### ROM hashes

@@ -269,6 +269,16 @@ MetadataSync::Outcome MetadataSync::LibretroPhase()
         DownloadDat();
     if (LibretroAborted())
         return Outcome::Aborted;
+    {
+        std::lock_guard guard(Data);
+        haveDat = !DatGames.empty();
+    }
+    if (!haveDat)
+    {
+        std::lock_guard guard(Lock);
+        LastStop = "libretro's game list didn't come";
+        return Outcome::RetryLater;
+    }
     std::map<std::string, int64_t> missing;
     Db->LoadLibretroMissing(missing);
 
@@ -277,9 +287,6 @@ MetadataSync::Outcome MetadataSync::LibretroPhase()
     std::vector<Job> jobs;
     {
         std::lock_guard guard(Data);
-        // its download failed, as when the host is down
-        if (DatGames.empty())
-            return Outcome::RetryLater;
         std::set<std::pair<std::string, int>> queued;
         for (const LibraryEntry& e : *entries)
         {
