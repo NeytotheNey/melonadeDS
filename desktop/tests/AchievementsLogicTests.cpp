@@ -126,6 +126,23 @@ TEST(AchievementsPing, apiIsTheRField)
     CHECK(RequestApi("u=test") == "");
 }
 
+TEST(AchievementsLog, theUsersNameIsHidden)
+{
+    CHECK(HideName("Attempting to log in Some_One (with token)", "some_one") == "Attempting to log in (user) (with token)");
+    CHECK(HideName("Bob logged in successfully", "Bob") == "(user) logged in successfully");
+    CHECK(HideName("Logging Bob out", "Bob") == "Logging (user) out");
+    CHECK(HideName("Login failed: no user bob, Bob or BOB", "Bob") == "Login failed: no user (user), (user) or (user)");
+}
+
+TEST(AchievementsLog, otherTextStays)
+{
+    // only a whole word is the name
+    CHECK(HideName("Bobby, _bob and bob2", "bob") == "Bobby, _bob and bob2");
+    CHECK(HideName("Game 1 loaded", "") == "Game 1 loaded");
+    CHECK(HideName("", "bob") == "");
+    CHECK(HideName("bo", "bob") == "bo");
+}
+
 TEST(AchievementsSession, aTaskRunsOnlyInItsOwnSession)
 {
     // made in session 3, which still runs
