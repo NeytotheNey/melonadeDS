@@ -52,25 +52,34 @@ public:
         // what the real save has as far as the app knows
         SaveContent Left;
     };
-    // The game is over: what's left is brought back within [limit], or waits in the profile. A copy without anything left is deleted.
-    Ending End(FolderProbe& probe, std::chrono::milliseconds limit);
+    // The game is over: what's left is brought back within [limit], or waits in the profile; [backsUp]: what it left goes into the save backups too.
+    Ending End(FolderProbe& probe, std::chrono::milliseconds limit, bool backsUp);
     // over the changed save, which goes into the save backups, as the player said
     void Overwrite() { IsForced = true; }
 
     bool IsActive() const { return Save != nullptr; }
+    // the running game's folder in the profile
+    std::filesystem::path Folder() const { return Save ? Save->Folder() : std::filesystem::path(); }
     Trouble State() const { return Now; }
     bool IsSilent(int64_t nowMs) const { return Now == Trouble::Away || (SilentSince && nowMs - SilentSince > FolderWatch::SLOW_MS); }
     // the core has tried to write its file for a while
     bool IsProfileFull(int64_t nowMs) const { return WritingSince && nowMs - WritingSince > STUCK_MS && Save->IsCutOff(); }
     void SetKeep(int keep) { Keep = keep; }
 
-    static constexpr int64_t STEP_MS = 100, LOOK_MS = 500, WATCH_MS = 1000, SILENCE_MS = 60 * 1000, STUCK_MS = 15 * 1000;
+    static constexpr int64_t STEP_MS = 100, LOOK_MS = 500, WATCH_MS = 1000, SILENCE_MS = 60 * 1000, STUCK_MS = 15 * 1000, BACKUPS_MS = 60 * 1000;
 
 private:
     void TakeStep(FolderProbe& probe, int64_t nowMs, bool isWriting);
     void DeliverStep(FolderProbe& probe, int64_t nowMs);
     void OnDelivered(FolderProbe& probe, const Delivery& delivery);
     void StartLocal(FolderProbe& probe, std::function<std::any()> work);
+    // the local job's result once it's there
+    void FinishLocal();
+    void OnLocal(const std::any& result);
+    // something can be brought to the real save's folder now
+    bool HasNews(int64_t nowMs) const;
+    // adds what the game left to the real save's backups, for [limit] at most
+    void BackUpLeft(FolderProbe& probe, int64_t until);
 
     std::shared_ptr<WorkingSave> Save;
     Trouble Now = Trouble::None;
@@ -84,6 +93,10 @@ private:
     // work in the real save's folder, and since when it hasn't answered
     std::optional<FolderProbe::Ticket> Remote;
     DeliveryJob Sending;
+    // the last save that got there
+    std::shared_ptr<const std::string> Delivered;
+    // when the state loads' backups couldn't be put there, so that isn't tried all the time
+    int64_t BackupsFailedAt = 0;
     bool IsWatch = false;
     int64_t AskedAt = 0, CheckedAt = 0, SilentSince = 0;
     int64_t WritingSince = 0;

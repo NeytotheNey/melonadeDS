@@ -24,13 +24,15 @@ struct StartFiles
     bool HasData = false;
     // for toasts, before the plan's
     std::vector<std::string> Notices;
-    // the contents that were brought back, by their real saves, for the game's record
-    std::vector<KnownSave> BroughtBack;
+    // real saves as the app left them, by a crash or just now: the records may not know yet
+    std::vector<KnownSave> LeftAs;
 };
 struct StartOptions
 {
     bool BacksUp = true;
     int Keep = 0;
+    // Bytes that have to be free in the profile: room for the working copy, what waits and their temporary files, with the largest saves there are.
+    uint64_t NeededRoom = 4 * 1024 * 1024;
 };
 
 // Any thread; with untouched settings it does no more than SearchSaves. The plan refuses when a file can't be read, made or written.
@@ -40,10 +42,29 @@ StartFiles PrepareStart(SaveQuery query, const StartRequest& request, const std:
 // a save in the profile that isn't in its folder yet, for the list in the settings
 struct WaitingGame
 {
+    std::filesystem::path Folder;
+    // empty with IsDamaged
     std::string Rom;
     SaveId Target;
     int64_t Time = 0;
+    bool IsRomThere = false;
+    // another run of the app has it, or a file in it can't be read now
+    bool IsBusy = false;
+    // the file that says whose it is can't be used
+    bool IsDamaged = false;
 };
-std::vector<WaitingGame> ListWaitingGames(const std::filesystem::path& profileDir);
+// all but the running game's, whose folder is [playing]; it deletes nothing
+std::vector<WaitingGame> ListWaitingGames(const std::filesystem::path& profileDir, FolderProbe& probe, const std::filesystem::path& playing = {});
+
+struct PutResult
+{
+    // why it didn't work, for the player; empty when the save is there now
+    std::string Error;
+    SaveContent Content;
+};
+// The waiting save in [folder] goes where [plan] says, as the player saw it; the save there goes into the save backups first, on the disk.
+PutResult PutWaitingSave(const std::filesystem::path& folder, const PutPlan& plan, int keep, FolderProbe& probe);
+// Before a restored backup becomes [save]: a kept save that waits for it won't replace it unasked. False when one is in use, so nothing may be restored.
+bool AskBeforeReplacing(const std::filesystem::path& profileDir, const std::filesystem::path& save);
 
 }

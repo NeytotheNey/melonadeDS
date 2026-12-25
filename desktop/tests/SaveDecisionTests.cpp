@@ -1,4 +1,5 @@
 // Which save a game starts with and when the player is asked (src/SaveDecision.h), without files
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <vector>
@@ -367,6 +368,72 @@ TEST(SaveDecision, aWaitingSaveIsAskedAboutFirst)
     search = Search({InS(AWAY), Beside(DATA, 4)});
     search.Waiting = {{"/profile/working-saves/g.1", InS(AWAY).Id, Why::Away, {512, 2}, 100}};
     CHECK(Outcome(search, own) == "/roms/g.sav");
+}
+
+TEST(SaveDecision, aSaveThatACopyWaitsForIsNeverUsedUnasked)
+{
+    using Why = WaitingSave::Why;
+    // the one used last is beside the ROM, but the equal one in the settings' folder would be used
+    SaveSearch search = Search({InS(DATA, 1), Beside(DATA, 1)});
+    SaveRecord own = Used(Beside(DATA, 1), {InS(DATA, 1), Beside(DATA, 1)});
+    CHECK(Outcome(search, own) == "/S/g.sav");
+    search.Waiting = {{"/profile/working-saves/g.1", InS(DATA).Id, Why::Failed, {512, 2}, 100}};
+    CHECK(Outcome(search, own) == "ask" && DecideSave(search, own, std::nullopt).Reason == AskReason::Waiting);
+    // moved by hand to where another copy waits
+    search = Search({InS(DATA, 1), Beside(NOTHING)});
+    CHECK(Outcome(search, own) == "/S/g.sav");
+    search.Waiting = {{"/profile/working-saves/g.1", InS(DATA).Id, Why::Changed, {512, 2}, 100}};
+    CHECK(Outcome(search, own) == "ask");
+    // of a ROM that may be another game: nothing has the focus, and a new save can begin
+    search = Search({InS(NOTHING), Beside(NOTHING), InA(AWAY)});
+    search.Waiting = {{"/profile/working-saves/g.1", InA(AWAY).Id, Why::Away, {512, 2}, 100, {512, 1}, "/old/g.nds"}};
+    SaveDecision decision = DecideSave(search, std::nullopt, std::nullopt);
+    CHECK(decision.What == Kind::Ask && decision.Preselected == -1 && decision.OffersNew && decision.Error.find("/old/g.nds") != std::string::npos);
+}
+
+TEST(SaveDecision, aWaitingSaveCanGoToTheSettingsPlace)
+{
+    using Why = WaitingSave::Why;
+    auto moves = [](const SaveDecision& decision)
+    {
+        return std::count_if(decision.Choices.begin(), decision.Choices.end(), [](const SaveDecision::Choice& choice) { return choice.IsMoved; });
+    };
+    const FoundSave before = InA(AWAY);
+    SaveRecord own = Used(InA(DATA, 1), {InA(DATA, 1)});
+    SaveSearch search = Search({InS(DATA, 5), Beside(NOTHING), before});
+    search.Waiting = {{"/profile/working-saves/g.1", before.Id, Why::Away, {512, 2}, 100, {512, 1}}};
+    SaveDecision decision = DecideSave(search, own, std::nullopt);
+    CHECK(decision.What == Kind::Ask && moves(decision) == 1 && decision.Choices[decision.Preselected].IsWaiting && !decision.Choices[decision.Preselected].IsMoved);
+    decision = DecideSave(search, own, SaveAnswer {{}, "/profile/working-saves/g.1", decision.Seen, true});
+    CHECK(decision.What == Kind::Use && decision.IsMoved && decision.Save == 0 && decision.Waiting == 0 && decision.Remember->Used.File == "/S/g.sav");
+    CHECK(decision.Notices.back().find("in the save folder now") != std::string::npos);
+    // the place it left is known as it was
+    CHECK(std::any_of(decision.Remember->Known.begin(), decision.Remember->Known.end(),
+        [&](const KnownSave& known) { return known.Id.Is(before.Id) && known.Content == SaveContent {512, 1}; }));
+    // not over another game's save, not to a folder that's away, and not to its own place
+    search.Others = {{"/more/g.nds", Status::There, Used(InS(DATA))}};
+    CHECK(moves(DecideSave(search, own, std::nullopt)) == 0 && !PlanPut(search, own).Problem.empty());
+    search.Others.clear();
+    CHECK(PlanPut(search, own).Problem.empty() && PlanPut(search, own).There == (SaveContent {512, 5}));
+    search.Saves[0] = InS(AWAY);
+    CHECK(moves(DecideSave(search, own, std::nullopt)) == 0 && !PlanPut(search, own).Problem.empty());
+    search = Search({InS(AWAY), Beside(NOTHING)});
+    search.Waiting = {{"/profile/working-saves/g.1", InS(AWAY).Id, Why::Away, {512, 2}, 100, {512, 1}}};
+    decision = DecideSave(search, Used(InS(DATA, 1)), std::nullopt);
+    CHECK(moves(decision) == 0 && decision.Error.find("Pick another save folder") != std::string::npos);
+}
+
+TEST(SaveDecision, aSaveThatSomethingElseChangedIsUsedAndTold)
+{
+    SaveRecord own = Used(InS(DATA, 1), {InS(DATA, 1)});
+    SaveSearch search = Search({InS(DATA, 2), Beside(NOTHING)});
+    SaveDecision decision = DecideSave(search, own, std::nullopt);
+    CHECK(decision.What == Kind::Use && decision.Notices.size() == 1 && decision.Notices[0].find("Something else changed") != std::string::npos);
+    // once: the next start has it in its record
+    CHECK(DecideSave(search, decision.Remember, std::nullopt).Notices.empty());
+    // not when the app itself did
+    CHECK(NoteContent(own, {InS(DATA).Id, {512, 2}}) && DecideSave(search, own, std::nullopt).Notices.empty());
+    CHECK(!NoteContent(own, {InA(DATA).Id, {512, 3}}) && own.Left == (SaveContent {512, 2}));
 }
 
 TEST(SaveDecision, theTextsSayWhatHappens)

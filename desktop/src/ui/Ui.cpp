@@ -693,11 +693,12 @@ bool App::OpenPath(const std::string& path)
     return true;
 }
 
-void App::Toast(const std::string& text)
+void App::Toast(const std::string& text, std::chrono::milliseconds shown)
 {
-    Toasts.push_back({text, std::chrono::steady_clock::now() + std::chrono::milliseconds(2500)});
-    if (Toasts.size() > MAX_TOASTS)
-        Toasts.erase(Toasts.begin());
+    // (a long one isn't pushed out by the short ones after it)
+    if (Toasts.size() >= MAX_TOASTS)
+        Toasts.erase(std::min_element(Toasts.begin(), Toasts.end(), [](const ToastItem& a, const ToastItem& b) { return a.Until < b.Until; }));
+    Toasts.push_back({text, std::chrono::steady_clock::now() + shown});
     printf("ui: toast \"%s\"\n", text.c_str());
     fflush(stdout);
 }
@@ -740,13 +741,14 @@ void App::DrawToasts()
     for (auto it = Toasts.rbegin(); it != Toasts.rend(); ++it)
     {
         float size = FontPx(*this, Mono, MONO_14), line = LineWidth(*this);
-        ImVec2 t = Mono->CalcTextSizeA(size, FLT_MAX, 0, it->Text.c_str());
-        float padX = Px(18), h = Px(44);
+        const float padX = Px(18), room = viewport->Size.x - 2 * (padX + Px(8));
+        ImVec2 t = Mono->CalcTextSizeA(size, FLT_MAX, room, it->Text.c_str());
+        const float h = std::max(Px(44), t.y + Px(20));
         ImVec2 min = Snap(*this, ImVec2(viewport->Pos.x + (viewport->Size.x - t.x) / 2 - padX, y - h));
         ImVec2 max = Snap(*this, ImVec2(min.x + t.x + 2 * padX, y));
         FillAt(draw, min, max, Terminal_.SegmentLine);
         FillAt(draw, ImVec2(min.x + line, min.y + line), ImVec2(max.x - line, max.y - line), Terminal_.Ground);
-        draw->AddText(Mono, size, ImVec2(IM_ROUND(min.x + padX), IM_ROUND(min.y + (h - t.y) / 2)), Terminal_.Ink, it->Text.c_str());
+        draw->AddText(Mono, size, ImVec2(IM_ROUND(min.x + padX), IM_ROUND(min.y + (h - t.y) / 2)), Terminal_.Ink, it->Text.c_str(), nullptr, room);
         y -= h + Px(8);
     }
 }

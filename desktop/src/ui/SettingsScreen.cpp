@@ -856,24 +856,20 @@ private:
         for (size_t i = 0; i < Waiting->size(); i++)
         {
             const Frontend::WaitingGame& game = (*Waiting)[i];
-            const std::string name = Frontend::PathToUtf8(Frontend::PathFromUtf8(game.Rom).stem());
-            const std::string folder = Frontend::PathToUtf8(Frontend::PathFromUtf8(game.Target.File).parent_path());
+            const std::string name = game.IsDamaged ? "Unknown game" : Frontend::PathToUtf8(Frontend::PathFromUtf8(game.Rom).stem());
+            const std::string folder = Frontend::PathToUtf8(game.IsDamaged ? game.Folder : Frontend::PathFromUtf8(game.Target.File).parent_path());
             time_t when = (time_t)game.Time;
             tm local {};
             char date[64] = "";
-            if (localtime_s(&local, &when) == 0)
-                strftime(date, sizeof(date), "%b %d, %Y, %I:%M %p", &local);
+            if (game.Time && localtime_s(&local, &when) == 0)
+                strftime(date, sizeof(date), "%b %d, %Y, %I:%M %p, ", &local);
             std::string id = "##waiting" + std::to_string(i);
-            if (DetailRow(app, id.c_str(), 0, name.c_str(), (std::string(date) + ", for " + folder).c_str()))
-            {
-                QuestionSpec text;
-                text.Id = "settings/saves/waiting";
-                text.Title = name;
-                text.Body = "The app keeps the last save of this game, from " + std::string(date) + ". The next start of the game puts it into its folder, or "
-                    "asks if something else changed the save there.\n\n" + game.Target.File;
-                text.No = "Close";
-                app.Push(MakeQuestionScreen(std::move(text)));
-            }
+            if (DetailRow(app, id.c_str(), 0, name.c_str(), (std::string(date) + (game.IsDamaged ? "in " : "for ") + folder).c_str()))
+                app.Push(MakeWaitingSave(game, [weak = std::weak_ptr(Waiting), kept = game.Folder]
+                {
+                    if (auto waiting = weak.lock())
+                        std::erase_if(*waiting, [&](const Frontend::WaitingGame& other) { return other.Folder == kept; });
+                }));
             Track("waiting");
         }
     }
@@ -885,7 +881,7 @@ private:
         question.Title = "Forget the earlier save folders?";
         question.Body = "Nothing in them is deleted, but games don't look for saves and save states there anymore. A game with its only save there "
             "starts with a new one."
-            + std::string(Waiting && !Waiting->empty() ? " The saves that wait for their folder are kept, and still go there." : "");
+            + std::string(Waiting && !Waiting->empty() ? " The saves that wait for their folder are kept, and still go there once it can be reached." : "");
         question.Yes = "Forget";
         question.No = "Cancel";
         question.IsYesDanger = true;
@@ -911,7 +907,9 @@ private:
     {
         DrawSaveFiles(app);
         SectionLabel(app, "Save backups");
-        Toggle(app, "save_backup_on_game_start", "Back up when a game starts", "Copy your save before the game loads it", true);
+        const bool hasFolder = !Frontend::SaveSettings::Read(Store(app)).Folder.Path.empty();
+        Toggle(app, "save_backup_on_game_start", "Back up when a game starts", hasFolder ? "Copy your save before the game loads it. With a save folder also when the "
+            "game ends" : "Copy your save before the game loads it", true);
         Toggle(app, "save_backup_on_state_load", "Back up when loading a save state", "Copy your save each time you load a save state", true);
         std::string detail = "Keeps the newest " + std::string(kKeptBackups[Current(app, "save_backups_to_keep", kKeptBackups, "10")].Name)
             + ". Lowering this deletes older ones the next time a backup is made.";

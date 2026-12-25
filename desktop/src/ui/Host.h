@@ -97,6 +97,9 @@ struct Host
 
     // the games whose last save waits in the profile for its folder; [done] comes in a later pass, when the asker may be gone
     std::function<void(std::function<void(std::vector<Frontend::WaitingGame> games)> done)> ListWaitingSaves;
+    // where one of them can be put by the player's word, and doing that; [error] is empty when the save is there
+    std::function<void(const Frontend::WaitingGame& game, std::function<void(Frontend::PutPlan plan)> done)> PlanWaitingSave;
+    std::function<void(const Frontend::WaitingGame& game, const Frontend::PutPlan& plan, std::function<void(std::string error)> done)> PutWaitingSave;
 
     // Queued game actions (stop, quit, open dialog, boot); BootRom is false with a toast while another game starts.
     std::function<void()> QuitToStart;

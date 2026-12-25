@@ -1,5 +1,6 @@
 #include "SaveBindings.h"
 
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <memory>
@@ -44,15 +45,25 @@ void BindBackups(Ui::Host& host, GameSession& session, DesktopEventMessenger& me
             messenger.Post([done] { done(RestoreResult::GameRunning); });
             return;
         }
+        // (one at a time, or the first one's end would let the other's game start)
+        if (!session.RestoringGame.empty())
+        {
+            messenger.Post([done] { done(RestoreResult::Failed); });
+            return;
+        }
         session.RestoringGame = Library::NormalizePath(romPath);
-        session.Backups.Run([&, find = session.BackedUpSaveFinder(romPath), backup, keep = session.SaveBackupsToKeep(), done]
+        session.Backups.Run([&, find = session.BackedUpSaveFinder(romPath), backup, keep = session.SaveBackupsToKeep(), profile = host.Settings->Dir(), done]
         {
             // the settings or the drives may have changed since the list was read
             std::optional<fs::path> save = find();
             RestoreResult result = !save ? RestoreResult::Failed : *save != backup.Save ? RestoreResult::SaveMoved
-                                                                                       : session.Backups.Restore(*save, backup.Name, keep);
-            messenger.Post([&, done, result]
+                : !AskBeforeReplacing(profile, *save) ? RestoreResult::Failed : session.Backups.Restore(*save, backup.Name, keep);
+            std::vector<KnownSave> restored;
+            if (std::optional<std::string> data = result == RestoreResult::Restored ? SaveFiles::Read(*save) : std::nullopt)
+                restored.push_back({{PathToUtf8(*save), ""}, ContentOf(*data)});
+            messenger.Post([&, done, result, restored]
             {
+                session.NoteSaves(restored);
                 session.RestoringGame.clear();
                 done(result);
             });
@@ -127,6 +138,59 @@ void BindSaveTrouble(Ui::App& ui, GameSession& session)
     };
 }
 
+// The saves that wait in the profile: their list, and the player's own way out for one whose folder is no good anymore.
+void BindWaitingSaves(Ui::Host& host, GameSession& session, DesktopEventMessenger& messenger)
+{
+    host.ListWaitingSaves = [&](auto done)
+    {
+        session.Backups.Run([&, done, profile = host.Settings->Dir(), probe = session.Probe, playing = session.Keeper().Folder()]() mutable
+        {
+            messenger.Post([done, games = ListWaitingGames(profile, probe, playing)] { done(games); });
+        });
+    };
+    host.PlanWaitingSave = [&](const WaitingGame& game, auto done)
+    {
+        SaveQuery query = session.SaveQueryOf(game.Rom);
+        // (so its folder is looked at as well, and the search isn't cut short with no folder set)
+        WaitingSave waiting;
+        waiting.Folder = game.Folder;
+        waiting.Target = game.Target;
+        query.Waiting = {waiting};
+        session.Backups.Run([&, done, query, probe = session.Probe]() mutable
+        {
+            const SaveSearch search = SearchSaves(query, probe);
+            PutPlan plan = PlanPut(search, query.Own);
+            if (plan.Where == SavePlace::Beside && (search.RomSize == 0 || !plan.Problem.empty()))
+                plan.Problem = "new saves go beside the ROM, and this game's ROM can't be found. Pick a save folder first.";
+            messenger.Post([done, plan] { done(plan); });
+        });
+    };
+    host.PutWaitingSave = [&](const WaitingGame& game, const PutPlan& plan, auto done)
+    {
+        const std::string rom = Library::NormalizePath(game.Rom);
+        const bool isInPlay = session.IsRunning(game.Rom) || session.StartingGame == rom || (session.Emu && session.SaveInUse() == plan.Target.File);
+        if (isInPlay || !session.RestoringGame.empty())
+        {
+            messenger.Post([done, isInPlay] { done(isInPlay ? "The game is running or starting. End it first, so its save can be replaced."
+                : "Another save is being put into its place. Try again in a moment."); });
+            return;
+        }
+        // no start of the game meanwhile
+        session.RestoringGame = rom;
+        session.Backups.Run([&, game, plan, done, keep = session.SaveBackupsToKeep(), probe = session.Probe]() mutable
+        {
+            const PutResult result = Frontend::PutWaitingSave(game.Folder, plan, keep, probe);
+            messenger.Post([&, game, plan, done, result]
+            {
+                session.RestoringGame.clear();
+                if (result.Error.empty())
+                    session.NotePut(game.Rom, game.Target, {plan.Target, result.Content});
+                done(result.Error);
+            });
+        });
+    };
+}
+
 // what a changed folder setting means for the saves there are
 void OnFolderSetting(Ui::Host& host, Ui::App& ui, GameSession& session, const std::string& key, const SaveSettings& before)
 {
@@ -152,15 +216,24 @@ void BindSaves(Ui::Host& host, Ui::App& ui, GameSession& session, DesktopEventMe
     BindStates(host, session, messenger);
     BindSaveTrouble(ui, session);
     session.OnSlotsChanged = [&] { ui.SlotsChanged(); };
-    host.ListWaitingSaves = [&](auto done)
+    BindWaitingSaves(host, session, messenger);
+    // in a later pass, once the menus the game started from are closed; long enough to read
+    session.OnSaveNotice = [&](const std::string& text)
     {
-        session.Backups.Run([&, done, profile = host.Settings->Dir()]
+        messenger.Post([&, text] { ui.Toast(text, std::chrono::milliseconds(2500 + 50 * text.size())); });
+    };
+    session.OnSaveLost = [&](const std::string& title, const std::string& text)
+    {
+        messenger.Post([&, title, text]
         {
-            messenger.Post([done, games = ListWaitingGames(profile)] { done(games); });
+            Ui::QuestionSpec lost;
+            lost.Id = "save-lost";
+            lost.Title = title;
+            lost.Body = text;
+            lost.No = "Close";
+            ui.Push(Ui::MakeQuestionScreen(std::move(lost)));
         });
     };
-    // in a later pass, once the menus the game started from are closed
-    session.OnSaveNotice = [&](const std::string& text) { messenger.Post([&, text] { ui.Toast(text); }); };
     host.ChangeSetting = [&, change = std::move(host.ChangeSetting)](const std::string& key, const picojson::value& value)
     {
         const SaveSettings before = SaveSettings::Read(*host.Settings);

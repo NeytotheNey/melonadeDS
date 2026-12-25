@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <ctime>
+#include <thread>
 #include <utility>
 
 #include "FileUtil.h"
@@ -31,6 +32,7 @@ namespace
 
 constexpr const char* WAITING = "waiting.data";
 constexpr const char* REPLACED = "replaced.data";
+constexpr const char* WRITING = "writing.data";
 constexpr const char* STATE = "state.json";
 constexpr const char* LOCK = "lock";
 
@@ -68,23 +70,33 @@ std::optional<WorkingState> ReadState(const fs::path& folder)
     state.Base = ContentFrom(get("base"));
     state.IsInPlace = get("in_place").to_str() == "true";
     state.FullSize = number("full_size");
+    state.PlayName = PathToUtf8(PathFromUtf8(get("play").to_str()).filename());
     // (held here, as the loop doesn't keep a temporary)
     const picojson::value sent = get("sent");
     for (size_t i = 0; sent.is<picojson::array>() && i < sent.get<picojson::array>().size(); i++)
         state.Sent.push_back(ContentFrom(sent.get<picojson::array>()[i]));
-    if (!get("file").is<std::string>() || !get("rom").is<std::string>())
+    if (!get("file").is<std::string>() || !get("rom").is<std::string>() || state.PlayName.empty())
         return std::nullopt;
     return state;
 }
 
-// [now] is [old] written over with [data] up to some point
+// [now] is [old] while it's written over with [data]: after a power cut the parts can be on the disk in any order
 bool IsPartOf(const std::string& now, const std::string& old, const std::string& data)
 {
     if (now.size() > std::max(old.size(), data.size()))
         return false;
-    size_t cut = std::mismatch(now.begin(), now.end(), data.begin(), data.end()).first - now.begin();
-    return std::equal(now.begin() + (std::ptrdiff_t)cut, now.end(), old.begin() + (std::ptrdiff_t)std::min(cut, old.size()), old.end())
-        || cut == now.size();
+    for (size_t i = 0; i < now.size(); i++)
+    {
+        if (!(i < data.size() && now[i] == data[i]) && !(i < old.size() && now[i] == old[i]))
+            return false;
+    }
+    return true;
+}
+
+// a save's whole content; an empty string when there's none, and nothing when that can't be told
+std::optional<std::string> ContentAt(const fs::path& file)
+{
+    return IsMissing(file) ? std::string() : SaveFiles::Read(file);
 }
 
 }
@@ -147,15 +159,35 @@ WorkingSave::~WorkingSave()
         Remove();
 }
 
-std::shared_ptr<WorkingSave> WorkingSave::Create(const fs::path& profileDir, const WorkingState& state, const std::string& data)
+std::string WorkingSave::FolderNameOf(const std::string& saveName)
 {
-    std::string name = PathToUtf8(PathFromUtf8(state.Target.File).stem()) + "." + std::to_string(time(nullptr));
-    fs::path folder = WorkingSavesFolder(profileDir) / PathFromUtf8(name);
-    for (int i = 2; !IsMissing(folder); i++)
-        folder = WorkingSavesFolder(profileDir) / PathFromUtf8(name + "-" + std::to_string(i));
-    std::error_code error;
-    MakeFolders(folder, error);
-    std::unique_ptr<Lock> lock = Lock::Take(folder / LOCK);
+    // (a longer name may not fit a file name anymore, or on Windows the path)
+    constexpr size_t MAX_BYTES = 40;
+    return CutText(PathToUtf8(PathFromUtf8(saveName).stem()), MAX_BYTES) + ".";
+}
+
+std::shared_ptr<WorkingSave> WorkingSave::Create(const fs::path& profileDir, const WorkingState& wanted, const std::string& data)
+{
+    constexpr size_t MAX_NAME_BYTES = 60;
+    constexpr int TRIES = 5;
+    WorkingState state = wanted;
+    state.PlayName = PathToUtf8(PathFromUtf8(state.Target.File).filename());
+    const std::string name = FolderNameOf(state.PlayName) + std::to_string(time(nullptr));
+    if (state.PlayName.size() > MAX_NAME_BYTES)
+        state.PlayName = ShortSaveName(state.PlayName);
+    fs::path folder;
+    std::unique_ptr<Lock> lock;
+    int number = 1;
+    // (the list in the settings can have looked into the new folder first, and taken it for a useless one)
+    for (int i = 0; i < TRIES && !lock; i++)
+    {
+        do
+            folder = WorkingSavesFolder(profileDir) / PathFromUtf8(number == 1 ? name : name + "-" + std::to_string(number));
+        while (number++ && !IsMissing(folder));
+        std::error_code error;
+        MakeFolders(folder, error);
+        lock = Lock::Take(folder / LOCK);
+    }
     if (!lock)
         return nullptr;
     std::shared_ptr<WorkingSave> save(new WorkingSave(folder, state, std::move(lock)));
@@ -169,39 +201,78 @@ std::shared_ptr<WorkingSave> WorkingSave::Create(const fs::path& profileDir, con
     return nullptr;
 }
 
-std::shared_ptr<WorkingSave> WorkingSave::Open(const fs::path& folder, bool* wasCutOff)
+bool WorkingSave::HasSaveIn(const fs::path& folder)
 {
+    return IsFolder(folder) && !(IsMissing(folder / WAITING) && IsMissing(folder / STATE));
+}
+
+WorkingSave::Opened WorkingSave::Open(const fs::path& folder, bool removesUseless)
+{
+    Opened opened;
     std::unique_ptr<Lock> lock = IsFolder(folder) ? Lock::Take(folder / LOCK) : nullptr;
     if (!lock)
-        return nullptr;
+    {
+        opened.IsBusy = HasSaveIn(folder);
+        return opened;
+    }
     std::optional<WorkingState> state = ReadState(folder);
     std::shared_ptr<WorkingSave> save(new WorkingSave(folder, state.value_or(WorkingState()), std::move(lock)));
     if (!state)
     {
         // a start that was cut off before it had a save; anything else is left for a person
-        if (IsMissing(folder / WAITING) && IsMissing(folder / STATE))
+        if (!HasSaveIn(folder) && removesUseless)
             save->Remove();
-        return nullptr;
+        opened.IsBusy = HasSaveIn(folder);
+        return opened;
     }
-    if (std::optional<std::string> waiting = SaveFiles::Read(folder / WAITING))
+    const std::optional<std::string> waiting = ContentAt(folder / WAITING);
+    // (one that's there but can't be read is never taken for none)
+    if (!waiting)
     {
-        // the real save had it when the app ended before it could clear this
-        if (ContentOf(*waiting) == state->Base && !state->IsInPlace)
-            SaveFiles::Remove(folder / WAITING);
-        else
-            save->Data = std::make_shared<const std::string>(std::move(*waiting));
+        opened.IsBusy = true;
+        return opened;
     }
-    save->Played = save->Data ? ContentOf(*save->Data) : state->Base;
+    // the real save had it when the app ended before it could clear this
+    if (!waiting->empty() && (state->IsInPlace || ContentOf(*waiting) != state->Base))
+        save->Data = std::make_shared<const std::string>(*waiting);
+    const std::shared_ptr<const std::string> older = save->Data;
+    save->Played = older ? ContentOf(*older) : state->Base;
     // what the core wrote last may not have been taken yet
-    const bool isCutOff = save->Take() == Taken::CutOff;
-    if (isCutOff)
+    const Taken taken = save->TakeAfterCrash();
+    opened.IsBusy = taken == Taken::Unread;
+    opened.WasCutOff = taken == Taken::CutOff;
+    if (opened.IsBusy)
+        return opened;
+    if (opened.WasCutOff)
         fprintf(stderr, "saves: the last save of %s was cut off, so the one before it counts\n", state->Rom.c_str());
-    if (wasCutOff)
-        *wasCutOff = isCutOff;
+    // after a power cut the core's file can be whole by its size only
+    if (taken == Taken::New && older && !SaveBackups().Add(save->PlayFile(), *older, SAVE_BACKUPS_KEPT))
+        fprintf(stderr, "saves: the save before the last one of %s isn't backed up\n", state->Rom.c_str());
+    // (the list in the settings leaves a cut-off one as it is, so the next start still tells; one that plays on it stops when this fails)
+    if (removesUseless || !opened.WasCutOff)
+        (void)save->ReadyPlayFile();
     if (save->HasAnything())
-        return save;
-    save->Remove();
-    return nullptr;
+    {
+        opened.Save = std::move(save);
+        return opened;
+    }
+    opened.Left = KnownSave {state->Target, state->Base};
+    if (removesUseless)
+        save->Remove();
+    return opened;
+}
+
+WorkingSave::Opened WorkingSave::OpenInTime(const fs::path& folder, std::chrono::milliseconds limit, bool removesUseless,
+    const std::atomic<bool>* isCancelled)
+{
+    const auto until = std::chrono::steady_clock::now() + limit;
+    Opened opened = Open(folder, removesUseless);
+    while (opened.IsBusy && std::chrono::steady_clock::now() < until && !(isCancelled && *isCancelled))
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        opened = Open(folder, removesUseless);
+    }
+    return opened;
 }
 
 std::vector<fs::path> WorkingSave::FoldersIn(const fs::path& profileDir)
@@ -222,13 +293,40 @@ std::optional<WorkingState> WorkingSave::StateIn(const fs::path& folder)
 fs::path WorkingSave::PlayFile() const
 {
     std::lock_guard guard(Guard);
-    return Dir / PathFromUtf8(Now.Target.File).filename();
+    return Dir / PathFromUtf8(Now.PlayName);
 }
 
 WorkingState WorkingSave::State() const
 {
     std::lock_guard guard(Guard);
     return Now;
+}
+
+bool WorkingSave::ReadyPlayFile()
+{
+    std::lock_guard guard(Guard);
+    return WritePlayFile();
+}
+
+bool WorkingSave::WritePlayFile()
+{
+    const fs::path file = Dir / PathFromUtf8(Now.PlayName);
+    if (!Data)
+        return true;
+    if (SaveFiles::Read(file) != *Data && !WriteDurably(file, *Data))
+        return false;
+    Played = ContentOf(*Data);
+    return true;
+}
+
+bool WorkingSave::SetRom(const std::string& rom, uint64_t size, int64_t time)
+{
+    std::lock_guard guard(Guard);
+    WorkingState state = Now;
+    state.Rom = rom;
+    state.RomSize = size;
+    state.RomTime = time;
+    return StoreState(state);
 }
 
 void WorkingSave::SetFullSize(uint64_t size)
@@ -238,6 +336,15 @@ void WorkingSave::SetFullSize(uint64_t size)
     IsUnused = false;
     if (!StoreState())
         fprintf(stderr, "saves: %s can't be written\n", PathToUtf8(Dir / STATE).c_str());
+}
+
+bool WorkingSave::StoreState(const WorkingState& state)
+{
+    WorkingState before = std::exchange(Now, state);
+    if (StoreState())
+        return true;
+    Now = std::move(before);
+    return false;
 }
 
 bool WorkingSave::StoreState()
@@ -255,6 +362,7 @@ bool WorkingSave::StoreState()
     root["sent"] = picojson::value(sent);
     root["in_place"] = picojson::value(Now.IsInPlace);
     root["full_size"] = picojson::value(std::to_string(Now.FullSize));
+    root["play"] = picojson::value(Now.PlayName);
     return WriteDurably(Dir / STATE, picojson::value(root).serialize(true));
 }
 
@@ -275,7 +383,7 @@ WorkingSave::Taken WorkingSave::Take()
     const fs::path file = PlayFile();
     std::optional<std::string> data = SaveFiles::Read(file);
     if (!data)
-        return Taken::Nothing;
+        return IsMissing(file) ? Taken::Nothing : Taken::Unread;
     SaveContent content = ContentOf(*data);
     std::lock_guard guard(Guard);
     if (IsRemoved || content == Played)
@@ -304,6 +412,22 @@ WorkingSave::Taken WorkingSave::Take()
     return Taken::New;
 }
 
+WorkingSave::Taken WorkingSave::TakeAfterCrash()
+{
+    const std::optional<std::string> data = ContentAt(PlayFile());
+    if (data && !data->empty() && (Data || Now.Base.Size > 0))
+    {
+        // the file system can have made the file longer without its bytes
+        if (data->find_first_not_of('\0') == std::string::npos)
+            return Taken::CutOff;
+        // or have brought back an older content, while what waits was on the disk for sure
+        const SaveContent content = ContentOf(*data);
+        if (Data && content != ContentOf(*Data) && (content == Now.Base || std::count(Now.Sent.begin(), Now.Sent.end(), content)))
+            return Taken::Nothing;
+    }
+    return Take();
+}
+
 std::shared_ptr<const std::string> WorkingSave::Waiting() const
 {
     std::lock_guard guard(Guard);
@@ -315,16 +439,14 @@ int64_t WorkingSave::WaitingTime() const
     return SaveFiles::TimeOf(Dir / WAITING);
 }
 
-bool WorkingSave::KeepReplaced(const std::string& old)
+bool WorkingSave::KeepReplaced(const std::string& old, const std::string& data)
 {
     std::lock_guard guard(Guard);
-    if (!WriteDurably(Dir / REPLACED, old))
+    if (!WriteDurably(Dir / REPLACED, old) || !WriteDurably(Dir / WRITING, data))
         return false;
-    Now.IsInPlace = true;
-    if (StoreState())
-        return true;
-    Now.IsInPlace = false;
-    return false;
+    WorkingState state = Now;
+    state.IsInPlace = true;
+    return StoreState(state);
 }
 
 std::string WorkingSave::Replaced() const
@@ -332,26 +454,64 @@ std::string WorkingSave::Replaced() const
     return SaveFiles::Read(Dir / REPLACED).value_or("");
 }
 
+std::optional<std::string> WorkingSave::Writing() const
+{
+    return SaveFiles::Read(Dir / WRITING);
+}
+
+bool WorkingSave::BackUpReplaced()
+{
+    if (!Now.IsInPlace)
+        return true;
+    const std::optional<std::string> old = ContentAt(Dir / REPLACED);
+    return old && SaveBackups().Add(Dir / PathFromUtf8(Now.PlayName), *old, SAVE_BACKUPS_KEPT);
+}
+
+bool WorkingSave::MoveTo(const SaveId& target, const SaveContent& there)
+{
+    std::lock_guard guard(Guard);
+    WorkingState state = Now;
+    state.Target = target;
+    state.Base = there;
+    state.Sent.clear();
+    state.IsInPlace = false;
+    // (the state still knows an older file of the core's by its content)
+    if (!WritePlayFile() || !BackUpReplaced() || !StoreState(state))
+        return false;
+    SaveFiles::Remove(Dir / REPLACED);
+    SaveFiles::Remove(Dir / WRITING);
+    return true;
+}
+
+bool WorkingSave::ForgetLeft()
+{
+    std::lock_guard guard(Guard);
+    WorkingState state = Now;
+    // no save has it: an empty one's hash is 0
+    state.Base = {0, 1};
+    state.Sent.clear();
+    state.IsInPlace = false;
+    return WritePlayFile() && BackUpReplaced() && StoreState(state);
+}
+
 bool WorkingSave::MarkDelivered(const SaveContent& content)
 {
     std::lock_guard guard(Guard);
-    WorkingState before = Now;
-    Now.Base = content;
-    Now.IsInPlace = false;
+    WorkingState state = Now;
+    state.Base = content;
+    state.IsInPlace = false;
     const bool isAll = !Data || ContentOf(*Data) == content;
     // a newer one is still on its way
-    Now.Sent = isAll ? std::vector<SaveContent>() : std::vector<SaveContent> {ContentOf(*Data)};
-    if (!StoreState())
-    {
-        Now = before;
+    state.Sent = isAll ? std::vector<SaveContent>() : std::vector<SaveContent> {ContentOf(*Data)};
+    if (!StoreState(state))
         return false;
-    }
     if (isAll)
     {
         Data.reset();
         SaveFiles::Remove(Dir / WAITING);
     }
     SaveFiles::Remove(Dir / REPLACED);
+    SaveFiles::Remove(Dir / WRITING);
     return true;
 }
 
@@ -382,24 +542,29 @@ void WorkingSave::Remove()
     Data.reset();
     // the saves first, so a folder that's left over has nothing in it that counts
     SaveFiles::Remove(Dir / WAITING);
-    if (!Now.Target.File.empty())
-        SaveFiles::Remove(Dir / PathFromUtf8(Now.Target.File).filename());
+    if (!Now.PlayName.empty())
+        SaveFiles::Remove(Dir / PathFromUtf8(Now.PlayName));
     Held.reset();
     std::error_code error;
     (void)RemoveTree(Dir, error); // (what's left has no save in it, and goes with the next start)
 }
 
-Delivery Deliver(const DeliveryJob& job)
+namespace
+{
+
+// Deliver, or nothing when the real save changed under way and has to be looked at once more
+std::optional<Delivery> DeliverOnce(const DeliveryJob& job)
 {
     const fs::path link = PathFromUtf8(job.Target.File);
     if (!IsThere({link.parent_path(), job.Target.Place}))
-        return {Delivery::Result::Away};
+        return Delivery {Delivery::Result::Away};
     // a linked save stays a link
     std::error_code error;
     const fs::path file = WriteTarget(link, error);
-    std::optional<std::string> there = error ? std::nullopt : IsMissing(file) ? std::string() : SaveFiles::Read(file);
+    const std::optional<std::string> there = error ? std::nullopt : ContentAt(file);
+    const Delivery failed {Delivery::Result::Failed};
     if (!there)
-        return {Delivery::Result::Failed};
+        return failed;
     SaveBackups backups;
     auto done = [&]
     {
@@ -408,22 +573,47 @@ Delivery Deliver(const DeliveryJob& job)
             [&](const fs::path& backup) { return backups.Adopt(backup, link, job.Keep); });
         return delivery;
     };
-    const SaveContent now = ContentOf(*there);
-    if (!job.Data || *there == *job.Data)
+    if (!job.Data)
         return done();
-    const bool isOurs = now == job.Base || std::count(job.Sent.begin(), job.Sent.end(), now)
+    const bool isThere = *there == *job.Data;
+    // (one that's written in place, or whose last write the disk didn't confirm, can have it in memory only)
+    if (isThere && !job.IsInPlace && !job.IsRetry)
+        return SaveFiles::IsOnDisk(file) ? done() : failed;
+    const SaveContent now = ContentOf(*there);
+    const bool isOurs = isThere || now == job.Base || std::count(job.Sent.begin(), job.Sent.end(), now)
         || (job.IsInPlace && IsPartOf(*there, job.Replaced, *job.Data));
     if (!isOurs && !job.IsForced)
-        return {Delivery::Result::Changed, *there, SaveFiles::TimeOf(file)};
+        return Delivery {Delivery::Result::Changed, *there, SaveFiles::TimeOf(file)};
     // (the app's own is as it was at the game's start, and half a save is no backup)
-    const bool isBackedUp = !job.BacksUp || there->empty() || job.IsInPlace || backups.BackUpOnDisk(link, job.Keep);
+    const bool isBackedUp = isThere || !job.BacksUp || there->empty() || job.IsInPlace || backups.BackUpOnDisk(link, job.Keep);
     if (!isBackedUp && !isOurs)
-        return {Delivery::Result::Failed};
-    if (SaveFiles::Replace(file, *job.Data))
-        return done();
+        return failed;
+    auto isUnchanged = [&] { return ContentAt(file) == there; };
+    switch (SaveFiles::Replace(file, *job.Data, isUnchanged))
+    {
+    case SaveFiles::ReplaceResult::Done: return done();
+    case SaveFiles::ReplaceResult::NotFlushed: return failed;
+    case SaveFiles::ReplaceResult::Refused: return std::nullopt;
+    case SaveFiles::ReplaceResult::Failed: break;
+    }
     if (!job.MayWriteInPlace)
-        return {Delivery::Result::InPlace, *there};
-    return SaveFiles::WriteInPlace(file, *job.Data) ? done() : Delivery {Delivery::Result::Failed};
+        return Delivery {Delivery::Result::InPlace, *there};
+    if (!isUnchanged())
+        return std::nullopt;
+    return SaveFiles::WriteInPlace(file, *job.Data) ? done() : failed;
+}
+
+}
+
+Delivery Deliver(const DeliveryJob& job)
+{
+    constexpr int TRIES = 3;
+    for (int i = 0; i < TRIES; i++)
+    {
+        if (std::optional<Delivery> delivery = DeliverOnce(job))
+            return *delivery;
+    }
+    return {Delivery::Result::Failed};
 }
 
 DeliveryJob DeliveryOf(const WorkingSave& save, int keep)
@@ -435,7 +625,13 @@ DeliveryJob DeliveryOf(const WorkingSave& save, int keep)
     job.Base = state.Base;
     job.Sent = state.Sent;
     job.IsInPlace = job.MayWriteInPlace = state.IsInPlace;
-    job.Replaced = state.IsInPlace ? save.Replaced() : "";
+    if (state.IsInPlace)
+    {
+        // this one to its end first, also when the game saved again
+        if (std::optional<std::string> writing = save.Writing())
+            job.Data = std::make_shared<const std::string>(std::move(*writing));
+        job.Replaced = save.Replaced();
+    }
     job.Keep = keep;
     job.Backups = save.Backups();
     return job;
@@ -450,18 +646,26 @@ bool Settle(WorkingSave& save, const DeliveryJob& job, const Delivery& delivery)
 
 Delivery::Result BringBack(WorkingSave& save, bool isForced, int keep, const std::function<Delivery(const DeliveryJob& job)>& deliver)
 {
-    DeliveryJob job = DeliveryOf(save, keep);
-    job.IsForced = isForced;
-    job.BacksUp = true;
-    Delivery delivery = deliver(job);
-    if (delivery.What == Delivery::Result::InPlace && save.KeepReplaced(delivery.There))
+    // one that was being written in place comes first, then the newer one
+    constexpr int PASSES = 2;
+    for (int i = 0; i < PASSES; i++)
     {
-        job.MayWriteInPlace = true;
-        delivery = deliver(job);
+        DeliveryJob job = DeliveryOf(save, keep);
+        job.IsForced = isForced;
+        job.BacksUp = true;
+        Delivery delivery = deliver(job);
+        if (delivery.What == Delivery::Result::InPlace && job.Data && save.KeepReplaced(delivery.There, *job.Data))
+        {
+            job.IsInPlace = job.MayWriteInPlace = true;
+            job.Replaced = delivery.There;
+            delivery = deliver(job);
+        }
+        if (delivery.What == Delivery::Result::InPlace || (delivery.What == Delivery::Result::Done && !Settle(save, job, delivery)))
+            return Delivery::Result::Failed;
+        if (delivery.What != Delivery::Result::Done || !save.Waiting())
+            return delivery.What;
     }
-    if (delivery.What == Delivery::Result::Done && !Settle(save, job, delivery))
-        return Delivery::Result::Failed;
-    return delivery.What == Delivery::Result::InPlace ? Delivery::Result::Failed : delivery.What;
+    return Delivery::Result::Failed;
 }
 
 }

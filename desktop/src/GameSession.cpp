@@ -314,12 +314,14 @@ bool GameSession::HasOwnSaveFolder() const
 std::map<std::string, SaveRecord> GameSession::SaveRecords() const
 {
     std::map<std::string, SaveRecord> records;
+    if (!std::exchange(HasReadUnstored, true) && !IsMissing(UnstoredFile()) && !ReadSaveRecords(UnstoredFile(), UnstoredRecords))
+        fprintf(stderr, "saves: %s can't be read\n", PathToUtf8(UnstoredFile()).c_str());
     if (library.Database().IsOpen() && !library.Database().LoadSaveRecords(records))
     {
         // a new table from the next store on, or every start would ask again
         records.clear();
         bool isAside = library.Database().SetSaveRecordsAside();
-        HasLostRecords = true;
+        HasLostRecords = UnstoredRecords.empty();
         fprintf(stderr, "saves: which save each game used last can't be read%s\n", isAside ? ", so it starts over" : "");
     }
     for (const auto& [path, record] : UnstoredRecords)
@@ -327,15 +329,73 @@ std::map<std::string, SaveRecord> GameSession::SaveRecords() const
     return records;
 }
 
+fs::path GameSession::UnstoredFile() const
+{
+    return profileDir / "game-saves.json";
+}
+
+void GameSession::KeepUnstored()
+{
+    if (UnstoredRecords.empty())
+        SaveFiles::Remove(UnstoredFile());
+    else if (!WriteSaveRecords(UnstoredFile(), UnstoredRecords))
+        fprintf(stderr, "saves: which save a game uses is only known for this run\n");
+}
+
 void GameSession::StoreRecord(const std::string& path, const SaveRecord& record)
 {
-    if (library.Database().StoreSaveRecord(path, record))
-        UnstoredRecords.erase(path);
-    else
-    {
-        fprintf(stderr, "saves: which save %s uses is only known for this run\n", path.c_str());
+    if (!library.Database().StoreSaveRecord(path, record))
         UnstoredRecords[path] = record;
+    else if (!UnstoredRecords.erase(path))
+        return;
+    KeepUnstored();
+}
+
+void GameSession::DropRecords(const std::vector<std::string>& paths)
+{
+    if (paths.empty())
+        return;
+    if (!library.Database().DeleteSaveRecords(paths))
+        fprintf(stderr, "saves: %zu games still remember a save that isn't theirs anymore\n", paths.size());
+    size_t dropped = 0;
+    for (const std::string& path : paths)
+        dropped += UnstoredRecords.erase(path);
+    if (dropped)
+        KeepUnstored();
+}
+
+void GameSession::NoteSaves(const std::vector<KnownSave>& saves)
+{
+    if (saves.empty())
+        return;
+    for (auto& [path, record] : SaveRecords())
+    {
+        bool isNews = false;
+        for (const KnownSave& save : saves)
+            isNews = NoteContent(record, save) || isNews;
+        if (isNews)
+            StoreRecord(path, record);
     }
+}
+
+void GameSession::NotePut(const std::string& path, const SaveId& from, const KnownSave& now)
+{
+    const std::map<std::string, SaveRecord> records = SaveRecords();
+    auto own = records.find(Library::NormalizePath(path));
+    if (own != records.end() && (own->second.Used.Is(from) || own->second.Used.Is(now.Id)))
+    {
+        SaveRecord record = own->second;
+        // the old place's stays known, so it's no news when its folder is back as it was
+        if (record.Used.Is(from) && !from.Is(now.Id))
+            record.Known.push_back({record.Used, record.Left});
+        std::erase_if(record.Known, [&](const KnownSave& known) { return known.Id.Is(now.Id); });
+        record.Used = now.Id;
+        record.Left = now.Content;
+        record.HadData = true;
+        record.Known.push_back(now);
+        StoreRecord(own->first, record);
+    }
+    NoteSaves({now});
 }
 
 void GameSession::ForgetSavesIn(const std::vector<SaveFolder>& folders)
@@ -347,10 +407,7 @@ void GameSession::ForgetSavesIn(const std::vector<SaveFolder>& folders)
         if (std::any_of(folders.begin(), folders.end(), [&](const SaveFolder& folder) { return IsSameFolder(folder, used); }))
             games.push_back(path);
     }
-    for (const std::string& game : games)
-        UnstoredRecords.erase(game);
-    if (!games.empty() && !library.Database().DeleteSaveRecords(games))
-        fprintf(stderr, "saves: %zu games still remember a save in a forgotten folder\n", games.size());
+    DropRecords(games);
 }
 
 SaveQuery GameSession::SaveQueryOf(const std::string& path) const
@@ -358,6 +415,7 @@ SaveQuery GameSession::SaveQueryOf(const std::string& path) const
     SaveQuery query;
     const std::string own = Library::NormalizePath(path);
     query.ProfileDir = profileDir;
+    query.Playing = RunningKeeper.Folder();
     query.Settings = SaveSettings::Read(settings);
     std::map<std::string, SaveQuery::Namesake> games;
     // held, as a scan can put another list in its place meanwhile
@@ -435,7 +493,9 @@ StartRequest GameSession::RequestFor(const std::string& path, bool commandLine) 
 StartFiles GameSession::PrepareNow(const std::string& path, bool commandLine, const std::optional<SaveAnswer>& answer)
 {
     StartOptions options {settings.GetBool("save_backup_on_game_start", true), SaveBackupsToKeep()};
-    return PrepareStart(SaveQueryOf(path), RequestFor(path, commandLine), answer, options, Probe);
+    StartFiles files = PrepareStart(SaveQueryOf(path), RequestFor(path, commandLine), answer, options, Probe);
+    NoteSaves(files.LeftAs);
+    return files;
 }
 
 void GameSession::PrepareBoot(const std::string& path, bool commandLine, const std::optional<SaveAnswer>& answer, SearchWait wait,
@@ -462,6 +522,7 @@ void GameSession::PrepareBoot(const std::string& path, bool commandLine, const s
         messenger.Post([this, files, found = std::move(found)]
         {
             StartingGame.clear();
+            NoteSaves(files->LeftAs);
             found(files);
         });
     });
@@ -478,6 +539,9 @@ bool GameSession::Accept(const std::shared_ptr<StartFiles>& files)
     const SaveDecision& decision = files->Plan.Save;
     if (decision.What == SaveDecision::Kind::Use)
         return true;
+    // (the next try finds these done)
+    for (const std::string& notice : files->Notices)
+        OnSaveNotice(notice);
     BootError = decision.Error;
     if (decision.What == SaveDecision::Kind::Ask)
         Question = files;
@@ -492,10 +556,16 @@ void GameSession::KeepSave(int64_t nowMs)
     if (!Emu)
         return;
     RunningKeeper.Update(Probe, nowMs, Emu->isNdsSavePending());
-    if (const bool isFull = RunningKeeper.IsActive() && RunningKeeper.IsProfileFull(nowMs); isFull != std::exchange(IsToldFull, isFull) && isFull)
+    const bool isFull = RunningKeeper.IsActive() && RunningKeeper.IsProfileFull(nowMs);
+    const bool isFullNews = isFull != std::exchange(IsToldFull, isFull);
+    if (isFullNews && !isFull)
+        OnSaveNotice("The game can save again");
+    else if (isFullNews)
     {
-        fprintf(stderr, "saves: %s can't be written, so what the game saves is lost with it\n", PathToUtf8(WorkingSavesFolder(profileDir)).c_str());
-        OnSaveNotice("The game can't save: is the disk with the app's settings full?");
+        const std::string folder = PathToUtf8(WorkingSavesFolder(profileDir));
+        fprintf(stderr, "saves: %s can't be written, so what the game saves is lost with it\n", folder.c_str());
+        OnSaveLost("The game can't save", "With a save folder set, the app keeps what a game saves in its own folder first, and nothing can be written there "
+            "now. Is the disk full?\n\n" + folder + "\n\nMake room while the game runs, and what it saved is written by itself. If you quit first, it's lost.");
     }
     StatesWatch.Update(Probe, nowMs);
     const SaveKeeper::Trouble trouble = RunningKeeper.State();
@@ -520,9 +590,10 @@ void GameSession::FinishSave()
 {
     if (!RunningKeeper.IsActive())
         return;
-    SaveKeeper::Ending ending = RunningKeeper.End(Probe, std::chrono::seconds(2));
+    SaveKeeper::Ending ending = RunningKeeper.End(Probe, std::chrono::seconds(2), settings.GetBool("save_backup_on_game_start", true));
     if (ending.IsCutOff)
-        OnSaveNotice("The game's last save couldn't be written: is the disk with the app's settings full?");
+        OnSaveLost("The game's last save is lost", "It couldn't be written into the app's own folder. Is the disk full?\n\n" + PathToUtf8(WorkingSavesFolder(profileDir))
+            + "\n\nThe save from before it counts, if there is one. Make room before you play on.");
     if (ending.IsWaiting)
     {
         const std::string folder = PathToUtf8(PathFromUtf8(RunningSave).parent_path());
@@ -1085,10 +1156,7 @@ void GameSession::BeginKeeping(const std::string& path, uint64_t saveSize)
     if (!decision.Remember || HasOwnSaveFolder())
         return;
     // (a game that this save was thought to be of gets asked again)
-    if (!decision.TakesOver.empty())
-        (void)library.Database().DeleteSaveRecords(decision.TakesOver);
-    for (const std::string& rom : decision.TakesOver)
-        UnstoredRecords.erase(rom);
+    DropRecords(decision.TakesOver);
     SaveRecord record = *decision.Remember;
     record.HadData = record.HadData || Starting->HasData;
     RunningRecord = record;

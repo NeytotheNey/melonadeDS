@@ -17,6 +17,9 @@
 #include <fstream>
 #include <iterator>
 #include <sstream>
+#ifdef _WIN32
+#include <thread>
+#endif
 #include <utility>
 
 #include "FileUtil.h"
@@ -55,8 +58,55 @@ fs::path WholePath(const fs::path& path)
     return NormalPath(error ? path : whole);
 }
 
+#ifdef _WIN32
+namespace
+{
+
+// FinalPath's form ("\\?\"), which WriteTarget gives for a link; the C runtime's calls behind libstdc++'s don't take it
+bool IsLongForm(const fs::path& path)
+{
+    return path.native().starts_with(L"\\\\?\\");
+}
+
+bool RemoveFile(const fs::path& file, std::error_code& error)
+{
+    error.clear();
+    if (DeleteFileW(file.c_str()))
+        return true;
+    if (const DWORD reason = GetLastError(); reason != ERROR_FILE_NOT_FOUND && reason != ERROR_PATH_NOT_FOUND)
+        error = {(int)reason, std::system_category()};
+    return false;
+}
+
+// A virus scanner or a sync tool has a new file open for a moment, which stops the rename.
+void MoveOver(const fs::path& from, const fs::path& to, std::error_code& error)
+{
+    constexpr int TRIES = 6;
+    for (int i = 0; i < TRIES; i++)
+    {
+        error.clear();
+        if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            return;
+        const DWORD reason = GetLastError();
+        error = {(int)reason, std::system_category()};
+        if (reason != ERROR_SHARING_VIOLATION && reason != ERROR_ACCESS_DENIED && reason != ERROR_LOCK_VIOLATION)
+            return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+}
+
+}
+#endif
+
 bool IsFile(const fs::path& path)
 {
+#ifdef _WIN32
+    if (IsLongForm(path))
+    {
+        const DWORD attributes = GetFileAttributesW(path.c_str());
+        return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_DEVICE));
+    }
+#endif
     std::error_code error;
     return fs::is_regular_file(path, error);
 }
@@ -76,6 +126,15 @@ std::optional<uint64_t> SizeOf(const fs::path& file)
 
 int64_t TimeOf(const fs::path& file)
 {
+#ifdef _WIN32
+    WIN32_FILE_ATTRIBUTE_DATA data {};
+    if (IsLongForm(file))
+    {
+        // from 100 ns since 1601 to seconds since 1970
+        return !GetFileAttributesExW(file.c_str(), GetFileExInfoStandard, &data) ? 0
+            : (int64_t)(((uint64_t)data.ftLastWriteTime.dwHighDateTime << 32 | data.ftLastWriteTime.dwLowDateTime) / 10000000) - 11644473600;
+    }
+#endif
     std::error_code error;
     auto time = fs::last_write_time(file, error);
     if (error)
@@ -100,38 +159,46 @@ bool IsWritable(const fs::path& file)
     return std::ofstream(file, std::ios::binary | std::ios::app).is_open();
 }
 
-bool Replace(const fs::path& file, const std::string& data)
+ReplaceResult Replace(const fs::path& file, const std::string& data, const std::function<bool()>& isAllowed)
 {
     std::error_code error;
     fs::path temp = file;
     temp += ".tmp";
+    auto giveUp = [&](ReplaceResult result)
+    {
+        std::error_code ignored;
+#ifdef _WIN32
+        RemoveFile(temp, ignored);
+#else
+        fs::remove(temp, ignored);
+#endif
+        return result;
+    };
     {
         std::ofstream out(temp, std::ios::binary | std::ios::trunc);
         out.write(data.data(), (std::streamsize)data.size());
         // the last of it is only written when the file closes
         out.close();
         if (out.fail())
-        {
-            fs::remove(temp, error);
-            return false;
-        }
+            return giveUp(ReplaceResult::Failed);
     }
     fs::file_status old = fs::status(file, error);
     if (!error && fs::exists(old))
         fs::permissions(temp, old.permissions(), error); // (some drives have none to set)
     error.clear();
-    if (FlushToDisk(temp) == FlushResult::Done)
-        fs::rename(temp, file, error);
-    else
-        error = std::make_error_code(std::errc::io_error);
+    if (FlushToDisk(temp) != FlushResult::Done)
+        return giveUp(ReplaceResult::Failed);
+    // (the flush can take seconds, in which something else may have written the file)
+    if (!isAllowed())
+        return giveUp(ReplaceResult::Refused);
+#ifdef _WIN32
+    MoveOver(temp, file, error);
+#else
+    fs::rename(temp, file, error);
+#endif
     if (error)
-    {
-        std::error_code ignored;
-        fs::remove(temp, ignored);
-        return false;
-    }
-    (void)FlushToDisk(file.has_parent_path() ? file.parent_path() : "."); // (the new file is in place either way)
-    return true;
+        return giveUp(ReplaceResult::Failed);
+    return FlushToDisk(file.has_parent_path() ? file.parent_path() : ".") == FlushResult::Failed ? ReplaceResult::NotFlushed : ReplaceResult::Done;
 }
 
 bool IsOnDisk(const fs::path& file)
@@ -159,7 +226,12 @@ void Remove(const fs::path& file)
 {
     std::error_code error;
     // (one that isn't there is no error)
-    if (!fs::remove(file, error) && error)
+#ifdef _WIN32
+    const bool isRemoved = RemoveFile(file, error);
+#else
+    const bool isRemoved = fs::remove(file, error);
+#endif
+    if (!isRemoved && error)
         fprintf(stderr, "saves: can't delete %s\n", PathToUtf8(file).c_str());
 }
 

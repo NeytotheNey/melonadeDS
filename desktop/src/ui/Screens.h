@@ -35,6 +35,8 @@ std::unique_ptr<Screen> MakeSaveQuestion(std::shared_ptr<const Frontend::StartFi
 // the running game's save can't get to its folder, until [isWaiting] says it's there
 constexpr const char* SAVE_WAITS_ID = "save-waits";
 std::unique_ptr<Screen> MakeSaveWaits(const std::string& save, std::function<bool()> isWaiting);
+// a save that waits in the profile, from the list in the settings, and putting it into the place the settings name; [onPut] runs once it's there
+std::unique_ptr<Screen> MakeWaitingSave(const Frontend::WaitingGame& game, std::function<void()> onPut);
 // a start that takes long, as the folder of the game's save doesn't answer yet; [cancel] ends it
 constexpr const char* SAVE_SEARCH_ID = "save-search";
 std::unique_ptr<Screen> MakeSaveSearchScreen(std::function<void()> cancel);

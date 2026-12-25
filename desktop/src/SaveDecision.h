@@ -51,6 +51,9 @@ struct SaveRecord
     int64_t RomTime = 0;
 };
 
+// The app itself gave [save] its content, so nobody else changed it; false when [record] is about other saves.
+bool NoteContent(SaveRecord& record, const KnownSave& save);
+
 enum class SavePlace { Beside, SaveFolder, Earlier };
 enum class SaveState { Unreachable, Nothing, Empty, Data };
 
@@ -99,13 +102,17 @@ struct FoundStates
 // What this game saved in an earlier run, and what isn't in its real save yet (WorkingSave.h).
 struct WaitingSave
 {
-    // its real save's folder is away, the real save was changed by something else, or it can't be written
-    enum class Why { Away, Changed, Failed };
+    // Its folder is away, the real save was changed or can't be written, or (Unsure) its ROM is gone and this one may be it with a new name.
+    enum class Why { Away, Changed, Failed, Unsure };
     std::filesystem::path Folder;
     SaveId Target;
     Why Reason = Why::Away;
     SaveContent Content;
     int64_t Time = 0;
+    // what the app last found or left in the real save
+    SaveContent Base;
+    // the ROM it was saved by, when that may be another game than the one that starts; else empty
+    std::string OtherRom;
 };
 
 struct SaveSearch
@@ -122,6 +129,8 @@ struct SaveSearch
     std::vector<FoundStates> States;
     uint64_t RomSize = 0;
     int64_t RomTime = 0;
+    // how many save backups a game keeps
+    int Keep = 0;
 };
 
 enum class AskReason { None, Waiting, Several, LastAway, LastGone, LastEmpty, HasBackups, FolderAway, MaybeAnothers };
@@ -134,6 +143,8 @@ struct SaveAnswer
     // or the one that waits in this folder of the profile
     std::filesystem::path Waiting;
     std::string Seen;
+    // the waiting one goes to the place the settings name
+    bool IsMoved = false;
 };
 
 struct SaveDecision
@@ -146,6 +157,8 @@ struct SaveDecision
     // Use: the waiting save in the search that the game goes on with, and the ones that go to the save's backups instead
     std::optional<size_t> Waiting;
     std::vector<size_t> Outdone;
+    // Use: the waiting save goes to [Save] first, which isn't the place it waits for
+    bool IsMoved = false;
     // for toasts, the one about the save last
     std::vector<std::string> Notices;
     // Refuse and Ask: why, for the player; Log has it on one line
@@ -157,6 +170,8 @@ struct SaveDecision
         // in the search's Waiting, else in its Saves
         bool IsWaiting = false;
         size_t Index = 0;
+        // the waiting one, put into the place the settings name
+        bool IsMoved = false;
     };
     std::vector<Choice> Choices;
     int Preselected = -1;
@@ -168,6 +183,18 @@ struct SaveDecision
 };
 
 SaveDecision DecideSave(const SaveSearch& search, const std::optional<SaveRecord>& own, const std::optional<SaveAnswer>& answer);
+// Where a waiting save can be put when its own place is no good: the place the settings name.
+struct PutPlan
+{
+    // why it can't, for the player; empty when it can
+    std::string Problem;
+    SaveId Target;
+    SavePlace Where = SavePlace::Beside;
+    // the save that's there now and goes to the save backups first; Size 0 without one
+    SaveContent There;
+    int64_t Time = 0;
+};
+PutPlan PlanPut(const SaveSearch& search, const std::optional<SaveRecord>& own);
 // "beside the ROM"
 const char* PlaceText(SavePlace place);
 // another game may have written this save, by its ROM's path, or an empty string

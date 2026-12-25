@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -26,8 +27,10 @@ std::optional<uint64_t> SizeOf(const std::filesystem::path& file);
 int64_t TimeOf(const std::filesystem::path& file);
 // the whole file; nothing when it can't be read whole or is larger than any save
 std::optional<std::string> Read(const std::filesystem::path& file);
-// [data] on the disk under another name first, then in [file]'s place in one step, with its permissions; false leaves [file] as it was
-bool Replace(const std::filesystem::path& file, const std::string& data);
+// NotFlushed: it's there, but the disk didn't confirm it; the other two leave [file] as it was
+enum class ReplaceResult { Done, NotFlushed, Refused, Failed };
+// [data] on the disk under another name first, then in [file]'s place in one step, with its permissions; [isAllowed] is asked right before that step.
+ReplaceResult Replace(const std::filesystem::path& file, const std::string& data, const std::function<bool()>& isAllowed);
 // what [file] and its folder have is on the disk itself, as far as the file system can tell
 bool IsOnDisk(const std::filesystem::path& file);
 // Over [file] itself, and on the disk; false can leave it part old and part new.

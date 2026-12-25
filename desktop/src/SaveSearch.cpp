@@ -259,9 +259,7 @@ void AddFindings(SaveSearch& search, const Spot& spot, const FolderFindings& fou
         }
         seen.push_back(found.RealFiles[i]);
         FoundSave save = found.Saves[i];
-        // the ROM's own folder and the app's need no check of their drive
-        if (spot.Where == SavePlace::SaveFolder || spot.Where == SavePlace::Earlier)
-            save.Id.Place = found.Place;
+        save.Id.Place = found.Place;
         search.Saves.push_back(std::move(save));
     }
 }

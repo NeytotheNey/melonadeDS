@@ -77,7 +77,7 @@ public:
     bool OpenPath(const std::string& path);
     void OpenPause();
 
-    void Toast(const std::string& text);
+    void Toast(const std::string& text, std::chrono::milliseconds shown = std::chrono::milliseconds(2500));
     // the newest ones that show at once
     static constexpr size_t MAX_TOASTS = 3;
 

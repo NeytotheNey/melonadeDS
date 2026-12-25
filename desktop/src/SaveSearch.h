@@ -35,6 +35,8 @@ struct SaveQuery
     std::vector<Namesake> Namesakes;
     // what earlier runs couldn't bring back
     std::vector<WaitingSave> Waiting;
+    // the running game's working copy, which isn't one of those
+    std::filesystem::path Playing;
 };
 
 // a wait that isn't the player's: 2 seconds, and on to 20 for a folder that the start depends on

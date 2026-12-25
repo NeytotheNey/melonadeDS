@@ -129,6 +129,12 @@ public:
     bool IsRunning(const std::string& path) const;
     // the save the game at [path] used last, none when that isn't known
     std::optional<SaveRecord> SaveRecordOf(const std::string& path) const { return SaveQueryOf(path).Own; }
+    // what a search for the saves of the game at [path] needs
+    SaveQuery SaveQueryOf(const std::string& path) const;
+    // the app itself gave these saves their content
+    void NoteSaves(const std::vector<KnownSave>& saves);
+    // the save that waited for [from] is [now], where the game goes on with it
+    void NotePut(const std::string& path, const SaveId& from, const KnownSave& now);
     // the records of the saves in [folders] end, as the player had them forgotten
     void ForgetSavesIn(const std::vector<SaveFolder>& folders);
     // each pass of the main loop: what the running game saved goes to its real save
@@ -219,6 +225,8 @@ public:
     std::string StartingGame;
     // a game starts with a save or a new one that the player should know about; in words for a toast
     std::function<void(const std::string& text)> OnSaveNotice = [](const std::string&) {};
+    // what the game saves is lost, for a dialog that stays
+    std::function<void(const std::string& title, const std::string& text)> OnSaveLost = [](const std::string&, const std::string&) {};
     // the running game's save can't get to its folder, or can again
     std::function<void(SaveKeeper::Trouble trouble)> OnSaveTrouble = [](SaveKeeper::Trouble) {};
     // the slots have other states now, as a folder of theirs is gone or back
@@ -227,11 +235,14 @@ public:
     SaveFolder StatesFolder;
 
 private:
-    SaveQuery SaveQueryOf(const std::string& path) const;
     std::map<std::string, SaveRecord> SaveRecords() const;
     // sram_dir and use_rom_dir of this run only (--setting) aren't remembered
     bool HasOwnSaveFolder() const;
     void StoreRecord(const std::string& path, const SaveRecord& record);
+    // the records of these games end
+    void DropRecords(const std::vector<std::string>& paths);
+    std::filesystem::path UnstoredFile() const;
+    void KeepUnstored();
     // a test run's copy of the game's save in its temporary profile
     std::filesystem::path TestSaveOf(const std::string& path) const;
     StartFiles PrepareNow(const std::string& path, bool commandLine, const std::optional<SaveAnswer>& answer);
@@ -288,9 +299,10 @@ private:
     FolderWatch StatesWatch;
     // the start under way, from the checks to the session
     std::shared_ptr<StartFiles> Starting;
-    // the running game's record, for when it ends; records the database couldn't take, for this run
+    // the running game's record, for when it ends; records the database couldn't take, which have a file of their own
     std::optional<SaveRecord> RunningRecord;
-    std::map<std::string, SaveRecord> UnstoredRecords;
+    mutable std::map<std::string, SaveRecord> UnstoredRecords;
+    mutable bool HasReadUnstored = false;
     // the records couldn't be read, which the next start tells
     mutable bool HasLostRecords = false;
     std::atomic_bool BacksUpOnStateLoad = true;

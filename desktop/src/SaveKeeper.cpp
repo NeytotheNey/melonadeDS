@@ -4,10 +4,12 @@
 #include <windows.h>
 #endif
 
+#include <algorithm>
 #include <cstdio>
 #include <thread>
 #include <utility>
 
+#include "SaveBackups.h"
 #include "SaveLocations.h"
 #include "Settings.h"
 
@@ -77,8 +79,7 @@ void SaveKeeper::Update(FolderProbe& probe, int64_t nowMs, bool isWriting)
     if (!Save)
         return;
     WritingSince = !isWriting ? 0 : WritingSince ? WritingSince : nowMs;
-    if (Local && Local->IsDone())
-        Local.reset();
+    FinishLocal();
     if (!Local && nowMs - LookedAt >= LOOK_MS)
         TakeStep(probe, nowMs, isWriting);
     DeliverStep(probe, nowMs);
@@ -100,13 +101,36 @@ void SaveKeeper::StartLocal(FolderProbe& probe, std::function<std::any()> work)
     Local = probe.Start({PathToUtf8(Save->Folder()), work});
     // without a thread it's done here
     if (!Local)
-        (void)work();
+        OnLocal(work());
+}
+
+void SaveKeeper::FinishLocal()
+{
+    if (!Local || !Local->IsDone())
+        return;
+    const std::any result = Local->Result();
+    Local.reset();
+    OnLocal(result);
+}
+
+void SaveKeeper::OnLocal(const std::any& result)
+{
+    // (something else had the core's file open: it's looked at again)
+    const auto* taken = std::any_cast<WorkingSave::Taken>(&result);
+    if (taken && *taken == WorkingSave::Taken::Unread)
+        Seen = {};
+}
+
+bool SaveKeeper::HasNews(int64_t nowMs) const
+{
+    if (Save->Waiting())
+        return true;
+    return (!BackupsFailedAt || nowMs - BackupsFailedAt >= BACKUPS_MS) && !Save->Backups().empty();
 }
 
 void SaveKeeper::DeliverStep(FolderProbe& probe, int64_t nowMs)
 {
-    if (Local && Local->IsDone())
-        Local.reset();
+    FinishLocal();
     if (Remote && Remote->IsDone())
     {
         std::any answer = Remote->Result();
@@ -123,7 +147,9 @@ void SaveKeeper::DeliverStep(FolderProbe& probe, int64_t nowMs)
         else
         {
             const Delivery* delivery = std::any_cast<Delivery>(&answer);
-            OnDelivered(probe, delivery ? *delivery : Delivery());
+            const Delivery result = delivery ? *delivery : Delivery();
+            BackupsFailedAt = result.What == Delivery::Result::Done && !result.HasBackups ? nowMs : 0;
+            OnDelivered(probe, result);
         }
     }
     if (SilentSince && nowMs - SilentSince >= SILENCE_MS)
@@ -131,7 +157,7 @@ void SaveKeeper::DeliverStep(FolderProbe& probe, int64_t nowMs)
     if (Remote || Local || (CheckedAt && nowMs - CheckedAt < STEP_MS))
         return;
     CheckedAt = nowMs;
-    const bool hasNews = Save->HasAnything() && (Now != Trouble::Changed || IsForced);
+    const bool hasNews = HasNews(nowMs) && (Now != Trouble::Changed || IsForced);
     const bool isQuick = hasNews && (Now == Trouble::None || IsForced);
     if (!isQuick && AskedAt && nowMs - AskedAt < WATCH_MS)
         return;
@@ -145,6 +171,7 @@ void SaveKeeper::DeliverStep(FolderProbe& probe, int64_t nowMs)
     {
         Sending = DeliveryOf(*Save, Keep);
         Sending.IsForced = Sending.BacksUp = IsForced;
+        Sending.IsRetry = Failures > 0;
         Remote = probe.Start({PathToUtf8(folder), [job = Sending]() -> std::any { return Deliver(job); }});
     }
     // also while an older thread is still stuck in there
@@ -161,21 +188,37 @@ void SaveKeeper::OnDelivered(FolderProbe& probe, const Delivery& delivery)
     {
         Failures = 0;
         IsForced = false;
+        Delivered = Sending.Data ? Sending.Data : Delivered;
         Now = Trouble::None;
         // (after a crash before this, the next start sees that the real save has it)
         StartLocal(probe, [save = Save, job = Sending, delivery]() -> std::any { return Settle(*save, job, delivery); });
         return;
     }
     if (delivery.What == Result::InPlace)
-        StartLocal(probe, [save = Save, old = delivery.There]() -> std::any { return save->KeepReplaced(old); });
+        StartLocal(probe, [save = Save, old = delivery.There, data = Sending.Data]() -> std::any { return data && save->KeepReplaced(old, *data); });
     if (delivery.What == Result::InPlace || delivery.What == Result::Failed)
         Now = ++Failures >= FAILURES_TOLD ? Trouble::Failing : Now;
     else
         Now = delivery.What == Result::Changed ? Trouble::Changed : Trouble::Away;
 }
 
-SaveKeeper::Ending SaveKeeper::End(FolderProbe& probe, std::chrono::milliseconds limit)
+void SaveKeeper::BackUpLeft(FolderProbe& probe, int64_t until)
 {
+    const fs::path file = PathFromUtf8(Save->State().Target.File);
+    const std::string place = Save->State().Target.Place;
+    const FolderProbe::Job job {PathToUtf8(file.parent_path()), [file, place, data = Delivered, keep = Keep]() -> std::any
+    {
+        return IsThere({file.parent_path(), place}) && SaveBackups().Add(file, *data, keep);
+    }};
+    std::vector<std::any> answer = probe.Run({job}, std::chrono::milliseconds(std::max<int64_t>(until - SteadyMs(), 0)));
+    const bool* isDone = std::any_cast<bool>(&answer[0]);
+    if (!isDone || !*isDone)
+        fprintf(stderr, "saves: what the game left in %s isn't in its backups\n", PathToUtf8(file).c_str());
+}
+
+SaveKeeper::Ending SaveKeeper::End(FolderProbe& probe, std::chrono::milliseconds limit, bool backsUp)
+{
+    using Taken = WorkingSave::Taken;
     Ending ending;
     if (!Save)
         return ending;
@@ -185,24 +228,33 @@ SaveKeeper::Ending SaveKeeper::End(FolderProbe& probe, std::chrono::milliseconds
         // (the profile's disk answers)
         while (Local && !Local->IsDone())
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        Local.reset();
+        FinishLocal();
     };
     finishLocal();
     // the core has written its last by now
-    ending.IsCutOff = Save->Take() == WorkingSave::Taken::CutOff || (WritingSince && Save->IsCutOff());
+    Taken taken = Save->Take();
+    while (taken == Taken::Unread && SteadyMs() < until)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        taken = Save->Take();
+    }
+    ending.IsCutOff = taken == Taken::CutOff || (WritingSince && Save->IsCutOff());
     if (ending.IsCutOff)
         fprintf(stderr, "saves: the core's last save is cut off\n");
-    AskedAt = CheckedAt = 0;
-    while (Save->HasAnything() && (Now == Trouble::None || Now == Trouble::Failing) && SteadyMs() < until)
+    AskedAt = CheckedAt = BackupsFailedAt = 0;
+    while (HasNews(SteadyMs()) && (Now == Trouble::None || Now == Trouble::Failing) && SteadyMs() < until)
     {
         DeliverStep(probe, SteadyMs());
         finishLocal();
         CheckedAt = 0;
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
-    ending.IsWaiting = Save->Waiting() != nullptr;
+    // (what couldn't be read may be a save: the next start tries again)
+    ending.IsWaiting = Save->Waiting() != nullptr || taken == Taken::Unread;
     ending.Left = Save->State().Base;
-    if (!Save->HasAnything() && !ending.IsCutOff)
+    if (backsUp && Delivered && !ending.IsWaiting && Now == Trouble::None)
+        BackUpLeft(probe, until);
+    if (!Save->HasAnything() && !ending.IsCutOff && !ending.IsWaiting)
         Save->Remove();
     Save.reset();
     return ending;
