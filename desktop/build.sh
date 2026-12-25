@@ -40,6 +40,7 @@ echo "This file makes melonadeDS portable: it keeps its settings and library in 
     > "$OUT/portable.txt"
 L="$OUT/licenses"
 cp LICENSE "$L/melonadeDS.txt"
+cp ACKNOWLEDGEMENTS.md "$L/"
 cp melonDS-android-lib/LICENSE "$L/melonDS.txt"
 # the app's screen filter shaders the exe embeds (2xBR and HQx are GPL 2 or later, MMPX is MIT)
 cp desktop/licenses/shaders.txt "$L/shaders.txt"
