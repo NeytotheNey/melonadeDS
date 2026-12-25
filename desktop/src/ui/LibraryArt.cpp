@@ -21,6 +21,7 @@ constexpr float SWIPE_DISTANCE = 48;
 constexpr float PRESS_ROOM = 12;     // how far a press may move, as DragGesture's
 constexpr float MAX_CHIP = 96, TALL_CHIP = 66;
 constexpr float CHIP_ART_GAP = 8;
+constexpr float SHOWN_GROWTH = 8;    // how much bigger the shown game's cover is, and its chip wider
 
 // The part in [min, max] of a backdrop that fills the window [windowMin, windowMax] with its middle.
 void BackdropAt(App& app, const Backdrop& backdrop, ImVec2 min, ImVec2 max, ImVec2 windowMin, ImVec2 windowMax)
@@ -283,13 +284,13 @@ void LibraryScreen::DrawChip(App& app, const Place& place, const StripPlaces& st
     bool isOnTint = isShown == c.Dark;
     ImU32 ink = !isOnTint ? tint : c.Dark ? c.OnAccent : c.Ink;
     FillAt(ImGui::GetWindowDrawList(), min, max, isOnTint ? tint : c.Dark ? c.Ground : c.Ink);
-    float art = Snap(app, app.Px(place.Sizes.Strip - 2 * CHIP_ART_GAP));
+    float art = Snap(app, app.Px(place.Sizes.Strip - 2 * CHIP_ART_GAP + (isShown ? SHOWN_GROWTH : 0)));
     ImVec2 at = Snap(app, ImVec2((min.x + max.x - art) / 2, (min.y + max.y - art) / 2)), end(at.x + art, at.y + art);
     const Frontend::ArtRef* cover = CoverOf(e);
     if (!cover || !FramedCover(app, *cover, at, end, ink, 1))
         GameEmblem(app, Crests, e, at, end, ink);
     if (isFocused || isHovered)
-        BoxAt(app, min, max, {0, ink, isFocused ? 2.f : 1.f, 4});
+        BoxAt(app, min, max, {0, ink, isFocused ? 2.f : 1.f, 1});
 }
 
 void LibraryScreen::DrawStrip(App& app, const Place& place)
@@ -297,7 +298,8 @@ void LibraryScreen::DrawStrip(App& app, const Place& place)
     const TerminalColors& c = app.Terminal();
     ImVec2 min(place.Min.x, place.GamesBottom), max(place.GamesRight, place.StripBottom);
     int count = (int)Visible.size(), shown = ShownIndex(app);
-    StripPlaces strip = MakeStripPlaces(max.x - min.x, count, shown, place.Sizes.IsWide, app.Px(place.Sizes.Strip - CHIP_ART_GAP), app.Px(MAX_CHIP), app.Px(TALL_CHIP));
+    StripPlaces strip = MakeStripPlaces(max.x - min.x, count, shown, place.Sizes.IsWide, app.Px(place.Sizes.Strip - CHIP_ART_GAP), app.Px(MAX_CHIP),
+        app.Px(TALL_CHIP), app.Px(SHOWN_GROWTH));
     FillAt(ImGui::GetWindowDrawList(), min, max, c.Ground);
 
     ImGui::SetCursorScreenPos(min);

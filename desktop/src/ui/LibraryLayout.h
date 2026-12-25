@@ -37,21 +37,20 @@ struct ControlPlan
 // [width] is from the window's edge to the end of the buttons, which take [wantedRow] of it (or all with 0) and at least [margin] off
 ControlPlan PlanControls(float width, float wantedName, float margin, float wantedRow, bool isLow);
 
-// The games' chips in a row, of which the selected one is twice as wide in a wide window.
+// The games' chips in a row, of which the selected one is [Growth] wider.
 struct StripPlaces
 {
-    float Chip = 0;
+    float Chip = 0, Growth = 0;
     int Count = 0, Selected = -1;
-    bool IsDoubled = false;
 
-    float Left(int index) const { return Chip * index + (IsDoubled && Selected >= 0 && index > Selected ? Chip : 0); }
-    float Width(int index) const { return IsDoubled && index == Selected ? 2 * Chip : Chip; }
+    float Left(int index) const { return Chip * index + (Selected >= 0 && index > Selected ? Growth : 0); }
+    float Width(int index) const { return index == Selected ? Chip + Growth : Chip; }
     float Total() const { return Count > 0 ? Left(Count - 1) + Width(Count - 1) : 0; }
     // the first chip in sight at [scroll]; the ones after it are drawn until one starts past the room
     int First(float scroll) const;
 };
-// [width] and [minChip] to [maxChip] in the same unit; a short library's chips fill the width
-StripPlaces MakeStripPlaces(float width, int count, int selected, bool isWide, float minChip, float maxChip, float tallChip);
+// [width] and the chips' sizes in the same unit; a short library's chips fill the width
+StripPlaces MakeStripPlaces(float width, int count, int selected, bool isWide, float minChip, float maxChip, float tallChip, float growth);
 
 // the scroll nearest [scroll] that shows [size] at [offset] whole, with [margin] around it, in [room] of [total]
 float ScrollToWhole(float scroll, float offset, float size, float room, float total, float margin);

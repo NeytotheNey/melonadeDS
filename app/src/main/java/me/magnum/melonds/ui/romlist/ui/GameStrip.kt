@@ -69,10 +69,13 @@ private val MAX_WIDE_CHIP = 96.dp
 private val TALL_CHIP = 66.dp
 private val CHIP_ART_GAP = 8.dp
 
+// How much bigger the selected game's cover is, and its chip wider
+private val SELECTED_GROWTH = 8.dp
+
 /** What a tap and a long press on a game do. */
 internal class GameActions(val onTap: (Rom) -> Unit, val onSettings: (Rom) -> Unit)
 
-/** All games of [page] as chips in a row, of which only those in sight are composed; the one with [selectedKey], which is twice as wide in a wide window, stays in view; the first one starts after [startInset], while others pass under it. */
+/** All games of [page] as chips in a row, of which only those in sight are composed; the one with [selectedKey], which is a bit bigger, stays in view; the first one starts after [startInset], while others pass under it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun GameStrip(
@@ -93,8 +96,8 @@ internal fun GameStrip(
     val line = if (colors.dark) colors.line else colors.ink
     val artSize = sizes.strip - CHIP_ART_GAP * 2
     BoxWithConstraints(modifier.fillMaxWidth().height(sizes.strip).background(colors.ground)) {
-        // A short library fills the strip, with the selected chip counted twice
-        val chip = if (sizes.isWide) ((maxWidth - startInset) / (roms.size + 1)).coerceIn(artSize + CHIP_ART_GAP, MAX_WIDE_CHIP) else TALL_CHIP
+        // A short library fills the strip
+        val chip = if (sizes.isWide) ((maxWidth - startInset - SELECTED_GROWTH) / roms.size.coerceAtLeast(1)).coerceIn(artSize + CHIP_ART_GAP, MAX_WIDE_CHIP) else TALL_CHIP
         val chipPx = with(LocalDensity.current) { chip.toPx() }
         // The neighbors stay in sight, so there is always one to tap
         KeepSelectedInView(listState, page, selectedKey, margin = chipPx.toInt())
@@ -108,6 +111,7 @@ internal fun GameStrip(
                     val romMetadata = metadata.metadataFor(rom)
                     // Only the chips that change recompose
                     val isSelected by remember(key, selectedKey) { derivedStateOf { selectedKey() == key } }
+                    val growth = if (isSelected) SELECTED_GROWTH else 0.dp
                     GameChip(
                         rom = rom,
                         title = romMetadata.displayTitle(rom),
@@ -115,8 +119,8 @@ internal fun GameStrip(
                         isSelected = isSelected,
                         art = art,
                         actions = actions,
-                        artSize = artSize,
-                        modifier = Modifier.width(if (isSelected && sizes.isWide) chip * 2 else chip).fillMaxHeight(),
+                        artSize = artSize + growth,
+                        modifier = Modifier.width(chip + growth).fillMaxHeight(),
                     )
                 }
             }
@@ -145,7 +149,7 @@ private fun GameChip(rom: Rom, title: String, cover: GameCover?, isSelected: Boo
             .focusRequester(rememberReturningFocusRequester(rom))
             .then(focus.modifier)
             .drawBehind { drawRect(if (isTintGround) tint.value else if (colors.dark) colors.ground else colors.ink) }
-            .then(if (focus.showsRing) Modifier.terminalBox(border = ink, borderWidth = 2.dp, borderInset = 4.dp) else Modifier)
+            .then(if (focus.showsRing) Modifier.terminalBox(border = ink, borderWidth = 2.dp, borderInset = 1.dp) else Modifier)
             .combinedClickable(
                 interactionSource = null,
                 indication = null,

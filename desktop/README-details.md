@@ -614,7 +614,7 @@ the ROM folders one of two ways (`rom_list_view_mode`: `grid`, which is the big 
 - **Big picture**: the shown game's cover over a blurred copy of it, or its crest when it has none (`terminal_crests` off: its banner icon,
   or its title's first letters). Its name goes up the left side in big letters and moves down slowly (`SideName.cpp`): outlined in the
   game's color in the dark theme, black in the light one. Another game wipes over it. Under it a strip has a chip for every game; the
-  shown one is twice as wide in a wide window. The last game's blurred cover stays until the next one is read.
+  shown one is a bit bigger. The last game's blurred cover stays until the next one is read.
 - **List**: a row a game with its cover or crest, its title, when it was played, its file name, and a button for its settings.
 
 A window wider than tall has a panel at the right with the game's title, facts and PLAY, and a line under the games with its place, the
