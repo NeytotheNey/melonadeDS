@@ -12,7 +12,7 @@ A fork of the [melonDS Android port](https://github.com/rafaelvcaetano/melonDS-a
 # What this fork adds
 *  Optimizations for OpenGL and Compute (it's probably faster for your device, idk)
 *  Compute for Mali devices (probably)
-*  An experimental Vulkan renderer, picked in Settings > Display > Renderer. It needs Vulkan 1.1 and a driver with everything it uses, and is only listed on devices that can run it. If it fails, the game goes on with OpenGL. Depth effects, sun shadows, adaptive 3D and dynamic resolution don't work with it
+*  Quickly added Vulkan (not finished) because I had a free reset. Use [WatermelonDS](https://github.com/SapphireRhodonite/WatermelonDS) for a stable Vulkan experience
 *  Edge rendering
 *  LUA scripts
 *  Frame interpolation for 30fps games
@@ -22,13 +22,13 @@ A fork of the [melonDS Android port](https://github.com/rafaelvcaetano/melonDS-a
 *  WideMelon, a widened 3D view for wide layouts, and per-game Lua scripts (also EXPAND from PokeDaisy)
 *  Upscaled display capture, so captured screens stay sharp at higher internal resolutions
 *  Smooth gradients, which blends hard color steps before any screen filter
-*  GBA screen colors (off by default), softer colors for GBA games, like the GBA games on Switch Online
-*  GBA games on the top or the bottom screen of a dual-screen handheld, with the other screen free for another app. The pause menu or the Swap screens hotkey moves a running game to the other screen, and an app you pick can change places with it
+*  GBA screen colors, like the GBA games on Switch Online
+*  GBA games on either screen of a dual-screen handheld, with another app on the other one
 *  Precise depth (off by default), which fixes flickering ground shadows and decals
 *  Frame pacing to the display's vsync, with an optional 60 Hz lock
 *  Settings backup and restore, and automatic save backups you can restore from the game's details screen
 *  A performance log and a debug log
-*  Game Boy Advance games (`.gba`, also in zip and 7z) with the [mGBA](https://mgba.io) core by Jeffrey Pfau, under the [Mozilla Public License 2.0](https://www.mozilla.org/en-US/MPL/2.0/). Save states and rewind work as for a DS game; a GBA game's slots are `<rom name>.gba.ml0` to `.ml8`. Cheats, RetroAchievements and Lua scripts work too, with the same hardcore rules; WideMelon is DS-only. A GBA save is `<rom name>.sav`, so a DS and a GBA ROM with the same name in one folder can't start until one of the two files is renamed.
+*  GBA games with the [mGBA](https://mgba.io) core (save states, rewind, cheats, RetroAchievements and Lua scripts work too)
 
 Not supported: local multiplayer and DSi SD cards. Full speed needs a 64 bit device with JIT and thread rendering on; 32 bit devices have no JIT and run poorly.
 

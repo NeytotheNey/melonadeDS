@@ -91,6 +91,10 @@ namespace MelonDSAndroid {
     extern void logDebugFrameState(bool isFastForward, float fps, int64_t lastFrameWorkNs);
     /** Kernel thread ID of the core's 2D render thread, or 0 when threaded 2D is off; emulator thread only. */
     extern pid_t getGpu2DThreadId();
+    /** Kernel thread ID of the core's OpenGL thread, or 0 when the emulator thread draws; emulator thread only. */
+    extern pid_t getGlThreadId();
+    /** The frame's work time from the emulator thread's [workNs], counting the OpenGL thread's (MelonInstance::getFrameWorkNs); emulator thread only. */
+    extern int64_t getFrameWorkNs(int64_t workNs);
 #ifdef MELONADE_DEBUG_TOOLS
     /** Fills in and zeroes the capture readback stats; emulator thread only, after loop(). */
     extern void takeCaptureStats(CaptureStats& stats);

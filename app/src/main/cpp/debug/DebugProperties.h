@@ -14,6 +14,7 @@ namespace DebugProperties
 struct Overrides
 {
     int threaded2d = -1;
+    int glThread = -1;
     int hiresCapture = -1;
     int filter2d = -1;
     int halfCamera = -1;

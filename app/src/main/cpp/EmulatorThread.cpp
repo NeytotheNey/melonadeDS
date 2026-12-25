@@ -512,25 +512,47 @@ static bool parkWhilePaused(FramePacingState& pacing, double& frameLimitError, d
     return true;
 }
 
-/** Reports the frame's work time to the performance hint session, with the core's 2D thread as a helper while it runs. */
-static void updatePerformanceHint(int64_t workNs, pid_t& sessionGpu2DThreadId, bool emulatorThreadPinned)
+/** Gives a new helper thread of the core the emulator thread's cores and priority, or in debug builds the cores of the switch [cpusProperty]. */
+static void placeHelperThread(pid_t threadId, [[maybe_unused]] const char* cpusProperty, [[maybe_unused]] const char* threadName, [[maybe_unused]] bool emulatorThreadPinned)
+{
+    // At a lower priority it would never run on a core where the emulator thread spins for it
+    placeFrameThread(threadId);
+#ifdef MELONADE_DEBUG_TOOLS
+    // A new thread is pinned again, or reset to every CPU without its switch, instead of keeping the cpusemu mask.
+    if (!debugPinThreadToCpus(cpusProperty, threadId, threadName) && emulatorThreadPinned)
+        debugUnpinThread(threadId, threadName);
+#endif
+}
+
+/** The core's threads that do part of each frame's work, by kernel thread ID, 0 while one doesn't run */
+struct HelperThreads
+{
+    pid_t gpu2D = 0;
+    pid_t gl = 0;
+};
+
+/** Reports the frame's work time to the performance hint session, with the core's 2D and OpenGL threads as helpers while they run. */
+static void updatePerformanceHint(int64_t workNs, HelperThreads& sessionThreads, bool emulatorThreadPinned)
 {
     if (performanceHintSession != nullptr)
     {
-        // The 2D thread starts or stops at the start of a frame (when the setting changes), and its ID is known once it runs
-        pid_t gpu2DThreadId = MelonDSAndroid::getGpu2DThreadId();
-        if (gpu2DThreadId != sessionGpu2DThreadId) [[unlikely]]
+        // Each thread starts or stops at the start of a frame (when a setting or a Lua script changes), and its ID is known once it runs
+        HelperThreads threads { MelonDSAndroid::getGpu2DThreadId(), MelonDSAndroid::getGlThreadId() };
+        if (threads.gpu2D != sessionThreads.gpu2D || threads.gl != sessionThreads.gl) [[unlikely]]
         {
-            // At a lower priority it would never run on a core where the emulator thread spins for it
-            if (gpu2DThreadId != 0)
-                placeFrameThread(gpu2DThreadId);
-#ifdef MELONADE_DEBUG_TOOLS
-            // A new 2D thread is pinned again, or reset to every CPU without cpus2d, instead of keeping the cpusemu mask.
-            if (gpu2DThreadId != 0 && !debugPinThreadToCpus("cpus2d", gpu2DThreadId, "GPU2DThread") && emulatorThreadPinned)
-                debugUnpinThread(gpu2DThreadId, "GPU2DThread");
-#endif
-            sessionGpu2DThreadId = gpu2DThreadId;
-            performanceHintSession->setHelperThreads(gpu2DThreadId ? std::vector<pid_t> { gpu2DThreadId } : std::vector<pid_t> {});
+            if (threads.gpu2D != 0 && threads.gpu2D != sessionThreads.gpu2D)
+                placeHelperThread(threads.gpu2D, "cpus2d", "GPU2DThread", emulatorThreadPinned);
+            if (threads.gl != 0 && threads.gl != sessionThreads.gl)
+                placeHelperThread(threads.gl, "cpusgl", "GLThread", emulatorThreadPinned);
+
+            sessionThreads = threads;
+            std::vector<pid_t> threadIds;
+            for (pid_t threadId : { threads.gpu2D, threads.gl })
+            {
+                if (threadId != 0)
+                    threadIds.push_back(threadId);
+            }
+            performanceHintSession->setHelperThreads(threadIds);
         }
 
         performanceHintSession->reportActualWorkDuration(workNs);
@@ -625,8 +647,7 @@ void* emulate(void*)
     MelonDSAndroid::CaptureStats captureStatsSum;
     int captureStatsFrames = 0;
 #endif
-    // The core's 2D render thread does part of each frame's work, so it joins the session while threaded 2D is on
-    pid_t sessionGpu2DThreadId = 0;
+    HelperThreads sessionThreads;
 
     for (;;)
     {
@@ -645,7 +666,9 @@ void* emulate(void*)
         // The audio buffer's high point, before the frame's sleep drains it
         bool isAudioDiagnosticsEnabled = AudioDiagnostics::isEnabled();
         int audioFillAfterFrame = isAudioDiagnosticsEnabled ? MelonDSAndroid::getAudioOutputBufferFill() : 0;
-        updatePerformanceHint(workNs, sessionGpu2DThreadId, emulatorThreadPinned);
+        // The pacer below gets workNs, as a frame whose OpenGL work runs into the next frame doesn't slow the game down
+        int64_t frameWorkNs = MelonDSAndroid::getFrameWorkNs(workNs);
+        updatePerformanceHint(frameWorkNs, sessionThreads, emulatorThreadPinned);
 
 #ifdef MELONADE_DEBUG_TOOLS
         logCaptureStats(captureStatsSum, captureStatsFrames);
@@ -653,8 +676,8 @@ void* emulate(void*)
 
         // Adaptive 3D's auto mode and dynamic resolution only follow frames paced at normal speed
         bool isSteadyFrame = limitFps.load(std::memory_order_relaxed) && !isFastForwardEnabled.load(std::memory_order_relaxed) && !isFirstFrameAfterPause;
-        MelonDSAndroid::updateAdaptive3D(workNs, getTargetFrameDurationNs(), isSteadyFrame);
-        MelonDSAndroid::updateDynamicRes(workNs, getTargetFrameDurationNs(), isSteadyFrame);
+        MelonDSAndroid::updateAdaptive3D(frameWorkNs, getTargetFrameDurationNs(), isSteadyFrame);
+        MelonDSAndroid::updateDynamicRes(frameWorkNs, getTargetFrameDurationNs(), isSteadyFrame);
 
         bool isFpsLimited = false;
         double sleepDuration = paceNextFrame(pacing, workNs, nLines, linesPerFrame, startLeadNs, isClockHeld, frameLimitError, lastTick, isFpsLimited);

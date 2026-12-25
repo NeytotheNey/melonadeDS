@@ -391,7 +391,10 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     if (isOneScreenTestPatternOn) [[unlikely]]
         return runOneScreenTestPatternFrame(presentDueTimeNs);
 #endif
+    if (hasLostGlContext) [[unlikely]]
+        return LINES_PER_FRAME;
 
+    auto frameStart = std::chrono::steady_clock::now();
     u32 requestedView = requestedWideView.load(std::memory_order_relaxed);
     wideViewWidth = (int) (requestedView & 0xFFFF);
     wideViewMargin = (int) (requestedView >> 16);
@@ -400,10 +403,21 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     updateRenderView();
 
     // Cleared first, so a configuration that arrives during updateRenderer() is applied on the next frame
-    if (isRenderConfigurationDirty.exchange(false))
+    bool isRendererUpdateDue = isRenderConfigurationDirty.exchange(false);
+    if (isRendererUpdateDue || hasLuaChangedGlThread())
     {
         auto start = std::chrono::steady_clock::now();
-        updateRenderer();
+        stopGlThread();
+        if (isRendererUpdateDue && !hasLostGlContext)
+            updateRenderer();
+        if (!hasLostGlContext)
+            startGlThread();
+        if (hasLostGlContext) [[unlikely]]
+        {
+            // The app's stop for an internal error, as nothing can be drawn anymore
+            Platform::SignalStop(Platform::StopReason::BadExceptionRegion, nullptr);
+            return LINES_PER_FRAME;
+        }
         // A scale change from dynamic resolution, timed for the DYNRES line
         if (isDynResSwitchPending) [[unlikely]]
         {
@@ -412,6 +426,10 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
             dynResMaxSwitchNs = std::max(dynResMaxSwitchNs, switchNs);
         }
     }
+    // Read once, as it can change on another thread and a frame with depth has to be a synced one
+    bool isDepthWanted = isFrameDepthWanted();
+    if (glThread) [[unlikely]]
+        glThread->SetSync(needsGlThreadSync(isDepthWanted));
     // Runs after updateRenderer() and before SetOutputNeed, because the output cap follows the shadow.
     applyShadow2DMode();
 
@@ -422,7 +440,8 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
 
     updateOutputNeed();
 
-    Frame* renderFrame = beginFrame(getFrameSize());
+    FrameSize frameSize = getFrameSize();
+    postGl([this, frameSize, isDepthWanted]() { renderFrame = beginFrame(frameSize, isDepthWanted); });
 
     [[unlikely]] if (nds->GPU.GetRenderer3D().NeedsShaderCompile())
     {
@@ -440,11 +459,16 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     // The compositor buffer the frame's texture is given to
     int outputBuffer = nds->GPU.FrontBuffer ? 0 : 1;
     if (isRendererAccelerated)
-        setRendererInputs(renderFrame, outputBuffer);
+        postGl([this, outputBuffer]() { setRendererInputs(renderFrame, outputBuffer); });
 
     bool hasLuaFrameRun = false;
     if (luaEngine.isActive() || isLuaInputActive) [[unlikely]]
+    {
+        // A script that starts here shares its drawings and requests with the jobs from now on
+        if (glThread)
+            glThread->SetSync(true);
         hasLuaFrameRun = runLuaFrame();
+    }
 
     // GPU::Comp1x: the compositor only draws a screen at 1x when every surface can show it (the render thread's last word on it)
     nds->GPU.Comp1xFrontend = MelonDSAndroid::areHalvesAt1xSupported();
@@ -466,9 +490,11 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     // Returns at once for a game the field read doesn't know, or one nothing asked about
     gameState.update(nds);
 
-    setFrameOutputLayout(renderFrame, isRendererAccelerated, outputBuffer);
+    // on_frame_end() also draws Lua drawings; a stopping script's drawings are left out so the overlay empties.
+    if (hasLuaFrameRun) [[unlikely]]
+        luaEngine.endFrame();
 
-    bool isSleeping = pushFrame(renderFrame, hasLuaFrameRun, presentDueTimeNs);
+    bool isSleeping = endFrame(isRendererAccelerated, outputBuffer, presentDueTimeNs, frameStart);
 
     if (ndsSave)
         ndsSave->CheckFlush();
@@ -480,12 +506,12 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
         firmwareSave->CheckFlush();
 
     frame++;
-    // The last capture's screenshot, once the GPU has it
-    if (screenshotRenderer->isScreenshotReadbackPending()) [[unlikely]]
+    // The last capture's screenshot, once the GPU has it; with the OpenGL thread the next capture or a pause fetches it, as asking waits for the jobs
+    if (!glThread && screenshotRenderer->isScreenshotReadbackPending()) [[unlikely]]
         finishRewindScreenshot(false);
     rewindManager.PrepareNextRewindSaveState();
 
-    captureFrame(renderFrame, isSleeping, isRendererAccelerated);
+    captureFrame(isSleeping, isRendererAccelerated);
 
     return nLines;
 }
@@ -576,10 +602,14 @@ MelonInstance::FrameSize MelonInstance::getFrameSize()
     return FrameSize { screenWidth, frameHeight, topScreenWidth, topScreenMargin, topScreenGuard };
 }
 
-Frame* MelonInstance::beginFrame(const FrameSize& frameSize)
+bool MelonInstance::isFrameDepthWanted()
 {
     // Depth effects need the top half's depth, which only OpenGL provides; script requests lag one frame.
-    bool isDepthWanted = currentRenderer == Renderer::OpenGl && (isFrontendDepthWanted.load(std::memory_order_relaxed) || luaEngine.wantsDepth());
+    return currentRenderer == Renderer::OpenGl && (isFrontendDepthWanted.load(std::memory_order_relaxed) || luaEngine.wantsDepth());
+}
+
+Frame* MelonInstance::beginFrame(const FrameSize& frameSize, bool isDepthWanted)
+{
     // The top half's rows of the frame's (192 + 2 * margin + 2 + 192) * scale
     int depthRows = isDepthWanted ? frameSize.height / (386 + 2 * frameSize.topScreenMargin) * (192 + 2 * frameSize.topScreenMargin) : 0;
     Frame* renderFrame = frameQueue.beginRenderFrame(frameSize.width, frameSize.height, depthRows);
@@ -655,12 +685,31 @@ void MelonInstance::setFrameOutputLayout(Frame* renderFrame, bool isRendererAcce
     }
 }
 
-bool MelonInstance::pushFrame(Frame* renderFrame, bool hasLuaFrameRun, int64_t presentDueTimeNs)
+bool MelonInstance::endFrame(bool isRendererAccelerated, int outputBuffer, int64_t presentDueTimeNs, std::chrono::steady_clock::time_point frameStart)
 {
-    // on_frame_end() also draws Lua drawings; a stopping script's drawings are left out so the overlay empties.
-    if (hasLuaFrameRun) [[unlikely]]
-        luaEngine.endFrame();
+    bool isSleeping = nds->CPUStop & CPUStop_Sleep;
+    sleeping.store(isSleeping, std::memory_order_relaxed);
+    if (!glThread) [[likely]]
+    {
+        setFrameOutputLayout(renderFrame, isRendererAccelerated, outputBuffer);
+        pushFrame(renderFrame, isSleeping, presentDueTimeNs);
+        return isSleeping;
+    }
 
+    // At most one frame waits to be pushed, so the presenter knows its due time
+    glThread->WaitFor(GLThread::Reason_Frontend, glFrameEndTicket);
+    frameQueue.announceFrame(presentDueTimeNs);
+    glFrameEndTicket = glThread->PostFrameEnd([this, isRendererAccelerated, outputBuffer, isSleeping, presentDueTimeNs, frameStart]()
+    {
+        setFrameOutputLayout(renderFrame, isRendererAccelerated, outputBuffer);
+        pushFrame(renderFrame, isSleeping, presentDueTimeNs);
+        glFrameWorkNs.store(std::chrono::nanoseconds(std::chrono::steady_clock::now() - frameStart).count(), std::memory_order_relaxed);
+    });
+    return isSleeping;
+}
+
+void MelonInstance::pushFrame(Frame* renderFrame, bool isSleeping, int64_t presentDueTimeNs)
+{
     // Lua drawings, before the fence so they're presented with this frame.
     const LuaOverlay& luaOverlay = luaEngine.getOverlay();
     if (luaOverlay.hasDrawings() || renderFrame->overlayTexture) [[unlikely]]
@@ -672,8 +721,6 @@ bool MelonInstance::pushFrame(Frame* renderFrame, bool hasLuaFrameRun, int64_t p
         frameQueue.updateOverlay(renderFrame, luaOverlay.getPixels(), LuaOverlay::kWidth, LuaOverlay::kHeight, overlayRows);
     }
 
-    bool isSleeping = nds->CPUStop & CPUStop_Sleep;
-    sleeping.store(isSleeping, std::memory_order_relaxed);
     if (!isSleeping) [[likely]]
     {
         frameQueue.finishRenderFrame(renderFrame, presentDueTimeNs);
@@ -682,14 +729,90 @@ bool MelonInstance::pushFrame(Frame* renderFrame, bool hasLuaFrameRun, int64_t p
     {
         frameQueue.discardRenderedFrame(renderFrame);
     }
-    return isSleeping;
 }
 
-void MelonInstance::captureFrame(Frame* renderFrame, bool isSleeping, bool isRendererAccelerated)
+void MelonInstance::takeGlContextBack()
+{
+    hasLostGlContext = !frontendContext.acquireGlContext();
+    if (hasLostGlContext)
+        LOG_ERROR(LOG_TAG_DEBUG, "The emulator thread couldn't take the OpenGL context back");
+}
+
+void MelonInstance::startGlThread()
+{
+    // The desktop keeps its context
+    if (!frontendContext.acquireGlContext)
+        return;
+
+    // On by default on the Shield TV only, as phones didn't gain from it
+    const char* gpuName = (const char*) glGetString(GL_RENDERER);
+    bool isWanted = gpuName && strstr(gpuName, "Tegra");
+#ifdef MELONADE_DEBUG_OVERRIDES
+    if (debugOverrides.glThread >= 0)
+        isWanted = debugOverrides.glThread == 1;
+#endif
+    // Adaptive 3D decides in the render what the emulator thread asks about in the same frame
+    const char* unsupported = currentRenderer != Renderer::OpenGl ? "the renderer isn't OpenGL"
+        : !isWanted ? "it's off"
+        : adaptive3DMode != 0 ? "adaptive 3D is on" : nullptr;
+    // A script's frames wait for each job, which is slower than direct calls
+    isGlThreadOffForLua = !unsupported && luaEngine.isAnyScriptRunning();
+    if (isGlThreadOffForLua)
+        unsupported = "a Lua script is active";
+    if (!unsupported)
+    {
+        frontendContext.releaseGlContext();
+        glThread = std::make_unique<GLThread>(frontendContext.acquireGlContext, frontendContext.releaseGlContext);
+        if (!glThread->Start())
+        {
+            glThread = nullptr;
+            takeGlContextBack();
+            unsupported = "it didn't start";
+        }
+    }
+    if (unsupported)
+    {
+        LOG_INFO(LOG_TAG_DEBUG, "GLTHREAD inactive: %s", unsupported);
+        return;
+    }
+    glFrameEndTicket = 0;
+    glFrameWorkNs = 0;
+    nds->GPU.SetGLThread(glThread.get());
+    LOG_INFO(LOG_TAG_DEBUG, "GLTHREAD active");
+}
+
+void MelonInstance::stopGlThread()
+{
+    if (!glThread) [[likely]]
+        return;
+    glThread->Stop();
+    takeGlContextBack();
+    nds->GPU.SetGLThread(nullptr);
+    glThread = nullptr;
+}
+
+bool MelonInstance::hasLuaChangedGlThread() const
+{
+    return luaEngine.isAnyScriptRunning() ? glThread != nullptr : isGlThreadOffForLua;
+}
+
+bool MelonInstance::needsGlThreadSync(bool isDepthWanted)
+{
+    // CapReads: the core's capture read log, which both threads count in
+    return luaEngine.isActive() || isLuaInputActive || luaEngine.getOverlay().hasDrawings() || isDepthWanted
+        || luaEngine.sunShadows().On || frontendSun.On
+        || !luaEngine.hiddenTextures().empty() || !frontendHiddenTextures.empty() || !luaEngine.lightTextures().empty() || !frontendLightTextures.empty()
+        || !luaEngine.uiTextures().empty() || !frontendUiTextures.empty() || !luaEngine.focusTextures().empty() || !frontendFocusTextures.empty()
+        || nds->GPU.CapReads;
+}
+
+void MelonInstance::captureFrame(bool isSleeping, bool isRendererAccelerated)
 {
     const LuaOverlay& luaOverlay = luaEngine.getOverlay();
     bool needsRewindCapture = rewindManager.ShouldCaptureState(frame);
     bool needsScreenshot = screenshotRenderer->isScreenshotPending();
+    if (glThread && (needsRewindCapture || needsScreenshot)) [[unlikely]]
+        glThread->Wait(GLThread::Reason_Frontend);
     // A screenshot taken mid-frame while a hidden half was skipped waits one frame (once, never in DS sleep) so both halves get drawn.
     if (needsScreenshot && !isSleeping && isRendererAccelerated && (renderFrame->drawnHalves & 3) != 3 && !screenshotDeferredForFullFrame)
     {
@@ -713,10 +836,13 @@ void MelonInstance::captureFrame(Frame* renderFrame, bool isSleeping, bool isRen
             finishRewindScreenshot(true);
 
         // A rewind capture doesn't wait for the GPU, but a player's screenshot does.
-        if (needsScreenshot)
-            screenshotRenderer->renderScreenshot(&nds->GPU, currentRenderer, renderFrame, screenshotOverlay);
-        else
-            screenshotRenderer->startScreenshotReadback(&nds->GPU, currentRenderer, renderFrame, screenshotOverlay);
+        runGl(GLThread::Reason_Frontend, [&]()
+        {
+            if (needsScreenshot)
+                screenshotRenderer->renderScreenshot(&nds->GPU, currentRenderer, renderFrame, screenshotOverlay);
+            else
+                screenshotRenderer->startScreenshotReadback(&nds->GPU, currentRenderer, renderFrame, screenshotOverlay);
+        });
     }
 
     auto nextRewindState = needsRewindCapture ? rewindManager.GetNextRewindSaveState(frame) : nullptr;
@@ -785,6 +911,8 @@ u32 MelonInstance::runOneScreenTestPatternFrame(int64_t presentDueTimeNs)
 
 void MelonInstance::stop()
 {
+    // First, as queued jobs read the scripts' requests and drawings
+    stopGlThread();
     luaEngine.stop();
 
     // Keep the manager until the instance is destroyed, because other threads use it under presentationMutex.
@@ -988,6 +1116,11 @@ pid_t MelonInstance::getGpu2DThreadId()
 {
     Platform::Thread* thread = nds->GPU.Get2DThread();
     return thread ? Platform::GetThreadTid(thread) : 0;
+}
+
+pid_t MelonInstance::getGlThreadId()
+{
+    return glThread ? Platform::GetThreadTid(glThread->GetThread()) : 0;
 }
 
 #ifdef MELONADE_DEBUG_TOOLS
