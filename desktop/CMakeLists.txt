@@ -17,6 +17,11 @@ if (NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Choose the type of build." FORCE)
 endif()
 
+# no path of the PC that builds it in the binary: __FILE__ and debug info start at the repo's root (gcc on Windows takes / and \ as equal)
+get_filename_component(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX,ASM>:-ffile-prefix-map=${REPO_ROOT}=.>"
+    "$<$<COMPILE_LANGUAGE:C,CXX,ASM>:-ffile-prefix-map=${CMAKE_BINARY_DIR}=./build>")
+
 set(CORE_LIB "${CMAKE_CURRENT_SOURCE_DIR}/../melonDS-android-lib")
 set(GL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/gl")
 

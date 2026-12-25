@@ -7,9 +7,10 @@ This file is the quick reference. Long notes (how the code does it, exact rules,
 
 ## Building
 
-Needs MSYS2 with the MinGW-w64 toolchain and SDL2, plus CMake and Ninja:
+Needs MSYS2 with the MinGW-w64 toolchain and SDL2, plus CMake and Ninja. MSYS2 now installs sdl2-compat as SDL2, which needs `SDL3.dll` too, so take the last SDL2 package from its mirror:
 
-    pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-SDL2
+    pacman -S mingw-w64-x86_64-gcc
+    pacman -U https://mirror.msys2.org/mingw/mingw64/mingw-w64-x86_64-SDL2-2.32.10-1-any.pkg.tar.zst
 
 Then, from Git Bash or an MSYS2 shell:
 
@@ -18,7 +19,8 @@ Then, from Git Bash or an MSYS2 shell:
 | Output | What it holds |
 |---|---|
 | `build-desktop/melonade-desktop.exe` | The exe, with `SDL2.dll` and `gamecontrollerdb.txt` next to it. `BUILD_DIR=dir` builds elsewhere. |
-| `build-desktop/release/melonadeDS-<version>/` | A ready-to-zip folder: the exe, `SDL2.dll`, `gamecontrollerdb.txt` and `licenses/`. |
+| `build-desktop/release/melonadeDS/` | The download's folder: the exe, `SDL2.dll`, `gamecontrollerdb.txt`, `licenses/` and `portable.txt`, which keeps the [profile](#settings) in it. Each build deletes and remakes it. |
+| `build-desktop/release/melonadeDS-<version>-windows-x64.zip` | That folder as a zip. Unzipped over an older one, it keeps the settings and library there. |
 
 The exe is a GUI program (no console window). The fonts, the icon, the version info, the shaders and the built-in backgrounds are inside it. It needs only system DLLs and `SDL2.dll`. [more](README-details.md#building)
 

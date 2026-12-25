@@ -28,8 +28,10 @@ The one exception is a start [from Steam](#the-context-under-steam) in a desktop
 
 `desktop/build.sh`
 which leaves `build-desktop/melonade-desktop.exe` with `SDL2.dll` and `gamecontrollerdb.txt` next to it
-(`BUILD_DIR=dir` builds elsewhere, for example while that exe is running), and a ready-to-zip folder in
-`build-desktop/release/melonadeDS-<version>/`: the exe, `SDL2.dll`, `gamecontrollerdb.txt` and `licenses/`. The exe is
+(`BUILD_DIR=dir` builds elsewhere, for example while that exe is running), and the download in
+`build-desktop/release/`: the folder `melonadeDS/` with the exe (stripped of its symbols), `SDL2.dll`, `gamecontrollerdb.txt`,
+`licenses/` and `portable.txt`, and `melonadeDS-<version>-windows-x64.zip`, which holds that folder. The folder is deleted and made
+new each time, and the script stops when the exe has the repo's or the home folder's path in it. The exe is
 a GUI program (no console window); the fonts, the icon and the version info are inside it (`src/resources.rc`; the
 version is the app's `versionName` from `buildSrc/src/main/kotlin/AppConfig.kt`, the icon `src/app.ico`, made from the
 app's launcher icon by `tools/desktop-icon/make_icon.py`), and so are the app's shaders ([Screen filters](README.md#screen-filters)) and its
@@ -1360,7 +1362,7 @@ and vertically, swap places with the other screen, remove this screen (the menu 
 
 **The menu** (the app's): Properties (the name on the on-screen keyboard, and the orientation and buttons' opacity the phone uses),
 Background (the app's built-ins and the user's from `backgrounds.json`, None, the six modes, and Add an image file, which goes into
-`backgrounds.json` with its path; that's the file dialog, after the frame, so it needs a mouse or keyboard except in
+`backgrounds.json` with its path, relative for an image in the profile folder; that's the file dialog, after the frame, so it needs a mouse or keyboard except in
 [Game Mode](#steamos-game-mode), and isn't offered in a hidden run), Snap to grid and Grid size, Add the top or bottom screen when one was removed, Undo, Edit the other
 window (detached), Revert changes (to the layout as saved last), Reset to default (no variants of its own; detached, no detached pair),
 Save, Save and exit, Exit without saving (asked when there are unsaved changes). A layout without a name asks for one before it's saved,
