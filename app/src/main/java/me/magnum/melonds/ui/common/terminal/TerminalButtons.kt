@@ -147,7 +147,7 @@ fun ResumeButton(
     }
 }
 
-/** The button that starts a game, with one cut corner, in the accent color: a frame in the dark theme, black with letters in the accent in the light one. */
+/** The button that starts a game, with one cut corner, filled: with the accent color in the dark theme, black with letters in the accent in the light one. */
 @Composable
 fun PlayButton(
     text: String,
@@ -165,8 +165,7 @@ fun PlayButton(
     val look = when {
         pressed && colors.dark -> ControlLook(colors.ink, colors.ink, colors.onAccent)
         pressed -> ControlLook(colors.ground, colors.ink, colors.ink)
-        focused -> ControlLook(colors.accent, colors.accent, colors.onAccent)
-        colors.dark -> ControlLook(colors.ground, colors.accent, colors.accent)
+        focused || colors.dark -> ControlLook(colors.accent, colors.accent, colors.onAccent)
         else -> ControlLook(colors.ink, colors.ink, colors.accent)
     }
     Box(
