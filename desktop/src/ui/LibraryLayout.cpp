@@ -65,9 +65,9 @@ int StripPlaces::First(float scroll) const
     return index;
 }
 
-StripPlaces MakeStripPlaces(float width, int count, int selected, bool isWide, float minChip, float maxChip, float tallChip)
+StripPlaces MakeStripPlaces(float width, int count, int selected, bool isWide, float minChip, float maxChip, float tallChip, float growth)
 {
-    return {isWide ? std::clamp(width / (count + 1), minChip, maxChip) : tallChip, count, selected, isWide};
+    return {isWide ? std::clamp((width - growth) / std::max(count, 1), minChip, maxChip) : tallChip, growth, count, selected};
 }
 
 float ScrollToWhole(float scroll, float offset, float size, float room, float total, float margin)

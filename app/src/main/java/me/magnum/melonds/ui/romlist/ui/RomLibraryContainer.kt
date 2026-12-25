@@ -156,7 +156,7 @@ internal fun KeepAtTop(resultsKey: Any?, items: Any, isAtTop: () -> Boolean, sho
     }
 }
 
-/** Scrolls to the selected game when that or its place changes, and to the game that is to take the focus, whose tile has to be there first; [margin] px around it stay in view too. */
+/** Scrolls to the selected game when that, its place or the [margin] changes, and to the game that is to take the focus, whose tile has to be there first; the [margin] px around it stay in view too. */
 @Composable
 internal fun KeepSelectedInView(listState: LazyListState, page: LibraryPage, selectedKey: () -> String?, margin: Int = 0) {
     val animates = rememberTerminalMotion().wipes
@@ -166,7 +166,7 @@ internal fun KeepSelectedInView(listState: LazyListState, page: LibraryPage, sel
         snapshotFlow(selectedKey).collectLatest { key ->
             val index = key?.let(page::indexOf) ?: -1
             if (index >= 0) {
-                scrollToNewPlace("$index $key", lastPlace) { listState.bringWhole(index, margin, animates) }
+                scrollToNewPlace("$index $key $margin", lastPlace) { listState.bringWhole(index, margin, animates) }
             }
         }
     }

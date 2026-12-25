@@ -51,25 +51,26 @@ TEST(LibraryLayout, theNameMakesRoomForTheButtons)
     CHECK_NEAR(0.f, PlanControls(-8, 0, 20, 330, false).Row, 0.f);
 }
 
-TEST(LibraryLayout, aWideStripsShownChipCountsTwice)
+TEST(LibraryLayout, aStripsShownChipIsWider)
 {
-    StripPlaces few = MakeStripPlaces(900, 9, 2, true, 56, 96, 66);
+    StripPlaces few = MakeStripPlaces(908, 10, 2, true, 56, 96, 66, 8);
     CHECK_NEAR(90.f, few.Chip, 0.f);
-    CHECK_NEAR(900.f, few.Total(), 0.01f);
+    CHECK_NEAR(908.f, few.Total(), 0.01f);
     CHECK_NEAR(180.f, few.Left(2), 0.f);
-    CHECK_NEAR(180.f, few.Width(2), 0.f);
-    CHECK_NEAR(360.f, few.Left(3), 0.f);
-    CHECK_NEAR(56.f, MakeStripPlaces(900, 5000, 0, true, 56, 96, 66).Chip, 0.f);
-    CHECK_NEAR(96.f, MakeStripPlaces(900, 1, 0, true, 56, 96, 66).Chip, 0.f);
-    StripPlaces tall = MakeStripPlaces(480, 5000, 7, false, 56, 96, 66);
-    CHECK_NEAR(66.f, tall.Width(7), 0.f);
-    CHECK_NEAR(8 * 66.f, tall.Left(8), 0.f);
+    CHECK_NEAR(98.f, few.Width(2), 0.f);
+    CHECK_NEAR(278.f, few.Left(3), 0.f);
+    CHECK_NEAR(90.f, few.Width(3), 0.f);
+    CHECK_NEAR(56.f, MakeStripPlaces(900, 5000, 0, true, 56, 96, 66, 8).Chip, 0.f);
+    CHECK_NEAR(96.f, MakeStripPlaces(900, 1, 0, true, 56, 96, 66, 8).Chip, 0.f);
+    StripPlaces tall = MakeStripPlaces(480, 5000, 7, false, 56, 96, 66, 8);
+    CHECK_NEAR(74.f, tall.Width(7), 0.f);
+    CHECK_NEAR(8 * 66.f + 8, tall.Left(8), 0.f);
 }
 
 TEST(LibraryLayout, aStripStartsAtTheFirstChipInSight)
 {
-    StripPlaces strip = MakeStripPlaces(560, 5000, 3, true, 56, 96, 66);
-    for (float scroll : {0.f, 55.f, 56.f, 170.f, 279.f, 280.f, 100000.f})
+    StripPlaces strip = MakeStripPlaces(560, 5000, 3, true, 56, 96, 66, 8);
+    for (float scroll : {0.f, 55.f, 56.f, 170.f, 231.f, 232.f, 100000.f})
     {
         int first = strip.First(scroll);
         CHECK(strip.Left(first) + strip.Width(first) > scroll);
