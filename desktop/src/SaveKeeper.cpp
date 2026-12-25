@@ -1,5 +1,9 @@
 #include "SaveKeeper.h"
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #include <cstdio>
 #include <thread>
 #include <utility>
@@ -23,9 +27,17 @@ int64_t SteadyMs()
 // to see that the core wrote its file, without reading it each time
 std::pair<uint64_t, int64_t> StampOf(const fs::path& file)
 {
+#ifdef _WIN32
+    // (libstdc++'s last_write_time only has whole seconds there)
+    WIN32_FILE_ATTRIBUTE_DATA data {};
+    if (!GetFileAttributesExW(file.c_str(), GetFileExInfoStandard, &data))
+        return {};
+    return {((uint64_t)data.nFileSizeHigh << 32) | data.nFileSizeLow, ((int64_t)data.ftLastWriteTime.dwHighDateTime << 32) | data.ftLastWriteTime.dwLowDateTime};
+#else
     std::error_code error;
     auto time = fs::last_write_time(file, error);
     return {SaveFiles::SizeOf(file).value_or(0), error ? 0 : (int64_t)time.time_since_epoch().count()};
+#endif
 }
 
 }

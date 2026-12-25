@@ -44,10 +44,10 @@ struct WorkTree : SaveTree
     std::shared_ptr<WorkingSave> Make(const std::string& data)
     {
         WorkingState state;
-        state.Rom = Rom.native();
+        state.Rom = PathToUtf8(Rom);
         state.RomSize = 3;
         state.RomTime = SaveFiles::TimeOf(Rom);
-        state.Target = {InFolder.native(), PlaceInFileSystem(Saves)};
+        state.Target = {PathToUtf8(InFolder), PlaceInFileSystem(Saves)};
         state.Base = ContentOf(data);
         std::shared_ptr<WorkingSave> save = WorkingSave::Create(Profile, state, data);
         if (save)
@@ -75,8 +75,10 @@ struct WorkTree : SaveTree
         query.ProfileDir = Profile;
         query.Settings.IsBesideRom = false;
         query.Settings.Folder = {Saves, PlaceInFileSystem(fs::exists(Saves) ? Saves : Root / "away")};
+#ifndef _WIN32
         if (!fs::exists(Saves))
             query.Settings.Folder.Place = PlaceInFileSystem(Root) + "/saves";
+#endif
         query.Own = own;
         return PrepareStart(query, {}, answer, {backsUp, 10}, Probe);
     }
@@ -133,15 +135,26 @@ TEST(WorkingSave, withoutRoomInTheProfileTheCoresOwnFileIsKept)
         }
         // nothing can be made in the folder, but the core's file can be written over
         SaveTree::Write(save->PlayFile(), NEW);
-        tree.Lock(save->Folder(), fs::perms::owner_read | fs::perms::owner_exec);
-        CHECK(save->Take() == WorkingSave::Taken::New && save->Waiting() && *save->Waiting() == NEW);
         fs::path folder = save->Folder();
+#ifdef _WIN32
+        // (folders have no permissions there: something is in the way of the temporary files)
+        for (const char* name : {"waiting.data.tmp", "state.json.tmp"})
+            fs::create_directory(folder / name);
+#else
+        tree.Lock(folder, fs::perms::owner_read | fs::perms::owner_exec);
+#endif
+        CHECK(save->Take() == WorkingSave::Taken::New && save->Waiting() && *save->Waiting() == NEW);
         save.reset();
         // a next start that has no room either loses nothing
         save = WorkingSave::Open(folder);
         CHECK(save && save->Waiting() && *save->Waiting() == NEW && Text(save->PlayFile()) == NEW);
         save.reset();
+#ifdef _WIN32
+        for (const char* name : {"waiting.data.tmp", "state.json.tmp"})
+            fs::remove(folder / name);
+#else
         fs::permissions(folder, fs::perms::owner_all);
+#endif
         (void)tree.Start();
         CHECK(Text(tree.InFolder) == NEW && tree.BackedUp() == std::vector {OLD});
     }
@@ -187,7 +200,12 @@ TEST(WorkingSave, withoutARightToReplaceItIsWrittenInPlace)
     std::shared_ptr<WorkingSave> save = tree.Make(OLD);
     SaveTree::Write(save->PlayFile(), NEW);
     (void)save->Take();
+#ifdef _WIN32
+    // another program has it open, which stops a replace there but no write
+    HeldFile held(tree.InFolder, FILE_SHARE_READ | FILE_SHARE_WRITE);
+#else
     tree.Lock(tree.Saves, fs::perms::owner_read | fs::perms::owner_exec);
+#endif
     // first its content is kept in the profile
     Delivery delivery = Deliver(DeliveryOf(*save, 10));
     CHECK(delivery.What == Result::InPlace && delivery.There == OLD && Text(tree.InFolder) == OLD);
@@ -208,6 +226,28 @@ TEST(WorkingSave, withoutARightToReplaceItIsWrittenInPlace)
     CHECK(save && BringBack(*save, false, 10) == Result::Done && Text(tree.InFolder) == NEW && !save->HasAnything());
     CHECK(IsMissing(save->Folder() / "replaced.data"));
 }
+
+#ifdef _WIN32
+TEST(WorkingSave, aSaveThatAnotherProgramKeepsShutWaitsAndThenGetsThere)
+{
+    WorkTree tree;
+    std::shared_ptr<WorkingSave> save = tree.Make(OLD);
+    SaveTree::Write(save->PlayFile(), NEW);
+    (void)save->Take();
+    {
+        HeldFile held(tree.InFolder, 0);
+        CHECK(BringBack(*save, false, 10) == Result::Failed && save->Waiting());
+    }
+    CHECK(Text(tree.InFolder) == OLD);
+    {
+        // it can be read, but neither replaced nor written
+        HeldFile held(tree.InFolder, FILE_SHARE_READ);
+        CHECK(BringBack(*save, false, 10) == Result::Failed && save->Waiting());
+        CHECK(Text(tree.InFolder) == OLD);
+    }
+    CHECK(BringBack(*save, false, 10) == Result::Done && Text(tree.InFolder) == NEW && !save->HasAnything());
+}
+#endif
 
 TEST(WorkingSave, aSaveThatSomethingElseChangedIsNeverReplacedUnasked)
 {
@@ -234,14 +274,19 @@ TEST(WorkingSave, permissionsAndLinksStay)
 {
     WorkTree tree;
     fs::rename(tree.InFolder, tree.Root / "real.sav");
-    fs::create_symlink(tree.Root / "real.sav", tree.InFolder);
+    if (!MakeLink(tree.Root / "real.sav", tree.InFolder))
+        return;
+#ifndef _WIN32
     fs::permissions(tree.Root / "real.sav", fs::perms::owner_read | fs::perms::owner_write);
+#endif
     std::shared_ptr<WorkingSave> save = tree.Make(OLD);
     SaveTree::Write(save->PlayFile(), NEW);
     (void)save->Take();
     CHECK(BringBack(*save, false, 10) == Result::Done);
-    CHECK(fs::is_symlink(tree.InFolder) && Text(tree.Root / "real.sav") == NEW);
+    CHECK(IsLink(tree.InFolder) && Text(tree.Root / "real.sav") == NEW);
+#ifndef _WIN32
     CHECK(fs::status(tree.Root / "real.sav").permissions() == (fs::perms::owner_read | fs::perms::owner_write));
+#endif
 }
 
 TEST(WorkingSave, oneRunOfTheAppHasIt)
@@ -267,7 +312,7 @@ TEST(SaveStart, aSaveWaitsForItsFolderAndIsAskedAboutMeanwhile)
     SaveTree::Write(save->PlayFile(), NEW);
     (void)save->Take();
     save.reset();
-    fs::rename(tree.Saves, tree.Root / "away");
+    tree.Move(tree.Saves, tree.Root / "away");
     StartFiles start = tree.Start(std::nullopt, own);
     CHECK(start.Plan.Save.What == SaveDecision::Kind::Ask && start.Plan.Save.Reason == AskReason::Waiting && !start.Working);
     // played on with it, it goes on waiting
@@ -275,7 +320,7 @@ TEST(SaveStart, aSaveWaitsForItsFolderAndIsAskedAboutMeanwhile)
     CHECK(start.Working && start.HasData && Text(start.Working->PlayFile()) == NEW && !fs::exists(tree.Saves));
     start = {};
     // the drive is back: it's put there without a question, and the record knows
-    fs::rename(tree.Root / "away", tree.Saves);
+    tree.Move(tree.Root / "away", tree.Saves);
     start = tree.Start(std::nullopt, own);
     CHECK(start.Plan.Save.What == SaveDecision::Kind::Use && Text(tree.InFolder) == NEW && tree.BackedUp() == std::vector {OLD});
     CHECK(start.BroughtBack.size() == 1 && !start.Notices.empty());
@@ -352,6 +397,24 @@ TEST(SaveStart, onlyItsOwnGameSeesAWaitingSave)
     CHECK(Text(tree.InFolder) == NEW);
 }
 
+#ifdef _WIN32
+TEST(SaveStart, theRomWithOtherCapitalsHasItsWaitingSave)
+{
+    WorkTree tree;
+    std::shared_ptr<WorkingSave> save = tree.Make(OLD);
+    SaveTree::Write(save->PlayFile(), NEW);
+    (void)save->Take();
+    save.reset();
+    SaveQuery query;
+    query.Rom = tree.Root / "ROMS" / "game.NDS";
+    query.ProfileDir = tree.Profile;
+    query.Settings.IsBesideRom = false;
+    query.Settings.Folder = {tree.Root / "SAVES", ""};
+    StartFiles start = PrepareStart(query, {}, std::nullopt, {false, 10}, tree.Probe);
+    CHECK(start.Working && Text(start.Working->PlayFile()) == NEW && Text(tree.InFolder) == NEW);
+}
+#endif
+
 TEST(SaveStart, untouchedSettingsMakeNothing)
 {
     WorkTree tree;
@@ -418,13 +481,13 @@ TEST(SaveKeeper, aDriveThatReturnsWithAnotherSaveIsNotWrittenOver)
     {
         WorkTree tree;
         KeeperRun run(tree);
-        fs::rename(tree.Saves, tree.Root / "away");
+        tree.Move(tree.Saves, tree.Root / "away");
         CHECK(run.Until([&] { return run.Keeper.State() == Trouble::Away; }));
         SaveTree::Write(run.Save->PlayFile(), NEW);
         CHECK(run.Until([&] { return run.Save->Waiting() != nullptr; }) && !fs::exists(tree.Saves));
         if (isChanged)
             SaveTree::Write(tree.Root / "away" / "Game.sav", OTHER);
-        fs::rename(tree.Root / "away", tree.Saves);
+        tree.Move(tree.Root / "away", tree.Saves);
         CHECK(run.Until([&] { return run.Keeper.State() == (isChanged ? Trouble::Changed : Trouble::None); }));
         CHECK(Text(tree.InFolder) == (isChanged ? OTHER : NEW));
         if (!isChanged)
@@ -444,7 +507,7 @@ TEST(SaveKeeper, aFolderThatHangsHoldsNothingUp)
     KeeperRun run(tree);
     std::promise<void> release;
     std::shared_future<void> released = release.get_future().share();
-    CHECK(run.Until([&] { return tree.Probe.Start({tree.Saves.native(), [released]() -> std::any { released.wait(); return 1; }}).has_value(); }));
+    CHECK(run.Until([&] { return tree.Probe.Start({PathToUtf8(tree.Saves), [released]() -> std::any { released.wait(); return 1; }}).has_value(); }));
     SaveTree::Write(run.Save->PlayFile(), NEW);
     CHECK(run.Until([&] { return run.Save->Waiting() != nullptr; }));
     run.Now += SaveKeeper::SILENCE_MS;

@@ -4,6 +4,7 @@
 #include <fcntl.h>
 #include <io.h>
 #include <sys/stat.h>
+#include <windows.h>
 #else
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -229,8 +230,21 @@ bool IsSameFolder(const SaveFolder& a, const SaveFolder& b)
             path.pop_back();
         return path;
     };
+#ifdef _WIN32
+    return IsSamePath(text(a), text(b));
+#else
     return text(a) == text(b) && (a.Place == b.Place || a.Place.empty() || b.Place.empty());
+#endif
 }
+
+#ifdef _WIN32
+bool IsSamePath(std::string_view a, std::string_view b)
+{
+    // (as Windows compares names: by code unit, without its rules for a language)
+    const std::wstring first = PathFromUtf8(std::string(a)).make_preferred().native(), second = PathFromUtf8(std::string(b)).make_preferred().native();
+    return CompareStringOrdinal(first.data(), (int)first.size(), second.data(), (int)second.size(), TRUE) == CSTR_EQUAL;
+}
+#endif
 
 bool IsThere(const SaveFolder& folder)
 {

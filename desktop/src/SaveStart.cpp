@@ -32,10 +32,15 @@ Open OpenWaiting(const SaveQuery& query, std::vector<std::string>& notices)
     for (const fs::path& folder : WorkingSave::FoldersIn(query.ProfileDir))
     {
         std::optional<WorkingState> state = WorkingSave::StateIn(folder);
-        const bool isMoved = state && state->Rom != rom && SharesSaveName(state->Rom, rom) && state->RomSize > 0
+#ifdef _WIN32
+        const bool isOwn = state && IsSamePath(state->Rom, rom);
+#else
+        const bool isOwn = state && state->Rom == rom;
+#endif
+        const bool isMoved = state && !isOwn && SharesSaveName(state->Rom, rom) && state->RomSize > 0
             && SaveFiles::SizeOf(query.Rom) == state->RomSize && SaveFiles::TimeOf(query.Rom) == state->RomTime
             && IsMissing(PathFromUtf8(state->Rom));
-        if (state && state->Rom != rom && !isMoved)
+        if (state && !isOwn && !isMoved)
             continue;
         bool wasCutOff = false;
         if (std::shared_ptr<WorkingSave> save = WorkingSave::Open(folder, &wasCutOff))

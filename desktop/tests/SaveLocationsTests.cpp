@@ -1,4 +1,5 @@
 // The save folder's settings, and what a search finds on trees of files that must all be the same afterwards (src/SaveLocations.h, src/SaveSearch.h)
+#include <algorithm>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -11,6 +12,7 @@
 #include "SaveTree.h"
 #include "Settings.h"
 #include "Test.h"
+#include "WorkingSave.h"
 #include "sqlite/sqlite3.h"
 
 using namespace Frontend;
@@ -50,7 +52,11 @@ struct SearchTree : SaveTree
     {
         std::vector<std::string> found;
         for (const FoundSave& save : Find().Saves)
-            found.push_back(fs::path(save.Id.File).lexically_relative(Root).native() + ":" + std::to_string((int)save.State));
+        {
+            std::string file = PathToUtf8(PathFromUtf8(save.Id.File).lexically_relative(Root));
+            std::replace(file.begin(), file.end(), '\\', '/');
+            found.push_back(file + ":" + std::to_string((int)save.State));
+        }
         return found;
     }
 
@@ -61,6 +67,14 @@ struct SearchTree : SaveTree
 };
 
 using Found = std::vector<std::string>;
+
+#ifdef _WIN32
+const char* const NO_DRIVE = "Q:\\ds\\Game.nds";
+const std::string SOME_FOLDER = "C:\\saves", OTHER_FOLDER = "C:\\others";
+#else
+const char* const NO_DRIVE = "/run/media/nobody-here/Game.nds";
+const std::string SOME_FOLDER = "/saves", OTHER_FOLDER = "/others";
+#endif
 
 }
 
@@ -82,7 +96,8 @@ TEST(SaveSearch, withoutASaveFolderTheSaveIsBesideTheRomUnseen)
 TEST(SaveSearch, everyPlaceIsLookedInOnceInItsOrder)
 {
     SearchTree tree;
-    fs::create_directory_symlink(tree.Saves, tree.Root / "link");
+    if (!MakeLink(tree.Saves, tree.Root / "link", true))
+        return;
     fs::create_directory(tree.Root / "older");
     tree.Query.Settings.Earlier = {{tree.Saves / "", ""}, {tree.Root / "link", ""}, {tree.Roms, ""}, {tree.Root / "older", ""}, {tree.Root / "gone", ""}};
     CHECK((tree.Found() == Found {"saves/Game.sav:1", "roms/Game.sav:1", "older/Game.sav:1", "gone/Game.sav:0"}));
@@ -96,7 +111,8 @@ TEST(SaveSearch, everyPlaceIsLookedInOnceInItsOrder)
 TEST(SaveSearch, theRomsOwnFolderAsTheSaveFolderIsBesideTheRom)
 {
     SearchTree tree;
-    fs::create_directory_symlink(tree.Roms, tree.Root / "link");
+    if (!MakeLink(tree.Roms, tree.Root / "link", true))
+        return;
     for (const fs::path& folder : {tree.Roms, tree.Root / "link"})
     {
         tree.Query.Settings.Folder = {folder, ""};
@@ -110,7 +126,7 @@ TEST(SaveSearch, aFolderThatCantBeUsedIsUnreachable)
 {
     SearchTree tree;
     SaveTree::Write(tree.InFolder, "folder");
-    fs::create_directory_symlink(tree.Root / "gone", tree.Root / "link");
+    (void)MakeLink(tree.Root / "gone", tree.Root / "link", true);
     for (const SaveFolder& folder : {SaveFolder {tree.Root / "gone", ""}, {tree.Rom, ""}, {tree.Root / "link", ""}, {tree.Saves, "."}})
     {
         tree.Query.Settings.Folder = folder;
@@ -119,12 +135,14 @@ TEST(SaveSearch, aFolderThatCantBeUsedIsUnreachable)
         CHECK(DecideSave(search, std::nullopt, std::nullopt).What == SaveDecision::Kind::Refuse);
     }
     CHECK(!fs::exists(tree.Root / "gone"));
+#ifndef _WIN32
     tree.Query.Settings.Folder = {tree.Saves, ""};
     for (fs::perms perms : {fs::perms::none, fs::perms::owner_write | fs::perms::owner_exec, fs::perms::owner_read})
     {
         tree.Lock(tree.Saves, perms);
         CHECK(SearchSaves(tree.Query, tree.Probe).Saves[0].State == SaveState::Unreachable);
     }
+#endif
 }
 
 TEST(SaveSearch, aSaveThatCantBeReadIsUnreachable)
@@ -135,18 +153,28 @@ TEST(SaveSearch, aSaveThatCantBeReadIsUnreachable)
         if (kind == 0)
             fs::create_directory(tree.InFolder);
         else if (kind == 1)
-            fs::create_symlink(tree.Root / "gone.sav", tree.InFolder);
-        else
         {
-            SaveTree::Write(tree.InFolder, "data");
-            tree.Lock(tree.InFolder, fs::perms::none);
+            if (!MakeLink(tree.Root / "gone.sav", tree.InFolder))
+                continue;
         }
+        else
+            SaveTree::Write(tree.InFolder, "data");
+#ifdef _WIN32
+        // another program keeps it to itself
+        std::optional<HeldFile> held;
+        if (kind == 2)
+            held.emplace(tree.InFolder, 0);
+#else
+        if (kind == 2)
+            tree.Lock(tree.InFolder, fs::perms::none);
+#endif
         SaveSearch search = SearchSaves(tree.Query, tree.Probe);
         CHECK(search.Saves[0].State == SaveState::Unreachable);
         CHECK(DecideSave(search, std::nullopt, std::nullopt).What == SaveDecision::Kind::Refuse);
     }
 }
 
+#ifndef _WIN32
 TEST(SaveSearch, aReadOnlyFolderKeepsItsSavesAndTakesNoNewOne)
 {
     SearchTree tree;
@@ -155,14 +183,17 @@ TEST(SaveSearch, aReadOnlyFolderKeepsItsSavesAndTakesNoNewOne)
     CHECK((tree.Found() == Found {"saves/Game.sav:3", "roms/Game.sav:1"}));
     CHECK(!MakeNewSave(tree.Saves / "Other.sav") && !fs::exists(tree.Saves / "Other.sav"));
 }
+#endif
 
 TEST(SaveSearch, aLinkedSaveIsOneAndEqualSavesHaveOneHash)
 {
     SearchTree tree;
     SaveTree::Write(tree.InFolder, "folder");
-    fs::create_symlink(tree.InFolder, tree.Beside);
-    CHECK((tree.Found() == Found {"saves/Game.sav:3"}));
-    fs::remove(tree.Beside);
+    if (MakeLink(tree.InFolder, tree.Beside))
+    {
+        CHECK((tree.Found() == Found {"saves/Game.sav:3"}));
+        fs::remove(tree.Beside);
+    }
     SaveTree::Write(tree.Beside, "folder");
     SaveSearch search = tree.Find();
     CHECK(search.Saves.size() == 2 && search.Saves[0].Content == search.Saves[1].Content);
@@ -170,6 +201,32 @@ TEST(SaveSearch, aLinkedSaveIsOneAndEqualSavesHaveOneHash)
     CHECK(tree.Find().Saves[0].Content != tree.Find().Saves[1].Content);
 }
 
+#ifdef _WIN32
+TEST(SaveSearch, otherCapitalsAreTheSameSave)
+{
+    SearchTree tree;
+    SaveTree::Write(tree.Saves / "GAME.SAV", "folder");
+    CHECK((tree.Found() == Found {"saves/Game.sav:3", "roms/Game.sav:1"}));
+    // also when the last start knew it under the other name, or by another path
+    SaveRecord own;
+    own.HadData = true;
+    own.Left = ContentOf("folder");
+    for (const fs::path& used : {tree.Saves / "GAME.SAV", tree.Root / "SAVES" / "Game.sav"})
+    {
+        own.Used = {PathToUtf8(used), ""};
+        own.Known = {{own.Used, own.Left}};
+        tree.Query.Own = own;
+        SaveDecision decision = DecideSave(tree.Find(), own, std::nullopt);
+        CHECK(decision.What == SaveDecision::Kind::Use);
+    }
+    // the settings' folder with other capitals or slashes is the same one
+    tree.Query.Own.reset();
+    std::string slashes = PathToUtf8(tree.Saves);
+    std::replace(slashes.begin(), slashes.end(), '\\', '/');
+    tree.Query.Settings.Earlier = {{PathFromUtf8(slashes), ""}, {tree.Root / "SAVES", ""}};
+    CHECK((tree.Found() == Found {"saves/Game.sav:3", "roms/Game.sav:1"}));
+}
+#else
 TEST(SaveSearch, otherCapitalsAreFoundAsSaves)
 {
     SearchTree tree;
@@ -184,6 +241,7 @@ TEST(SaveSearch, otherCapitalsAreFoundAsSaves)
     SaveTree::Write(tree.Roms / "gAME.zip", "rom");
     CHECK(tree.Find().Saves.size() == 4);
 }
+#endif
 
 TEST(SaveSearch, namesThatArentAsciiOrVeryLongWork)
 {
@@ -193,6 +251,7 @@ TEST(SaveSearch, namesThatArentAsciiOrVeryLongWork)
     SaveTree::Write(tree.Query.Rom, "rom");
     SaveTree::Write(tree.Saves / (name + ".sav"), "data");
     CHECK(tree.Find().Saves[0].State == SaveState::Data);
+#ifndef _WIN32
     tree.Query.Rom = tree.Roms / (std::string(251, 'a') + ".nds");
     SaveTree::Write(tree.Query.Rom, "rom");
     CHECK(tree.Find().Saves[0].State == SaveState::Nothing && MakeNewSave(tree.Find().Saves[0].Id.File));
@@ -200,6 +259,7 @@ TEST(SaveSearch, namesThatArentAsciiOrVeryLongWork)
     tree.Query.Rom = tree.Roms / (std::string(252, 'a') + ".7z");
     SaveTree::Write(tree.Query.Rom, "rom");
     CHECK(tree.Find().Saves[0].State == SaveState::Unreachable);
+#endif
     tree.Query.Rom = tree.Rom;
     for (int i = 0; i < 20; i++)
         tree.Query.Settings.Folder.Path /= std::string(250, 'b');
@@ -221,7 +281,7 @@ TEST(SaveSearch, theLastSaveIsFoundWhereverItIs)
 {
     SearchTree tree;
     SaveRecord own;
-    own.Used = {(tree.Root / "lost" / "Game.sav").native(), ""};
+    own.Used = {PathToUtf8(tree.Root / "lost" / "Game.sav"), ""};
     own.HadData = true;
     tree.Query.Own = own;
     SaveTree::Write(tree.Root / "lost" / "Game.sav", "data");
@@ -229,7 +289,7 @@ TEST(SaveSearch, theLastSaveIsFoundWhereverItIs)
     // also with the settings lost, and with other capitals when it's empty, deleted or away
     tree.Query.Settings = {};
     CHECK(IsTouched(tree.Query) && (tree.Found() == Found {"roms/Game.sav:1", "lost/Game.sav:3"}));
-    tree.Query.Own->Used.File = (tree.Root / "lost" / "GAME.sav").native();
+    tree.Query.Own->Used.File = PathToUtf8(tree.Root / "lost" / "GAME.sav");
     fs::rename(tree.Root / "lost" / "Game.sav", tree.Root / "lost" / "GAME.sav");
     auto reason = [&] { return DecideSave(tree.Find(), tree.Query.Own, std::nullopt).Reason; };
     CHECK(reason() == AskReason::None);
@@ -247,11 +307,11 @@ TEST(SaveSearch, aMovedRomsLastFolderIsLookedInToo)
     tree.Query.Settings.Folder = {};
     tree.Query.Settings.Earlier = {{tree.Saves, ""}};
     SaveRecord old;
-    old.Used = {(tree.Root / "before" / "Game.sav").native(), ""};
+    old.Used = {PathToUtf8(tree.Root / "before" / "Game.sav"), ""};
     old.HadData = true;
     SaveTree::Write(old.Used.File, "data");
     int64_t time = SaveFiles::TimeOf(tree.Rom);
-    tree.Query.Namesakes = {{(tree.Root / "before" / "Game.nds").native(), 3, time, old}};
+    tree.Query.Namesakes = {{PathToUtf8(tree.Root / "before" / "Game.nds"), 3, time, old}};
     SaveSearch search = tree.Find();
     CHECK(search.Saves.size() == 3 && DecideSave(search, std::nullopt, std::nullopt).Save == 2);
     // of a game that isn't this one, its folder is no business of this start
@@ -265,21 +325,28 @@ TEST(SaveSearch, otherGamesAreThereGoneOrThisOneMoved)
     SaveTree::Write(tree.Root / "more" / "Game.zip", "other");
     fs::create_hard_link(tree.Rom, tree.Roms / "Game.dsi");
     int64_t time = SaveFiles::TimeOf(tree.Rom);
-    tree.Query.Namesakes = {{(tree.Root / "more" / "Game.zip").native(), 5, time, std::nullopt}, {(tree.Roms / "Game.dsi").native(), 3, time, std::nullopt},
-        {(tree.Root / "old" / "Game.nds").native(), 3, time, std::nullopt}, {(tree.Root / "old" / "Game.7z").native(), 4, time, std::nullopt},
-        {"/run/media/nobody-here/Game.nds", 3, time, std::nullopt}};
+    tree.Query.Namesakes = {{PathToUtf8(tree.Root / "more" / "Game.zip"), 5, time, std::nullopt}, {PathToUtf8(tree.Roms / "Game.dsi"), 3, time, std::nullopt},
+        {PathToUtf8(tree.Root / "old" / "Game.nds"), 3, time, std::nullopt}, {PathToUtf8(tree.Root / "old" / "Game.7z"), 4, time, std::nullopt},
+        {NO_DRIVE, 3, time, std::nullopt}};
     std::vector<Status> states;
     for (const OtherGame& other : tree.Find().Others)
         states.push_back(other.State);
     CHECK((states == std::vector {Status::There, Status::Moved, Status::Moved, Status::Gone, Status::There}));
 }
 
+#ifdef _WIN32
+TEST(SaveLocations, aMissingRomIsOnAMissingDriveOnlyWithoutItsRoot)
+{
+    SaveTree tree;
+    CHECK(IsOnMissingDrive(NO_DRIVE) && !IsOnMissingDrive(tree.Root / "old" / "Game.nds"));
+}
+#else
 TEST(SaveLocations, aMissingRomIsOnAMissingDriveOnlyWhereDrivesAre)
 {
     SaveTree tree;
     fs::path table = tree.Root / "fstab", mount = tree.Root / "disk";
     fs::create_directory(mount);
-    SaveTree::Write(table, "# UUID=1 " + tree.Roms.native() + " ext4\nUUID=2 " + mount.native() + " ext4 defaults 0 0\nUUID=3 / ext4\n");
+    SaveTree::Write(table, "# UUID=1 " + PathToUtf8(tree.Roms) + " ext4\nUUID=2 " + PathToUtf8(mount) + " ext4 defaults 0 0\nUUID=3 / ext4\n");
     CHECK(IsOnMissingDrive(mount / "ds" / "Game.nds", table.c_str()));
     CHECK(IsOnMissingDrive(mount / "Game.nds", table.c_str()));
     // moved out of a folder, also when it's empty now
@@ -288,6 +355,7 @@ TEST(SaveLocations, aMissingRomIsOnAMissingDriveOnlyWhereDrivesAre)
     for (const char* file : {"/run/media/nobody-here/SD/Game.nds", "/media/none-here/Game.nds", "/mnt/none-here/ds/Game.nds"})
         CHECK(IsOnMissingDrive(file, table.c_str()));
 }
+#endif
 
 TEST(SaveLocations, aWindowsPathsDriveIsItsRootOrItsShare)
 {
@@ -327,17 +395,17 @@ TEST(SaveLocations, theSettingsAreTheAppsOnes)
     SaveSettings read = SaveSettings::Read(settings);
     CHECK(read.IsBesideRom && read.Folder.Path.empty() && read.States == States::SaveFolder);
     settings.Override("use_rom_dir", picojson::value(false));
-    settings.Override("sram_dir", picojson::value("/saves"));
+    settings.Override("sram_dir", picojson::value(SOME_FOLDER));
     settings.Override("save_state_location", picojson::value("internal_dir"));
     read = SaveSettings::Read(settings);
-    CHECK(!read.IsBesideRom && read.Folder.Path == "/saves" && read.States == States::Internal && read.Folder.Place.empty());
+    CHECK(!read.IsBesideRom && read.Folder.Path == SOME_FOLDER && read.States == States::Internal && read.Folder.Place.empty());
     // the app's kind of value, and a place that's this folder's or another's
-    settings.Override("sram_dir", picojson::value(picojson::array {picojson::value("/saves")}));
+    settings.Override("sram_dir", picojson::value(picojson::array {picojson::value(SOME_FOLDER)}));
     settings.Override("save_state_location", picojson::value("rom_dir"));
-    settings.Override(SAVE_FOLDER_PLACE_KEY, picojson::value(picojson::array {picojson::value("/saves"), picojson::value("in/it")}));
+    settings.Override(SAVE_FOLDER_PLACE_KEY, picojson::value(picojson::array {picojson::value(SOME_FOLDER), picojson::value("in/it")}));
     read = SaveSettings::Read(settings);
-    CHECK(read.Folder.Path == "/saves" && read.States == States::RomFolder && read.Folder.Place == "in/it");
-    settings.Override("sram_dir", picojson::value("/others"));
+    CHECK(read.Folder.Path == SOME_FOLDER && read.States == States::RomFolder && read.Folder.Place == "in/it");
+    settings.Override("sram_dir", picojson::value(OTHER_FOLDER));
     CHECK(SaveSettings::Read(settings).Folder.Place.empty());
 }
 
@@ -352,7 +420,7 @@ TEST(SaveLocations, aFolderThatIsReplacedIsRemembered)
         settings.Set("sram_dir", picojson::value(folder));
     };
     auto read = [&] { return SaveSettings::Read(settings); };
-    std::string a = tree.Saves.native(), b = (tree.Root / "b").native();
+    std::string a = PathToUtf8(tree.Saves), b = PathToUtf8(tree.Root / "b");
     fs::create_directory(b);
     pick(a);
     CHECK(read().Earlier.empty() && read().Folder.Place == PlaceInFileSystem(a));
@@ -366,7 +434,7 @@ TEST(SaveLocations, aFolderThatIsReplacedIsRemembered)
     CHECK(read().Earlier.size() == 2 && read().Folder.Path.empty());
     // none is dropped, however many there are
     for (int i = 0; i < 40; i++)
-        pick((tree.Root / std::to_string(i)).native());
+        pick(PathToUtf8(tree.Root / std::to_string(i)));
     CHECK(read().Earlier.size() == 41 && read().Earlier[0].Path.filename() == "38");
     Settings again;
     CHECK(again.Load(tree.Profile) && SaveSettings::Read(again).Earlier.size() == 41);
@@ -375,12 +443,13 @@ TEST(SaveLocations, aFolderThatIsReplacedIsRemembered)
     CHECK(read().Earlier.empty());
 }
 
+#ifndef _WIN32
 TEST(SaveLocations, theSamePathWhileItsDriveIsAwayIsAnotherFolder)
 {
     SaveTree tree;
     Settings settings;
     CHECK(settings.Load(tree.Profile));
-    std::string s = tree.Saves.native();
+    std::string s = PathToUtf8(tree.Saves);
     settings.Set("sram_dir", picojson::value(s));
     settings.Set(SAVE_FOLDER_PLACE_KEY, picojson::value(picojson::array {picojson::value(s), picojson::value(".")}));
     RememberSaveFolder(settings, s);
@@ -391,14 +460,15 @@ TEST(SaveLocations, theSamePathWhileItsDriveIsAwayIsAnotherFolder)
     RememberSaveFolder(settings, s);
     CHECK(SaveSettings::Read(settings).Folder.Place == read.Folder.Place && SaveSettings::Read(settings).Earlier.size() == 1);
 }
+#endif
 
 TEST(SaveLocations, aRunsOwnFolderIsNotStored)
 {
     SaveTree tree;
     Settings settings;
     CHECK(settings.Load(tree.Profile));
-    settings.Override("sram_dir", picojson::value(tree.Saves.native()));
-    RememberSaveFolder(settings, tree.Roms.native());
+    settings.Override("sram_dir", picojson::value(PathToUtf8(tree.Saves)));
+    RememberSaveFolder(settings, PathToUtf8(tree.Roms));
     CHECK(SaveSettings::Read(settings).Earlier.size() == 1);
     CHECK(!settings.FindStored(EARLIER_SAVE_FOLDERS_KEY) && !settings.FindStored(SAVE_FOLDER_PLACE_KEY));
 }
@@ -452,7 +522,7 @@ TEST(SaveRecords, aDamagedTableIsSetAsideOnce)
     sqlite3* raw = nullptr;
     LibraryDb db;
     CHECK(db.Open(tree.Profile / "library.db"));
-    CHECK(sqlite3_open((tree.Profile / "library.db").c_str(), &raw) == SQLITE_OK
+    CHECK(sqlite3_open(PathToUtf8(tree.Profile / "library.db").c_str(), &raw) == SQLITE_OK
         && sqlite3_exec(raw, "CREATE TABLE game_saves (what TEXT)", nullptr, nullptr, nullptr) == SQLITE_OK);
     sqlite3_close(raw);
     CHECK(!db.LoadSaveRecords(records) && db.SetSaveRecordsAside());

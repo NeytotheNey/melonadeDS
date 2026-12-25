@@ -106,7 +106,7 @@ public:
     {
 #ifdef _WIN32
         int handle = -1;
-        if (_wsopen_s(&handle, file.c_str(), _O_CREAT | _O_RDWR, _SH_DENYRW, _S_IREAD | _S_IWRITE) != 0)
+        if (_wsopen_s(&handle, file.c_str(), _O_CREAT | _O_RDWR | _O_NOINHERIT, _SH_DENYRW, _S_IREAD | _S_IWRITE) != 0)
             return nullptr;
 #else
         int handle = open(file.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0600);

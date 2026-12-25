@@ -74,6 +74,10 @@ void RememberSaveFolder(Settings& settings, const std::string& folder);
 
 // two ROMs' paths (UTF-8) whose saves would be one file in a shared folder; case doesn't count, as some drives ignore it
 bool SharesSaveName(std::string_view romA, std::string_view romB);
+#ifdef _WIN32
+// capitals and the kind of slash make no other file on Windows
+bool IsSamePath(std::string_view a, std::string_view b);
+#endif
 bool EqualsIgnoringCase(std::string_view a, std::string_view b);
 // Whether [file], which isn't there, may be on a drive that isn't connected, rather than moved; [mountTable] lists the system's own drives.
 bool IsOnMissingDrive(const std::filesystem::path& file, const char* mountTable = "/etc/fstab");

@@ -127,9 +127,9 @@ TEST(FolderWatch, itTellsAFolderThatGoesAndOneThatNeverAnswers)
     };
     watch.Begin({tree.Saves, PlaceInFileSystem(tree.Saves)});
     CHECK(!isAwayAfter(3));
-    fs::rename(tree.Saves, tree.Root / "away");
+    tree.Move(tree.Saves, tree.Root / "away");
     CHECK(isAwayAfter(3));
-    fs::rename(tree.Root / "away", tree.Saves);
+    tree.Move(tree.Root / "away", tree.Saves);
     CHECK(!isAwayAfter(3));
     // the mount point that stays when the drive goes
     watch.Begin({tree.Saves, "."});
@@ -137,7 +137,7 @@ TEST(FolderWatch, itTellsAFolderThatGoesAndOneThatNeverAnswers)
     // behind a thread that's stuck in the folder: a minute of silence
     std::promise<void> release;
     std::shared_future<void> released = release.get_future().share();
-    CHECK(probe.Start({tree.Saves.native(), [released]() -> std::any { released.wait(); return 1; }}).has_value());
+    CHECK(probe.Start({PathToUtf8(tree.Saves), [released]() -> std::any { released.wait(); return 1; }}).has_value());
     watch.Begin({tree.Saves, ""});
     for (int64_t passed = 0; passed < SaveKeeper::SILENCE_MS; passed += SaveKeeper::WATCH_MS)
     {

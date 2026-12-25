@@ -884,15 +884,21 @@ target_sources(melonade-desktop-tests PRIVATE
     src/cheats/UsrCheatParser.cpp
     src/cheats/XmlCheatParser.cpp
     src/cheats/XmlReader.cpp)
-# the library, the save slots, the save backups and the ROM file opener on real files, with what those files need to link
+# the library, the save slots, the save backups, the save folder's search and working copy, and the ROM file opener on real files, with what those files need to link
 target_sources(melonade-desktop-tests PRIVATE
     tests/FileBrowserTests.cpp
+    tests/FolderProbeTests.cpp
     tests/LibraryCloseTests.cpp
     tests/LibraryReadTests.cpp
     tests/PlayHistoryTests.cpp
     tests/SaveBackupsTests.cpp
+    tests/SaveDecisionTests.cpp
+    tests/SaveLocationsTests.cpp
+    tests/SaveTree.h
+    tests/WorkingSaveTests.cpp
     src/ArtImage.cpp
     src/FileBrowser.cpp
+    src/FolderProbe.cpp
     src/Http.cpp
     src/ImageFile.cpp
     src/Library.cpp
@@ -904,8 +910,14 @@ target_sources(melonade-desktop-tests PRIVATE
     src/RomFile.cpp
     src/RomHashes.cpp
     src/SaveBackups.cpp
+    src/SaveDecision.cpp
+    src/SaveKeeper.cpp
+    src/SaveLocations.cpp
+    src/SaveSearch.cpp
     src/SaveSlots.cpp
+    src/SaveStart.cpp
     src/Settings.cpp
+    src/WorkingSave.cpp
     "${APP_CPP}/RomIconBuilder.cpp")
 target_link_libraries(melonade-desktop-tests PRIVATE miniz lzma7z rhash-rom sqlite3)
 if (WIN32)
@@ -914,19 +926,8 @@ if (WIN32)
 else()
     target_sources(melonade-desktop-tests PRIVATE
         tests/LinuxPathTests.cpp
-        tests/FolderProbeTests.cpp
-        tests/SaveDecisionTests.cpp
-        tests/SaveLocationsTests.cpp
-        tests/WorkingSaveTests.cpp
         tests/SleepWatchTests.cpp
         src/Portal.cpp
-        src/FolderProbe.cpp
-        src/SaveDecision.cpp
-        src/SaveKeeper.cpp
-        src/SaveLocations.cpp
-        src/SaveSearch.cpp
-        src/SaveStart.cpp
-        src/WorkingSave.cpp
         src/SleepWatch.cpp)
     target_link_libraries(melonade-desktop-tests PRIVATE PkgConfig::CURL PkgConfig::WEBP PkgConfig::SYSTEMD)
 endif()

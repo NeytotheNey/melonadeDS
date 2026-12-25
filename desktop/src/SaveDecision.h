@@ -23,7 +23,11 @@ struct SaveId
 {
     std::string File, Place;
     // the same path on another drive is another save
+#ifdef _WIN32
+    bool Is(const SaveId& other) const;
+#else
     bool Is(const SaveId& other) const { return File == other.File && (Place == other.Place || Place.empty() || other.Place.empty()); }
+#endif
 };
 
 struct KnownSave

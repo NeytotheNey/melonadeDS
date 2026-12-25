@@ -2,12 +2,22 @@
 
 #include <algorithm>
 
+#ifdef _WIN32
+#include "SaveLocations.h"
+#endif
 #include "Settings.h"
 
 namespace fs = std::filesystem;
 
 namespace Frontend
 {
+
+#ifdef _WIN32
+bool SaveId::Is(const SaveId& other) const
+{
+    return IsSamePath(File, other.File) && (Place == other.Place || Place.empty() || other.Place.empty());
+}
+#endif
 
 namespace
 {
