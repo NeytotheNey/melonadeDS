@@ -59,7 +59,7 @@ void Usage()
         "  --halfcam N                 debug.melonade.halfcam N, 1-5 (3 and up log HALFCAM lines), replaces --smooth30\n"
         "  --no-threaded2d             2D on the emulator thread\n"
         "  --no-threaded-soft          software 3D on the emulator thread\n"
-        "  --jit                       x86-64 JIT (off by default: slower than the interpreter here)\n"
+        "  --jit                       x86-64 JIT (off by default: faster or slower, by game)\n"
         "  --fastmem                   JIT with fast memory, as the app runs it\n"
         "  --ldmdirect 0|1             JIT: slow block transfers in one plain region straight in host memory (default 1)\n"
         "  --bios DIR                  official bios9.bin, bios7.bin (and firmware.bin) in DIR\n"

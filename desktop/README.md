@@ -7,9 +7,10 @@ This file is the quick reference. Long notes (how the code does it, exact rules,
 
 ## Building
 
-Needs MSYS2 with the MinGW-w64 toolchain and SDL2, plus CMake and Ninja:
+Needs MSYS2 with the MinGW-w64 toolchain and SDL2, plus CMake and Ninja. MSYS2 now installs sdl2-compat as SDL2, which needs `SDL3.dll` too, so take the last SDL2 package from its mirror:
 
-    pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-SDL2
+    pacman -S mingw-w64-x86_64-gcc
+    pacman -U https://mirror.msys2.org/mingw/mingw64/mingw-w64-x86_64-SDL2-2.32.10-1-any.pkg.tar.zst
 
 Then, from Git Bash or an MSYS2 shell:
 
@@ -18,7 +19,8 @@ Then, from Git Bash or an MSYS2 shell:
 | Output | What it holds |
 |---|---|
 | `build-desktop/melonade-desktop.exe` | The exe, with `SDL2.dll` and `gamecontrollerdb.txt` next to it. `BUILD_DIR=dir` builds elsewhere. |
-| `build-desktop/release/melonadeDS-<version>/` | A ready-to-zip folder: the exe, `SDL2.dll`, `gamecontrollerdb.txt` and `licenses/`. |
+| `build-desktop/release/melonadeDS/` | The download's folder: the exe, `SDL2.dll`, `gamecontrollerdb.txt`, `licenses/` and `portable.txt`, which keeps the [profile](#settings) in it. Each build deletes and remakes it. |
+| `build-desktop/release/melonadeDS-<version>-windows-x64.zip` | That folder as a zip. Unzipped over an older one, it keeps the settings and library there. |
 
 The exe is a GUI program (no console window). The fonts, the icon, the version info, the shaders and the built-in backgrounds are inside it. It needs only system DLLs and `SDL2.dll`. [more](README-details.md#building)
 
@@ -237,7 +239,7 @@ F10 = fit of the focused detached window.
 
 ### Settings
 
-- Settings live in `settings.json` in the profile folder: `%APPDATA%\melonadeDS\` by default, the exe's folder when a `portable.txt` sits next to the exe, or `--profile DIR`.
+- Settings live in `settings.json` in the profile folder: `%APPDATA%\melonadeDS\` by default, the exe's folder when a `portable.txt` sits next to the exe, or `--profile DIR`. When that folder can't be written to, a visible start says that settings and the library will be lost.
 - A scripted run (`--hidden` or `--frames`) without `--profile` gets a fresh temporary profile that's removed when it ends, so test runs never read or change the real one, visible or not.
 - Keys the app has use its preference names and value types (list settings are strings); desktop-only ones start with `desktop_`. Keys the desktop doesn't know are kept.
 - Flags that set a setting apply to that run only and are never written. Hotkeys change and save the others. [more](README-details.md#run-only-settings)
@@ -261,7 +263,7 @@ F10 = fit of the focused detached window.
 | `frame_pacing_buffer` | `true`, `false` | Triple buffering: paced frames are due a refresh later (default on, as in the app; `--frame-buffer`) |
 | `frame_pacing_smooth_30fps` | `true`, `false` | Frame interpolation: in-between 3D scenes in 30 fps games, not with Software (default off, as in the app; `--smooth30`) |
 | `frame_pacing_lock_60hz` | `true`, `false` | Force 60 Hz: exclusive fullscreen runs the monitor at a multiple of 60 Hz (default off, unlike the app: switching a PC monitor's mode blanks it and moves other windows) |
-| `enable_jit` | `true`, `false` | from the next game on (desktop default off) |
+| `enable_jit` | `true`, `false` | from the next game on (desktop default off; faster in some games, slower in others) |
 | `adaptive_3d` | `"0"` off, `"1"` auto, `"2"` half rate, `"3"` third rate | [Adaptive 3D](README-details.md#adaptive-3d): draws the 3D scene less often, OpenGL and Compute only (default off, as in the app) |
 | `console_type` | `ds`, `dsi` | from the next game on; DSi needs the custom BIOS and both folders below |
 | `use_custom_bios`, `bios_dir`, `dsi_bios_dir`, `show_bios` | | the custom BIOS and firmware (off: FreeBIOS) and the boot screen, from the next game on |
@@ -600,7 +602,7 @@ A scripted check, e.g. comparing renderers on the same frame:
 
 ## Differences from the app
 
-- No JIT by default: in this core the x86-64 JIT runs slower than the interpreter. [more](README-details.md#no-jit-by-default)
+- No JIT by default: the x86-64 JIT is faster in some games and slower in others. [more](README-details.md#no-jit-by-default)
 - The screens are drawn with the app's filters, deband, layouts and backgrounds, but not with its on-screen controls. [more](README-details.md#drawing-layouts-and-pacing)
 - No local multiplayer or camera. The microphone is off by default.
 - The library reads banner titles in Windows' display language (English when the banner has none in it); the app reads English.
