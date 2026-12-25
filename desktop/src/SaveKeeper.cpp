@@ -65,12 +65,11 @@ void FolderWatch::Update(FolderProbe& probe, int64_t nowMs)
     Asked = probe.Start({PathToUtf8(Folder.Path), [folder = Folder]() -> std::any { return IsThere(folder); }});
 }
 
-void SaveKeeper::Begin(std::shared_ptr<WorkingSave> save, bool isAway, int keep)
+void SaveKeeper::Begin(std::shared_ptr<WorkingSave> save, int keep)
 {
     *this = SaveKeeper();
     Save = std::move(save);
     Keep = keep;
-    Now = isAway ? Trouble::Away : Trouble::None;
     Seen = Save ? StampOf(Save->PlayFile()) : Seen;
 }
 
@@ -89,7 +88,7 @@ void SaveKeeper::TakeStep(FolderProbe& probe, int64_t nowMs, bool isWriting)
 {
     LookedAt = nowMs;
     auto stamp = StampOf(Save->PlayFile());
-    if (isWriting || stamp == Seen)
+    if (isWriting || (stamp == Seen && Save->IsStored()))
         return;
     // (one the core began to write again meanwhile gets another stamp, so it's looked at once more)
     Seen = stamp;
@@ -157,8 +156,9 @@ void SaveKeeper::DeliverStep(FolderProbe& probe, int64_t nowMs)
     if (Remote || Local || (CheckedAt && nowMs - CheckedAt < STEP_MS))
         return;
     CheckedAt = nowMs;
-    const bool hasNews = HasNews(nowMs) && (Now != Trouble::Changed || IsForced);
-    const bool isQuick = hasNews && (Now == Trouble::None || IsForced);
+    // (one that something else changed is left to the next start)
+    const bool hasNews = HasNews(nowMs) && Now != Trouble::Changed;
+    const bool isQuick = hasNews && Now == Trouble::None;
     if (!isQuick && AskedAt && nowMs - AskedAt < WATCH_MS)
         return;
     AskedAt = nowMs;
@@ -169,9 +169,7 @@ void SaveKeeper::DeliverStep(FolderProbe& probe, int64_t nowMs)
         Remote = probe.Start({PathToUtf8(folder), [folder, place = target.Place]() -> std::any { return IsThere({folder, place}); }});
     else
     {
-        Sending = DeliveryOf(*Save, Keep);
-        Sending.IsForced = Sending.BacksUp = IsForced;
-        Sending.IsRetry = Failures > 0;
+        Sending = Save->NextJob(Keep);
         Remote = probe.Start({PathToUtf8(folder), [job = Sending]() -> std::any { return Deliver(job); }});
     }
     // also while an older thread is still stuck in there
@@ -187,22 +185,23 @@ void SaveKeeper::OnDelivered(FolderProbe& probe, const Delivery& delivery)
     if (delivery.What == Result::Done)
     {
         Failures = 0;
-        IsForced = false;
         Delivered = Sending.Data ? Sending.Data : Delivered;
         Now = Trouble::None;
         // (after a crash before this, the next start sees that the real save has it)
-        StartLocal(probe, [save = Save, job = Sending, delivery]() -> std::any { return Settle(*save, job, delivery); });
+        StartLocal(probe, [save = Save, job = Sending, delivery]() -> std::any
+        {
+            save->Settle(job, delivery);
+            return {};
+        });
         return;
     }
-    if (delivery.What == Result::InPlace)
-        StartLocal(probe, [save = Save, old = delivery.There, data = Sending.Data]() -> std::any { return data && save->KeepReplaced(old, *data); });
-    if (delivery.What == Result::InPlace || delivery.What == Result::Failed)
+    if (delivery.What == Result::Failed)
         Now = ++Failures >= FAILURES_TOLD ? Trouble::Failing : Now;
     else
         Now = delivery.What == Result::Changed ? Trouble::Changed : Trouble::Away;
 }
 
-void SaveKeeper::BackUpLeft(FolderProbe& probe, int64_t until)
+bool SaveKeeper::BackUpLeft(FolderProbe& probe, int64_t until)
 {
     const fs::path file = PathFromUtf8(Save->State().Target.File);
     const std::string place = Save->State().Target.Place;
@@ -212,8 +211,7 @@ void SaveKeeper::BackUpLeft(FolderProbe& probe, int64_t until)
     }};
     std::vector<std::any> answer = probe.Run({job}, std::chrono::milliseconds(std::max<int64_t>(until - SteadyMs(), 0)));
     const bool* isDone = std::any_cast<bool>(&answer[0]);
-    if (!isDone || !*isDone)
-        fprintf(stderr, "saves: what the game left in %s isn't in its backups\n", PathToUtf8(file).c_str());
+    return isDone && *isDone;
 }
 
 SaveKeeper::Ending SaveKeeper::End(FolderProbe& probe, std::chrono::milliseconds limit, bool backsUp)
@@ -238,8 +236,8 @@ SaveKeeper::Ending SaveKeeper::End(FolderProbe& probe, std::chrono::milliseconds
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
         taken = Save->Take();
     }
-    ending.IsCutOff = taken == Taken::CutOff || (WritingSince && Save->IsCutOff());
-    if (ending.IsCutOff)
+    ending.IsCutOff = IsCutOff = taken == Taken::CutOff || (WritingSince && Save->IsCutOff());
+    if (IsCutOff)
         fprintf(stderr, "saves: the core's last save is cut off\n");
     AskedAt = CheckedAt = BackupsFailedAt = 0;
     while (HasNews(SteadyMs()) && (Now == Trouble::None || Now == Trouble::Failing) && SteadyMs() < until)
@@ -251,13 +249,18 @@ SaveKeeper::Ending SaveKeeper::End(FolderProbe& probe, std::chrono::milliseconds
     }
     // (what couldn't be read may be a save: the next start tries again)
     ending.IsWaiting = Save->Waiting() != nullptr || taken == Taken::Unread;
-    ending.Left = Save->State().Base;
-    if (backsUp && Delivered && !ending.IsWaiting && Now == Trouble::None)
-        BackUpLeft(probe, until);
-    if (!Save->HasAnything() && !ending.IsCutOff && !ending.IsWaiting)
+    ending.Left = Save->State();
+    // the last session is in the backups whatever changes the real save later; those of a folder that's away get there with the next start
+    if (backsUp && Delivered && !ending.IsWaiting && !(Now == Trouble::None && BackUpLeft(probe, until)) && !Save->BackUpLeft(Keep))
+        fprintf(stderr, "saves: what the game left in %s isn't in its backups\n", ending.Left.Target.File.c_str());
+    return ending;
+}
+
+void SaveKeeper::Close(bool isRecorded)
+{
+    if (Save && isRecorded && !Save->HasAnything() && !IsCutOff)
         Save->Remove();
     Save.reset();
-    return ending;
 }
 
 }

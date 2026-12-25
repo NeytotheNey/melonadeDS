@@ -14,18 +14,17 @@
 namespace Frontend
 {
 
+class LibraryDb;
+
 struct StartFiles
 {
     SaveSearch Search;
+    // its Remember is stored already
     StartPlan Plan;
     // the copy the game plays on; none with untouched settings, with --sav and in a test run
     std::shared_ptr<WorkingSave> Working;
-    // it has a save, so the game doesn't begin a new one
-    bool HasData = false;
     // for toasts, before the plan's
     std::vector<std::string> Notices;
-    // real saves as the app left them, by a crash or just now: the records may not know yet
-    std::vector<KnownSave> LeftAs;
 };
 struct StartOptions
 {
@@ -33,38 +32,31 @@ struct StartOptions
     int Keep = 0;
     // Bytes that have to be free in the profile: room for the working copy, what waits and their temporary files, with the largest saves there are.
     uint64_t NeededRoom = 4 * 1024 * 1024;
+    // false with a save folder of this run only, which no record tells of
+    bool IsRemembered = true;
 };
 
-// Any thread; with untouched settings it does no more than SearchSaves. The plan refuses when a file can't be read, made or written.
-StartFiles PrepareStart(SaveQuery query, const StartRequest& request, const std::optional<SaveAnswer>& answer, const StartOptions& options, FolderProbe& probe,
-    const SearchWait& wait = {});
+// Any thread; with untouched settings it does no more than SearchSaves. The plan refuses when a file or a record can't be read, made or written.
+StartFiles PrepareStart(SaveQuery query, const StartRequest& request, const std::optional<SaveAnswer>& answer, const StartOptions& options, LibraryDb& records,
+    FolderProbe& probe, const SearchWait& wait = {});
 
 // a save in the profile that isn't in its folder yet, for the list in the settings
 struct WaitingGame
 {
     std::filesystem::path Folder;
-    // empty with IsDamaged
+    // the other fields only tell something without one, but for the game with InUse
+    KeptProblem Problem = KeptProblem::None;
     std::string Rom;
     SaveId Target;
     int64_t Time = 0;
     bool IsRomThere = false;
-    // another run of the app has it, or a file in it can't be read now
-    bool IsBusy = false;
-    // the file that says whose it is can't be used
-    bool IsDamaged = false;
 };
-// all but the running game's, whose folder is [playing]; it deletes nothing
+// all but the running game's, whose folder is [playing]; it only reads
 std::vector<WaitingGame> ListWaitingGames(const std::filesystem::path& profileDir, FolderProbe& probe, const std::filesystem::path& playing = {});
 
-struct PutResult
-{
-    // why it didn't work, for the player; empty when the save is there now
-    std::string Error;
-    SaveContent Content;
-};
-// The waiting save in [folder] goes where [plan] says, as the player saw it; the save there goes into the save backups first, on the disk.
-PutResult PutWaitingSave(const std::filesystem::path& folder, const PutPlan& plan, int keep, FolderProbe& probe);
-// Before a restored backup becomes [save]: a kept save that waits for it won't replace it unasked. False when one is in use, so nothing may be restored.
-bool AskBeforeReplacing(const std::filesystem::path& profileDir, const std::filesystem::path& save);
+// The waiting save in [folder] goes where [plan] says, as the player saw it, and its game goes on with it there: why it didn't work, or nothing.
+std::string PutWaitingSave(const std::filesystem::path& folder, const PutPlan& plan, int keep, LibraryDb& records, FolderProbe& probe);
+// Before a restored backup becomes [save]: a kept save that waits for it won't replace it unasked. False when that can't be made sure of.
+bool AskBeforeReplacing(const std::filesystem::path& profileDir, const std::filesystem::path& save, int keep, LibraryDb& records);
 
 }

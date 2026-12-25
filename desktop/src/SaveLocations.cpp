@@ -17,9 +17,6 @@
 #include <fstream>
 #include <iterator>
 #include <sstream>
-#ifdef _WIN32
-#include <thread>
-#endif
 #include <utility>
 
 #include "FileUtil.h"
@@ -76,23 +73,6 @@ bool RemoveFile(const fs::path& file, std::error_code& error)
     if (const DWORD reason = GetLastError(); reason != ERROR_FILE_NOT_FOUND && reason != ERROR_PATH_NOT_FOUND)
         error = {(int)reason, std::system_category()};
     return false;
-}
-
-// A virus scanner or a sync tool has a new file open for a moment, which stops the rename.
-void MoveOver(const fs::path& from, const fs::path& to, std::error_code& error)
-{
-    constexpr int TRIES = 6;
-    for (int i = 0; i < TRIES; i++)
-    {
-        error.clear();
-        if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-            return;
-        const DWORD reason = GetLastError();
-        error = {(int)reason, std::system_category()};
-        if (reason != ERROR_SHARING_VIOLATION && reason != ERROR_ACCESS_DENIED && reason != ERROR_LOCK_VIOLATION)
-            return;
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    }
 }
 
 }
@@ -154,9 +134,16 @@ std::optional<std::string> Read(const fs::path& file)
     return in.is_open() && data.size() == *size ? std::optional(std::move(data)) : std::nullopt;
 }
 
-bool IsWritable(const fs::path& file)
+bool IsReplaceable(const fs::path& file)
 {
-    return std::ofstream(file, std::ios::binary | std::ios::app).is_open();
+    std::error_code error;
+    fs::path temp = WriteTarget(file, error);
+    temp += ".tmp";
+    if (error || !std::ofstream(file, std::ios::binary | std::ios::app).is_open() || !std::ofstream(temp, std::ios::binary | std::ios::trunc).is_open())
+        return false;
+    // (one that a scanner still has open is written over later)
+    (void)Remove(temp);
+    return true;
 }
 
 ReplaceResult Replace(const fs::path& file, const std::string& data, const std::function<bool()>& isAllowed)
@@ -191,11 +178,7 @@ ReplaceResult Replace(const fs::path& file, const std::string& data, const std::
     // (the flush can take seconds, in which something else may have written the file)
     if (!isAllowed())
         return giveUp(ReplaceResult::Refused);
-#ifdef _WIN32
     MoveOver(temp, file, error);
-#else
-    fs::rename(temp, file, error);
-#endif
     if (error)
         return giveUp(ReplaceResult::Failed);
     return FlushToDisk(file.has_parent_path() ? file.parent_path() : ".") == FlushResult::Failed ? ReplaceResult::NotFlushed : ReplaceResult::Done;
@@ -206,23 +189,7 @@ bool IsOnDisk(const fs::path& file)
     return FlushToDisk(file) != FlushResult::Failed && FlushToDisk(file.has_parent_path() ? file.parent_path() : ".") != FlushResult::Failed;
 }
 
-bool WriteInPlace(const fs::path& file, const std::string& data)
-{
-    {
-        // without cutting the file off first, so a full disk has room for it
-        std::fstream out(file, std::ios::binary | std::ios::in | std::ios::out);
-        out.write(data.data(), (std::streamsize)data.size());
-        out.close();
-        if (out.fail())
-            return false;
-    }
-    std::error_code error;
-    if (SizeOf(file) != data.size())
-        fs::resize_file(file, data.size(), error);
-    return !error && FlushToDisk(file) == FlushResult::Done && Read(file) == data;
-}
-
-void Remove(const fs::path& file)
+bool Remove(const fs::path& file)
 {
     std::error_code error;
     // (one that isn't there is no error)
@@ -233,6 +200,15 @@ void Remove(const fs::path& file)
 #endif
     if (!isRemoved && error)
         fprintf(stderr, "saves: can't delete %s\n", PathToUtf8(file).c_str());
+    return !error;
+}
+
+void CopyTime(const fs::path& from, const fs::path& to)
+{
+    std::error_code error;
+    const fs::file_time_type time = fs::last_write_time(from, error);
+    if (!error)
+        fs::last_write_time(to, time, error);
 }
 
 std::string DriveOf(const std::string& windowsPath)

@@ -131,10 +131,9 @@ public:
     std::optional<SaveRecord> SaveRecordOf(const std::string& path) const { return SaveQueryOf(path).Own; }
     // what a search for the saves of the game at [path] needs
     SaveQuery SaveQueryOf(const std::string& path) const;
-    // the app itself gave these saves their content
-    void NoteSaves(const std::vector<KnownSave>& saves);
-    // the save that waited for [from] is [now], where the game goes on with it
-    void NotePut(const std::string& path, const SaveId& from, const KnownSave& now);
+    // the app itself gave [save] its content
+    void NoteRestored(const KnownSave& save, int64_t time);
+    LibraryDb& Records() { return library.Database(); }
     // the records of the saves in [folders] end, as the player had them forgotten
     void ForgetSavesIn(const std::vector<SaveFolder>& folders);
     // each pass of the main loop: what the running game saved goes to its real save
@@ -238,14 +237,10 @@ private:
     std::map<std::string, SaveRecord> SaveRecords() const;
     // sram_dir and use_rom_dir of this run only (--setting) aren't remembered
     bool HasOwnSaveFolder() const;
-    void StoreRecord(const std::string& path, const SaveRecord& record);
-    // the records of these games end
-    void DropRecords(const std::vector<std::string>& paths);
-    std::filesystem::path UnstoredFile() const;
-    void KeepUnstored();
     // a test run's copy of the game's save in its temporary profile
     std::filesystem::path TestSaveOf(const std::string& path) const;
     StartFiles PrepareNow(const std::string& path, bool commandLine, const std::optional<SaveAnswer>& answer);
+    StartOptions OptionsForStart() const;
     StartRequest RequestFor(const std::string& path, bool commandLine) const;
     // false, with BootError and Question set and logged, when the game can't start with [files]
     bool Accept(const std::shared_ptr<StartFiles>& files);
@@ -277,7 +272,7 @@ private:
     // the ROM with its save; false when the ROM doesn't load
     bool LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const std::string& path, const std::string& romFile);
     // the game loaded its working copy, whose changes go to the real save from now on, and its record
-    void BeginKeeping(const std::string& path, uint64_t saveSize);
+    void BeginKeeping(uint64_t saveSize);
     void TellNotices();
     // what's in the GBA slot; a GBA ROM that doesn't load leaves it empty
     void LoadGbaSlot(MelonDSAndroid::MelonInstance& instance, const RomConfig& game, bool commandLine);
@@ -299,10 +294,8 @@ private:
     FolderWatch StatesWatch;
     // the start under way, from the checks to the session
     std::shared_ptr<StartFiles> Starting;
-    // the running game's record, for when it ends; records the database couldn't take, which have a file of their own
+    // the running game's record, for when it ends
     std::optional<SaveRecord> RunningRecord;
-    mutable std::map<std::string, SaveRecord> UnstoredRecords;
-    mutable bool HasReadUnstored = false;
     // the records couldn't be read, which the next start tells
     mutable bool HasLostRecords = false;
     std::atomic_bool BacksUpOnStateLoad = true;

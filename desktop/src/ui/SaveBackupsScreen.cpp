@@ -98,7 +98,7 @@ private:
         for (size_t i = 0; i < Listed->Backups->size(); i++)
         {
             const SaveBackup& backup = (*Listed->Backups)[i];
-            if (DetailRow(app, backup.Name.c_str(), 0, Frontend::BackupTimeText(backup.Time).c_str(), Frontend::BackupSizeText(backup.Size).c_str(),
+            if (DetailRow(app, backup.Name.c_str(), 0, Frontend::BackupTimeText(backup.Shown).c_str(), Frontend::BackupSizeText(backup.Size).c_str(),
                     i == 0))
                 AskRestore(app, backup);
         }
@@ -112,7 +112,7 @@ private:
         QuestionSpec question;
         question.Id = "library/game-settings/save-backups/restore";
         question.Title = "Restore this backup?";
-        question.Body = "The save from " + Frontend::BackupTimeText(backup.Time)
+        question.Body = "The save from " + Frontend::BackupTimeText(backup.Shown)
             + " replaces your current one. Your current save will be backed up first.";
         question.Yes = "Restore";
         question.No = "Cancel";

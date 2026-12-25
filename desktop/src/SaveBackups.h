@@ -19,7 +19,8 @@ namespace Frontend
 struct SaveBackup
 {
     std::string Name;
-    BackupTime Time;
+    // by its name, for the order, and to show (ShownBackupTime)
+    BackupTime Time, Shown;
     uint64_t Size = 0;
     // the save it's a backup of
     std::filesystem::path Save;
@@ -32,8 +33,6 @@ enum class BackupResult
     Unchanged,
     // no save, or an empty one
     NothingToBackUp,
-    // a backup with this second's name is already there
-    Skipped,
     Failed,
 };
 
@@ -63,10 +62,10 @@ public:
     BackupResult BackUp(const std::filesystem::path& save, int keep);
     // the same, and true only when a backup with the save's content is on the disk itself, or there's nothing to back up
     bool BackUpOnDisk(const std::filesystem::path& save, int keep);
-    // The backup file [backup] of another folder among [save]'s; true too when they have its content already.
-    bool Adopt(const std::filesystem::path& backup, const std::filesystem::path& save, int keep);
     // [data] as the newest backup of [save], on the disk itself, and an older one of the same content goes; [save] stays as it is
-    bool Add(const std::filesystem::path& save, const std::string& data, int keep);
+    bool Add(const std::filesystem::path& save, const std::string& data, int keep) { return Add(save, data, keep, Now()); }
+    // the same with the content of the backup file [backup] of another folder, and its time
+    bool Adopt(const std::filesystem::path& backup, const std::filesystem::path& save, int keep);
     // newest first; nothing when they can't be read
     std::optional<std::vector<SaveBackup>> List(const std::filesystem::path& save) const;
     // Backs up the current save, then puts the backup [name] in its place in one step; refused while a game uses [save].
@@ -78,15 +77,14 @@ public:
     bool Close(std::chrono::milliseconds limit = std::chrono::seconds(2));
 
     // the clock, for the tests
-    std::function<BackupTime()> Now = LocalBackupTime;
+    std::function<BackupTime()> Now = [] { return LocalBackupTime(); };
 
 private:
     // Never deletes the backup [kept]; [holder] is the backup that has the save now, with Created and Unchanged. [mayShorten]: see BackupNameOf
     BackupResult BackUp(const std::filesystem::path& save, int keep, const std::string& kept, std::string& holder, bool mayShorten);
-    // BackUp once more in the next second when this one's name is taken, and its result on the disk itself; false when that fails
+    // BackUp and its result on the disk itself; false when that fails
     bool BackUpOnDisk(const std::filesystem::path& save, int keep, const std::string& kept);
-    // the time now, or a second later when this second's name is taken
-    BackupTime FreeTime(const std::filesystem::path& save);
+    bool Add(const std::filesystem::path& save, const std::string& data, int keep, const BackupTime& time);
     RestoreResult RestoreNow(const std::filesystem::path& save, const std::string& name, int keep);
 
     std::mutex Lock;

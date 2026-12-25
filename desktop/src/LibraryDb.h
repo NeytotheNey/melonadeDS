@@ -24,10 +24,6 @@ struct PlayRow
     int64_t PlayTime = 0;   // ms in all
 };
 
-// The save records in a file of their own, for a library.db that can't be used; reading false: there's none, or it's damaged.
-bool ReadSaveRecords(const std::filesystem::path& file, std::map<std::string, SaveRecord>& out);
-bool WriteSaveRecords(const std::filesystem::path& file, const std::map<std::string, SaveRecord>& records);
-
 class LibraryDb
 {
 public:
@@ -77,6 +73,7 @@ public:
     int ForgetLibretroMissing(int64_t cutoff);
     // game_saves, by the ROM's path as it is; the first store makes the table, without a schema version, so other profiles stay as they were
     bool LoadSaveRecords(std::map<std::string, SaveRecord>& out);
+    // true once it's on the disk itself
     bool StoreSaveRecord(const std::string& path, const SaveRecord& record);
     bool DeleteSaveRecords(const std::vector<std::string>& paths);
     // a table that can't be read is renamed, so the next store starts a new one

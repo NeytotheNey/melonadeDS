@@ -26,9 +26,6 @@ struct SaveQuery
     struct Namesake
     {
         std::string Rom;
-        // as the library or its record has them, 0 when unknown
-        uint64_t RomSize = 0;
-        int64_t RomTime = 0;
         std::optional<SaveRecord> Record;
     };
     // the games with the ROM's save name that the library, the recent games and the records have
@@ -45,6 +42,9 @@ struct SearchWait
     std::function<void()> OnSlow;
     std::shared_ptr<std::atomic<bool>> IsCancelled;
 };
+
+// What tells a ROM's file from others, also after it was moved, copied or renamed: its size and parts of it. 0 when it can't be read.
+uint64_t RomPrintOf(const std::filesystem::path& file);
 
 // a save folder is or was set, the game has a record from one, or a save waits; else the save is beside the ROM as it always was
 bool IsTouched(const SaveQuery& query);

@@ -23,6 +23,12 @@ struct BackupTime
     auto operator<=>(const BackupTime&) const = default;
 };
 BackupTime LocalBackupTime();
+// the same for [when], in seconds since 1970
+BackupTime LocalBackupTime(int64_t when);
+// The time for a new backup beside one of [newest]: [wanted], or right after the newest when the clock went back, so the new one is never the oldest.
+BackupTime LaterBackupTime(const BackupTime& wanted, const BackupTime& newest);
+// When a backup was made, for the list: as its name says, or as its file says when the name is of a later time.
+BackupTime ShownBackupTime(const BackupTime& named, const BackupTime& written);
 // "Nov 19, 2026, 11:47:07 AM"
 std::string BackupTimeText(const BackupTime& time);
 // "512 KB", rounded up, so a small save doesn't show as 0 KB

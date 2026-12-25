@@ -856,15 +856,16 @@ private:
         for (size_t i = 0; i < Waiting->size(); i++)
         {
             const Frontend::WaitingGame& game = (*Waiting)[i];
-            const std::string name = game.IsDamaged ? "Unknown game" : Frontend::PathToUtf8(Frontend::PathFromUtf8(game.Rom).stem());
-            const std::string folder = Frontend::PathToUtf8(game.IsDamaged ? game.Folder : Frontend::PathFromUtf8(game.Target.File).parent_path());
+            const bool isUnknown = game.Problem == Frontend::KeptProblem::NoState;
+            const std::string name = isUnknown ? "Unknown game" : Frontend::PathToUtf8(Frontend::PathFromUtf8(game.Rom).stem());
+            const std::string folder = Frontend::PathToUtf8(isUnknown ? game.Folder : Frontend::PathFromUtf8(game.Target.File).parent_path());
             time_t when = (time_t)game.Time;
             tm local {};
             char date[64] = "";
             if (game.Time && localtime_s(&local, &when) == 0)
                 strftime(date, sizeof(date), "%b %d, %Y, %I:%M %p, ", &local);
             std::string id = "##waiting" + std::to_string(i);
-            if (DetailRow(app, id.c_str(), 0, name.c_str(), (std::string(date) + (game.IsDamaged ? "in " : "for ") + folder).c_str()))
+            if (DetailRow(app, id.c_str(), 0, name.c_str(), (std::string(date) + (isUnknown ? "in " : "for ") + folder).c_str()))
                 app.Push(MakeWaitingSave(game, [weak = std::weak_ptr(Waiting), kept = game.Folder]
                 {
                     if (auto waiting = weak.lock())

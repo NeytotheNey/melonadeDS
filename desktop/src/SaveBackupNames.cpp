@@ -23,15 +23,56 @@ bool IsValid(const BackupTime& t)
     return year_month_day(year(t.Year), month((unsigned)t.Month), day((unsigned)t.Day)).ok() && t.Hour < 24 && t.Minute < 60 && t.Second < 60;
 }
 
+// by the calendar alone, without a time zone
+std::chrono::sys_seconds SecondsOf(const BackupTime& t)
+{
+    using namespace std::chrono;
+    return sys_days(year(t.Year) / month((unsigned)t.Month) / day((unsigned)t.Day)) + hours(t.Hour) + minutes(t.Minute) + seconds(t.Second);
+}
+
+// [name] to compare: capitals make no other file on Windows
+std::string Folded(std::string name)
+{
+#ifdef _WIN32
+    for (char& c : name)
+        c = c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+#endif
+    return name;
+}
+
 }
 
 BackupTime LocalBackupTime()
 {
-    time_t now = time(nullptr);
+    return LocalBackupTime(time(nullptr));
+}
+
+BackupTime LocalBackupTime(int64_t when)
+{
+    const time_t now = (time_t)when;
     tm local {};
     localtime_s(&local, &now);
     // a leap second would make a name that isn't read back
     return {local.tm_year + 1900, local.tm_mon + 1, local.tm_mday, local.tm_hour, local.tm_min, std::min(local.tm_sec, 59)};
+}
+
+BackupTime LaterBackupTime(const BackupTime& wanted, const BackupTime& newest)
+{
+    using namespace std::chrono;
+    // (after the last second a name can have there's none)
+    if (wanted > newest || newest >= BackupTime {9999, 12, 31, 23, 59, 59})
+        return wanted;
+    const sys_seconds next = SecondsOf(newest) + seconds(1);
+    const sys_days date = floor<days>(next);
+    const year_month_day day(date);
+    const hh_mm_ss<seconds> time(next - date);
+    return {(int)day.year(), (int)(unsigned)day.month(), (int)(unsigned)day.day(), (int)time.hours().count(), (int)time.minutes().count(), (int)time.seconds().count()};
+}
+
+BackupTime ShownBackupTime(const BackupTime& named, const BackupTime& written)
+{
+    // (a drive can keep a file's time to two seconds)
+    return SecondsOf(named) - SecondsOf(written) > std::chrono::minutes(1) ? written : named;
 }
 
 std::string BackupTimeText(const BackupTime& t)
@@ -58,7 +99,8 @@ std::string BackupName(const std::string& saveName, const BackupTime& t)
 std::optional<BackupTime> ParseBackupTime(const std::string& saveName, const std::string& fileName)
 {
     std::string prefix = saveName + ".";
-    if (fileName.size() != prefix.size() + TIME_PATTERN.size() + EXTENSION.size() || !fileName.starts_with(prefix) || !fileName.ends_with(EXTENSION))
+    if (fileName.size() != prefix.size() + TIME_PATTERN.size() + EXTENSION.size() || !Folded(fileName).starts_with(Folded(prefix))
+        || !fileName.ends_with(EXTENSION))
         return std::nullopt;
     std::string_view stamp = std::string_view(fileName).substr(prefix.size(), TIME_PATTERN.size());
     for (size_t i = 0; i < stamp.size(); i++)
@@ -95,7 +137,7 @@ std::string ShortSaveName(const std::string& saveName)
 {
     // FNV-1a
     uint32_t hash = 2166136261u;
-    for (unsigned char c : saveName)
+    for (unsigned char c : Folded(saveName))
         hash = (hash ^ c) * 16777619u;
     char text[16];
     snprintf(text, sizeof(text), "~%08x.sav", (unsigned)hash);

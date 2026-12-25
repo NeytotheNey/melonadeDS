@@ -14,6 +14,8 @@ namespace Frontend
 // [isDurable]: it's on the disk before it replaces [file], so a power cut can't leave an empty one; that can take a while.
 bool WriteFileAtomically(const std::filesystem::path& file, const void* data, size_t size, const char* tempSuffix = ".tmp",
     bool isDurable = false);
+// Renames [from] over [to] in one step; on Windows for up to 0.3 s, as a virus scanner or a sync tool can have a new file open for a moment.
+void MoveOver(const std::filesystem::path& from, const std::filesystem::path& to, std::error_code& error);
 // What was written to [path] so far put on the disk itself; for a folder its list of files (nothing to do on Windows).
 enum class FlushResult { Done, NotOpened, Failed };
 FlushResult FlushToDisk(const std::filesystem::path& path);
@@ -24,6 +26,8 @@ bool IsNetworkPath(const std::filesystem::path& path);
 std::filesystem::path AbsolutePath(const std::filesystem::path& path, std::error_code& error);
 // lexically_normal, which keeps a network path's server
 std::filesystem::path NormalPath(const std::filesystem::path& path);
+// [path] in the form that has no length limit where Windows' calls would refuse it for its length; anything else is as it is
+std::filesystem::path LongPath(const std::filesystem::path& path);
 // weakly_canonical, which follows links on Windows too
 std::filesystem::path ResolvedPath(const std::filesystem::path& path, std::error_code& error);
 

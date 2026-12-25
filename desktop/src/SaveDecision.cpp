@@ -19,12 +19,27 @@ bool SaveId::Is(const SaveId& other) const
 }
 #endif
 
-bool NoteContent(SaveRecord& record, const KnownSave& save)
+void AddContent(std::vector<SaveContent>& contents, const SaveContent& content)
+{
+    // more than a game saves while its folder is away
+    constexpr size_t MAX_CONTENTS = 64;
+    std::erase(contents, content);
+    if (contents.size() >= MAX_CONTENTS)
+        contents.erase(contents.begin());
+    contents.push_back(content);
+}
+
+bool NoteContent(SaveRecord& record, const KnownSave& save, int64_t time, const std::vector<SaveContent>& before)
 {
     // (of a save the game doesn't use, the player hears that it's another one now)
     if (!record.Used.Is(save.Id))
         return false;
+    AddContent(record.Earlier, record.Left);
+    for (const SaveContent& content : before)
+        AddContent(record.Earlier, content);
+    std::erase(record.Earlier, save.Content);
     record.Left = save.Content;
+    record.LeftTime = time;
     record.HadData = record.HadData || save.Content.Size > 0;
     for (KnownSave& known : record.Known)
     {
@@ -53,7 +68,7 @@ Ownership OwnerOf(const SaveSearch& search, const std::optional<SaveRecord>& own
     {
         if (other.State == OtherGame::Status::Moved)
             continue;
-        const bool isUser = other.Record && save.Is(other.Record->Used);
+        const bool isUser = other.Record && !other.Record->IsTaken && save.Is(other.Record->Used);
         if (isUser && other.State != OtherGame::Status::Gone)
         {
             *who = &other;
@@ -67,9 +82,9 @@ Ownership OwnerOf(const SaveSearch& search, const std::optional<SaveRecord>& own
             isMaybeThere = isThere;
         }
     }
-    if (isOurs || !maybe)
-        return Ownership::Ours;
     *who = maybe;
+    if (isOurs || !maybe)
+        return isOurs && own->IsTaken ? Ownership::Shared : Ownership::Ours;
     return isMaybeThere ? Ownership::MaybeOther : Ownership::MaybeGone;
 }
 
@@ -144,9 +159,10 @@ const char* ReasonText(AskReason reason)
     case AskReason::LastAway: return "The save this game used last can't be reached now:";
     case AskReason::LastGone: return "The save this game used last isn't there anymore:";
     case AskReason::LastEmpty: return "The save this game used last is empty now:";
+    case AskReason::LastOlder: return "Something else changed the save this game used last, and what's there now is blank or looks older:";
     case AskReason::HasBackups: return "This game's save is empty or gone, but there are backups of it:";
     case AskReason::FolderAway: return "No save was found for this game, but it may have one in a folder that can't be reached now:";
-    case AskReason::MaybeAnothers: return "This save has the game's name, but it may be another game's:";
+    case AskReason::MaybeAnothers: return "This save may be another game's:";
     case AskReason::None: break;
     }
     return "";
@@ -160,8 +176,6 @@ struct Facts
     // the index of the save used last, -1 without one
     int Last = -1;
     bool IsLastFine = false, IsLastBegun = false;
-    // the waiting save the game has to be asked about: the one for the save used last, or for any when that isn't known
-    int Waiting = -1;
 };
 
 int IndexOf(const SaveSearch& search, const SaveId& id)
@@ -200,24 +214,33 @@ Facts FactsOf(const SaveSearch& search, const std::optional<SaveRecord>& own)
             facts.Usable.push_back(i);
     }
     facts.Choices = DifferentSaves(saves, facts.Usable, facts.Last);
-    // (this game's own ones first)
-    for (bool isOther : {false, true})
-    {
-        for (size_t i = 0; i < search.Waiting.size() && facts.Waiting < 0; i++)
-        {
-            if (search.Waiting[i].OtherRom.empty() != isOther && (facts.Last < 0 || saves[facts.Last].Is(search.Waiting[i].Target)))
-                facts.Waiting = (int)i;
-        }
-    }
     facts.IsLastFine = facts.Last >= 0 && saves[facts.Last].State == SaveState::Data;
     facts.IsLastBegun = facts.Last >= 0 && saves[facts.Last].State == SaveState::Empty && !own->HadData;
     return facts;
 }
 
+// something else changed the save used last, and not by going on with it
+bool IsOlder(const SaveRecord& own, const FoundSave& last)
+{
+    const SaveContent& now = last.Content;
+    return own.Left.Size > 0 && now != own.Left && (last.Time < own.LeftTime || std::count(own.Earlier.begin(), own.Earlier.end(), now)
+        || (now.IsBlank() && !own.Left.IsBlank()));
+}
+
+// the save that this ROM's file used last under another path, when that's found and isn't what [own] has
+bool HasOtherPath(const SaveSearch& search, const SaveRecord& own, const FoundSave& last)
+{
+    return std::any_of(search.Others.begin(), search.Others.end(), [&](const OtherGame& other)
+    {
+        const int save = other.State == OtherGame::Status::Moved && other.Record && !own.Used.Is(other.Record->Used) ? IndexOf(search, other.Record->Used) : -1;
+        return save >= 0 && search.Saves[save].State == SaveState::Data && search.Saves[save].Content != last.Content;
+    });
+}
+
 AskReason ReasonToAsk(const SaveSearch& search, const std::optional<SaveRecord>& own, const Facts& facts)
 {
     const std::vector<FoundSave>& saves = search.Saves;
-    if (facts.Waiting >= 0)
+    if (!search.Waiting.empty())
         return AskReason::Waiting;
     if (facts.Last >= 0)
     {
@@ -234,6 +257,10 @@ AskReason ReasonToAsk(const SaveSearch& search, const std::optional<SaveRecord>&
             return AskReason::LastEmpty;
         if (last.State == SaveState::Data && OwnerOf(search, own, last, &who) == Ownership::Shared)
             return AskReason::MaybeAnothers;
+        if (last.State == SaveState::Data && IsOlder(*own, last))
+            return AskReason::LastOlder;
+        if (last.State == SaveState::Data && HasOtherPath(search, *own, last))
+            return AskReason::Several;
         for (const Choice& choice : facts.Choices)
         {
             bool isKnown = std::any_of(choice.Copies.begin(), choice.Copies.end(), [&](size_t copy)
@@ -271,9 +298,7 @@ void AddNotices(SaveDecision& decision, const SaveSearch& search, const std::opt
         decision.Notices.push_back("A save folder can't be reached");
     const std::string place = PlaceText(used.Where);
     std::string text;
-    if (decision.Waiting)
-        text = "Playing on with the save the app kept";
-    else if (decision.IsNew)
+    if (decision.IsNew)
         text = "No save found: a new one " + place;
     else if (facts.Choices.size() > 1)
         text = "Several saves found: using the one " + place;
@@ -281,9 +306,9 @@ void AddNotices(SaveDecision& decision, const SaveSearch& search, const std::opt
         text = "Using the save " + place;
     // once for each save and each folder in the settings
     const std::string told = text.empty() ? "" : text + "|" + used.Id.File + "|" + search.Saves[0].Id.File;
-    if (decision.IsMoved)
+    if (decision.Waiting)
         decision.Notices.push_back("The save the app kept is " + place + " now");
-    else if (!text.empty() && (decision.Waiting || !own || own->Told != told))
+    else if (!text.empty() && (!own || own->Told != told))
         decision.Notices.push_back(text);
     decision.Remember->Told = told;
     // nobody has to pick, but the last session's save may be gone from there
@@ -312,9 +337,15 @@ SaveRecord RecordOf(const SaveSearch& search, const std::optional<SaveRecord>& o
     SaveRecord record;
     record.Used = search.Saves[used].Id;
     record.Left = search.Saves[used].Content;
+    record.LeftTime = search.Saves[used].Time;
     record.HadData = search.Saves[used].State == SaveState::Data;
-    record.RomSize = search.RomSize;
-    record.RomTime = search.RomTime;
+    record.RomPrint = search.RomPrint;
+    if (own)
+    {
+        record.Earlier = own->Earlier;
+        AddContent(record.Earlier, own->Left);
+        std::erase(record.Earlier, record.Left);
+    }
     for (const FoundSave& save : search.Saves)
     {
         if (save.State == SaveState::Data)
@@ -353,7 +384,7 @@ const OtherGame* NamesakeIn(const SaveSearch& search, const std::optional<SaveRe
         return nullptr;
     for (const OtherGame& other : search.Others)
     {
-        const bool isUser = other.Record && settings.Is(other.Record->Used);
+        const bool isUser = other.Record && !other.Record->IsTaken && settings.Is(other.Record->Used);
         if ((other.State == OtherGame::Status::There && !other.Record) || (isUser && (other.State == OtherGame::Status::There
                 || other.State == OtherGame::Status::Unknown)))
             namesake = &other;
@@ -361,38 +392,28 @@ const OtherGame* NamesakeIn(const SaveSearch& search, const std::optional<SaveRe
     return namesake;
 }
 
-SaveDecision Use(const SaveSearch& search, const std::optional<SaveRecord>& own, const Facts& facts, size_t save, bool wasAsked)
+SaveDecision Use(const SaveSearch& search, const std::optional<SaveRecord>& own, const Facts& facts, size_t save, std::optional<size_t> waiting, bool wasAsked)
 {
     SaveDecision decision;
     decision.Save = save;
-    decision.IsNew = search.Saves[save].State != SaveState::Data;
+    decision.Waiting = waiting;
+    decision.IsNew = !waiting && search.Saves[save].State != SaveState::Data;
     decision.Remember = RecordOf(search, own, save, wasAsked);
     AddNotices(decision, search, own, facts);
-    for (const OtherGame& other : search.Others)
-    {
-        if (other.Record && search.Saves[save].Is(other.Record->Used))
-            decision.TakesOver.push_back(other.Rom);
-    }
     return decision;
 }
 
-// what became of a save that waits, and what a pick does
-std::string WaitingText(const WaitingSave& waiting, int keep)
+// what became of a save that waits
+std::string WaitingText(const WaitingSave& waiting)
 {
-    const std::string unpicked = " The one you don't pick is kept as one of the newest " + std::to_string(keep) + " save backups.";
-    std::string text = waiting.OtherRom.empty() ? "" : "It was saved by this ROM, which may be another game:\n" + waiting.OtherRom + "\n\n";
     switch (waiting.Reason)
     {
-    case WaitingSave::Why::Changed:
-        return text + "That save was changed meanwhile, by something else or by restoring a backup." + unpicked;
-    case WaitingSave::Why::Unsure:
-        return text + "That ROM isn't there anymore. Is it this game, with a new name?" + unpicked;
-    case WaitingSave::Why::Failed:
-        return text + "It can't be written there now. The app keeps it, and tries again at each start of the game.";
-    case WaitingSave::Why::Away:
-        break;
+    case WaitingSave::Why::Changed: return "That save was changed meanwhile, by something else or by restoring a backup.";
+    case WaitingSave::Why::Other: return "The game went on with another save since.";
+    case WaitingSave::Why::Failed: return "It can't be written there now. The app keeps it, and tries again at each start of the game.";
+    case WaitingSave::Why::Away: break;
     }
-    return text + "Its folder can't be reached now. The app keeps it, and puts it there at the first start of the game with the folder back. If something else "
+    return "Its folder can't be reached now. The app keeps it, and puts it there at the first start of the game with the folder back. If something else "
         "changed the save there by then, you're asked.";
 }
 
@@ -403,21 +424,30 @@ std::string AskText(const SaveSearch& search, const std::optional<SaveRecord>& o
         text = "Another save of this game turned up, or one was changed. Which one should it use?";
     if (decision.Reason == AskReason::Waiting)
     {
-        const WaitingSave& waiting = search.Waiting[facts.Waiting];
-        text += "\n" + waiting.Target.File + "\n\n" + WaitingText(waiting, search.Keep);
-        if (std::any_of(decision.Choices.begin(), decision.Choices.end(), [](const SaveDecision::Choice& choice) { return choice.IsMoved; }))
+        const WaitingSave& waiting = search.Waiting[0];
+        const std::vector<SaveDecision::Choice>& choices = decision.Choices;
+        const bool isPut = waiting.IsStuck() && std::any_of(choices.begin(), choices.end(), [](const SaveDecision::Choice& choice) { return choice.Waiting.has_value(); });
+        text += "\n" + waiting.Target.File + "\n\n" + WaitingText(waiting);
+        if (isPut)
             text += "\n\nIs that place gone for good? Then put the kept save " + std::string(PlaceText(search.Saves[0].Where)) + ".";
-        else if (waiting.Reason == WaitingSave::Why::Away)
-            text += "\n\nIs that place gone for good? Pick another save folder in Settings > Saves and rewind, and the kept save can go there.";
+        else if (waiting.IsStuck())
+            text += "\n\nBring the folder back, or set another save folder in Settings > Saves and rewind, and the kept save can go there.";
+        if (choices.size() > (isPut ? 1 : 0))
+            text += "\n\n" + std::string(waiting.IsStuck() ? "If you pick another save, the kept one" : "The one you don't pick") + " becomes one of the newest "
+                + std::to_string(search.Keep) + " save backups of the one you pick.";
     }
-    if (decision.Reason == AskReason::LastAway || decision.Reason == AskReason::LastGone || decision.Reason == AskReason::LastEmpty)
+    if (decision.Reason == AskReason::LastAway || decision.Reason == AskReason::LastGone || decision.Reason == AskReason::LastEmpty
+        || decision.Reason == AskReason::LastOlder)
         text += "\n" + search.Saves[facts.Last].Id.File;
+    if (decision.Reason == AskReason::LastOlder)
+        text += "\n\nThe save backups may have the one you want.";
     if (decision.Reason == AskReason::HasBackups)
         text += "\n" + FirstWithBackups(search)->Id.File;
     if (decision.Reason == AskReason::MaybeAnothers)
     {
-        size_t asked = facts.Last >= 0 ? (size_t)facts.Last : facts.Choices[0].Save;
-        text += "\n" + PossibleOwner(search, own, search.Saves[asked]);
+        const FoundSave& asked = search.Saves[facts.Last >= 0 ? (size_t)facts.Last : facts.Choices[0].Save];
+        const std::string owner = PossibleOwner(search, own, asked);
+        text += "\n" + asked.Id.File + (owner.empty() ? "" : "\n\nThe other game is " + owner);
     }
     if (decision.Reason == AskReason::FolderAway)
     {
@@ -435,79 +465,79 @@ std::string AskText(const SaveSearch& search, const std::optional<SaveRecord>& o
 SaveDecision Ask(const SaveSearch& search, const std::optional<SaveRecord>& own, const Facts& facts, SaveDecision decision, bool mayBeNew)
 {
     decision.What = SaveDecision::Kind::Ask;
-    for (size_t i = 0; i < search.Waiting.size(); i++)
-    {
-        if ((int)i == facts.Waiting)
-            decision.Preselected = (int)decision.Choices.size();
-        decision.Choices.push_back({true, i});
-    }
+    // the newer one of the kept save and the one it would replace, or that the game went on with
+    const WaitingSave* kept = search.Waiting.empty() || search.Waiting[0].IsStuck() ? nullptr : &search.Waiting[0];
+    const int against = kept ? kept->Reason == WaitingSave::Why::Other ? facts.Last : IndexOf(search, kept->Target) : -1;
+    const bool isKeptNewer = kept && (against < 0 || search.Saves[against].Time <= kept->Time);
     // away from a place that's no good, if the settings name another one
     const bool isPutPossible = search.Saves[0].State != SaveState::Unreachable && PlanPut(search, own).Problem.empty();
-    for (size_t i = 0; i < search.Waiting.size() && isPutPossible; i++)
+    for (size_t i = 0; i < search.Waiting.size(); i++)
     {
-        const bool isStuck = search.Waiting[i].Reason == WaitingSave::Why::Away || search.Waiting[i].Reason == WaitingSave::Why::Failed;
-        if (isStuck && !search.Saves[0].Is(search.Waiting[i].Target))
-            decision.Choices.push_back({true, i, true});
+        const WaitingSave& waiting = search.Waiting[i];
+        const int place = !waiting.IsStuck() ? IndexOf(search, waiting.Target) : isPutPossible && !search.Saves[0].Is(waiting.Target) ? 0 : -1;
+        if (place < 0)
+            continue;
+        if (&waiting == kept && isKeptNewer)
+            decision.Preselected = (int)decision.Choices.size();
+        decision.Choices.push_back({(size_t)place, i});
     }
+    const int focused = kept ? (isKeptNewer ? -1 : against) : search.Waiting.empty() && facts.IsLastFine ? facts.Last : -1;
     for (const Choice& choice : facts.Choices)
     {
-        const bool isLast = facts.IsLastFine && std::count(choice.Copies.begin(), choice.Copies.end(), (size_t)facts.Last);
-        // the newer one of the two when both changed
-        const bool isNewer = facts.Waiting >= 0 && search.Waiting[facts.Waiting].Reason == WaitingSave::Why::Changed
-            && search.Saves[choice.Save].Is(search.Waiting[facts.Waiting].Target) && search.Saves[choice.Save].Time > search.Waiting[facts.Waiting].Time;
-        if (isNewer || (isLast && facts.Waiting < 0))
+        if (std::count(choice.Copies.begin(), choice.Copies.end(), (size_t)focused))
             decision.Preselected = (int)decision.Choices.size();
-        decision.Choices.push_back({false, choice.Save});
+        decision.Choices.push_back({choice.Save, std::nullopt});
     }
-    const bool isOthersWaiting = facts.Waiting >= 0 && !search.Waiting[facts.Waiting].OtherRom.empty();
-    if (decision.Reason == AskReason::MaybeAnothers || isOthersWaiting)
+    if (decision.Reason == AskReason::MaybeAnothers || decision.Reason == AskReason::LastOlder)
         decision.Preselected = -1;
-    decision.OffersNew = mayBeNew && (decision.Reason != AskReason::Waiting || isOthersWaiting);
-    decision.OffersBackups = std::any_of(search.Saves.begin(), search.Saves.end(), [](const FoundSave& save) { return save.HasBackups; });
+    decision.OffersNew = mayBeNew && decision.Reason != AskReason::Waiting;
+    decision.OffersBackups = std::any_of(search.Saves.begin(), search.Saves.end(), [&](const FoundSave& save)
+    {
+        return save.HasBackups && (save.State != SaveState::Data || (decision.Reason == AskReason::LastOlder && &save == &search.Saves[facts.Last]));
+    });
     decision.Error = AskText(search, own, facts, decision);
     decision.Log = "the player has to pick a save";
     for (const SaveDecision::Choice& choice : decision.Choices)
-        decision.Log += "; found \"" + (choice.IsWaiting ? PathToUtf8(search.Waiting[choice.Index].Folder) : search.Saves[choice.Index].Id.File) + "\"";
+        decision.Log += "; found \"" + (choice.Waiting ? PathToUtf8(search.Waiting[*choice.Waiting].Folder) : search.Saves[choice.Save].Id.File) + "\"";
     if (facts.Last >= 0)
         decision.Log += "; last used \"" + search.Saves[facts.Last].Id.File + "\"";
+    if (decision.Reason != AskReason::Waiting || !decision.Choices.empty())
+        return decision;
+    decision.What = SaveDecision::Kind::Refuse;
+    decision.Log = "a kept save waits for \"" + search.Waiting[0].Target.File + "\"";
     return decision;
 }
 
-// the start the player picked, or none when that can't be one
-std::optional<SaveDecision> Picked(const SaveSearch& search, const std::optional<SaveRecord>& own, const Facts& facts, const SaveAnswer& answer, bool mayBeNew)
+// the start the player picked from [asked], or none when that can't be one
+std::optional<SaveDecision> Picked(const SaveSearch& search, const std::optional<SaveRecord>& own, const Facts& facts, const SaveDecision& asked,
+    const SaveAnswer& answer)
 {
-    for (size_t i = 0; i < search.Waiting.size(); i++)
+    // the kept saves that aren't picked end in the backups of the save that is, and what each one's own place has then is no news
+    auto use = [&](size_t save, std::optional<size_t> kept)
     {
-        const int target = answer.IsMoved ? 0 : IndexOf(search, search.Waiting[i].Target);
-        if (search.Waiting[i].Folder != answer.Waiting || target < 0 || (answer.IsMoved && !PlanPut(search, own).Problem.empty()))
-            continue;
-        SaveDecision decision = Use(search, own, facts, (size_t)target, true);
-        decision.Waiting = i;
-        decision.IsMoved = answer.IsMoved;
-        decision.IsNew = false;
-        decision.Remember->HadData = true;
-        // the old place's save is one the player left behind, so it isn't news when its folder is back as it was
-        if (answer.IsMoved)
-            decision.Remember->Known.push_back({search.Waiting[i].Target, search.Waiting[i].Base});
-        decision.Notices.clear();
-        AddNotices(decision, search, own, facts);
+        SaveDecision decision = Use(search, own, facts, save, kept, true);
+        for (size_t i = 0; i < search.Waiting.size(); i++)
+        {
+            if (i != kept)
+                decision.Outdone.push_back(i);
+            if (!search.Saves[save].Is(search.Waiting[i].Target))
+                decision.Remember->Known.push_back({search.Waiting[i].Target, search.Waiting[i].Base});
+        }
         return decision;
+    };
+    for (const SaveDecision::Choice& choice : asked.Choices)
+    {
+        if (choice.Waiting && search.Waiting[*choice.Waiting].Folder == answer.Waiting)
+            return use(choice.Save, choice.Waiting);
     }
     if (!answer.Waiting.empty())
         return std::nullopt;
-    if (answer.Picked.File.empty() && mayBeNew)
-        return Use(search, own, facts, 0, true);
+    if (answer.Picked.File.empty())
+        return asked.OffersNew ? std::optional(use(0, std::nullopt)) : std::nullopt;
     for (size_t i : facts.Usable)
     {
-        if (answer.Picked.File != search.Saves[i].Id.File || !search.Saves[i].Is(answer.Picked))
-            continue;
-        SaveDecision decision = Use(search, own, facts, i, true);
-        for (size_t w = 0; w < search.Waiting.size(); w++)
-        {
-            if (search.Saves[i].Is(search.Waiting[w].Target))
-                decision.Outdone.push_back(w);
-        }
-        return decision;
+        if (answer.Picked.File == search.Saves[i].Id.File && search.Saves[i].Is(answer.Picked))
+            return use(i, std::nullopt);
     }
     return std::nullopt;
 }
@@ -563,12 +593,6 @@ SaveDecision DecideSave(const SaveSearch& search, const std::optional<SaveRecord
     const bool mayBeNew = (settings.State == SaveState::Nothing || settings.State == SaveState::Empty) && !namesake;
     SaveDecision decision;
     decision.Seen = SeenText(search);
-    if (answer && answer->Seen == decision.Seen)
-    {
-        if (std::optional<SaveDecision> picked = Picked(search, own, facts, *answer, mayBeNew))
-            return *picked;
-    }
-
     auto refuse = [&](const std::string& why, const std::string& log)
     {
         decision.What = SaveDecision::Kind::Refuse;
@@ -578,22 +602,16 @@ SaveDecision DecideSave(const SaveSearch& search, const std::optional<SaveRecord
     };
     decision.Reason = ReasonToAsk(search, own, facts);
     const bool isLastUsable = facts.IsLastFine || facts.IsLastBegun;
-    const bool isAskedAboutLast = facts.Waiting >= 0 || (facts.Last >= 0 && decision.Reason != AskReason::None && !facts.Choices.empty());
-    if (settings.State == SaveState::Unreachable && !isLastUsable && !isAskedAboutLast)
+    const bool isAskedAboutLast = facts.Last >= 0 && decision.Reason != AskReason::None && !facts.Choices.empty();
+    if (search.Waiting.empty() && settings.State == SaveState::Unreachable && !isLastUsable && !isAskedAboutLast)
         return refuse(ProblemText(settings), "\"" + settings.Id.File + "\" can't be reached");
     if (decision.Reason != AskReason::None)
-        return Ask(search, own, facts, decision, mayBeNew);
-
-    // one that a kept save waits for is never used without a question, however it came to be the one
-    auto use = [&](size_t save)
     {
-        auto waiting = std::find_if(search.Waiting.begin(), search.Waiting.end(), [&](const WaitingSave& other) { return search.Saves[save].Is(other.Target); });
-        if (waiting == search.Waiting.end())
-            return Use(search, own, facts, save, false);
-        facts.Waiting = (int)(waiting - search.Waiting.begin());
-        decision.Reason = AskReason::Waiting;
-        return Ask(search, own, facts, decision, mayBeNew);
-    };
+        const SaveDecision asked = Ask(search, own, facts, decision, mayBeNew);
+        const bool isAnswered = answer && answer->Seen == decision.Seen;
+        return (isAnswered ? Picked(search, own, facts, asked, *answer) : std::nullopt).value_or(asked);
+    }
+    auto use = [&](size_t save) { return Use(search, own, facts, save, std::nullopt, false); };
     if (facts.IsLastFine)
     {
         for (const Choice& choice : facts.Choices)

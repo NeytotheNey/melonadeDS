@@ -10,7 +10,9 @@
 
 #include <fstream>
 #ifdef _WIN32
+#include <chrono>
 #include <string>
+#include <thread>
 #endif
 
 namespace fs = std::filesystem;
@@ -98,6 +100,21 @@ fs::path NormalPath(const fs::path& path)
     }
 #endif
     return path.lexically_normal();
+}
+
+fs::path LongPath(const fs::path& path)
+{
+#ifdef _WIN32
+    // a folder's limit is 12 less than MAX_PATH, and a temporary file's name is 4 longer
+    constexpr size_t MAX_USUAL = 240;
+    std::error_code error;
+    const std::wstring whole = NormalPath(AbsolutePath(path, error)).make_preferred().native();
+    if (error || whole.size() <= MAX_USUAL || whole.starts_with(L"\\\\?\\"))
+        return path;
+    return whole.starts_with(L"\\\\") ? L"\\\\?\\UNC" + whole.substr(1) : L"\\\\?\\" + whole;
+#else
+    return path;
+#endif
 }
 
 fs::path ResolvedPath(const fs::path& path, std::error_code& error)
@@ -291,6 +308,26 @@ FlushResult FlushToDisk(const fs::path& path)
 #endif
 }
 
+void MoveOver(const fs::path& from, const fs::path& to, std::error_code& error)
+{
+#ifdef _WIN32
+    constexpr int TRIES = 6;
+    for (int i = 0; i < TRIES; i++)
+    {
+        error.clear();
+        if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            return;
+        error = LastError();
+        if (error.value() != ERROR_SHARING_VIOLATION && error.value() != ERROR_ACCESS_DENIED && error.value() != ERROR_LOCK_VIOLATION)
+            return;
+        if (i + 1 < TRIES)
+            std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    }
+#else
+    fs::rename(from, to, error);
+#endif
+}
+
 bool WriteFileAtomically(const fs::path& file, const void* data, size_t size, const char* tempSuffix, bool isDurable)
 {
     std::error_code ec;
@@ -306,19 +343,16 @@ bool WriteFileAtomically(const fs::path& file, const void* data, size_t size, co
         ok = !out.fail();
     }
     ok = ok && (!isDurable || FlushToDisk(temp) == FlushResult::Done);
+    if (ok)
+    {
+        MoveOver(temp, file, ec);
+        ok = !ec;
+    }
 #ifdef _WIN32
-    // MoveFileEx replaces the old file in one step
-    ok = ok && MoveFileExW(temp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
     // (libstdc++'s remove doesn't find a "\\?\UNC\" path, which WriteTarget gives for a link to a share)
     if (!ok)
         DeleteFileW(temp.c_str());
 #else
-    // rename replaces the old file in one step
-    if (ok)
-    {
-        fs::rename(temp, file, ec);
-        ok = !ec;
-    }
     if (!ok)
         fs::remove(temp, ec);
 #endif

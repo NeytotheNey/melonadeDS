@@ -41,7 +41,7 @@ public:
     // Away: the folder is gone or doesn't answer; Failing: the save can't be written there; Changed: something else changed it
     enum class Trouble { None, Away, Failing, Changed };
 
-    void Begin(std::shared_ptr<WorkingSave> save, bool isAway, int keep);
+    void Begin(std::shared_ptr<WorkingSave> save, int keep);
     // Each pass of the main loop; [isWriting]: the core is writing its file, or is about to.
     void Update(FolderProbe& probe, int64_t nowMs, bool isWriting);
     struct Ending
@@ -49,13 +49,13 @@ public:
         bool IsWaiting = false;
         // the core couldn't write the last save whole; the folder stays, so the next start can tell it as well
         bool IsCutOff = false;
-        // what the real save has as far as the app knows
-        SaveContent Left;
+        // what the real save has as far as the app knows, for the game's record
+        WorkingState Left;
     };
     // The game is over: what's left is brought back within [limit], or waits in the profile; [backsUp]: what it left goes into the save backups too.
     Ending End(FolderProbe& probe, std::chrono::milliseconds limit, bool backsUp);
-    // over the changed save, which goes into the save backups, as the player said
-    void Overwrite() { IsForced = true; }
+    // After End: the working copy goes, unless something is in it or the record of its save isn't stored.
+    void Close(bool isRecorded);
 
     bool IsActive() const { return Save != nullptr; }
     // the running game's folder in the profile
@@ -78,13 +78,14 @@ private:
     void OnLocal(const std::any& result);
     // something can be brought to the real save's folder now
     bool HasNews(int64_t nowMs) const;
-    // adds what the game left to the real save's backups, for [limit] at most
-    void BackUpLeft(FolderProbe& probe, int64_t until);
+    // adds what the game left to the real save's backups, for [limit] at most; false when it isn't there
+    bool BackUpLeft(FolderProbe& probe, int64_t until);
 
     std::shared_ptr<WorkingSave> Save;
     Trouble Now = Trouble::None;
     int Keep = 0;
-    bool IsForced = false;
+    // the last save was only begun when the game ended
+    bool IsCutOff = false;
     // work in the profile: one job at a time, as the files belong together
     std::optional<FolderProbe::Ticket> Local;
     int64_t LookedAt = 0;

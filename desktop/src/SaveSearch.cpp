@@ -35,8 +35,7 @@ struct FolderFindings
     std::vector<FoundSave> Saves;
     std::vector<std::string> RealFiles;
     bool HasStates = false;
-    uint64_t RomSize = 0;
-    int64_t RomTime = 0;
+    uint64_t RomPrint = 0;
 };
 
 struct Spot
@@ -154,20 +153,13 @@ FolderFindings LookInFolder(const Spot& spot, const fs::path& rom)
             || (save.IsOtherSpelling && SaveFiles::IsSameFile(file, files[0]));
         if (save.IsOtherSpelling && !isKnown && (save.State != SaveState::Data || isAnothers || isListed))
             continue;
-        if (save.State != SaveState::Data)
-        {
-            std::optional<std::vector<SaveBackup>> backups = SaveBackups().List(file);
-            save.HasBackups = backups && std::any_of(backups->begin(), backups->end(), [](const SaveBackup& backup) { return backup.Size > 0; });
-        }
+        const std::optional<std::vector<SaveBackup>> backups = SaveBackups().List(file);
+        save.HasBackups = backups && std::any_of(backups->begin(), backups->end(), [](const SaveBackup& backup) { return backup.Size > 0; });
         found.Saves.push_back(std::move(save));
         found.RealFiles.push_back(realText);
     }
     found.HasStates = HasStatesIn(spot.Folder.Path, rom);
-    if (isBeside)
-    {
-        found.RomSize = SaveFiles::SizeOf(rom).value_or(0);
-        found.RomTime = SaveFiles::TimeOf(rom);
-    }
+    found.RomPrint = isBeside ? RomPrintOf(rom) : 0;
     return found;
 }
 
@@ -186,7 +178,9 @@ std::vector<Spot> SpotsOf(const SaveQuery& query)
         spots.insert(settings.IsBesideRom ? spots.end() : spots.begin(), {settings.Folder, SavePlace::SaveFolder, {}, ""});
     auto add = [&](const SaveFolder& folder, const std::string& name, const std::string& rom)
     {
-        auto known = std::find_if(spots.begin(), spots.end(), [&](const Spot& spot) { return spot.Rom.empty() && IsSameFolder(spot.Folder, folder); });
+        // (another name than this game's is only looked for apart, as it may turn out to be no business of it)
+        const bool isApart = !rom.empty() && name != PathToUtf8(query.Rom.stem()) + ".sav";
+        auto known = std::find_if(spots.begin(), spots.end(), [&](const Spot& spot) { return !isApart && spot.Rom.empty() && IsSameFolder(spot.Folder, folder); });
         if (known == spots.end())
             known = spots.insert(spots.end(), {folder, SavePlace::Earlier, {}, rom});
         if (!name.empty())
@@ -208,7 +202,7 @@ std::vector<Spot> SpotsOf(const SaveQuery& query)
         addSave(waiting.Target, "", !query.Own || query.Own->Used.Is(waiting.Target));
     for (const SaveQuery::Namesake& other : query.Namesakes)
     {
-        if (!query.Own && other.Record)
+        if (other.Record)
             addSave(other.Record->Used, other.Rom, false);
     }
     return spots;
@@ -224,7 +218,7 @@ FolderProbe::Job LookForNamesake(const SaveQuery::Namesake& other, const fs::pat
         if (IsOnMissingDrive(file))
             return std::any(OtherGame::Status::There);
         // the ROM's own file from before it was moved or renamed
-        bool isThisOne = other.RomSize > 0 && SaveFiles::SizeOf(rom) == other.RomSize && SaveFiles::TimeOf(rom) == other.RomTime;
+        const bool isThisOne = other.Record && other.Record->RomPrint && RomPrintOf(rom) == other.Record->RomPrint;
         return std::any(isThisOne ? OtherGame::Status::Moved : OtherGame::Status::Gone);
     }};
 }
@@ -295,6 +289,26 @@ void AddStates(SaveSearch& search, const SaveQuery& query, const std::vector<Spo
     search.States = std::move(states);
 }
 
+}
+
+uint64_t RomPrintOf(const fs::path& file)
+{
+    // (all of a large ROM takes too long on a slow drive)
+    constexpr uint64_t PIECES = 64, PIECE_BYTES = 4096;
+    const uint64_t size = SaveFiles::SizeOf(file).value_or(0);
+    std::ifstream in(file, std::ios::binary);
+    std::string data = std::to_string(size) + ":", piece(PIECE_BYTES, '\0');
+    for (uint64_t i = 0; i <= PIECES && size && in.is_open(); i++)
+    {
+        const uint64_t at = std::min(size / PIECES * i, size - std::min(size, PIECE_BYTES));
+        in.clear();
+        in.seekg((std::streamoff)at);
+        in.read(piece.data(), (std::streamsize)piece.size());
+        if (in.bad() || in.gcount() == 0)
+            return 0;
+        data.append(piece, 0, (size_t)in.gcount());
+    }
+    return size && in.is_open() ? ContentOf(data).Hash : 0;
 }
 
 bool IsTouched(const SaveQuery& query)
@@ -386,10 +400,7 @@ SaveSearch SearchSaves(const SaveQuery& query, FolderProbe& probe, const SearchW
     {
         AddFindings(search, spots[i], found[i], query.Rom, seen);
         if (spots[i].Where == SavePlace::Beside)
-        {
-            search.RomSize = found[i].RomSize;
-            search.RomTime = found[i].RomTime;
-        }
+            search.RomPrint = found[i].RomPrint;
     }
     AddStates(search, query, spots, found);
     return search;

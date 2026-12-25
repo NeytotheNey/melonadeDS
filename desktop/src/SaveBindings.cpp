@@ -57,13 +57,13 @@ void BindBackups(Ui::Host& host, GameSession& session, DesktopEventMessenger& me
             // the settings or the drives may have changed since the list was read
             std::optional<fs::path> save = find();
             RestoreResult result = !save ? RestoreResult::Failed : *save != backup.Save ? RestoreResult::SaveMoved
-                : !AskBeforeReplacing(profile, *save) ? RestoreResult::Failed : session.Backups.Restore(*save, backup.Name, keep);
-            std::vector<KnownSave> restored;
-            if (std::optional<std::string> data = result == RestoreResult::Restored ? SaveFiles::Read(*save) : std::nullopt)
-                restored.push_back({{PathToUtf8(*save), ""}, ContentOf(*data)});
-            messenger.Post([&, done, result, restored]
+                : !AskBeforeReplacing(profile, *save, keep, session.Records()) ? RestoreResult::Failed : session.Backups.Restore(*save, backup.Name, keep);
+            const std::optional<std::string> data = result == RestoreResult::Restored ? SaveFiles::Read(*save) : std::nullopt;
+            const std::optional<KnownSave> restored = data ? std::optional(KnownSave {{PathToUtf8(*save), ""}, ContentOf(*data)}) : std::nullopt;
+            messenger.Post([&, done, result, restored, time = save ? SaveFiles::TimeOf(*save) : 0]
             {
-                session.NoteSaves(restored);
+                if (restored)
+                    session.NoteRestored(*restored, time);
                 session.RestoringGame.clear();
                 done(result);
             });
@@ -120,11 +120,8 @@ void BindSaveTrouble(Ui::App& ui, GameSession& session)
             Ui::QuestionSpec question;
             question.Id = "save-changed";
             question.Title = "Something else changed the save";
-            question.Body = "The game goes on, and what it saves is kept by the app. Should it replace the other one, which goes to the save backups? "
-                "Otherwise the next start of the game asks.\n\n" + session.SaveInUse();
-            question.Yes = "Replace";
-            question.No = "Ask at the next start";
-            question.Accept = [&session](Ui::App&) { session.Keeper().Overwrite(); };
+            question.Body = "The game goes on, and what it saves is kept by the app. The next start of the game asks which of the two to use.\n\n" + session.SaveInUse();
+            question.No = "Play on";
             ui.Push(Ui::MakeQuestionScreen(std::move(question)));
             return;
         }
@@ -160,7 +157,7 @@ void BindWaitingSaves(Ui::Host& host, GameSession& session, DesktopEventMessenge
         {
             const SaveSearch search = SearchSaves(query, probe);
             PutPlan plan = PlanPut(search, query.Own);
-            if (plan.Where == SavePlace::Beside && (search.RomSize == 0 || !plan.Problem.empty()))
+            if (plan.Where == SavePlace::Beside && (search.RomPrint == 0 || !plan.Problem.empty()))
                 plan.Problem = "new saves go beside the ROM, and this game's ROM can't be found. Pick a save folder first.";
             messenger.Post([done, plan] { done(plan); });
         });
@@ -179,13 +176,11 @@ void BindWaitingSaves(Ui::Host& host, GameSession& session, DesktopEventMessenge
         session.RestoringGame = rom;
         session.Backups.Run([&, game, plan, done, keep = session.SaveBackupsToKeep(), probe = session.Probe]() mutable
         {
-            const PutResult result = Frontend::PutWaitingSave(game.Folder, plan, keep, probe);
-            messenger.Post([&, game, plan, done, result]
+            const std::string error = Frontend::PutWaitingSave(game.Folder, plan, keep, session.Records(), probe);
+            messenger.Post([&, done, error]
             {
                 session.RestoringGame.clear();
-                if (result.Error.empty())
-                    session.NotePut(game.Rom, game.Target, {plan.Target, result.Content});
-                done(result.Error);
+                done(error);
             });
         });
     };

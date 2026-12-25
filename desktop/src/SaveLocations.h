@@ -33,10 +33,12 @@ enum class ReplaceResult { Done, NotFlushed, Refused, Failed };
 ReplaceResult Replace(const std::filesystem::path& file, const std::string& data, const std::function<bool()>& isAllowed);
 // what [file] and its folder have is on the disk itself, as far as the file system can tell
 bool IsOnDisk(const std::filesystem::path& file);
-// Over [file] itself, and on the disk; false can leave it part old and part new.
-bool WriteInPlace(const std::filesystem::path& file, const std::string& data);
-bool IsWritable(const std::filesystem::path& file);
-void Remove(const std::filesystem::path& file);
+// [file] can be written to, and a file can be made beside it, as Replace does
+bool IsReplaceable(const std::filesystem::path& file);
+// true when it's gone, or wasn't there; a failure is logged
+bool Remove(const std::filesystem::path& file);
+// [to] gets [from]'s write time, as far as its drive can keep it
+void CopyTime(const std::filesystem::path& from, const std::filesystem::path& to);
 // the drive's root of a Windows path, or its network share ("\\server\share\")
 std::string DriveOf(const std::string& windowsPath);
 

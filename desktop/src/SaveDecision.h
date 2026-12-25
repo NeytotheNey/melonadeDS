@@ -11,17 +11,21 @@
 namespace Frontend
 {
 
-// a save's content, by its size and hash; an empty or missing one is all 0
+// a save's content, by its size and hash; an empty or missing one is all 0, and one with the same byte everywhere has that as its hash
 struct SaveContent
 {
     uint64_t Size = 0, Hash = 0;
     bool operator==(const SaveContent&) const = default;
+    bool IsBlank() const { return Size > 0 && Hash < 256; }
 };
+// [content] becomes the last of [contents], which are the newest ones a game had, the oldest first and each once
+void AddContent(std::vector<SaveContent>& contents, const SaveContent& content);
 
 // a save by its path (UTF-8) and its folder's place on its drive (PlaceInFileSystem), empty when that isn't known
 struct SaveId
 {
     std::string File, Place;
+    bool operator==(const SaveId&) const = default;
     // the same path on another drive is another save
 #ifdef _WIN32
     bool Is(const SaveId& other) const;
@@ -41,18 +45,23 @@ struct SaveRecord
 {
     SaveId Used;
     SaveContent Left;
+    // the save's file time then, in seconds since 1970, 0 when it isn't known
+    int64_t LeftTime = 0;
+    // what the game had before that
+    std::vector<SaveContent> Earlier;
     // the save had something in it; a game's first one is empty until the game saves
     bool HadData = false;
     std::vector<KnownSave> Known;
     // what the last toast about the save in use was for, so it's told once
     std::string Told;
-    // the ROM's file, to know it again when it's moved
-    uint64_t RomSize = 0;
-    int64_t RomTime = 0;
+    // another game goes on with this save since, as the player said there
+    bool IsTaken = false;
+    // the ROM's file, to know it again when it's moved (RomPrintOf)
+    uint64_t RomPrint = 0;
 };
 
-// The app itself gave [save] its content, so nobody else changed it; false when [record] is about other saves.
-bool NoteContent(SaveRecord& record, const KnownSave& save);
+// The app itself left [save] with its content, after the ones [before]; false when [record] is about another save.
+bool NoteContent(SaveRecord& record, const KnownSave& save, int64_t time, const std::vector<SaveContent>& before = {});
 
 enum class SavePlace { Beside, SaveFolder, Earlier };
 enum class SaveState { Unreachable, Nothing, Empty, Data };
@@ -102,8 +111,8 @@ struct FoundStates
 // What this game saved in an earlier run, and what isn't in its real save yet (WorkingSave.h).
 struct WaitingSave
 {
-    // Its folder is away, the real save was changed or can't be written, or (Unsure) its ROM is gone and this one may be it with a new name.
-    enum class Why { Away, Changed, Failed, Unsure };
+    // Its folder is away, it can't be written there, the real save was changed, or the game goes on with another save by now.
+    enum class Why { Away, Failed, Changed, Other };
     std::filesystem::path Folder;
     SaveId Target;
     Why Reason = Why::Away;
@@ -111,8 +120,8 @@ struct WaitingSave
     int64_t Time = 0;
     // what the app last found or left in the real save
     SaveContent Base;
-    // the ROM it was saved by, when that may be another game than the one that starts; else empty
-    std::string OtherRom;
+    // its own place is no good now, so only the one the settings name can get it
+    bool IsStuck() const { return Reason == Why::Away || Reason == Why::Failed; }
 };
 
 struct SaveSearch
@@ -127,13 +136,12 @@ struct SaveSearch
     std::vector<WaitingSave> Waiting;
     // where new states go first
     std::vector<FoundStates> States;
-    uint64_t RomSize = 0;
-    int64_t RomTime = 0;
+    uint64_t RomPrint = 0;
     // how many save backups a game keeps
     int Keep = 0;
 };
 
-enum class AskReason { None, Waiting, Several, LastAway, LastGone, LastEmpty, HasBackups, FolderAway, MaybeAnothers };
+enum class AskReason { None, Waiting, Several, LastAway, LastGone, LastEmpty, LastOlder, HasBackups, FolderAway, MaybeAnothers };
 
 // the player's pick, for the search it was asked about
 struct SaveAnswer
@@ -143,8 +151,6 @@ struct SaveAnswer
     // or the one that waits in this folder of the profile
     std::filesystem::path Waiting;
     std::string Seen;
-    // the waiting one goes to the place the settings name
-    bool IsMoved = false;
 };
 
 struct SaveDecision
@@ -154,11 +160,9 @@ struct SaveDecision
     // Use: the save in the search, and whether it only begins
     size_t Save = 0;
     bool IsNew = false;
-    // Use: the waiting save in the search that the game goes on with, and the ones that go to the save's backups instead
+    // Use: the waiting save in the search that replaces [Save] first, and the ones that go to its backups instead
     std::optional<size_t> Waiting;
     std::vector<size_t> Outdone;
-    // Use: the waiting save goes to [Save] first, which isn't the place it waits for
-    bool IsMoved = false;
     // for toasts, the one about the save last
     std::vector<std::string> Notices;
     // Refuse and Ask: why, for the player; Log has it on one line
@@ -167,19 +171,16 @@ struct SaveDecision
     AskReason Reason = AskReason::None;
     struct Choice
     {
-        // in the search's Waiting, else in its Saves
-        bool IsWaiting = false;
-        size_t Index = 0;
-        // the waiting one, put into the place the settings name
-        bool IsMoved = false;
+        // in the search's Saves; with [Waiting], the place that one in the search's Waiting goes to
+        size_t Save = 0;
+        std::optional<size_t> Waiting;
     };
     std::vector<Choice> Choices;
     int Preselected = -1;
     bool OffersNew = false, OffersBackups = false;
     std::string Seen;
-    // Use: what to remember once the game starts, and the ROMs whose records of this save end
+    // Use: what to remember
     std::optional<SaveRecord> Remember;
-    std::vector<std::string> TakesOver;
 };
 
 SaveDecision DecideSave(const SaveSearch& search, const std::optional<SaveRecord>& own, const std::optional<SaveAnswer>& answer);

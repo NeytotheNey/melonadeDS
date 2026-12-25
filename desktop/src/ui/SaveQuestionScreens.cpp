@@ -59,7 +59,7 @@ std::vector<SaveRow> RowsOf(const SaveSearch& search, const SaveDecision& decisi
 {
     auto contentOf = [&](const SaveDecision::Choice& choice)
     {
-        return choice.IsWaiting ? search.Waiting[choice.Index].Content : search.Saves[choice.Index].Content;
+        return choice.Waiting ? search.Waiting[*choice.Waiting].Content : search.Saves[choice.Save].Content;
     };
     bool isOneSize = std::all_of(decision.Choices.begin(), decision.Choices.end(),
         [&](const SaveDecision::Choice& choice) { return contentOf(choice).Size == contentOf(decision.Choices[0]).Size; });
@@ -67,22 +67,19 @@ std::vector<SaveRow> RowsOf(const SaveSearch& search, const SaveDecision& decisi
     for (const SaveDecision::Choice& choice : decision.Choices)
     {
         const std::string size = isOneSize ? "" : ", " + Frontend::BackupSizeText(contentOf(choice).Size);
-        if (choice.IsMoved)
+        const FoundSave& save = search.Saves[choice.Save];
+        if (choice.Waiting && search.Waiting[*choice.Waiting].IsStuck())
         {
-            const FoundSave& there = search.Saves[0];
-            rows.push_back({"Put the kept save " + std::string(Frontend::PlaceText(there.Where)), ShortFolder(there.Id.File) + (there.Content.Size
-                ? ". The save there, from " + DateText(there.Time) + ", becomes one of the newest " + std::to_string(search.Keep) + " save backups"
+            rows.push_back({"Put the kept save " + std::string(Frontend::PlaceText(save.Where)), ShortFolder(save.Id.File) + (save.Content.Size
+                ? ". The save there, from " + DateText(save.Time) + ", becomes one of the newest " + std::to_string(search.Keep) + " save backups"
                 : ". There's no save yet")});
             continue;
         }
-        if (choice.IsWaiting)
+        if (choice.Waiting)
         {
-            const Frontend::WaitingSave& waiting = search.Waiting[choice.Index];
-            const char* detail = waiting.OtherRom.empty() ? "What the game saved last here, kept by the app" : "Kept by the app, but it may be another game's";
-            rows.push_back({DateText(waiting.Time), detail + size});
+            rows.push_back({DateText(search.Waiting[*choice.Waiting].Time), "What the game saved last here, kept by the app" + size});
             continue;
         }
-        const FoundSave& save = search.Saves[choice.Index];
         std::string place = Frontend::PlaceText(save.Where), detail = (char)toupper((unsigned char)place[0]) + place.substr(1);
         if (own && save.Is(own->Used))
             detail += ", used last";
@@ -141,7 +138,7 @@ public:
         if (!Plan)
         {
             Plan = std::make_shared<std::optional<Frontend::PutPlan>>();
-            if (!Game.IsDamaged && !Game.IsBusy && host.PlanWaitingSave)
+            if (Game.Problem == Frontend::KeptProblem::None && host.PlanWaitingSave)
                 host.PlanWaitingSave(Game, [weak = std::weak_ptr(Plan)](Frontend::PutPlan plan)
                 {
                     printf("ui: the waiting save can%s go to \"%s\"\n", plan.Problem.empty() ? "" : "'t", plan.Target.File.c_str());
@@ -151,7 +148,7 @@ public:
                 });
         }
         const bool canPut = *Plan && (*Plan)->Problem.empty();
-        const std::string title = Game.IsDamaged ? "A save of an unknown game" : Frontend::PathToUtf8(Frontend::PathFromUtf8(Game.Rom).stem());
+        const std::string title = Game.Problem == Frontend::KeptProblem::NoState ? "A save of an unknown game" : Frontend::PathToUtf8(Frontend::PathFromUtf8(Game.Rom).stem());
         const std::string body = BodyText(host.Settings->GetInt("save_backups_to_keep", Frontend::SAVE_BACKUPS_KEPT));
         float padding = app.Px(DIALOG_PADDING), width = std::min(ImGui::GetWindowSize().x - 2 * padding, app.Px(WIDTH)) - 2 * padding;
         Dialog dialog = DrawDialogBox(app, title, WIDTH, TextSize(app, app.Mono, MONO_14, body.c_str(), width).y + app.Px(8), true);
@@ -167,11 +164,8 @@ public:
 private:
     std::string BodyText(int keep) const
     {
-        const std::string folder = "\n\n" + Frontend::PathToUtf8(Game.Folder);
-        if (Game.IsDamaged)
-            return "The app keeps a save, but the file that says whose it is can't be read. The save is \"waiting.data\" or the .sav file in this folder:" + folder;
-        if (Game.IsBusy)
-            return "Another window of the app or another program is using this kept save now. Open this page again later." + folder;
+        if (Game.Problem != Frontend::KeptProblem::None)
+            return Frontend::KeptProblemText(Game.Problem, Game.Folder);
         std::string text = "The app keeps the last save of this game, from " + DateText(Game.Time) + ". It belongs here:\n\n" + Game.Target.File + "\n\n";
         text += Game.IsRomThere ? "Once that folder can be reached, the next start of the game puts it there, or asks if something else changed the save."
             : "The game's ROM isn't where it was, or its drive is away. With another name or in another folder, the app may not know the game again:\n\n" + Game.Rom;
@@ -267,11 +261,10 @@ std::unique_ptr<Screen> MakeSaveQuestion(std::shared_ptr<const Frontend::StartFi
                 continue;
             const SaveDecision::Choice& choice = decision.Choices[i];
             Frontend::SaveAnswer answer;
-            answer.IsMoved = choice.IsMoved;
-            if (choice.IsWaiting)
-                answer.Waiting = files->Search.Waiting[choice.Index].Folder;
+            if (choice.Waiting)
+                answer.Waiting = files->Search.Waiting[*choice.Waiting].Folder;
             else
-                answer.Picked = files->Search.Saves[choice.Index].Id;
+                answer.Picked = files->Search.Saves[choice.Save].Id;
             return pick(answer);
         }
         if (decision.OffersBackups && DetailRow(app, "##backups", 0, "Save backups", "Pick one to restore, then start the game again"))

@@ -5,7 +5,6 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
-#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -24,44 +23,89 @@ struct WorkingState
 {
     // the game it's of, as its ROM's file
     std::string Rom;
-    uint64_t RomSize = 0;
-    int64_t RomTime = 0;
-    // the real save, and what the app last found or left there
+    uint64_t RomPrint = 0;
+    // the real save, and what the app last found or left there, with its file's time
     SaveId Target;
     SaveContent Base;
-    // what the app may have put there since: written down before the real save is touched
-    std::vector<SaveContent> Sent;
-    // the real save is being written over in place, so it can be part old and part new
-    bool IsInPlace = false;
+    int64_t BaseTime = 0;
+    // the game's contents, the last one is the newest; the ones after Base may have got to the real save
+    std::vector<SaveContent> Contents;
     // the size of the game's save memory: a shorter file was cut off
     uint64_t FullSize = 0;
     // the core's file in the folder
     std::string PlayName;
+    bool operator==(const WorkingState&) const = default;
+    bool IsBaseKnown() const { return Base.Size > 0 || Base.Hash == 0; }
 };
+
+// Bringing [Data] to the real save, in the real save's folder's own thread; it touches nothing in the profile.
+struct DeliveryJob
+{
+    SaveId Target;
+    // none when only the backups go there
+    std::shared_ptr<const std::string> Data;
+    // the contents that may be replaced there
+    std::vector<SaveContent> Ours;
+    // no game runs: what's there goes into the save backups first, and so do [Backups], or nothing is replaced
+    bool IsAtStart = false;
+    int Keep = 0;
+    std::vector<std::filesystem::path> Backups;
+};
+struct Delivery
+{
+    enum class Result { Done, Away, Changed, Failed };
+    Result What = Result::Failed;
+    // the real save's file time with [Data] in it
+    int64_t Time = 0;
+    // the state loads' backups are beside the real save now
+    bool HasBackups = false;
+};
+Delivery Deliver(const DeliveryJob& job);
+
+// why a folder's save can't be used now
+enum class KeptProblem
+{
+    None,
+    // another run or another part of the app has it
+    InUse,
+    // a file in it can't be read or written
+    NoAccess,
+    // the file that says whose it is can't be used
+    NoState,
+    // what it kept isn't what the game saved
+    Damaged,
+};
+// the same for the player, with the folder
+std::string KeptProblemText(KeptProblem problem, const std::filesystem::path& folder);
 
 // One folder in the profile's working-saves, locked while it's in use (its files are in README-details.md, "The working copy").
 class WorkingSave
 {
 public:
-    // a new one with [data] in it; null when it can't be made
+    // a new one with [data] in it, which the real save has; null when it can't be made
     static std::shared_ptr<WorkingSave> Create(const std::filesystem::path& profileDir, const WorkingState& state, const std::string& data);
     struct Opened
     {
-        // none when nothing waits
+        // none with a Problem, or when the folder had no save and is gone
         std::shared_ptr<WorkingSave> Save;
-        // something may wait: another run or another part of the app has it, or a file in it can't be read now
-        bool IsBusy = false;
+        KeptProblem Problem = KeptProblem::None;
         // the game's last save in it was only begun
         bool WasCutOff = false;
-        // nothing waits, and this is how the app left the real save
-        std::optional<KnownSave> Left;
     };
-    // What becomes of a folder with nothing that waits; BackUp: it goes too, but what the game left last is one of its Backups first.
-    enum class Leftover { Keep, Remove, BackUp };
-    static Opened Open(const std::filesystem::path& folder, Leftover leftover = Leftover::Remove);
-    // the same, once more for up to [limit] while it's busy
-    static Opened OpenInTime(const std::filesystem::path& folder, std::chrono::milliseconds limit, Leftover leftover = Leftover::Remove,
-        const std::atomic<bool>* isCancelled = nullptr);
+    // After its game ended or crashed: the newest save in [folder] is what waits, any other one is in its Backups.
+    static Opened Open(const std::filesystem::path& folder, int keep);
+    // the same, once more for up to [limit] while it's in use or a file can't be read
+    static Opened OpenInTime(const std::filesystem::path& folder, std::chrono::milliseconds limit, int keep, const std::atomic<bool>* isCancelled = nullptr);
+    struct Look
+    {
+        KeptProblem Problem = KeptProblem::None;
+        WorkingState State;
+        // something waits, with its time
+        bool IsWaiting = false;
+        int64_t Time = 0;
+    };
+    // what Open would find, without changing a file
+    static Look LookAt(const std::filesystem::path& folder);
     // every folder in the profile's working-saves
     static std::vector<std::filesystem::path> FoldersIn(const std::filesystem::path& profileDir);
     // the state in [folder] without locking it, to see whose it is
@@ -73,37 +117,31 @@ public:
     ~WorkingSave();
 
     const std::filesystem::path& Folder() const { return Dir; }
-    std::filesystem::path PlayFile() const;
+    std::filesystem::path PlayFile() const { return Dir / PathOfPlay; }
     WorkingState State() const;
-    // Before the game goes on with what waits: the core's file has exactly that, also after it was cut off. False when it can't be written.
-    bool ReadyPlayFile();
     // the game has loaded it, and its save memory is this large
     void SetFullSize(uint64_t size);
-    // it's the save of this ROM from now on, as the player said
-    bool SetRom(const std::string& rom, uint64_t size, int64_t time);
 
     // Takes what the core wrote since, if it's whole, onto the disk as waiting; any thread, not while the core writes.
     enum class Taken { Nothing, New, CutOff, Unread };
     Taken Take();
+    // state.json and waiting.data have all that this object knows; else the next Take tries once more
+    bool IsStored() const;
     // the core's file isn't a whole save: nothing was saved yet, it's being written, or the profile's disk is full
     bool IsCutOff() const;
     // what waits for the real save, with its time; nothing when all of it is there
     std::shared_ptr<const std::string> Waiting() const;
     int64_t WaitingTime() const;
-    // before the real save, which has [old], is written over in place with [data]
-    bool KeepReplaced(const std::string& old, const std::string& data);
-    std::string Replaced() const;
-    // what it's being written over with; the game can have saved again since
-    std::optional<std::string> Writing() const;
-    // It waits for [target] from now on, which has [there] in its save backups; false leaves it as it was.
-    bool MoveTo(const SaveId& target, const SaveContent& there);
+    // what [save] has for its real save now
+    DeliveryJob NextJob(int keep) const;
+    // [job] was done: written down in the profile, and what isn't needed anymore goes
+    void Settle(const DeliveryJob& job, const Delivery& delivery);
     // The app itself put another content into the real save (a restored backup): the player is asked before that's replaced.
     bool ForgetLeft();
-    // the real save has [content] now
-    bool MarkDelivered(const SaveContent& content);
-    // the backups that state loads made, which belong beside the real save
+    // what the game left last becomes one of the Backups, for a real save that can't be reached or was changed
+    bool BackUpLeft(int keep);
+    // the backups that state loads made and the ones of BackUpLeft and Open, which belong beside the real save
     std::vector<std::filesystem::path> Backups() const;
-    void ForgetBackups(const std::vector<std::filesystem::path>& files);
     bool HasAnything() const { return Waiting() != nullptr || !Backups().empty(); }
     // the folder goes, as nothing in it is needed
     void Remove();
@@ -111,22 +149,18 @@ public:
 private:
     class Lock;
     WorkingSave(std::filesystem::path folder, WorkingState state, std::unique_ptr<Lock> lock);
-    // Open's Take, which also knows a file that a power cut spoiled; before anything else has the object
-    Taken TakeAfterCrash();
-    // with Guard held
-    bool StoreState();
-    bool StoreState(const WorkingState& state);
-    bool IsWhole(uint64_t size) const;
-    bool WritePlayFile();
-    // a half-written real save's old content among the backups, before the state forgets about it
-    bool BackUpReplaced();
+    // with Guard held: [data] is the newest one from now on
+    void Keep(std::shared_ptr<const std::string> data, const SaveContent& content);
+    // with Guard held; false when a file can't be written
+    bool Store();
 
-    std::filesystem::path Dir;
+    const std::filesystem::path Dir, PathOfPlay;
     std::unique_ptr<Lock> Held;
     mutable std::mutex Guard;
-    // under Guard
-    WorkingState Now;
-    std::shared_ptr<const std::string> Data;
+    // under Guard: the state, and as state.json has it
+    WorkingState Now, Stored;
+    // what waits, and what waiting.data has
+    std::shared_ptr<const std::string> Data, Written;
     // the core's file as it was taken last
     SaveContent Played;
     bool IsRemoved = false;
@@ -135,45 +169,5 @@ private:
 };
 
 std::filesystem::path WorkingSavesFolder(const std::filesystem::path& profileDir);
-
-// Bringing [Data] to the real save, in the real save's folder's own thread; it touches nothing in the profile.
-struct DeliveryJob
-{
-    SaveId Target;
-    std::shared_ptr<const std::string> Data;
-    // the contents that are the app's own there
-    SaveContent Base;
-    std::vector<SaveContent> Sent;
-    // [Data] is being written over [Replaced], so the real save is known to be part old and part new
-    bool IsInPlace = false;
-    std::string Replaced;
-    // over a save that something else changed, as the player said
-    bool IsForced = false;
-    // the content there goes into the save backups first; without that a changed one isn't touched
-    bool BacksUp = false;
-    int Keep = 0;
-    // writing over the file in place is allowed, as its content is kept in the profile
-    bool MayWriteInPlace = false;
-    // the last write wasn't confirmed by the disk, so finding [Data] there says nothing
-    bool IsRetry = false;
-    std::vector<std::filesystem::path> Backups;
-};
-struct Delivery
-{
-    // InPlace: it can't be replaced in one step, so its content, in [There], has to be kept first
-    enum class Result { Done, Away, Changed, Failed, InPlace };
-    Result What = Result::Failed;
-    std::string There;
-    int64_t Time = 0;
-    // the state loads' backups are beside the real save now
-    bool HasBackups = false;
-};
-Delivery Deliver(const DeliveryJob& job);
-// what [save] has for its real save now
-DeliveryJob DeliveryOf(const WorkingSave& save, int keep);
-// writes down in the profile that [job] is done
-bool Settle(WorkingSave& save, const DeliveryJob& job, const Delivery& delivery);
-// All steps for a save that waited, with [deliver] for Deliver in the folder's own thread; the real save's old content is backed up first.
-Delivery::Result BringBack(WorkingSave& save, bool isForced, int keep, const std::function<Delivery(const DeliveryJob& job)>& deliver = Deliver);
 
 }
