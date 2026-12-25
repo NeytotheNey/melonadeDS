@@ -224,8 +224,8 @@ keep per game"). A backup restored while a save waits isn't replaced by that one
 Without room for `waiting.data` on the profile's disk, the core's own file is the copy that waits. When the core can't write that either, a dialog says so
 after 15 seconds and when the game ends, and what it saves is written once there's room. With less than 4 MB there, no game starts with a save folder set.
 
-The start's backup is made of the real save and put on the disk first; while a save folder is set, the game doesn't start without it. When the game ends, the save it
-left becomes a backup as well, so nothing that changes the save later takes the last session; an older backup of the same content goes, and the next start makes
+The start's backup is made of the real save and put on the disk first; while a save folder is set, the game doesn't start without it. When the game ends, or after
+a crash at its next start, the save it left becomes a backup as well, so nothing that changes the save later takes the last session; an older backup of the same content goes, and the next start makes
 no second one. Both are off with "Back up when a game starts". A state load's backup is made of the working copy, so nothing holds it up, and is put beside the
 real save with the next change. A name too long for a backup's gets a shorter one with a hash. Two runs of the app don't share a working copy.
 

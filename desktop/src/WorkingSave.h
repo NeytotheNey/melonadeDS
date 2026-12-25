@@ -56,10 +56,11 @@ public:
         // nothing waits, and this is how the app left the real save
         std::optional<KnownSave> Left;
     };
-    // [removesUseless]: a folder with nothing that waits goes
-    static Opened Open(const std::filesystem::path& folder, bool removesUseless = true);
+    // What becomes of a folder with nothing that waits; BackUp: it goes too, but what the game left last is one of its Backups first.
+    enum class Leftover { Keep, Remove, BackUp };
+    static Opened Open(const std::filesystem::path& folder, Leftover leftover = Leftover::Remove);
     // the same, once more for up to [limit] while it's busy
-    static Opened OpenInTime(const std::filesystem::path& folder, std::chrono::milliseconds limit, bool removesUseless = true,
+    static Opened OpenInTime(const std::filesystem::path& folder, std::chrono::milliseconds limit, Leftover leftover = Leftover::Remove,
         const std::atomic<bool>* isCancelled = nullptr);
     // every folder in the profile's working-saves
     static std::vector<std::filesystem::path> FoldersIn(const std::filesystem::path& profileDir);

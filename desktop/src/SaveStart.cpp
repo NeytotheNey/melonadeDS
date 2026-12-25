@@ -94,7 +94,7 @@ Owner OwnerOf(const WorkingState& state, const SaveQuery& query, const RomLook& 
 }
 
 // The saves in the profile that may be this game's, or are for a save it may use; one that's in use stops the start, as [error].
-Open OpenWaiting(StartFiles& start, const SaveQuery& query, FolderProbe& probe, const SearchWait& wait, std::string& error)
+Open OpenWaiting(StartFiles& start, const SaveQuery& query, bool backsUp, FolderProbe& probe, const SearchWait& wait, std::string& error)
 {
     std::vector<fs::path> folders;
     std::vector<WorkingState> states;
@@ -135,7 +135,9 @@ Open OpenWaiting(StartFiles& start, const SaveQuery& query, FolderProbe& probe, 
         if (whose == Owner::None)
             continue;
         const bool isOwn = whose == Owner::Own;
-        WorkingSave::Opened opened = WorkingSave::OpenInTime(folders[i], BUSY_LIMIT, isOwn, wait.IsCancelled.get());
+        using Leftover = WorkingSave::Leftover;
+        WorkingSave::Opened opened = WorkingSave::OpenInTime(folders[i], BUSY_LIMIT, !isOwn ? Leftover::Keep : backsUp ? Leftover::BackUp : Leftover::Remove,
+            wait.IsCancelled.get());
         // (another game of the name goes on in another run of the app, and this one has a save of its own)
         if (opened.IsBusy && (isOwn || !query.Own || query.Own->Used.Is(states[i].Target)))
             error = "The app has a kept save for this game, but another window of it or another program is using that now. Wait a moment, then start the "
@@ -408,7 +410,7 @@ StartFiles PrepareStart(SaveQuery query, const StartRequest& request, const std:
     };
     const bool isForTest = !request.SavArg.empty() || !request.TestSave.empty();
     std::string busy;
-    Open waiting = isForTest ? Open() : OpenWaiting(start, query, probe, wait, busy);
+    Open waiting = isForTest ? Open() : OpenWaiting(start, query, options.BacksUp, probe, wait, busy);
     if (busy.empty())
         BringBackAll(start, waiting, query, options.Keep, probe, wait);
     if (query.Own)
@@ -444,7 +446,7 @@ std::vector<WaitingGame> ListWaitingGames(const fs::path& profileDir, FolderProb
         game.IsDamaged = !state;
         if (state)
         {
-            const WorkingSave::Opened opened = WorkingSave::OpenInTime(folder, LIMIT, false);
+            const WorkingSave::Opened opened = WorkingSave::OpenInTime(folder, LIMIT, WorkingSave::Leftover::Keep);
             if (!opened.IsBusy && !(opened.Save && opened.Save->Waiting()))
                 continue;
             game.Rom = state->Rom;
@@ -492,7 +494,7 @@ bool AskBeforeReplacing(const fs::path& profileDir, const fs::path& save)
         if (!state || !(state->Target.Is(id) || (EqualsIgnoringCase(FileNameOf(state->Target), FileNameOf(id))
                 && SaveFiles::IsSameFile(PathFromUtf8(state->Target.File), save))))
             continue;
-        const WorkingSave::Opened opened = WorkingSave::OpenInTime(folder, BUSY_LIMIT, false);
+        const WorkingSave::Opened opened = WorkingSave::OpenInTime(folder, BUSY_LIMIT, WorkingSave::Leftover::Keep);
         if (opened.IsBusy || (opened.Save && opened.Save->Waiting() && !opened.Save->ForgetLeft()))
             return false;
     }

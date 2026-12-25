@@ -206,7 +206,7 @@ bool WorkingSave::HasSaveIn(const fs::path& folder)
     return IsFolder(folder) && !(IsMissing(folder / WAITING) && IsMissing(folder / STATE));
 }
 
-WorkingSave::Opened WorkingSave::Open(const fs::path& folder, bool removesUseless)
+WorkingSave::Opened WorkingSave::Open(const fs::path& folder, Leftover leftover)
 {
     Opened opened;
     std::unique_ptr<Lock> lock = IsFolder(folder) ? Lock::Take(folder / LOCK) : nullptr;
@@ -220,7 +220,7 @@ WorkingSave::Opened WorkingSave::Open(const fs::path& folder, bool removesUseles
     if (!state)
     {
         // a start that was cut off before it had a save; anything else is left for a person
-        if (!HasSaveIn(folder) && removesUseless)
+        if (!HasSaveIn(folder) && leftover != Leftover::Keep)
             save->Remove();
         opened.IsBusy = HasSaveIn(folder);
         return opened;
@@ -249,28 +249,29 @@ WorkingSave::Opened WorkingSave::Open(const fs::path& folder, bool removesUseles
     if (taken == Taken::New && older && !SaveBackups().Add(save->PlayFile(), *older, SAVE_BACKUPS_KEPT))
         fprintf(stderr, "saves: the save before the last one of %s isn't backed up\n", state->Rom.c_str());
     // (the list in the settings leaves a cut-off one as it is, so the next start still tells; one that plays on it stops when this fails)
-    if (removesUseless || !opened.WasCutOff)
+    if (leftover != Leftover::Keep || !opened.WasCutOff)
         (void)save->ReadyPlayFile();
+    if (!save->Waiting())
+        opened.Left = KnownSave {state->Target, state->Base};
+    // (after a crash nothing else may have it, once something changes the real save)
+    if (const std::optional<std::string> last = ContentAt(save->PlayFile()); leftover == Leftover::BackUp && opened.Left && last && ContentOf(*last) == state->Base)
+        (void)SaveBackups().Add(save->PlayFile(), *last, SAVE_BACKUPS_KEPT);
     if (save->HasAnything())
-    {
         opened.Save = std::move(save);
-        return opened;
-    }
-    opened.Left = KnownSave {state->Target, state->Base};
-    if (removesUseless)
+    else if (leftover != Leftover::Keep)
         save->Remove();
     return opened;
 }
 
-WorkingSave::Opened WorkingSave::OpenInTime(const fs::path& folder, std::chrono::milliseconds limit, bool removesUseless,
+WorkingSave::Opened WorkingSave::OpenInTime(const fs::path& folder, std::chrono::milliseconds limit, Leftover leftover,
     const std::atomic<bool>* isCancelled)
 {
     const auto until = std::chrono::steady_clock::now() + limit;
-    Opened opened = Open(folder, removesUseless);
+    Opened opened = Open(folder, leftover);
     while (opened.IsBusy && std::chrono::steady_clock::now() < until && !(isCancelled && *isCancelled))
     {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        opened = Open(folder, removesUseless);
+        opened = Open(folder, leftover);
     }
     return opened;
 }

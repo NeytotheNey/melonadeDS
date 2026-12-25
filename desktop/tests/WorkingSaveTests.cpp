@@ -839,6 +839,18 @@ TEST(SaveStart, aCrashIsNoChangeBySomethingElse)
     StartFiles start = tree.Start(std::nullopt, own);
     CHECK(start.Plan.Save.What == SaveDecision::Kind::Use && start.Plan.Save.Notices.empty() && start.LeftAs.size() == 1);
     start = {};
+    // (made again, as that start took it along)
+    save = tree.Make(OLD);
+    SaveTree::Write(save->PlayFile(), NEW);
+    CHECK(save->Take() == WorkingSave::Taken::New && save->MarkDelivered(ContentOf(NEW)));
+    save.reset();
+    // a sync changed the real save since: what the game left is only in the profile, and goes to the backups
+    SaveTree::Write(tree.InFolder, OTHER);
+    start = tree.Start(std::nullopt, own, true);
+    std::vector<std::string> kept = tree.BackedUp();
+    CHECK(start.Working && std::count(kept.begin(), kept.end(), NEW) == 1 && std::count(kept.begin(), kept.end(), OTHER) == 1 && tree.Folders().size() == 1);
+    CHECK(start.Plan.Save.Notices.size() == 1);
+    start = {};
     // something else did change it
     own.Left = own.Known[0].Content = ContentOf(NEW);
     SaveTree::Write(tree.InFolder, OTHER);
