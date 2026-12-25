@@ -1463,10 +1463,10 @@ prints which); on a driver that keeps it per context it's set before each swap i
 
 ### No JIT by default
 
-**No JIT by default.** In this core the x86-64 JIT runs slower than the interpreter (Pokemon
-Platinum's intro, 2400 frames: interpreter 342 fps, JIT with fast memory 175, JIT without 66), so
-the PC build interprets unless `--jit` / `--fastmem` ask for it. The app runs the ARM64 JIT,
-which this doesn't test.
+**No JIT by default.** Whether the x86-64 JIT is faster than the interpreter depends on the game. Pokemon
+Platinum's intro (2400 frames) ran at 342 fps interpreted, 175 with the JIT and fast memory, and 66 with the JIT alone.
+Three other games on another PC ran at 370 to 457 fps with the JIT and 220 to 317 without. The PC build interprets
+unless the `enable_jit` setting, `--jit` or `--fastmem` asks for the JIT. The app runs the ARM64 JIT, which this doesn't test.
 
 ### Drawing, layouts and pacing
 

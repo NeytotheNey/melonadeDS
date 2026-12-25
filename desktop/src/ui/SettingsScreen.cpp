@@ -526,7 +526,7 @@ private:
     void DrawPerformance(App& app)
     {
         SectionLabel(app, "Emulation");
-        Toggle(app, "enable_jit", "Enable JIT", "Slower than the interpreter on PC. Applies when a game starts", false);
+        Toggle(app, "enable_jit", "Enable JIT", "Faster in some games, slower in others. Applies when a game starts", false);
         SectionLabel(app, "Speed");
         Selector(app, "fast_forward_speed_multiplier", "Fast-forward max speed", kSpeeds, "-1");
         Selector(app, "adaptive_3d", "Adaptive 3D (Experimental)", kAdaptive3D, "0",

@@ -261,7 +261,7 @@ F10 = fit of the focused detached window.
 | `frame_pacing_buffer` | `true`, `false` | Triple buffering: paced frames are due a refresh later (default on, as in the app; `--frame-buffer`) |
 | `frame_pacing_smooth_30fps` | `true`, `false` | Frame interpolation: in-between 3D scenes in 30 fps games, not with Software (default off, as in the app; `--smooth30`) |
 | `frame_pacing_lock_60hz` | `true`, `false` | Force 60 Hz: exclusive fullscreen runs the monitor at a multiple of 60 Hz (default off, unlike the app: switching a PC monitor's mode blanks it and moves other windows) |
-| `enable_jit` | `true`, `false` | from the next game on (desktop default off) |
+| `enable_jit` | `true`, `false` | from the next game on (desktop default off; faster in some games, slower in others) |
 | `adaptive_3d` | `"0"` off, `"1"` auto, `"2"` half rate, `"3"` third rate | [Adaptive 3D](README-details.md#adaptive-3d): draws the 3D scene less often, OpenGL and Compute only (default off, as in the app) |
 | `console_type` | `ds`, `dsi` | from the next game on; DSi needs the custom BIOS and both folders below |
 | `use_custom_bios`, `bios_dir`, `dsi_bios_dir`, `show_bios` | | the custom BIOS and firmware (off: FreeBIOS) and the boot screen, from the next game on |
@@ -600,7 +600,7 @@ A scripted check, e.g. comparing renderers on the same frame:
 
 ## Differences from the app
 
-- No JIT by default: in this core the x86-64 JIT runs slower than the interpreter. [more](README-details.md#no-jit-by-default)
+- No JIT by default: the x86-64 JIT is faster in some games and slower in others. [more](README-details.md#no-jit-by-default)
 - The screens are drawn with the app's filters, deband, layouts and backgrounds, but not with its on-screen controls. [more](README-details.md#drawing-layouts-and-pacing)
 - No local multiplayer or camera. The microphone is off by default.
 - The library reads banner titles in Windows' display language (English when the banner has none in it); the app reads English.
