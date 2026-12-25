@@ -112,6 +112,8 @@ bool ShowPickDialog(SDL_Window* parent, const std::string& startDir, PickKind ki
 
     DWORD options = 0;
     dialog->GetOptions(&options);
+    // nothing in Windows' recent files, as a portable copy writes only in its own folder
+    options |= FOS_DONTADDTORECENT;
     if (kind == PickKind::Folder)
     {
         dialog->SetTitle(L"Choose a folder");
