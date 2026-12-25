@@ -5,8 +5,8 @@ object AppConfig {
     const val minSdkVersion = 29
     const val ndkVersion = "28.0.13004108"
 
-    const val versionCode = 42
-    const val versionName = "1.0.0"
+    const val versionCode = 43
+    const val versionName = "2.0.0"
 
     // The upstream melonDS-android release this fork is based on, used for the network user agent (RetroAchievements)
     const val upstreamVersionName = "2.0.1"
