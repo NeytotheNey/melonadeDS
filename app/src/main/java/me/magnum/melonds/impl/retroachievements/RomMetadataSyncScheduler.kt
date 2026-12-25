@@ -5,6 +5,7 @@ import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -14,10 +15,25 @@ import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.rcheevosapi.RAWebApiKeyStore
 import java.util.concurrent.TimeUnit
 
+// Short, as a new user waits for the first covers
+private const val FIRST_RETRY_MINUTES = 1L
+
 /** Replaces a sync that only waits to try again, which can take hours; a running one finds new games by itself, and one that never ran starts as soon as it may. */
 internal fun policyForNewGames(syncs: List<WorkInfo>): ExistingWorkPolicy {
     val isWaitingToRetry = syncs.any { it.state == WorkInfo.State.ENQUEUED && it.runAttemptCount > 0 }
     return if (isWaitingToRetry) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
+}
+
+/** The wait doubles with each try, up to [RomMetadataSyncWorker.MAX_RUN_ATTEMPTS] of them. */
+internal fun syncRequest(): OneTimeWorkRequest {
+    val constraints = Constraints.Builder()
+        .setRequiredNetworkType(NetworkType.UNMETERED)
+        .build()
+
+    return OneTimeWorkRequestBuilder<RomMetadataSyncWorker>()
+        .setConstraints(constraints)
+        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, FIRST_RETRY_MINUTES, TimeUnit.MINUTES)
+        .build()
 }
 
 /** Starts RomMetadataSyncWorker when there is something new to do; a running game, or no key and libretro off, schedules nothing. */
@@ -29,7 +45,6 @@ class RomMetadataSyncScheduler(
 
     private companion object {
         const val WORK_NAME = "rom_metadata_sync_worker"
-        const val BACKOFF_MINUTES = 15L
     }
 
     // Also held around each WorkManager call, whose operations run in order, so a late scan cannot enqueue after a game's cancel
@@ -93,15 +108,6 @@ class RomMetadataSyncScheduler(
     }
 
     private fun enqueue(policy: ExistingWorkPolicy) {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.UNMETERED)
-            .build()
-
-        val workRequest = OneTimeWorkRequestBuilder<RomMetadataSyncWorker>()
-            .setConstraints(constraints)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_MINUTES, TimeUnit.MINUTES)
-            .build()
-
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, policy, workRequest)
+        WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, policy, syncRequest())
     }
 }

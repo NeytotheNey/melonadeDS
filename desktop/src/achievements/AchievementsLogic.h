@@ -25,6 +25,8 @@ uint32_t ReadNdsMemory(const NdsMemoryView& view, uint32_t address, uint8_t* buf
 std::string StripPingRichPresence(const std::string& body);
 // the r= field of [body] ("login2", "ping", ...), for the log: never the rest, which has the token or the password
 std::string RequestApi(const std::string& body);
+// [text] with each whole word [name], in any case, as "(user)": the log mustn't have the user's name
+std::string HideName(const std::string& text, const std::string& name);
 
 // Whether a task made for session [madeFor] still applies: the session is [active] and current.
 bool IsSameSession(bool active, uint32_t current, uint32_t madeFor);

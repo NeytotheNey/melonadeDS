@@ -33,6 +33,8 @@ constexpr ImU32 HANDLE_FILL = IM_COL32(0xFF, 0xFF, 0xFF, 0xFF);
 constexpr ImU32 HANDLE_STROKE = IM_COL32(0, 0, 0, 0x99);
 constexpr ImU32 GRID = IM_COL32(0xFF, 0xFF, 0xFF, 0x50);
 constexpr ImU32 LABEL_BACKGROUND = IM_COL32(0xFF, 0xFF, 0xFF, 0xAF);
+// the width that all the key hints take
+constexpr float ALL_HINTS = 710;
 constexpr float UNSELECTED_ALPHA = 0.5f;
 // the handles' touch areas take at most this much of the screen's smaller side; a small screen gets only the bottom-right one, bigger
 constexpr float HANDLE_TOUCH_FRACTION = 0.25f;
@@ -747,9 +749,12 @@ void LayoutEditor::Draw(App& app)
     ImU32 ground = WithAlpha(app.Terminal().Ground, 0.92f);
     if (PanelOpen)
         FooterHints(app, {{"A|Enter", "Choose"}, {"L/R|Q/W", "Other screen"}, {"B|Esc", "Close"}}, ground);
-    else
+    else if (ImGui::GetWindowSize().x / app.GetScale() - 2 * SCREEN_MARGIN >= ALL_HINTS)
         FooterHints(app, {{"L/R|Tab", "Pick"}, {"D-pad|Arrows", "Move"}, {"Stick|Shift", "Faster"}, {"LT/RT|- +", "Size"},
                              {"A|Enter", "Options"}, {"X|Ctrl+Z", "Undo"}, {"Start|M", "Menu"}, {"B|Esc", "Back"}}, ground);
+    else
+        // the top bar has the Menu button and says how to pick a screen
+        FooterHints(app, {{"D-pad|Arrows", "Move"}, {"LT/RT|- +", "Size"}, {"A|Enter", "Options"}, {"X|Ctrl+Z", "Undo"}, {"B|Esc", "Back"}}, ground);
 }
 
 std::unique_ptr<Screen> MakeLayoutEditorScreen(const LayoutEditorOpen& open)

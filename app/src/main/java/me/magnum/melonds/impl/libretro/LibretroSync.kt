@@ -125,7 +125,7 @@ class LibretroSync(
         val downloads = libretroArtToDownload(games, findRetroAchievementsArt(games.map { it.romHash }), artStore::exists)
         // Shuffled so images that always fail don't line up and stop every run
         val failedDownloads = downloadAll(downloads.shuffled(), tracker)
-        // One more try for a passing hiccup, as another run is at least 15 minutes away; a stop holds here too
+        // One more try for a passing hiccup, as another run is a minute or more away; a stop holds here too
         downloadAll(failedDownloads, tracker)
     }
 

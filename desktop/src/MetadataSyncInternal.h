@@ -24,7 +24,7 @@ constexpr int kMaxConsecutiveArtFailures = 3;
 constexpr int kMaxConsecutiveNotFounds = 3;
 // libretro: this many missing images in a row with none found this run, and it stops (a blanket 404 mustn't mark the whole library)
 constexpr int kMaxLibretroMissingInARow = 10;
-// Retry after 15, 30, 60 minutes; at most 5 runs, as the app's MAX_RUN_ATTEMPTS.
+// Retry after 15, 30, 60 minutes; at most 5 runs.
 constexpr int kMaxRunAttempts = 5;
 constexpr int64_t kControlGameId = 1;
 

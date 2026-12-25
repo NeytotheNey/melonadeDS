@@ -722,7 +722,17 @@ void Achievements::HandleEvent(const rc_client_event_t* event, rc_client_t* clie
 
 void Achievements::LogMessage(const char* message, const rc_client_t* client)
 {
-    Platform::Log(Platform::LogLevel::Info, "ra: %s\n", message);
+    Achievements* self = Owner(client);
+    if (!self)
+        return;
+    // the typed or saved name; the server's spelling and the display name only the client has while a login ends
+    std::string text = HideName(message, self->GetUser().UserName);
+    if (const rc_client_user_t* user = rc_client_get_user_info(client))
+    {
+        for (const char* name : {user->username, user->display_name})
+            text = HideName(text, name ? name : "");
+    }
+    Platform::Log(Platform::LogLevel::Info, "ra: %s\n", text.c_str());
 }
 
 }
