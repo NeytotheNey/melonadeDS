@@ -308,7 +308,9 @@ std::optional<std::string> Backgrounds::AddUserFile(const fs::path& file, std::s
     picojson::object entry;
     entry["id"] = picojson::value(id);
     entry["name"] = picojson::value(PathToUtf8(file.stem()));
-    entry["uri"] = picojson::value(PathToUtf8(AbsolutePath(file, ec)));
+    // relative when the image is in the profile folder, so a portable folder can move
+    fs::path whole = NormalPath(AbsolutePath(file, ec)), inside = whole.lexically_relative(NormalPath(AbsolutePath(Dir, ec)));
+    entry["uri"] = picojson::value(PathToUtf8(inside.empty() || *inside.begin() == ".." ? whole : inside));
     items.push_back(picojson::value(entry));
     fs::path temp = list;
     temp += ".tmp";

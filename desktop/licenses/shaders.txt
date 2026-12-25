@@ -89,11 +89,17 @@ sharp-shimmerless (the "Sharp (no shimmer)" filter). Author: zadpos (Woohyun Kan
 DS screen colors: Pokefan531's nds-color profile, from hunterk's Color Mangler (public domain)
 
 
+Quilez shader (the "Quilez" filter)
+-----------------------------------
+
+Added to melonDS-android (GPL 3, see melonadeDS.txt) by Rafael Caetano.
+Based on "Improved texture interpolation" by Iñigo Quílez, which states no license
+(http://www.iquilezles.org/www/articles/texture/texture.htm)
+
+
 Written for melonadeDS from published algorithms
 ------------------------------------------------
 
-Quilez filter: based on "Improved texture interpolation" by Iñigo Quílez
-(http://www.iquilezles.org/www/articles/texture/texture.htm)
 Scale2x filter: Scale2x (also known as EPX) by Andrea Mazzoleni (https://www.scale2x.it/algorithm)
 FXAA filter: FXAA by Timothy Lottes (NVIDIA), the original simple version
 Smooth gradients (deband): after mpv's deband (itself based on flash3kyuu), with the "Hash without Sine" function by Dave Hoskins (MIT)

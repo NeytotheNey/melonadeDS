@@ -1,0 +1,14 @@
+{
+  "uniqueId": "native:pokedaisy",
+  "name": "PokeDaisy",
+  "description": "The code that reads what a Pokémon game is doing, and EXPAND, which makes the wide view follow it.",
+  "website": "https://gitlab.com/pokedaisy/pokedaisy",
+  "developers": [
+    {
+      "name": "Lidor Itzhari"
+    }
+  ],
+  "licenses": [
+    "GPL-3.0-only"
+  ]
+}

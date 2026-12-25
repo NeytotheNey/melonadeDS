@@ -529,9 +529,10 @@ bool PlayButton(App& app, const char* id, const char* text, float width, float h
     bool pressed = RowItem(id, ImVec2(width, max.y - pos.y), enabled);
     app.TrackFocus(isDefault);
     bool held = ImGui::IsItemActive(), focused = ImGui::IsItemFocused();
-    ImU32 fill = held ? (c.Dark ? c.Ink : c.Ground) : focused ? c.Accent : c.Dark ? c.Ground : c.Ink;
-    ImU32 border = held ? c.Ink : focused || c.Dark ? c.Accent : c.Ink;
-    ImU32 ink = held ? (c.Dark ? c.OnAccent : c.Ink) : focused ? c.OnAccent : c.Accent;
+    bool isOnAccent = focused || c.Dark;
+    ImU32 fill = held ? (c.Dark ? c.Ink : c.Ground) : isOnAccent ? c.Accent : c.Ink;
+    ImU32 border = held ? c.Ink : fill;
+    ImU32 ink = held ? (c.Dark ? c.OnAccent : c.Ink) : isOnAccent ? c.OnAccent : c.Accent;
     float cut = std::min(size * 0.3f, height);
     BoxAt(app, pos, max, {Faded(fill, enabled), Faded(border, enabled), 2, 0, cut, 0});
     if (focused)

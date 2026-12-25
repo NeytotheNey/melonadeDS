@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
 import coil.size.Scale
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.rom.GameCover
@@ -66,16 +65,17 @@ import me.magnum.melonds.ui.romlist.LibraryTab
 import me.magnum.melonds.ui.romlist.ui.preview.LibraryPreviewTheme
 import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
 
-private val WIDE_CHIP = 56.dp
 private val MAX_WIDE_CHIP = 96.dp
 private val TALL_CHIP = 66.dp
-private val CHIP_ART = 48.dp
 private val CHIP_ART_GAP = 8.dp
+
+// How much bigger the selected game's cover is, and its chip wider
+private val SELECTED_GROWTH = 8.dp
 
 /** What a tap and a long press on a game do. */
 internal class GameActions(val onTap: (Rom) -> Unit, val onSettings: (Rom) -> Unit)
 
-/** All games of [page] as chips in a row, of which only those in sight are composed; the one with [selectedKey], which is twice as wide in a wide window, stays in view; the first one starts after [startInset], while others pass under it. */
+/** All games of [page] as chips in a row, of which only those in sight are composed; the one with [selectedKey], which is a bit bigger, stays in view; the first one starts after [startInset], while others pass under it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun GameStrip(
@@ -94,9 +94,10 @@ internal fun GameStrip(
     KeepAtTop(resultsKey, roms, { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }) { listState.requestScrollToItem(0) }
     val colors = TerminalTheme.colors
     val line = if (colors.dark) colors.line else colors.ink
+    val artSize = sizes.strip - CHIP_ART_GAP * 2
     BoxWithConstraints(modifier.fillMaxWidth().height(sizes.strip).background(colors.ground)) {
-        // A short library fills the strip, with the selected chip counted twice
-        val chip = if (sizes.isWide) ((maxWidth - startInset) / (roms.size + 1)).coerceIn(WIDE_CHIP, MAX_WIDE_CHIP) else TALL_CHIP
+        // A short library fills the strip
+        val chip = if (sizes.isWide) ((maxWidth - startInset - SELECTED_GROWTH) / roms.size.coerceAtLeast(1)).coerceIn(artSize + CHIP_ART_GAP, MAX_WIDE_CHIP) else TALL_CHIP
         val chipPx = with(LocalDensity.current) { chip.toPx() }
         // The neighbors stay in sight, so there is always one to tap
         KeepSelectedInView(listState, page, selectedKey, margin = chipPx.toInt())
@@ -117,8 +118,8 @@ internal fun GameStrip(
                         isSelected = isSelected,
                         art = art,
                         actions = actions,
-                        artSize = min(CHIP_ART, sizes.strip - CHIP_ART_GAP * 2),
-                        modifier = Modifier.width(if (isSelected && sizes.isWide) chip * 2 else chip).fillMaxHeight(),
+                        artSize = artSize,
+                        modifier = Modifier.width(if (isSelected) chip + SELECTED_GROWTH else chip).fillMaxHeight(),
                     )
                 }
             }
@@ -141,13 +142,15 @@ private fun GameChip(rom: Rom, title: String, cover: GameCover?, isSelected: Boo
     val focus = rememberPixelFocus()
     val isTintGround = isSelected == colors.dark
     val ink = if (isTintGround) (if (colors.dark) colors.onAccent else colors.ink) else tint.value
+    // Black on the tint would leave too little of it to tell the selected game
+    val hasLightRing = colors.dark && isSelected
     Box(
         modifier
             .reportsRomFocus(rom)
             .focusRequester(rememberReturningFocusRequester(rom))
             .then(focus.modifier)
             .drawBehind { drawRect(if (isTintGround) tint.value else if (colors.dark) colors.ground else colors.ink) }
-            .then(if (focus.showsRing) Modifier.terminalBox(border = ink, borderWidth = 2.dp, borderInset = 4.dp) else Modifier)
+            .then(if (focus.showsRing) Modifier.terminalBox(border = if (hasLightRing) colors.text else ink, borderWidth = 2.dp, borderInset = if (hasLightRing) 0.dp else 1.dp) else Modifier)
             .combinedClickable(
                 interactionSource = null,
                 indication = null,
@@ -163,11 +166,14 @@ private fun GameChip(rom: Rom, title: String, cover: GameCover?, isSelected: Boo
             },
         contentAlignment = Alignment.Center,
     ) {
-        val picture = rememberCover(cover, DpSize(artSize, artSize), Scale.FILL)
+        val selectedSize = artSize + SELECTED_GROWTH
+        val size = if (isSelected) selectedSize else artSize
+        // One picture for both sizes, so that a new selection has nothing to load
+        val picture = rememberCover(cover, DpSize(selectedSize, selectedSize), Scale.FILL)
         if (picture != null) {
-            FramedCover(picture, ink, borderWidth = 1.dp, Modifier.size(artSize))
+            FramedCover(picture, ink, borderWidth = 1.dp, Modifier.size(size))
         } else {
-            GameEmblem(rom, title, art, ink, Modifier.size(artSize))
+            GameEmblem(rom, title, art, ink, Modifier.size(size))
         }
     }
 }

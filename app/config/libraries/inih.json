@@ -1,0 +1,14 @@
+{
+  "uniqueId": "native:inih",
+  "name": "inih",
+  "description": "INI file parser, part of mGBA.",
+  "website": "https://github.com/benhoyt/inih",
+  "developers": [
+    {
+      "name": "Ben Hoyt"
+    }
+  ],
+  "licenses": [
+    "inih"
+  ]
+}

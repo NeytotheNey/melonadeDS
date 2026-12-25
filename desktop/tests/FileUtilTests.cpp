@@ -1,6 +1,7 @@
 // The atomic file write: a new file in place of the old one, or the old one kept
 #ifndef _WIN32
 #include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 #include <filesystem>
@@ -198,6 +199,27 @@ TEST(FileUtil, aRemovedTreeLeavesWhatItsLinksLeadTo)
         CHECK(isGone);
         CHECK(kept == "kept");
     }
+}
+
+TEST(FileUtil, aFolderThatTakesNoFileIsNotWritable)
+{
+    std::error_code error;
+    fs::path root = fs::temp_directory_path(error) / "melonade-tests-fileutil-writable";
+    fs::remove_all(root, error);
+    fs::create_directories(root, error);
+    bool canWrite = CanWriteIn(root), leavesNothing = fs::is_empty(root, error);
+    std::ofstream(root / "file") << "x";
+    bool canWriteInFile = CanWriteIn(root / "file");
+#ifndef _WIN32
+    fs::permissions(root, fs::perms::owner_read | fs::perms::owner_exec, error);
+    bool canWriteReadOnly = CanWriteIn(root);
+    fs::permissions(root, fs::perms::owner_all, error);
+    CHECK(!canWriteReadOnly || geteuid() == 0);
+#endif
+    fs::remove_all(root, error);
+    CHECK(canWrite);
+    CHECK(leavesNothing);
+    CHECK(!canWriteInFile);
 }
 
 #ifndef _WIN32

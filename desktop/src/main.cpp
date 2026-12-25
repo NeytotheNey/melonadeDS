@@ -1252,6 +1252,8 @@ int main(int argc, char** argv)
         ui.ShowStart(opts.OpenScreen == "library/details" ? Ui::LibraryOpen::Details
                      : opts.OpenScreen == "library/settings" ? Ui::LibraryOpen::Settings
                      : opts.OpenScreen == "library/settings/mods" ? Ui::LibraryOpen::SettingsMods : Ui::LibraryOpen::None);
+    // a visible start in a folder that can't be written to says so, once
+    bool warnsReadOnly = !isScripted && opts.UiScriptPath.empty() && !Frontend::CanWriteIn(profileDir);
     // --open: with a game once its first frame is shown, like the script
     std::string pendingOpen = openLibrary ? "" : opts.OpenScreen;
 
@@ -1342,6 +1344,9 @@ int main(int argc, char** argv)
     {
         // the player's own binding takes a fixed key's place
         if (input.TakesKey(key, mod))
+            return;
+        // Alt+F4 closes the window, and must not raise the resolution on the way
+        if (mod & KMOD_ALT)
             return;
         switch (key)
         {
@@ -2116,6 +2121,11 @@ int main(int argc, char** argv)
                 break;
             }
             pendingOpen.clear();
+        }
+        if (warnsReadOnly && (!session.Emu || session.PresentedThisGame > 0))
+        {
+            warnsReadOnly = false;
+            ui.Push(Ui::MakeReadOnlyScreen(Frontend::PathToUtf8(profileDir)));
         }
 
         // a menu opened over the game pauses it, with its held keys let go; closed, the game goes on
