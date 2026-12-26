@@ -28,11 +28,11 @@ import me.magnum.melonds.ui.common.terminal.terminalFrameOver
 import me.magnum.melonds.ui.romlist.RelativeAge
 import me.magnum.melonds.ui.romlist.relativeAge
 
-/** The picture on the details: the downloaded art, cropped, else [emblem]; a cover has a border in [frameColor], and a game icon none. */
+/** The picture on the details: the downloaded art, cropped, else [emblem]; a cover has a border in [frameColor], and a game icon none. Without [downloadsCovers], the player's answer now, an icon only comes from the cache. */
 @Composable
-internal fun RomArtThumbnail(metadata: RomLibraryMetadata, frameColor: Color, modifier: Modifier, emblem: @Composable (Modifier) -> Unit) {
+internal fun RomArtThumbnail(metadata: RomLibraryMetadata, downloadsCovers: Boolean, frameColor: Color, modifier: Modifier, emblem: @Composable (Modifier) -> Unit) {
     // Art written again to the same path is an equal model, which AsyncImage alone would not load again; an icon that wasn't cached is tried again once it may be downloaded
-    key(metadata.artModifiedAt, metadata.canDownloadGameIcon) {
+    key(metadata.artModifiedAt, downloadsCovers) {
         val image = metadata.tileImage
         var failedImage by remember { mutableStateOf<Any?>(null) }
         var loadedImage by remember { mutableStateOf<Any?>(null) }
@@ -47,7 +47,7 @@ internal fun RomArtThumbnail(metadata: RomLibraryMetadata, frameColor: Color, mo
                 modifier = if (loadedImage == image) modifier.then(frame) else modifier,
                 model = ImageRequest.Builder(LocalContext.current)
                     .data(image)
-                    .networkCachePolicy(if (metadata.canDownloadGameIcon) CachePolicy.ENABLED else CachePolicy.DISABLED)
+                    .networkCachePolicy(if (downloadsCovers) CachePolicy.ENABLED else CachePolicy.DISABLED)
                     .build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,

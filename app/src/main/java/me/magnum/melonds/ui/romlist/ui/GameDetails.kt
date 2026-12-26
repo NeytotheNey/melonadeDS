@@ -109,7 +109,7 @@ fun GameDetails(
         tag = "library_details",
         onClose = onClose,
         modifier = Modifier.onPreviewKeyEvent(keys::onPreviewKey),
-        header = { DetailsHeader(it, rom, content, metadata, art) },
+        header = { DetailsHeader(it, rom, content, metadata, downloadsCovers, art) },
     ) { modifier ->
         val actionList = @Composable { listModifier: Modifier ->
             Column(listModifier, verticalArrangement = Arrangement.spacedBy(SectionGap)) {
@@ -196,12 +196,12 @@ private fun rememberDetailsKeys(scrollState: ScrollState, actions: List<FocusReq
 }
 
 @Composable
-private fun DetailsHeader(modifier: Modifier, rom: Rom, content: RomSheetContent, metadata: RomLibraryMetadata, art: GameArtSource) {
+private fun DetailsHeader(modifier: Modifier, rom: Rom, content: RomSheetContent, metadata: RomLibraryMetadata, downloadsCovers: Boolean, art: GameArtSource) {
     val colors = TerminalTheme.colors
     val tint = rememberTint(rom, art, if (colors.dark) colors.dim else colors.ground)
     val ink = if (colors.dark) tint.value else colors.ink
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SectionGap)) {
-        RomArtThumbnail(metadata, ink, Modifier.size(ArtWidth, ArtHeight)) { artModifier ->
+        RomArtThumbnail(metadata, downloadsCovers, ink, Modifier.size(ArtWidth, ArtHeight)) { artModifier ->
             Box(artModifier.drawBehind { if (!colors.dark) drawRect(tint.value) }.padding(6.dp)) {
                 GameEmblem(rom, content.title, art, ink, Modifier.fillMaxSize())
             }

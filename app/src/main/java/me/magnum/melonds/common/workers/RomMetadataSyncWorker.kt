@@ -67,13 +67,12 @@ class RomMetadataSyncWorker @AssistedInject constructor(
     private var shouldRetry = false
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        // The scheduler checks this too, but a sync that version 2.0.0 queued can still run after the update
-        if (settingsRepository.getCoverDownloadAnswer() != true) {
-            return@withContext Result.success()
-        }
-
         val syncedHashes = mutableSetOf<String>()
         while (true) {
+            // The scheduler checks this too, but a sync that version 2.0.0 queued can still run after the update
+            if (settingsRepository.getCoverDownloadAnswer() != true) {
+                return@withContext Result.success()
+            }
             // Looked at again after each round, since a scan that ends during one schedules nothing
             val newRoms = getScannedRoms().filter { it.retroAchievementsHash.isNotBlank() && it.retroAchievementsHash !in syncedHashes }
             if (newRoms.isEmpty()) {

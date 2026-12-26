@@ -18,12 +18,14 @@ import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
@@ -65,6 +67,7 @@ import me.magnum.melonds.ui.romlist.ui.RomListScreen
 import me.magnum.melonds.ui.romlist.ui.RomMatchDialog
 import me.magnum.melonds.ui.romlist.ui.TerminalDialog
 import me.magnum.melonds.ui.romlist.ui.isLowWindow
+import me.magnum.melonds.ui.romlist.ui.rememberLibraryScreenState
 import me.magnum.melonds.ui.settings.SettingsActivity
 import javax.inject.Inject
 
@@ -193,12 +196,13 @@ class RomListActivity : AppCompatActivity() {
 
             // The current style comes first, so the first frame has the player's colors
             val terminalStyle by remember { settingsRepository.observeTerminalStyle() }.collectAsStateWithLifecycle(remember { settingsRepository.getTerminalStyle() })
-            val coverDownloadAnswer by remember { settingsRepository.observeCoverDownloadAnswer() }.collectAsStateWithLifecycle(remember { settingsRepository.getCoverDownloadAnswer() })
+            val coverDownloadAnswer by remember { settingsRepository.observeCoverDownloadAnswer() }.collectAsState(remember { settingsRepository.getCoverDownloadAnswer() })
             val art = remember { GameArtSource(viewModel::getCachedRomIcon, viewModel::getRomIcon, viewModel::getCachedGameTint, viewModel::getGameTint) }
 
             // A change between the two light themes makes no new activity
             LaunchedEffect(terminalStyle.manila) { applyWindowColors() }
 
+            val libraryState = rememberLibraryScreenState()
             TerminalTheme(isSystemInDarkTheme(), terminalStyle) {
                 RomListScreen(
                     roms = roms,
@@ -246,6 +250,7 @@ class RomListActivity : AppCompatActivity() {
                     onLowWindowChange = ::onLowWindowChange,
                     endedGame = endedGame,
                     onEndedGameTaken = { endedGame = null },
+                    state = libraryState,
                 )
 
                 val matchTarget by matchViewModel.target.collectAsStateWithLifecycle()
@@ -325,7 +330,14 @@ class RomListActivity : AppCompatActivity() {
 
                 val shouldAskAboutCovers by coverDownloadQuestion.shouldAsk.collectAsStateWithLifecycle(initialValue = false)
                 val isOtherDialogOpen = matchTarget != null || currentUpdate != null || downloadProgress != null || showInvalidDirectoryDialog || restoreResultToShow != null
-                if (shouldAskAboutCovers && !isOtherDialogOpen) {
+                val canAskAboutCovers = shouldAskAboutCovers && !isOtherDialogOpen && !libraryState.isCovered && !libraryState.isSearchActive
+                // It opens only while this window has the focus, which the alerts of a failed launch take; once open, it has the focus itself
+                val isWindowFocused = LocalWindowInfo.current.isWindowFocused
+                var isAskingAboutCovers by remember { mutableStateOf(false) }
+                LaunchedEffect(canAskAboutCovers, isWindowFocused) {
+                    isAskingAboutCovers = canAskAboutCovers && (isAskingAboutCovers || isWindowFocused)
+                }
+                if (canAskAboutCovers && isAskingAboutCovers) {
                     CoverDownloadDialog(onAnswer = coverDownloadQuestion::answer, onDismiss = coverDownloadQuestion::close)
                 }
             }

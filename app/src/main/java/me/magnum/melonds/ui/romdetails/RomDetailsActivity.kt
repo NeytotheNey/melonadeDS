@@ -18,6 +18,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.parcelables.RomParcelable
 import me.magnum.melonds.ui.common.component.romlist.GameArtSource
 import me.magnum.melonds.ui.common.rom.EmulatorLaunchValidatorDelegate
@@ -49,6 +50,9 @@ class RomDetailsActivity : AppCompatActivity() {
     @Inject
     lateinit var romLauncher: RomLauncher
 
+    @Inject
+    lateinit var settingsRepository: SettingsRepository
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -70,6 +74,7 @@ class RomDetailsActivity : AppCompatActivity() {
         setContent {
             val rom by romDetailsViewModel.rom.collectAsState()
             val romMetadata by romDetailsViewModel.romMetadata.collectAsStateWithLifecycle()
+            val coverDownloadAnswer by remember { settingsRepository.observeCoverDownloadAnswer() }.collectAsState(remember { settingsRepository.getCoverDownloadAnswer() })
             val romConfig by romDetailsViewModel.romConfigUiState.collectAsState()
             val saveBackups by romDetailsViewModel.saveBackups.collectAsState()
 
@@ -111,6 +116,7 @@ class RomDetailsActivity : AppCompatActivity() {
                     rom = rom,
                     art = art,
                     romMetadata = romMetadata,
+                    downloadsCovers = coverDownloadAnswer == true,
                     romConfigUiState = romConfig,
                     saveBackupsUiState = saveBackups,
                     retroAchievementsUiState = retroAchievementsUiState,

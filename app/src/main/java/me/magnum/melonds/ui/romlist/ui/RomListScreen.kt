@@ -64,7 +64,7 @@ private const val FocusSettleTimeMs = 500L
 // A second tap on the way into a game must not start it twice
 private const val StartPauseMs = 1000L
 
-/** The game library in the Terminal look; it takes its colors from the theme around it and its controller buttons from [keys]. */
+/** The game library in the Terminal look, with what is open in [state]; it takes its colors from the theme around it and its controller buttons from [keys]. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun RomListScreen(
@@ -95,8 +95,8 @@ internal fun RomListScreen(
     onLowWindowChange: (Boolean) -> Unit = { },
     endedGame: String? = null,
     onEndedGameTaken: () -> Unit = { },
+    state: LibraryScreenState = rememberLibraryScreenState(),
 ) {
-    val state = rememberLibraryScreenState()
     val shownView = viewMode.shown()
     val playRom = rememberGameStart { rom ->
         state.goToPlayedGame(rom.focusKey)
