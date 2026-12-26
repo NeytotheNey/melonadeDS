@@ -168,6 +168,19 @@ namespace Platform
         return OpenFile(fullFilePath, mode);
     }
 
+    // In place: a content URI has no rename
+    bool WriteSaveFile(const std::string& path, const u8* data, u32 length)
+    {
+        FileHandle* f = Platform::OpenFile(path, FileMode::Write);
+        if (!f)
+            return false;
+
+        bool written = FileWrite(data, length, 1, f) == 1;
+        // Always close the file, even after a short write, since a failed close can also mean lost data.
+        bool closed = CloseFile(f);
+        return written && closed;
+    }
+
     bool FileExists(const std::string& name)
     {
         FileHandle* f = OpenFile(name, FileMode::Read);
