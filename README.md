@@ -65,6 +65,8 @@ Run `./gradlew :app:lint` before you commit. It checks the app with Android Lint
 
 Windows and Linux app: [desktop/README.md](desktop/README.md)
 
+Windows, one command in PowerShell: `irm https://raw.githubusercontent.com/NeytotheNey/melonadeDS/main/desktop/install.ps1 | iex`
+
 Linux, one command: `curl -fsSL https://raw.githubusercontent.com/NeytotheNey/melonadeDS/main/desktop/install.sh | bash`
 
 Release builds need `MELONDS_KEYSTORE`, `MELONDS_KEYSTORE_PASSWORD`, `MELONDS_KEY_ALIAS` and `MELONDS_KEY_PASSWORD` in `local.properties`.

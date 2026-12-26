@@ -52,6 +52,8 @@ struct Frame {
     int halvesAt1x = 0;
     // GPU::CompSkipHidden (melonDS::OutputLayout::DrawnHalves): bit 0 top, bit 1 bottom — which halves the compositor drew in this frame
     int drawnHalves = 3;
+    // GPU::SkipScreen (melonDS::OutputLayout::PictureIds), top and bottom: the same id means the same pixels, 0 means unknown.
+    std::array<u64, 2> pictureIds{};
     int scaleAt1x = 1;
     int halfScaleAt1x = 1;
     // The WideMelon camera's per-frame data (melonDS::OutputLayout): the top screen's lines with 3D wings, held ones included.

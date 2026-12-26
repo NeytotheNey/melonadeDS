@@ -39,6 +39,8 @@ Frame* FrameQueue::beginRenderFrame(int width, int height, int depthRows)
     // Validate frame after ensuring that the frame has finished presenting
     validateRenderFrame(frame, width, height);
     validateDepthTexture(frame, depthRows);
+    // Only a compositor draw into this frame gives it ids
+    frame->pictureIds = {};
     return frame;
 }
 

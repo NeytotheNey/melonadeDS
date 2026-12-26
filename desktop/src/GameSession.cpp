@@ -537,6 +537,8 @@ std::unique_ptr<MelonDSAndroid::MelonInstance> GameSession::MakeInstance(std::un
         std::move(args), GameNet, std::make_unique<MelonDSAndroid::ScreenshotRenderer>(ScreenshotBuffer.data()), opts.ConsoleType);
     // the SPU starts at 16 bits whatever its arguments say
     instance->getNds()->SPU.SetDegrade10Bit(opts.Core.BitDepth);
+    // the window draws every frame, so nothing reads the picture ids
+    instance->getNds()->GPU.SkipScreen = 0;
     instance->setDebugOverrides(ApplySwitches(opts, *instance->getNds()));
     return instance;
 }

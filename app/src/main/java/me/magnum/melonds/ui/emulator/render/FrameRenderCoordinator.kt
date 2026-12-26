@@ -215,6 +215,8 @@ class FrameRenderCoordinator {
                 isDepthCameraValid: Boolean,
                 depthFocus: Float,
                 frameSequence: Long,
+                topPictureId: Long,
+                bottomPictureId: Long,
             ): Int {
                 val renderStart = System.nanoTime()
                 if (!isWindowConfigLogged && isValidFrame) {
@@ -247,6 +249,8 @@ class FrameRenderCoordinator {
                     this.isDepthCameraValid = isDepthCameraValid
                     this.depthFocus = depthFocus
                     this.frameSequence = frameSequence
+                    this.topPictureId = topPictureId
+                    this.bottomPictureId = bottomPictureId
                     // Moved once per presented frame, here, so every surface shows the same window; a one-screen frame has no WideMelon camera
                     this.wideWindow = if (isValidFrame && !isOneScreen) {
                         wideCameraController?.onFrame(renderStart, topScreenWidth, topScreenMargin, topWingLines, this.topScreenGuard)
@@ -303,8 +307,8 @@ class FrameRenderCoordinator {
                 val renderDuration = System.nanoTime() - renderStart
                 val isEverySurfaceSkipped = skippedSurfaces == managedSurfaces.size
                 isLastRenderEverySurfaceSkipped = isEverySurfaceSkipped
-                // A render where every surface skipped its repeat stays out of the mean that sets the presentFrame() wait
-                if (skippedSurfaces == 0 || !isEverySurfaceSkipped) {
+                // Only a render where every surface drew counts for the mean that sets the presentFrame() wait, as the next one can be such a render
+                if (skippedSurfaces == 0) {
                     renderStatistics.trackRenderEvent(renderDuration)
                 }
 

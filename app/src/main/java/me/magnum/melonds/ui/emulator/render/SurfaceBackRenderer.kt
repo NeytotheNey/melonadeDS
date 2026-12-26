@@ -23,7 +23,7 @@ class SurfaceBackRenderer : SurfaceRenderer() {
     private var surfaceState = SurfaceState.UNINITIALIZED
     private var lastWidth = 0
     private var lastHeight = 0
-    // The last frame's viewport and swap result, so a repeat is skipped only while the surface shows that draw; render thread only
+    // The last frame's viewport and swap result, so a draw is skipped only while the surface shows that draw; render thread only
     private var lastViewportWidth = 0
     private var lastViewportHeight = 0
     private var isLastSwapGood = false

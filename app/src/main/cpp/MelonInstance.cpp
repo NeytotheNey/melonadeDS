@@ -664,6 +664,7 @@ void MelonInstance::setFrameOutputLayout(Frame* renderFrame, bool isRendererAcce
         {
             renderFrame->halvesAt1x = outputLayout.HalvesAt1x;
             renderFrame->drawnHalves = outputLayout.DrawnHalves;
+            renderFrame->pictureIds = outputLayout.PictureIds;
             renderFrame->scaleAt1x = outputLayout.Scale;
             renderFrame->halfScaleAt1x = outputLayout.HalfScale;
             renderFrame->topWingLines = outputLayout.TopWingLines;
