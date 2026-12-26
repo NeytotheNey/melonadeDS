@@ -40,6 +40,7 @@
 
 // the app's shared native code (app/src/main/cpp/SharedNative.cmake)
 #include "FrontendContext.h"
+#include "GbaCore.h"
 #include "MelonInstance.h"
 #include "gamestate/GameState.h"
 #include "MonotonicClock.h"
@@ -782,7 +783,7 @@ int main(int argc, char** argv)
         else
             fprintf(stderr, "screenshot %s failed\n", path.c_str());
     };
-    // emulator thread: what the run's options and the achievements ask of a DS game before its first frame
+    // emulator thread: what the run's options ask of a DS game before its first frame
     auto setUpDs = [&](MelonDSAndroid::MelonInstance& instance)
     {
         SetDateTime(opts, *instance.getNds());
@@ -1001,6 +1002,13 @@ int main(int argc, char** argv)
             }
         }
     };
+    // emulator thread: the game's memory as the achievements read it, fetched each time as mGBA moves the save memory
+    auto achievementsMemory = [&]() -> Frontend::ConsoleMemoryView
+    {
+        if (session.Ds)
+            return AchievementsMemory(*session.Ds->getNds());
+        return session.Gba->refreshMemoryView();
+    };
     callbacks.AfterFrame = [&](MelonDSAndroid::EmulatorCore& instance, u32 frame, u32 lines, double workMs)
     {
         session.Stats.Add(workMs);
@@ -1019,16 +1027,11 @@ int main(int argc, char** argv)
             while (instance.readAudioOutput(audioBuf.data(), (int)audioBuf.size() / 2) > 0) {}
 
         // the achievements' frame, on the memory this frame left
-        if (session.Ds)
-            achievements.DoFrame(AchievementsMemory(*session.Ds->getNds()), frame);
+        achievements.DoFrame(achievementsMemory(), frame);
     };
     // rc_client's timers (an unlock's retry, the pings) while the game is paused; without RetroAchievements the parked thread just waits
     if (achievements.IsEnabled())
-        callbacks.OnIdle = [&](MelonDSAndroid::EmulatorCore&)
-        {
-            if (session.Ds)
-                achievements.Idle(AchievementsMemory(*session.Ds->getNds()));
-        };
+        callbacks.OnIdle = [&](MelonDSAndroid::EmulatorCore&) { achievements.Idle(achievementsMemory()); };
     callbacks.OnStop = [&](MelonDSAndroid::EmulatorCore&)
     {
         if (session.Ds)

@@ -330,7 +330,7 @@ Achievements::Session Achievements::GetSession() const
     return SessionInfo;
 }
 
-void Achievements::BeginMemoryAccess(const NdsMemoryView& memory)
+void Achievements::BeginMemoryAccess(const ConsoleMemoryView& memory)
 {
     Memory = memory;
     MemoryThread = std::this_thread::get_id();
@@ -341,7 +341,7 @@ void Achievements::EndMemoryAccess()
     MemoryThread = std::thread::id();
 }
 
-void Achievements::DoFrame(const NdsMemoryView& memory, uint32_t frame)
+void Achievements::DoFrame(const ConsoleMemoryView& memory, uint32_t frame)
 {
     if (!Client_)
         return;
@@ -351,7 +351,7 @@ void Achievements::DoFrame(const NdsMemoryView& memory, uint32_t frame)
     EndMemoryAccess();
 }
 
-void Achievements::Idle(const NdsMemoryView& memory)
+void Achievements::Idle(const ConsoleMemoryView& memory)
 {
     if (!Client_)
         return;
@@ -700,7 +700,9 @@ uint32_t Achievements::ReadMemory(uint32_t address, uint8_t* buffer, uint32_t nu
     // only inside DoFrame() or Idle(), on the emulator thread, with the view that call set
     if (!self || self->MemoryThread.load() != std::this_thread::get_id())
         return 0;
-    return ReadNdsMemory(self->Memory, address, buffer, numBytes);
+    if (const auto* gba = std::get_if<MelonDSAndroid::GbaMemoryView>(&self->Memory))
+        return ReadGbaMemory(*gba, address, buffer, numBytes);
+    return ReadNdsMemory(std::get<NdsMemoryView>(self->Memory), address, buffer, numBytes);
 }
 
 void Achievements::HandleEvent(const rc_client_event_t* event, rc_client_t* client)

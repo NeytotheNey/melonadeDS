@@ -3,7 +3,9 @@
 
 #include <cstdint>
 #include <string>
+#include <variant>
 
+#include "GbaMemoryPeek.h"
 #include "rc_client.h"
 
 namespace Frontend
@@ -20,6 +22,11 @@ struct NdsMemoryView
 
 // Reads [numBytes] from [address], wrapped by region mask, little-endian; 0 if outside both regions.
 uint32_t ReadNdsMemory(const NdsMemoryView& view, uint32_t address, uint8_t* buffer, uint32_t numBytes);
+// The same for a GBA game, by the app's peekGbaMemory: 0 for an address outside its map, and a byte past the map reads 0.
+uint32_t ReadGbaMemory(const MelonDSAndroid::GbaMemoryView& view, uint32_t address, uint8_t* buffer, uint32_t numBytes);
+
+// The running console's memory
+using ConsoleMemoryView = std::variant<NdsMemoryView, MelonDSAndroid::GbaMemoryView>;
 
 // Strips the rich presence (m=) from a ping body; rc_client has no switch for it.
 std::string StripPingRichPresence(const std::string& body);

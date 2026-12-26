@@ -91,6 +91,26 @@ TEST(AchievementsMemory, otherRegionsAndMissingMemoryReadNothing)
     CHECK(buffer[0] == 9);
 }
 
+TEST(AchievementsMemory, gbaRegionsFollowEachOther)
+{
+    std::vector<uint8_t> iwram(0x8000, 1), ewram(0x40000, 2), save(0x200, 3);
+    MelonDSAndroid::GbaMemoryView view {iwram.data(), ewram.data(), save.data(), save.size()};
+    uint8_t buffer[8] = {};
+    CHECK(ReadGbaMemory(view, 0x7FFE, buffer, 4) == 4);
+    CHECK(LittleEndian(buffer, 4) == 0x02020101);
+    CHECK(ReadGbaMemory(view, 0x47FFC, buffer, 8) == 8);
+    CHECK(buffer[3] == 2 && buffer[4] == 3);
+    // past the save's size is still in the map, so rc_client keeps the achievement
+    CHECK(ReadGbaMemory(view, 0x481FF, buffer, 2) == 2);
+    CHECK(buffer[0] == 3 && buffer[1] == 0);
+    // no save type yet
+    view.save = nullptr;
+    view.saveSize = 0;
+    CHECK(ReadGbaMemory(view, 0x57FFF, buffer, 1) == 1);
+    CHECK(buffer[0] == 0);
+    CHECK(ReadGbaMemory(view, 0x58000, buffer, 1) == 0);
+}
+
 TEST(AchievementsMemory, anySizeIsRead)
 {
     FakeMemory memory;

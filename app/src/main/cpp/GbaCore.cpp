@@ -339,12 +339,18 @@ void GbaCore::releaseKey(u32 key)
         pressedKeys.fetch_and(~(1u << key), std::memory_order_relaxed);
 }
 
-void GbaCore::updateAchievements()
+const GbaMemoryView& GbaCore::refreshMemoryView()
 {
     // At offset 0, as mGBA's libretro core maps it for the sets; mGBA re-maps it on type detection, growth and state load
     size_t saveSize = 0;
     memoryView.save = static_cast<const u8*>(core->getMemoryBlock(core, GBA_REGION_SRAM_MIRROR, &saveSize));
     memoryView.saveSize = memoryView.save ? saveSize : 0;
+    return memoryView;
+}
+
+void GbaCore::updateAchievements()
+{
+    refreshMemoryView();
     retroAchievementsManager.FrameUpdate();
 
     if (frame % RICH_PRESENCE_FRAMES == 0) [[unlikely]]

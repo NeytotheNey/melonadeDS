@@ -118,6 +118,19 @@ uint32_t ReadNdsMemory(const NdsMemoryView& view, uint32_t address, uint8_t* buf
     return numBytes;
 }
 
+uint32_t ReadGbaMemory(const MelonDSAndroid::GbaMemoryView& view, uint32_t address, uint8_t* buffer, uint32_t numBytes)
+{
+    unsigned value;
+    if (!buffer || !MelonDSAndroid::peekGbaMemory(view, address, 0, value))
+        return 0;
+    for (uint32_t i = 0; i < numBytes; i++)
+    {
+        MelonDSAndroid::peekGbaMemory(view, address + i, 1, value);
+        buffer[i] = (uint8_t)value;
+    }
+    return numBytes;
+}
+
 std::string StripPingRichPresence(const std::string& body)
 {
     std::vector<std::string> fields = SplitFields(body);

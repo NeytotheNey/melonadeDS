@@ -828,7 +828,7 @@ doing). Requests carry the User-Agent `melonadeDS-desktop/<version>` and nothing
 
 The achievements while playing (`src/achievements/`) run on rcheevos' `rc_client` (the app's vendored rcheevos, 12.3 by its `rc_version.h`), not on the
 app's `RetroAchievementsManager` and its `rc_runtime`, which stays empty on the desktop. `rc_client` loads a game's achievements,
-leaderboards and rich presence by its RetroAchievements hash (the library's, `rc_hash`'s DS method), runs them each frame and sends
+leaderboards and rich presence by its RetroAchievements hash (the library's: `rc_hash`'s DS method, or a GBA ROM's whole MD5), runs them each frame and sends
 the unlocks, scores and pings itself. It needs rcheevos' server API (`src/rapi`), which the app's `rcheevos` target leaves out: the
 desktop builds it as `rcheevos-rapi` (`desktop/CMakeLists.txt`). Settings > RetroAchievements has the login and the settings; the running
 game shows popups and indicators and the pause menu has the achievement list (all below). The events are also printed (`ra: ...` lines on stdout, a tracker's every change left out) and `rc_client`'s own log goes to the log at
@@ -867,7 +867,8 @@ pings leave out the rich presence (the `m=` field); hardcore always sends it.
 **The emulator thread** runs `rc_client_do_frame` after each frame and `rc_client_idle` every 200 ms while the game is paused
 (`EmulatorThread`'s `OnIdle`, a timed wait in its pause that changes nothing once it resumes); those are the only places `rc_client`
 reads the console (background reads are off): main RAM at `0x00xxxxxx` and the ARM9's DTCM at `0x01xxxxxx`, wrapped byte by byte as
-the app's `peekDsMemory` reads them, nothing else.
+the app's `peekDsMemory` reads them, nothing else. In a GBA game it reads the app's GBA map (`peekGbaMemory`) through
+`GbaCore::refreshMemoryView`, which fetches the save memory's address again each time, as mGBA moves it.
 
 ### Savestates
 

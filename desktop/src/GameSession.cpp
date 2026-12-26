@@ -728,21 +728,22 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
 bool GameSession::BootGba(const std::string& path, const std::string& romFile, bool commandLine)
 {
     // the whole ROM's MD5, which the library already has for the games it lists
-    GameConfigKey = Library::ConfigKey(library.IdentityFor(path, romFile).RaHash, path);
+    std::string raHash = library.IdentityFor(path, romFile).RaHash;
+    GameConfigKey = Library::ConfigKey(raHash, path);
     // what Stop leaves of a DS game
     IsRewindHeld = false;
     GameNet = nullptr;
     std::optional<std::string> savePath = PrepareSave(path, RomSystem::Gba, commandLine);
     if (!savePath)
         return FailBoot();
-    auto core = std::make_unique<MelonDSAndroid::GbaCore>(ScreenshotBuffer.data(), opts.Rewind.IsEnabled, GbaRewindSeconds(opts.Rewind),
+    auto core = std::make_unique<MelonDSAndroid::GbaCore>(ScreenshotBuffer.data(), opts.Rewind.IsEnabled && !BootHardcore, GbaRewindSeconds(opts.Rewind),
         opts.Rewind.PeriodSeconds, MelonDSAndroid::frontendContext.eventMessenger);
     core->setLuaDrawingsInScreenshots(opts.Toggles.LuaDrawingsInScreenshots);
     // an empty save for a new game, as in the app; loadRom itself takes a read-only one
     if (EnsureFile(PathFromUtf8(*savePath)) && Platform::CheckFileWritable(*savePath) && core->loadRom(romFile, *savePath))
     {
         MelonDSAndroid::GbaCore* gba = core.get();
-        StartSession(std::move(core), nullptr, gba, path, romFile, commandLine, "");
+        StartSession(std::move(core), nullptr, gba, path, romFile, commandLine, raHash);
         return true;
     }
     BootError = SaveProblem(*savePath);
@@ -1056,13 +1057,10 @@ void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::EmulatorCore> ins
         printf("game: %s\n", path.c_str());
     OnGameReady(romFile);
     RunInstance(std::move(instance));
-    RaLoadSettled = !Ds;
-    if (Ds)
-    {
-        // the achievements' session, once the thread can take what it posts: its game loads by hash, with hardcore fixed from here on
-        achievements.SetRichPresence(settings.GetBool("ra_rich_presence", true));
-        achievements.BeginSession(raHash, settings.GetBool("ra_hardcore_enabled", false));
-    }
+    RaLoadSettled = false;
+    // the achievements' session, once the thread can take what it posts: its game loads by hash, with hardcore fixed from here on
+    achievements.SetRichPresence(settings.GetBool("ra_rich_presence", true));
+    achievements.BeginSession(raHash, settings.GetBool("ra_hardcore_enabled", false));
     audio.SetInstance(Emu);
     audio.SetRunning(true);
     PlayTime.Start(path);

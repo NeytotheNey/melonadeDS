@@ -630,7 +630,7 @@ A scripted check, e.g. comparing renderers on the same frame:
 - The screens are drawn with the app's filters, deband, layouts and backgrounds, but not with its on-screen controls. [more](README-details.md#drawing-layouts-and-pacing)
 - No local multiplayer or camera. The microphone is off by default.
 - GBA games (mGBA) have the in-game save, save backups and the nine savestate slots, and one picture that fills the window. They have no
-  RetroAchievements, covers or layouts here yet, so a script's layout options aren't shown and its `set_layout` changes nothing.
+  covers or layouts here yet, so a script's layout options aren't shown and its `set_layout` changes nothing.
 - The library reads banner titles in Windows' display language (English when the banner has none in it); the app reads English.
 - The game settings are kept by RetroAchievements hash, and a change waits for the game's next start. [more](README-details.md#game-settings-and-camera)
 - A hidden run (`--hidden`) takes no input from real controllers, only `--ui-script`'s and its `--virtual-pad`'s, and never
