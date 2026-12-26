@@ -810,7 +810,7 @@ int main(int argc, char** argv)
     {
         if (session.Ds)
             setUpDs(*session.Ds);
-        // the savestates' achievement progress is rc_client's (before a --state loads, so its progress goes there)
+        // the savestates' achievement progress is rc_client's (a --state loads before the set has come, so its progress is dropped)
         if (achievements.IsEnabled())
             instance.setAchievementsProgressHandler(&achievements);
         if (session.CommandLineGame && !opts.StatePath.empty() && session.BootHardcore)

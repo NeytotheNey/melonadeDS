@@ -456,7 +456,7 @@ library or the command line. The command line beats them: `--rom-config` for the
 `--open library/settings` opens the first game's, `--open library/settings/mods` its Mods tab with the focus on the script folder.
 PLAY only takes a press that began on this screen, as on the details.
 
-A GBA game's Mods tab has only the Lua scripts, and its Configuration only the display name (X goes back to the file name), Save backups and Reset to
+A GBA game's Mods tab has only the Lua scripts, and its Configuration only the display name (X goes back to RetroAchievements' title or the file name), Save backups and Reset to
 defaults. Its settings are kept by the MD5 of the whole ROM.
 
 ### Launch card
