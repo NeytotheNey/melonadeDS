@@ -1068,6 +1068,7 @@ int main(int argc, char** argv)
     // Menus draw over the game only when a screen, toast, keyboard or RA popup is up.
     Ui::App ui;
     Ui::Host host;
+    callbacks.OnLongSave = [&] { messenger->Post([&] { ui.Toast("The game is finishing its save"); }); };
     bool uiBuilt = false;
     windows.MainOverlay = [&]
     {
@@ -1396,7 +1397,7 @@ int main(int argc, char** argv)
         case SDLK_r:
             if ((mod & KMOD_CTRL) && session.Emu)
             {
-                emuThread.Post([&, ds = session.Ds](MelonDSAndroid::EmulatorCore& instance)
+                emuThread.PostAfterSave([&, ds = session.Ds](MelonDSAndroid::EmulatorCore& instance)
                 {
                     instance.reset();
                     if (ds)
@@ -2114,7 +2115,7 @@ int main(int argc, char** argv)
             isGameHeld = true;
         else if (step == Step::Hold)
         {
-            emuThread.Pause();
+            emuThread.Pause(false);
             // after the frame that runs now, whose save writes are held back too
             emuThread.Post([&](MelonDSAndroid::EmulatorCore& instance)
             {

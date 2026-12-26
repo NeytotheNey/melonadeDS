@@ -294,8 +294,11 @@ u32 GbaCore::runFrame(int64_t presentDueTimeNs)
         isSaveUpdated = false;
         writeSave();
     }
+    bool isSaveDirty = liveSavedata(core).dirty != mSAVEDATA_DIRT_NONE;
     // After writeSave(), so areSavesPending() always sees one of the two
-    isSaveSettling.store(liveSavedata(core).dirty != mSAVEDATA_DIRT_NONE, std::memory_order_release);
+    isSaveSettling.store(isSaveDirty, std::memory_order_release);
+    // mGBA keeps the flag set until the game left its save alone for 15 frames
+    saveWriter->CountFrame(isSaveDirty);
 
     if (isScreenshotRequested.load(std::memory_order_acquire)) [[unlikely]]
         writeScreenshot();
@@ -671,8 +674,7 @@ void GbaCore::hurrySaves()
 
 bool GbaCore::isSaving()
 {
-    // mGBA holds a save back until the game left it alone for 15 frames
-    return liveSavedata(core).dirty || saveWriter->IsChanging();
+    return saveWriter->IsChanging();
 }
 
 void GbaCore::setSavesHurriedByPause(bool hurried)

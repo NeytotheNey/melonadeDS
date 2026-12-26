@@ -35,6 +35,8 @@ public:
     std::vector<MemoryCall> reads;
     std::vector<MemoryCall> writes;
     int saves = 0;
+    // The frames the game's save still takes, one less at each question
+    int savingFrames = 0;
     std::vector<std::vector<u8>> loads;
 
     System getLuaSystem() const override { return system; }
@@ -76,6 +78,8 @@ public:
         loads.push_back(data);
         return true;
     }
+
+    bool isSaving() override { return savingFrames > 0 && savingFrames-- > 0; }
 };
 
 // Keeps the error of the script that stopped; every other event is ignored
@@ -247,6 +251,36 @@ TEST(LuaEngine, stateSaveAndLoadReachTheHost)
     CHECK_EQ(1, host.saves);
     CHECK_EQ(1, (int) host.loads.size());
     CHECK(host.loads[0] == std::vector<u8>({1, 2, 3}));
+}
+
+TEST(LuaEngine, aStateLoadWaitsForTheGamesSave)
+{
+    FakeHost host;
+    host.savingFrames = 3;
+    std::string result = Run(host,
+        "function on_state_loaded() error('loaded before frame ' .. melon.frame(), 0) end "
+        "function on_frame() "
+        "  if melon.frame() == 1 then assert(melon.state.save(2)) assert(melon.state.load(2)) end "
+        "end",
+        10);
+
+    CHECK_EQ(std::string("loaded before frame 5"), result);
+    CHECK_EQ(1, (int) host.loads.size());
+}
+
+TEST(LuaEngine, aStoppedScriptDropsItsWaitingStateLoad)
+{
+    FakeHost host;
+    host.savingFrames = 3;
+    std::string result = Run(host,
+        "function on_frame() "
+        "  if melon.frame() == 1 then assert(melon.state.save(2)) assert(melon.state.load(2)) end "
+        "  if melon.frame() == 2 then error('stopped', 0) end "
+        "end",
+        10);
+
+    CHECK_EQ(std::string("stopped"), result);
+    CHECK(host.loads.empty());
 }
 
 // The calls a GBA game cannot have, which are nil there and present on the DS

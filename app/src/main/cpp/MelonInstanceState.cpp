@@ -118,6 +118,9 @@ void MelonInstance::hurrySaves()
 
 bool MelonInstance::isSaving()
 {
+    // No frame runs anymore, so no save ends
+    if (hasLostGlContext)
+        return false;
     for (SaveManager* save : {ndsSave.get(), gbaSave.get(), firmwareSave.get()})
     {
         if (save && save->IsChanging())

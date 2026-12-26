@@ -127,6 +127,8 @@ public:
     virtual bool saveLuaState(std::vector<melonDS::u8>& data) = 0;
     /** Loads a state [saveLuaState] made, going back to a backup of the current state if the load fails. */
     virtual bool loadLuaState(const std::vector<melonDS::u8>& data) = 0;
+    /** EmulatorCore::isSaving(), which the cores override for both. */
+    virtual bool isSaving() = 0;
 };
 
 struct LuaScript;

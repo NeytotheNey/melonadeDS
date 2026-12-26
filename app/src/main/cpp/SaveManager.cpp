@@ -34,6 +34,9 @@ static constexpr std::chrono::milliseconds RETRY_TICK(100);
 static constexpr std::chrono::seconds HURRIED_WAIT(1);
 // A save with no change for this long is a whole one: the longest pause seen within a game's save is 36 ms, and mGBA waits 15 frames, the same time.
 static constexpr std::chrono::milliseconds SETTLED_WAIT(250);
+static const u32 SETTLED_FRAMES = 15;
+// Changes that go on for longer, 8 s of game time, are no save but a game that writes all the time.
+static const u32 MAX_SAVE_FRAMES = 480;
 // A flush that keeps failing is logged on the first attempt and then every this many attempts.
 static const u32 FLUSH_FAILURE_LOG_INTERVAL = 10;
 
@@ -77,6 +80,7 @@ SaveManager::SaveManager(std::string path)
     Buffer = nullptr;
     Length = 0;
     FlushRequested = false;
+    QuietFrames = SETTLED_FRAMES;
 
     FlushVersion = 0;
     PreviousFlushVersion = 0;
@@ -145,6 +149,7 @@ void SaveManager::RequestFlush(const u8* savedata, u32 savelen, u32 writeoffset,
 
 void SaveManager::CheckFlush()
 {
+    CountFrame(FlushRequested);
     if (!FlushRequested) return;
 
     Platform::Mutex_Lock(SecondaryBufferLock);
@@ -220,12 +225,24 @@ void SaveManager::SetHurriedByPause()
     WakeCondition.notify_one();
 }
 
-bool SaveManager::IsChanging()
+void SaveManager::CountFrame(bool isChanged)
 {
-    Platform::Mutex_Lock(SecondaryBufferLock);
-    bool isChanging = FlushVersion != 0 && std::chrono::steady_clock::now() - LastFlushRequest < SETTLED_WAIT;
-    Platform::Mutex_Unlock(SecondaryBufferLock);
-    return isChanging;
+    if (isChanged)
+    {
+        if (QuietFrames >= SETTLED_FRAMES)
+            ChangingFrames = 0;
+        QuietFrames = 0;
+    }
+    else if (QuietFrames < SETTLED_FRAMES)
+        QuietFrames++;
+
+    if (ChangingFrames <= MAX_SAVE_FRAMES)
+        ChangingFrames++;
+}
+
+bool SaveManager::IsChanging() const
+{
+    return QuietFrames < SETTLED_FRAMES && ChangingFrames <= MAX_SAVE_FRAMES;
 }
 
 void SaveManager::SyncFromState(const u8* savedata, u32 savelen)

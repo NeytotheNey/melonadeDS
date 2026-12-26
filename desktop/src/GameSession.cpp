@@ -518,6 +518,7 @@ void GameSession::Stop()
 {
     if (!Emu)
         return;
+    OnSaveFinished = nullptr;
     EndPlayTime();
     // the audio callback lets go of the instance first
     audio.SetInstance(nullptr);
@@ -890,12 +891,28 @@ std::string GameSession::FailedSavePath() const
     return Emu ? Emu->getFailedSavePath() : "";
 }
 
+void GameSession::AfterSave(std::function<void()> then)
+{
+    bool isWaiting = OnSaveFinished != nullptr;
+    OnSaveFinished = std::move(then);
+    if (isWaiting)
+        return;
+    emuThread.PostAfterSave([this](MelonDSAndroid::EmulatorCore&)
+    {
+        messenger.Post([this]
+        {
+            if (auto finished = std::exchange(OnSaveFinished, nullptr))
+                finished();
+        });
+    });
+}
+
 bool GameSession::WriteSaves()
 {
     if (!Emu)
         return true;
     bool wasRunning = !emuThread.IsPaused();
-    emuThread.Pause();
+    emuThread.Pause(false);
     bool areWritten = false;
     std::atomic_bool isDone = false;
     // on its thread, as a pause asked for just now may not have parked it, and a thread that parks touches the save too

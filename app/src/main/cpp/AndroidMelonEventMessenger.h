@@ -36,6 +36,9 @@ public:
     void onLuaWideCamera(int scriptId, float zoom, bool hasPan, float pan, bool holdNative, bool hasPanY, float panY) override;
     void onLuaStateLoaded() override;
 
+    // Fired by the emulator thread itself, as no core knows of the wait
+    static constexpr int EVENT_SAVE_FINISHING = 104;
+
 private:
     // Event type constants
     static constexpr int EVENT_RUMBLE_START = 100;

@@ -82,6 +82,12 @@ bool WriteSave(const fs::path& file, const std::vector<u8>& data)
     return manager.FlushSecondaryBuffer();
 }
 
+void RunQuietFrames(SaveManager& manager, int count)
+{
+    for (int i = 0; i < count; i++)
+        manager.CheckFlush();
+}
+
 // A save made now waits the longest, as the writer counts whole seconds.
 void WaitForNewSecond()
 {
@@ -219,6 +225,43 @@ TEST(SaveManager, aSaveThatCannotBeReadIsNoEmptySave)
     if (fs::exists("/sys/devices/system/cpu/online"))
         CHECK(!SaveManager::Read("/sys/devices/system/cpu/online", data, length));
 #endif
+}
+
+TEST(SaveManager, aSaveEndsWithFifteenQuietFrames)
+{
+    TestFolder folder("quiet");
+    SaveManager manager(PathToUtf8(folder.Root / "a.sav"));
+    RunQuietFrames(manager, 3);
+    CHECK(!manager.IsChanging());
+    Request(manager, Save(1));
+    CHECK(manager.IsChanging());
+    RunQuietFrames(manager, 14);
+    CHECK(manager.IsChanging());
+    // a change before the fifteenth: the same save goes on
+    Request(manager, Save(2));
+    RunQuietFrames(manager, 14);
+    CHECK(manager.IsChanging());
+    RunQuietFrames(manager, 1);
+    CHECK(!manager.IsChanging());
+}
+
+TEST(SaveManager, aGameThatWritesAllTheTimeIsNotSaving)
+{
+    TestFolder folder("constant");
+    SaveManager manager(PathToUtf8(folder.Root / "a.sav"));
+    for (int i = 0; i < 480; i++)
+        manager.CountFrame(true);
+    CHECK(manager.IsChanging());
+    manager.CountFrame(true);
+    CHECK(!manager.IsChanging());
+    // not even once more after a pause that's too short
+    RunQuietFrames(manager, 14);
+    Request(manager, Save(1));
+    CHECK(!manager.IsChanging());
+    // quiet for once, so the next change is a save again
+    RunQuietFrames(manager, 15);
+    Request(manager, Save(2));
+    CHECK(manager.IsChanging());
 }
 
 TEST(SaveManager, aHeldSaveWaits)

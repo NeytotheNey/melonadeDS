@@ -51,6 +51,7 @@ internal object EmulatorEventDecoder {
                 val wasRunning = data.getInt() != 0
                 EmulatorEvent.VulkanFailed(wasRunning, if (data.getInt() != 0) VideoRenderer.OPENGL else VideoRenderer.SOFTWARE)
             }
+            EmulatorEventType.EventSaveFinishing -> EmulatorEvent.SaveFinishing
             EmulatorEventType.EventRAAchievementPrimed,
             EmulatorEventType.EventRAAchievementTriggered,
             EmulatorEventType.EventRAAchievementUnprimed,

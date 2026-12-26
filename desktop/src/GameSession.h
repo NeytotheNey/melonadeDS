@@ -146,7 +146,9 @@ public:
     std::string FailedSavePath() const;
     // Any thread: whether what the game saved in the firmware reached its file
     FirmwareStore::Result FirmwareResult() { return FirmwareChanges.LastResult(); }
-    // UI thread, before the game ends: pauses it and writes what it saved; false when that failed, and the game goes on
+    // UI thread: calls [then] there once the game has finished a save it's in the middle of; a later call takes the place of one that waits, and the game's stop drops it.
+    void AfterSave(std::function<void()> then);
+    // UI thread, before the game ends: pauses it at once and writes what it saved; false when that failed, and the game goes on
     bool WriteSaves();
     // UI thread, once the emulator thread ended without Stop: what the game changed in the firmware is written
     void CloseFirmware() { FirmwareChanges.Close(); }
@@ -279,6 +281,8 @@ private:
     AudioOutput& audio;
     Input& input;
     EmulatorThread& emuThread;
+    // AfterSave's, UI thread only
+    std::function<void()> OnSaveFinished;
     Achievements& achievements;
     LuaSession& luaSession;
     MetadataSync& metadata;

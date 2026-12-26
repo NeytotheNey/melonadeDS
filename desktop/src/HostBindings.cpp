@@ -156,7 +156,7 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     host.Reset = [&]
     {
         if (session.Emu)
-            emuThread.Post([&, ds = session.Ds](MelonDSAndroid::EmulatorCore& instance)
+            emuThread.PostAfterSave([&, ds = session.Ds](MelonDSAndroid::EmulatorCore& instance)
             {
                 instance.reset();
                 if (ds)
@@ -243,7 +243,7 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             return;
         }
         fs::path file = session.Slots.StatePath(slot);
-        emuThread.Post([&, file, done](MelonDSAndroid::EmulatorCore& core)
+        emuThread.PostAfterSave([&, file, done](MelonDSAndroid::EmulatorCore& core)
         {
             bool ok = session.LoadState(core, Frontend::PathToUtf8(file));
             // (the state brought its achievements' progress: the list shows it)
@@ -261,7 +261,7 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             done({});
             return;
         }
-        emuThread.Post([&, done = std::move(done)](MelonDSAndroid::EmulatorCore& core)
+        emuThread.PostAfterSave([&, done = std::move(done)](MelonDSAndroid::EmulatorCore& core)
         {
             messenger->Post([done, list = ListRewindStates(core)]() mutable { done(std::move(list)); });
         });
@@ -275,7 +275,7 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             done(false);
             return;
         }
-        emuThread.Post([&, frame, done = std::move(done)](MelonDSAndroid::EmulatorCore& core)
+        emuThread.PostAfterSave([&, frame, done = std::move(done)](MelonDSAndroid::EmulatorCore& core)
         {
             bool ok = session.LoadRewind(core, frame);
             // (the state brought its achievements' progress: the list shows it)

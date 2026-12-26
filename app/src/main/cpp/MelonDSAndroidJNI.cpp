@@ -450,7 +450,7 @@ Java_me_magnum_melonds_MelonEmulator_resumeEmulation(JNIEnv* env, jobject thiz)
 JNIEXPORT void JNICALL
 Java_me_magnum_melonds_MelonEmulator_resetEmulation(JNIEnv* env, jobject thiz) {
     bool wasPaused = false;
-    if (!EmulatorThread::pauseAndWait(wasPaused))
+    if (!EmulatorThread::pauseAndWait(wasPaused, true))
         return;
 
     MelonDSAndroid::reset();
@@ -462,7 +462,7 @@ JNIEXPORT jboolean JNICALL
 Java_me_magnum_melonds_MelonEmulator_saveStateInternal(JNIEnv* env, jobject thiz, jstring path)
 {
     bool wasPaused = false;
-    if (!EmulatorThread::pauseAndWait(wasPaused))
+    if (!EmulatorThread::pauseAndWait(wasPaused, false))
         return JNI_FALSE;
 
     const char* saveStatePath = env->GetStringUTFChars(path, nullptr);
@@ -471,6 +471,9 @@ Java_me_magnum_melonds_MelonEmulator_saveStateInternal(JNIEnv* env, jobject thiz
 
     if (!wasPaused)
         Java_me_magnum_melonds_MelonEmulator_resumeEmulation(env, thiz);
+    else
+        // The save parked the thread at once, so the wait of a pause for the game's save starts again
+        EmulatorThread::pause(true);
 
     return result;
 }
@@ -479,7 +482,7 @@ JNIEXPORT jboolean JNICALL
 Java_me_magnum_melonds_MelonEmulator_loadStateInternal(JNIEnv* env, jobject thiz, jstring path)
 {
     bool wasPaused = false;
-    if (!EmulatorThread::pauseAndWait(wasPaused))
+    if (!EmulatorThread::pauseAndWait(wasPaused, true))
         return JNI_FALSE;
 
     const char* saveStatePath = env->GetStringUTFChars(path, nullptr);
@@ -525,7 +528,7 @@ Java_me_magnum_melonds_MelonEmulator_loadRewindState(JNIEnv* env, jobject thiz, 
 
     // Not loaded, and false, while the emulation is stopping or was resumed before the thread parked
     bool wasPaused = false;
-    if (EmulatorThread::pauseAndWait(wasPaused)) {
+    if (EmulatorThread::pauseAndWait(wasPaused, true)) {
         jclass rewindSaveStateClass = env->FindClass("me/magnum/melonds/domain/model/rewind/RewindSaveState");
         jfieldID bufferField = env->GetFieldID(rewindSaveStateClass, "buffer", "Ljava/nio/ByteBuffer;");
         jfieldID bufferContentSizeField = env->GetFieldID(rewindSaveStateClass, "bufferContentSize", "J");
