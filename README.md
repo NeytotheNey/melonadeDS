@@ -50,6 +50,19 @@ No local multiplayer or DSi SD cards. Slow on 32 bit devices.
 
 Not sure which to use? Try OpenGL 2x first.
 
+# Devices tested
+|Device|GPU|OpenGL speed|
+|---|---|---|
+|Galaxy Z Fold 8|Adreno 840|60 fps at 8x|
+|Pixel 8|Mali-G715|60 fps at 4x|
+|Retroid Pocket Duo|Adreno 722|60 fps at 4x|
+|OnePlus 7 Pro|Adreno 640|60 fps at 4x|
+|Shield TV|Tegra X1+|60 fps at 4x|
+|ROG Ally X (SteamOS)|AMD|Works|
+|Windows and Linux PC|NVIDIA, AMD|Works|
+
+Average speed in a few games. Heavy games can be slower.
+
 # Third-party frontends
 ROMs must already be scanned by melonadeDS. Then point the frontend at:
 *  Package: `io.github.neytotheney.melonadeds` (`io.github.neytotheney.melonadeds.nightly` for nightly). This is a different package from upstream melonDS (`me.magnum.melonds`), so it installs beside it.
