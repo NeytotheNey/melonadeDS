@@ -15,6 +15,7 @@
 #include <mgba/internal/arm/decoder.h>
 #include <mgba/internal/defines.h>
 #include <mgba/internal/gba/cheats.h>
+#include <mgba/internal/gba/dma.h>
 #include <mgba/internal/gba/gba.h>
 #include <mgba/internal/gba/serialize.h>
 #include <mgba-util/audio-buffer.h>
@@ -61,7 +62,8 @@ static void logGbaMessage(struct mLogger*, int category, enum mLogLevel level, c
         ourLevel = Platform::LogLevel::Warn;
         break;
     case mLOG_INFO:
-        ourLevel = Platform::LogLevel::Info;
+        // a game can start hundreds of DMA transfers a second, and each one is a line
+        ourLevel = category == _mLOG_CAT_GBA_DMA ? Platform::LogLevel::Debug : Platform::LogLevel::Info;
         break;
     case mLOG_STUB:
     case mLOG_GAME_ERROR:
