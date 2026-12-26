@@ -73,6 +73,8 @@ namespace MelonDSAndroid {
     extern void flushLuaStorage();
     /** Copies the last rewind capture's screenshot into its state; emulator thread only, between frames. */
     extern void finishRewindScreenshot();
+    /** Emulator thread, as it parks: a GBA save in mGBA's wait for more frames goes to the save writer. */
+    extern void writePendingGameSave();
     /** Writes the Vulkan pipelines made since the last time to their file, as a paused app can be killed; emulator thread only, between frames. */
     extern void savePipelineCache();
     extern void updateLuaSticks(float leftX, float leftY, float rightX, float rightY);
