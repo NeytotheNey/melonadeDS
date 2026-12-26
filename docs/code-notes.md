@@ -267,7 +267,7 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
 - A save whose folder or file was renamed after the kill has another document ID, so its journal is never applied to it and stays in the internal storage.
 - With no room for a journal, a save of the same size is written over the old one without emptying it, as that needs no new space. A save that would change its size isn't written, unless the old one is empty.
 - A failed write shows a toast, once until a write of that file succeeds.
-- A pause (`EmulatorThread::pause(true)`: the pause menu, or the app going to the background) lets the game finish its save first, without sound (see "A load, rewind, reset or exit in the middle of a save"). While the game is paused the writer waits only 250 ms after the last change (`SETTLED_WAIT`), so the save is in its file right after. A game that waits longer than that in the middle of a save gets a half one written.
+- A pause (`EmulatorThread::pause(true)`: the pause menu, or the app going to the background) lets the game finish its save first, without sound (see "A load, rewind, reset or exit in the middle of a save"). While the game is paused the writer waits only 250 ms after the last change (`SETTLED_WAIT`), so the save is in its file by then. A game that waits longer than that in the middle of a save gets a half one written.
 
 ## Emulator control thread
 
