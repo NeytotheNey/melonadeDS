@@ -15,9 +15,11 @@ import kotlin.math.max
 
 private const val FLOATING_MENU_BUTTON_IDLE_ALPHA = 0.6f
 
-/** The editor's floating menu button: a click opens the menu, a touch long press drags it, and its position is saved per orientation. */
+/** The editor's floating menu button: a click opens the menu, a touch long press drags its [container], whose position is saved per orientation. */
 class LayoutEditorMenuButton(
     private val button: ImageButton,
+    // The menu button and the undo button beside it
+    private val container: View,
     private val root: View,
     private val layoutTarget: LayoutTarget,
     private val onClick: () -> Unit,
@@ -50,7 +52,7 @@ class LayoutEditorMenuButton(
 
         // Set in code because app:tint isn't applied when inflated in the external display presentation (no AppCompat inflater there)
         button.imageTintList = ContextCompat.getColorStateList(context, R.color.textLayoutEditor)
-        button.alpha = FLOATING_MENU_BUTTON_IDLE_ALPHA
+        container.alpha = FLOATING_MENU_BUTTON_IDLE_ALPHA
         button.setOnClickListener {
             onClick()
         }
@@ -60,7 +62,7 @@ class LayoutEditorMenuButton(
                 return@setOnLongClickListener false
             }
             isDraggingFloatingMenuButton = true
-            button.alpha = 1f
+            container.alpha = 1f
             button.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             true
         }
@@ -71,8 +73,8 @@ class LayoutEditorMenuButton(
                     isTouchActive = true
                     downRawX = event.rawX
                     downRawY = event.rawY
-                    downX = button.x
-                    downY = button.y
+                    downX = container.x
+                    downY = container.y
                     false
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -93,7 +95,7 @@ class LayoutEditorMenuButton(
                             moveFloatingMenuButton(downX, downY)
                         }
                         onMoved()
-                        button.alpha = FLOATING_MENU_BUTTON_IDLE_ALPHA
+                        container.alpha = FLOATING_MENU_BUTTON_IDLE_ALPHA
                     }
                     isTouchActive = false
                     isDraggingFloatingMenuButton = false
@@ -126,14 +128,14 @@ class LayoutEditorMenuButton(
         val centerY = if (savedCenterY >= 0f) {
             savedCenterY * parentHeight
         } else {
-            topControlInset + button.resources.getDimension(R.dimen.layout_editor_margin) + button.height / 2f
+            topControlInset + button.resources.getDimension(R.dimen.layout_editor_margin) + container.height / 2f
         }
-        moveFloatingMenuButton(centerX - button.width / 2f, centerY - button.height / 2f)
+        moveFloatingMenuButton(centerX - container.width / 2f, centerY - container.height / 2f)
     }
 
     private fun moveFloatingMenuButton(x: Float, y: Float) {
-        button.x = x.coerceIn(0f, max(0, root.width - button.width).toFloat())
-        button.y = y.coerceIn(0f, max(0, root.height - button.height).toFloat())
+        container.x = x.coerceIn(0f, max(0, root.width - container.width).toFloat())
+        container.y = y.coerceIn(0f, max(0, root.height - container.height).toFloat())
     }
 
     private fun saveFloatingMenuButtonPosition() {
@@ -145,8 +147,8 @@ class LayoutEditorMenuButton(
 
         val keyPrefix = getFloatingMenuButtonKeyPrefix()
         preferences.edit {
-            putFloat("${keyPrefix}_x", (button.x + button.width / 2f) / parentWidth)
-            putFloat("${keyPrefix}_y", (button.y + button.height / 2f) / parentHeight)
+            putFloat("${keyPrefix}_x", (container.x + container.width / 2f) / parentWidth)
+            putFloat("${keyPrefix}_y", (container.y + container.height / 2f) / parentHeight)
         }
     }
 

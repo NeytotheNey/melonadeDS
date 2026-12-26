@@ -315,7 +315,7 @@ F10 = fit of the focused detached window.
 | `desktop_rumble` | `true`, `false` | controllers rumble when the game does |
 | `input_layout_id` | a layout's id | the global [layout](#layouts-and-backgrounds) (the app's key; default the app's Default). F2 and the pause menu change it when the one in use is the global one. [more](README-details.md#input_layout_id) |
 | (`layouts.json`, `backgrounds.json`) | | the custom layouts and the user's backgrounds, the app's files, next to `settings.json`, see [Layouts and backgrounds](#layouts-and-backgrounds) |
-| `layout_editor_snap_to_grid`, `layout_editor_grid_size` | `true`, `false`; `SMALL`, `MEDIUM`, `LARGE` | the [layout editor](#layout-editor)'s snapping and its grid (16, 32 or 48 reference pixels), the app's keys and values (default off, `MEDIUM`) |
+| `layout_editor_snap_to_grid`, `layout_editor_grid_size` | `true`, `false`; `SMALL`, `MEDIUM`, `LARGE` | the [layout editor](#layout-editor)'s snapping and its grid (16, 32 or 48 reference pixels), the app's keys and values (default on, `SMALL`) |
 | `desktop_screens` | `together`, `detached` | F9 |
 | `desktop_swap_screens` | `true`, `false` | F1 |
 | `desktop_fit_top`, `desktop_fit_bottom` | `aspect`, `integer`, `stretch` | each screen's fit when detached, F10 |
@@ -584,8 +584,8 @@ the geometry and snapping, `src/layout/LayoutEditSession.cpp` for the layout bei
 | Which variant | The one made for the window's drawable size; the first change makes one. Detached, the focused window's one-screen layout. [more](README-details.md#which-variant-it-edits) |
 | The screen's panel | Size, aspect ratio, widescreen ratio, scale, opacity, order, centering, swap and remove. [more](README-details.md#the-screens-panel) |
 | The menu | Properties, Background, Snap to grid, Add a screen, Undo, Revert, Reset, Save and Exit. [more](README-details.md#the-editor-menu) |
-| Snapping | Off by default: edges go to the grid, the window's edges and middle, and the other screen's edges. [more](README-details.md#snapping) |
-| Differences | Undo, a delete that asks, swap places and the detached editor are the desktop's own. No on-screen buttons. [more](README-details.md#where-it-differs-from-the-app) |
+| Snapping | On by default, with the small grid: edges go to the grid, the window's edges and middle, and the other screen's edges. [more](README-details.md#snapping) |
+| Differences | A delete that asks, swap places and the detached editor are the desktop's own. No on-screen buttons. [more](README-details.md#where-it-differs-from-the-app) |
 
 **Controls.**
 

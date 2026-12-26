@@ -30,6 +30,7 @@ import me.magnum.melonds.domain.model.Point
 import me.magnum.melonds.domain.model.Rect
 import me.magnum.melonds.domain.model.layout.Insets
 import me.magnum.melonds.domain.model.layout.LayoutDisplayPair
+import me.magnum.melonds.domain.model.layout.PositionedLayoutComponent
 import me.magnum.melonds.domain.model.layout.ScreenFold
 import me.magnum.melonds.domain.model.ui.Orientation
 import me.magnum.melonds.domain.repositories.SettingsRepository
@@ -126,6 +127,20 @@ class LayoutEditorActivity : AppCompatActivity() {
 
         override fun onStoreLayoutChanges() {
             storeLayoutChanges()
+        }
+
+        override fun onLayoutChanged() {
+            viewModel.recordLayoutChange(getChangedComponents(layoutEditorManager), getChangedComponents(externalLayoutEditorPresentation?.layoutEditorManager))
+        }
+
+        override fun onUndo() {
+            // A change still going on, like a held key's, is the one to take back
+            onLayoutChanged()
+            if (viewModel.undo()) {
+                // The layout is shown again a moment later, and the undone change must not be stored or recorded until then
+                layoutEditorManager.layoutEditorView.discardChanges()
+                externalLayoutEditorPresentation?.layoutEditorManager?.layoutEditorView?.discardChanges()
+            }
         }
 
         override fun onSaveLayout() {
@@ -380,19 +395,12 @@ class LayoutEditorActivity : AppCompatActivity() {
     }
 
     private fun storeLayoutChanges() {
-        val primaryDisplayLayoutComponents = if (layoutEditorManager.layoutEditorView.isModifiedByUser()) {
-            layoutEditorManager.layoutEditorView.buildCurrentLayout()
-        } else {
-            null
-        }
+        viewModel.saveLayoutToCurrentConfiguration(getChangedComponents(layoutEditorManager), getChangedComponents(externalLayoutEditorPresentation?.layoutEditorManager))
+    }
 
-        val externalPresentationLayoutView = externalLayoutEditorPresentation?.layoutEditorManager?.layoutEditorView
-        val secondaryDisplayLayoutComponents = if (externalPresentationLayoutView?.isModifiedByUser() == true) {
-            externalPresentationLayoutView.buildCurrentLayout()
-        } else {
-            null
-        }
-        viewModel.saveLayoutToCurrentConfiguration(primaryDisplayLayoutComponents, secondaryDisplayLayoutComponents)
+    /** Returns the components [manager]'s editor shows, or null if the user changed nothing in it. */
+    private fun getChangedComponents(manager: LayoutEditorManagerView?): List<PositionedLayoutComponent>? {
+        return manager?.layoutEditorView?.takeIf { it.isModifiedByUser() }?.buildCurrentLayout()
     }
 
     private fun setupFullscreen() {

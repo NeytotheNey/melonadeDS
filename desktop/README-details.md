@@ -1430,7 +1430,7 @@ something's unsaved.
 
 ### Snapping
 
-**Snapping** (`LayoutEditorSnapping.kt`, on with Snap to grid, off by default as in the app): a dragged screen's nearer edge goes to the
+**Snapping** (`LayoutEditorSnapping.kt`, on with Snap to grid, the default as in the app): a dragged screen's nearer edge goes to the
 nearest line: the grid every 16, 32 or 48 reference pixels out from the window's middle, the window's edges, the place that centers it,
 and the other screen's edges and middle within 5% of its size; a corner handle snaps the dragged corner the same way. The D-pad never
 snaps (as the app's), and with snapping on the left stick and Shift+arrows step to the next of those lines instead of 16 pixels, so a
@@ -1438,7 +1438,7 @@ controller can line screens up too.
 
 ### Where it differs from the app
 
-**Where it differs from the app.** Its changes show at once and can be undone (the app has no undo; its dialogs have OK and Cancel), and
+**Where it differs from the app.** Its changes show at once (the app's dialogs have OK and Cancel), and
 the list asks before a delete instead of offering an Undo. It has no on-screen buttons to add or place (a PC draws none; the ones in a
 layout stay as they are), no floating menu button to drag (the bar's button stays put), and no folds. Swap places and the editor for the
 detached windows are the desktop's own. The game behind it is paused, as under every menu. The pause menu's edit of a built-in layout

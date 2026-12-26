@@ -17,13 +17,13 @@ class LayoutEditorGridSettings(context: Context) {
     private val preferences = PreferenceManager.getDefaultSharedPreferences(context)
 
     var isSnapEnabled: Boolean
-        get() = preferences.getBoolean(PreferenceKeys.LAYOUT_EDITOR_SNAP_TO_GRID, false)
+        get() = preferences.getBoolean(PreferenceKeys.LAYOUT_EDITOR_SNAP_TO_GRID, true)
         set(value) = preferences.edit { putBoolean(PreferenceKeys.LAYOUT_EDITOR_SNAP_TO_GRID, value) }
 
     var gridSize: LayoutEditorGridSize
         get() {
             val name = preferences.getString(PreferenceKeys.LAYOUT_EDITOR_GRID_SIZE, null)
-            return LayoutEditorGridSize.entries.firstOrNull { it.name == name } ?: LayoutEditorGridSize.MEDIUM
+            return LayoutEditorGridSize.entries.firstOrNull { it.name == name } ?: LayoutEditorGridSize.SMALL
         }
         set(value) = preferences.edit { putString(PreferenceKeys.LAYOUT_EDITOR_GRID_SIZE, value.name) }
 

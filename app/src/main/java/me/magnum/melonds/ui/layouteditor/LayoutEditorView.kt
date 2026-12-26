@@ -108,7 +108,12 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
     private var groupDragTouch: GroupTouch? = null
     private var groupScaleBaseline: GroupScaleBaseline? = null
     private var selectedViewAnchor = Anchor.TOP_LEFT
+    private var onModifiedListener: (() -> Unit)? = null
     private var modifiedByUser = false
+        set(value) {
+            field = value
+            if (value) onModifiedListener?.invoke()
+        }
     private var resizeGesture: ResizeGesture? = null
     private var spacingBaseline: SpacingBaseline? = null
     private val updateAnchorRunnable = Runnable { updateSelectedViewAnchor() }
@@ -213,12 +218,20 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         onGroupChangedListener = listener
     }
 
+    /** Sets what is told that the user changed the layout, which can be in the middle of a change and many times for one. */
+    fun setOnModifiedListener(listener: () -> Unit) {
+        onModifiedListener = listener
+    }
+
     /** Returns the area the group covers, or null without a group. */
     fun getGroupBounds(): Rect? {
         return if (group.isEmpty()) null else LayoutEditorGroupMath.boundsOf(group.map { it.getRect() })
     }
 
     fun addLayoutComponent(component: LayoutComponent) {
+        // An undo on the other display can bring it back while the menu to add it is open
+        if (component in views) return
+
         val componentBuilder = viewBuilderFactory.getLayoutComponentViewBuilder(component)
         val componentHeight = defaultComponentWidth / componentBuilder.getAspectRatio()
         val componentView = addPositionedLayoutComponent(PositionedLayoutComponent(Rect(0, 0, defaultComponentWidth, componentHeight.toInt()), component))
@@ -228,6 +241,11 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
 
     fun isModifiedByUser(): Boolean {
         return modifiedByUser
+    }
+
+    /** Makes the shown changes count as none, for when another layout is about to be shown instead. */
+    fun discardChanges() {
+        modifiedByUser = false
     }
 
     fun buildCurrentLayout(): List<PositionedLayoutComponent> {

@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.AttributeSet
 import android.view.KeyEvent
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -18,6 +19,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
@@ -51,6 +53,8 @@ import me.magnum.melonds.ui.theme.MelonTheme
 import me.magnum.melonds.utils.getLayoutComponentName
 import java.util.UUID
 
+private const val DISABLED_BUTTON_ALPHA = 0.4f
+
 class LayoutEditorManagerView(
     private val layoutTarget: LayoutTarget,
     // The system of the edited layout, which decides the items and the screen's ratios
@@ -63,6 +67,9 @@ class LayoutEditorManagerView(
     interface LayoutEditorManagerListener {
         fun openBackgroundPicker(layoutTarget: LayoutTarget, selectedBackgroundId: UUID?)
         fun onStoreLayoutChanges()
+        // The user may have finished a change, which is then one undo step
+        fun onLayoutChanged()
+        fun onUndo()
         fun onSaveLayout()
         fun onSaveLayoutAndExit()
         fun onExit()
@@ -86,7 +93,11 @@ class LayoutEditorManagerView(
     private val menuButton: LayoutEditorMenuButton
     // Runs after every layout pass, so the item controls follow the selected item however it was moved or resized
     private val globalLayoutListener = ViewTreeObserver.OnGlobalLayoutListener { itemControls.onLayout() }
-    private var wideAspectJob: Job? = null
+    private var viewModelJob: Job? = null
+    // While a finger or a key is down, its changes wait to become one undo step together
+    private var isTouchHeld = false
+    private var isKeyHeld = false
+    private val layoutChangedRunnable = Runnable { listener?.onLayoutChanged() }
 
     private var showLayoutPropertiesDialog by mutableStateOf(initialEditorState?.isPropertiesDialogShown ?: false)
     private var showBackgroundPropertiesDialog by mutableStateOf(initialEditorState?.isBackgroundPropertiesDialogShown ?: false)
@@ -232,11 +243,17 @@ class LayoutEditorManagerView(
 
         menuButton = LayoutEditorMenuButton(
             button = binding.buttonFloatingMenu,
+            container = binding.layoutFloatingButtons,
             root = binding.root,
             layoutTarget = layoutTarget,
             onClick = ::openMenu,
             onMoved = { itemControls.onMenuButtonMoved() },
         )
+        // Set in code because app:tint isn't applied when inflated in the external display presentation (no AppCompat inflater there)
+        binding.buttonUndo.imageTintList = ContextCompat.getColorStateList(context, R.color.textLayoutEditor)
+        binding.buttonUndo.setOnClickListener { listener?.onUndo() }
+        setUndoEnabled(false)
+        binding.viewLayoutEditor.setOnModifiedListener { postLayoutChangedUnlessHeld() }
         binding.viewLayoutEditor.setLayoutComponentViewBuilderFactory(EditorLayoutComponentViewBuilderFactory(system))
         binding.viewLayoutEditor.setOnViewSelectedListener { view ->
             itemControls.show(view)
@@ -252,10 +269,15 @@ class LayoutEditorManagerView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         viewTreeObserver.addOnGlobalLayoutListener(globalLayoutListener)
-        // The item controls read the variant's widescreen ratio, which the Wide menu, a fold or a rotation can change while selected
-        wideAspectJob = findViewTreeLifecycleOwner()?.lifecycleScope?.launch {
-            viewModel.currentLayout.map { it?.layout?.wideAspect }.distinctUntilChanged().drop(1).collect {
-                itemControls.refresh()
+        viewModelJob = findViewTreeLifecycleOwner()?.lifecycleScope?.launch {
+            // The item controls read the variant's widescreen ratio, which the Wide menu, a fold or a rotation can change while selected
+            launch {
+                viewModel.currentLayout.map { it?.layout?.wideAspect }.distinctUntilChanged().drop(1).collect {
+                    itemControls.refresh()
+                }
+            }
+            launch {
+                viewModel.canUndo.collect { setUndoEnabled(it) }
             }
         }
         backgroundLoader.onAttached()
@@ -263,10 +285,42 @@ class LayoutEditorManagerView(
 
     override fun onDetachedFromWindow() {
         viewTreeObserver.removeOnGlobalLayoutListener(globalLayoutListener)
-        wideAspectJob?.cancel()
-        wideAspectJob = null
+        viewModelJob?.cancel()
+        viewModelJob = null
+        removeCallbacks(layoutChangedRunnable)
         backgroundLoader.onDetached()
         super.onDetachedFromWindow()
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            // In case the key's release went to another window, which would stop all recording
+            isKeyHeld = false
+        }
+        isTouchHeld = event.actionMasked != MotionEvent.ACTION_UP && event.actionMasked != MotionEvent.ACTION_CANCEL
+        val isHandled = super.dispatchTouchEvent(event)
+        // Posted after the click that lifting the finger may have posted
+        postLayoutChangedUnlessHeld()
+        return isHandled
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        isKeyHeld = event.action == KeyEvent.ACTION_DOWN
+        val isHandled = super.dispatchKeyEvent(event)
+        postLayoutChangedUnlessHeld()
+        return isHandled
+    }
+
+    private fun postLayoutChangedUnlessHeld() {
+        if (isTouchHeld || isKeyHeld) return
+
+        removeCallbacks(layoutChangedRunnable)
+        post(layoutChangedRunnable)
+    }
+
+    private fun setUndoEnabled(isEnabled: Boolean) {
+        binding.buttonUndo.isEnabled = isEnabled
+        binding.buttonUndo.alpha = if (isEnabled) 1f else DISABLED_BUTTON_ALPHA
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -420,6 +474,8 @@ class LayoutEditorManagerView(
         nameInputDialogState.show(
             initialText = resources.getString(R.string.custom_layout_default_name),
             onConfirm = {
+                // The editor on the other display may have changed while the dialog was open
+                listener?.onStoreLayoutChanges()
                 viewModel.setCurrentLayoutName(it)
                 onNameSet()
             },
