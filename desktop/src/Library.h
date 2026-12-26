@@ -67,7 +67,6 @@ struct LibraryEntry
     // a banner title was read (otherwise there's nothing but the file: "No metadata")
     bool HasMetadata() const { return !Title.empty(); }
     bool IsArchive() const;
-    // read, and a game the metadata sync knows about
     bool IsDsGame() const { return State == kRead && System == RomSystem::Ds; }
 };
 

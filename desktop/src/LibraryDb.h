@@ -52,8 +52,8 @@ public:
     // [from]'s fields put under [to] too, where it has none of its own, and removed from [from] unless [keepFrom]; true too when closed
     bool MoveConfig(const std::string& from, const std::string& to, bool keepFrom);
 
-    // ra_hash_library: hash (lowercase) to game id; replaced for one console id at a time, all or nothing
-    bool LoadHashLibrary(std::map<std::string, int64_t>& out);
+    // ra_hash_library: hash (lowercase) to game id, added to [out]; replaced for one console id at a time, all or nothing
+    bool LoadHashLibrary(int consoleId, std::map<std::string, int64_t>& out);
     bool StoreHashLibrary(int consoleId, const std::vector<std::pair<std::string, int64_t>>& hashes);
     // ra_game_metadata
     bool LoadGames(std::map<int64_t, RaGameRow>& out);
@@ -65,7 +65,7 @@ public:
     bool LoadRomHashes(std::vector<RomHashRow>& out);
     // stored only if the row still has that size and time (a rescan that read the file again in the meantime cleared them)
     bool StoreRomHashes(const RomHashRow& row);
-    // libretro_art: "name|kind" to when it was found missing
+    // libretro_art: "name|kind" to when it was found missing (the name: MetadataSync::LibretroArtKey)
     bool LoadLibretroMissing(std::map<std::string, int64_t>& out);
     bool StoreLibretroMissing(const std::string& name, const std::string& kind, int64_t when);
     // the marks made at or before [cutoff] forgotten (Refresh metadata); how many

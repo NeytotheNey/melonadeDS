@@ -169,7 +169,7 @@ std::string DaysAgo(int64_t ms)
 std::string MetadataCredit(const Frontend::LibraryEntry& e, bool hasKey)
 {
     using Frontend::RaGameRow;
-    if (!e.IsDsGame())
+    if (e.State != Frontend::LibraryEntry::kRead)
         return "";
     const char* dot = "  \xc2\xb7  ";
     if (const RaGameRow* g = e.RaGame.get())
@@ -200,7 +200,7 @@ std::string MetadataCredit(const Frontend::LibraryEntry& e, bool hasKey)
 
 std::string ArtCredit(const Frontend::LibraryEntry& e, bool libretro)
 {
-    if (!e.IsDsGame())
+    if (e.State != Frontend::LibraryEntry::kRead)
         return "";
     if (e.ArtSource == Frontend::kArtRetroAchievements)
         return "Art from RetroAchievements (retroachievements.org)";

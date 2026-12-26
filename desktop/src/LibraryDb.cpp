@@ -56,7 +56,7 @@ const Migration kMigrations[] = {
         "CREATE TABLE ra_hash_library ("
         "  hash TEXT NOT NULL PRIMARY KEY COLLATE NOCASE," // rc_hash's MD5, 32 lowercase hex digits
         "  game_id INTEGER NOT NULL,"
-        "  console_id INTEGER NOT NULL"               // 18 Nintendo DS, 78 Nintendo DSi
+        "  console_id INTEGER NOT NULL"               // 18 Nintendo DS, 78 Nintendo DSi, 5 Game Boy Advance
         ");"
         "CREATE TABLE ra_game_metadata ("
         "  game_id INTEGER PRIMARY KEY,"
@@ -68,13 +68,13 @@ const Migration kMigrations[] = {
         "  fetch_status INTEGER NOT NULL"             // 0 ok, 1 not found, 2 failed (retried every sync)
         ");"
         "CREATE TABLE libretro_art ("
-        "  name TEXT NOT NULL,"                       // the No-Intro name, as in the DAT
+        "  name TEXT NOT NULL,"                       // the No-Intro name, as in the DAT; "gba|" before a GBA game's
         "  kind TEXT NOT NULL,"                       // box or title
         "  missing_at INTEGER NOT NULL,"              // when the server said it has none (ms since 1970)
         "  PRIMARY KEY (name, kind)"
         ");"
         "CREATE TABLE sync_state ("
-        "  key TEXT NOT NULL PRIMARY KEY,"            // hash_library_18, hash_library_78, libretro_dat, last_sync
+        "  key TEXT NOT NULL PRIMARY KEY,"            // hash_library_<console id>, libretro_dat, libretro_dat_gba, last_sync
         "  value TEXT NOT NULL"
         ");"},
     {4,
@@ -219,14 +219,15 @@ bool LibraryDb::Migrate()
     return true;
 }
 
-bool LibraryDb::LoadHashLibrary(std::map<std::string, int64_t>& out)
+bool LibraryDb::LoadHashLibrary(int consoleId, std::map<std::string, int64_t>& out)
 {
     std::lock_guard guard(Lock);
     if (!Db)
         return false;
-    Statement q(Db, "SELECT hash, game_id FROM ra_hash_library");
+    Statement q(Db, "SELECT hash, game_id FROM ra_hash_library WHERE console_id = ?");
     if (!q)
         return false;
+    q.Int(1, consoleId);
     while (sqlite3_step(q.S) == SQLITE_ROW)
     {
         std::string hash = q.ColText(0);

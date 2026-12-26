@@ -51,13 +51,13 @@ struct ArtRef
 
 struct MetadataIndex
 {
-    bool HasHashLibrary = false;
+    std::array<bool, 2> HasHashLibrary {}; // by RomSystem
     // the library's ROMs' hashes (lowercase) that RetroAchievements knows, to their game ids
     std::unordered_map<std::string, int64_t> GameIds;
     std::unordered_map<int64_t, std::shared_ptr<const RaGameRow>> Games;
-    // art on disk: a RetroAchievements game's files by kind (empty where there's none), and a libretro name's (box, title)
+    // art on disk: a RetroAchievements game's files by kind (empty where there's none), and a ROM's from libretro (box, title), by its row id
     std::unordered_map<int64_t, std::array<ArtRef, kArtKinds>> RaArt;
-    std::unordered_map<std::string, std::array<ArtRef, 2>> LibretroArt;
+    std::unordered_map<int64_t, std::array<ArtRef, 2>> LibretroArt;
     // a ROM's No-Intro name in the libretro DAT, by its row id (the CRC32's match, or its serial's)
     std::unordered_map<int64_t, std::string> LibretroNames;
     // the ROMs' own hashes (lowercase hex), by row id, with the file's size and time they're for

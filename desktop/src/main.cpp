@@ -558,6 +558,10 @@ int main(int argc, char** argv)
             config.ThumbnailsBase = base(opts.ThumbnailsBaseUrl);
         if (!opts.DatUrl.empty())
             config.DatUrl = opts.DatUrl;
+        if (!opts.GbaThumbnailsBaseUrl.empty())
+            config.GbaThumbnailsBase = base(opts.GbaThumbnailsBaseUrl);
+        if (!opts.GbaDatUrl.empty())
+            config.GbaDatUrl = opts.GbaDatUrl;
         // a generic User-Agent: the app and its version, nothing about the user
         config.UserAgent = "melonadeDS-desktop/" MELONADE_VERSION_NAME;
         // the key: the command line's for the run, else the one saved (settings.json's desktop_ra_web_api_key: DPAPI, or the keyring on Linux)
