@@ -31,7 +31,7 @@ constexpr ImU32 BOTTOM_FILL = IM_COL32(0xFF, 0x44, 0x44, 0x77);
 constexpr ImU32 BOTTOM_STROKE = IM_COL32(0xFF, 0x44, 0x44, 0xFF);
 constexpr ImU32 HANDLE_FILL = IM_COL32(0xFF, 0xFF, 0xFF, 0xFF);
 constexpr ImU32 HANDLE_STROKE = IM_COL32(0, 0, 0, 0x99);
-constexpr ImU32 GRID = IM_COL32(0xFF, 0xFF, 0xFF, 0x50);
+constexpr ImU32 GRID = IM_COL32(0xFF, 0xFF, 0xFF, 0x28);
 constexpr ImU32 LABEL_BACKGROUND = IM_COL32(0xFF, 0xFF, 0xFF, 0xAF);
 // the width that all the key hints take
 constexpr float ALL_HINTS = 710;

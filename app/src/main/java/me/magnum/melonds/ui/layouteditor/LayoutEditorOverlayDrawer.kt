@@ -33,7 +33,7 @@ internal class LayoutEditorOverlayDrawer(private val context: Context) {
     private val sizeLabelPadding = context.dpToPixels(8f)
     // The editor background is always black, whatever the theme, so the grid is always light
     private val gridPaint = Paint().apply {
-        color = ColorUtils.setAlphaComponent(Color.WHITE, 0x50)
+        color = ColorUtils.setAlphaComponent(Color.WHITE, 0x28)
         strokeWidth = max(1f, context.dpToPixels(1f))
     }
     private val foldPaint = Paint().apply {
