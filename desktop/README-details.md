@@ -711,7 +711,7 @@ The library's details and art (`src/MetadataSync.cpp`) come from RetroAchievemen
 `RomMetadataSyncPlanner`, `notes/plans/plan-launcher.md` sections 2 and 3), with the libretro thumbnails as the fallback that needs no
 account. A sync runs on a worker thread after each library scan, when a Web API key is saved, on Refresh metadata and with `--sync-now`,
 never while a game runs: a game starting stops it (its requests are cancelled, a key test's too) and the library coming back asks for it
-again. A scan that finishes while a sync runs, or while one waits to try again, leaves it as it is (the app's KEEP). Removing the key
+again. A scan that finishes while a sync runs leaves it as it is; one that waits to try again starts over at once, as in the app. Removing the key
 stops only the RetroAchievements part of a running sync, and turning the libretro thumbnails off only theirs.
 
 ### ROM hashes
@@ -729,8 +729,8 @@ It says which game id each ROM's RetroAchievements hash is, and which hashes Ret
 **RetroAchievements**, with a Web API key: `API_GetGame` once per distinct game for the life of the install (rows with
 `fetch_status` 0 ok or 1 not found aren't asked again; 2 failed is retried every sync), half a second apart, in batches of 20 with the
 art after each batch: box art, else the title screen, else the icon, plus the title screen beside box art, which no view shows now, from
-`media.retroachievements.org`, two downloads at a time in random order. The app's rules: a 429 stops the run and it tries again 15
-minutes later (then 30, 60, ...; five runs in all, as the app's `MAX_RUN_ATTEMPTS`), counting only while no game runs; a 5xx, a 404, a redirect, no connection or an answer that isn't game data marks that game
+`media.retroachievements.org`, two downloads at a time in random order. The app's rules: a 429 stops the run and it tries again a
+minute later (then 2, 4, ...; nine runs in all), counting only while no game runs; a 5xx, a 404, a redirect, no connection or an answer that isn't game data marks that game
 failed and stops the same way; another 4xx or a malformed answer marks the game failed and goes on; 401/403 (the key) stops for good.
 Three "not found" in a row trigger one control call for game 1: an answer means they stand, anything else counts them as failed and
 stops. An image that fails for good (404, too large, not an image) has its path cleared, which moves the game to its next kind; three
@@ -1463,12 +1463,11 @@ prints which); on a driver that keeps it per context it's set before each swap i
 
 ## Differences from the app
 
-### No JIT by default
+### JIT
 
-**No JIT by default.** Whether the x86-64 JIT is faster than the interpreter depends on the game. Pokemon
-Platinum's intro (2400 frames) ran at 342 fps interpreted, 175 with the JIT and fast memory, and 66 with the JIT alone.
-Three other games on another PC ran at 370 to 457 fps with the JIT and 220 to 317 without. The PC build interprets
-unless the `enable_jit` setting, `--jit` or `--fastmem` asks for the JIT. The app runs the ARM64 JIT, which this doesn't test.
+The JIT is on by default, as in the app, but without the app's fast memory (`--fastmem` turns that on). On Windows with a
+Ryzen 7 7800X3D it was 13 to 83% faster than the interpreter in six games, with the software renderer and with OpenGL. The
+`enable_jit` setting or `--no-jit` turns it off. The app runs the ARM64 JIT, which the x86-64 one here doesn't test.
 
 ### Drawing, layouts and pacing
 

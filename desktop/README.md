@@ -27,6 +27,14 @@ The exe is a GUI program (no console window). The fonts, the icon, the version i
 `gl/pc_gl_loader.h/.cpp` are generated from `gl/khronos/GLES3/gl32.h` by `gl/gen_gl_loader.py`;
 run it again only if that header changes.
 
+### Install on Linux
+
+One command gets the source, builds it and installs the app:
+
+    curl -fsSL https://raw.githubusercontent.com/NeytotheNey/melonadeDS/main/desktop/install.sh | bash
+
+It shows the command that installs the missing packages and asks before it runs it. The source goes into `~/.local/src/melonadeDS`, the app into `~/.local`. Run the command again to update; it stops if you changed the source there. It needs 1 GB of free disk plus the packages (on SteamOS plus about 2 GB for the build container).
+
 ### Build on Linux
 
 One script, from any folder:
@@ -43,6 +51,7 @@ On SteamOS the same command builds in a podman container, as the system is read-
 | `--test` | Also builds and runs `melonade-desktop-tests`. The exit code is the tests'. |
 | `--windows` | Cross builds `build-desktop-windows/melonade-desktop.exe` with MinGW-w64, `SDL2.dll` next to it. It downloads SDL2's MinGW release once. Not on SteamOS. |
 | `--install [PREFIX]` | Also installs into PREFIX, `~/.local` by default: the binary in `bin/`, the fonts and `gamecontrollerdb.txt` in `share/melonadeDS/`, the icon and the menu entry in `share/`. [more](README-details.md#building-on-linux) |
+| `--check` | Builds nothing. Prints the command that installs the missing packages, if any. |
 | `--help` | Prints the options. |
 
 On Linux one part of the Windows app is still missing: the window frame's size (the window manager draws the frame).
@@ -96,7 +105,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--output-cap` | the windows' screen size goes to the core after each present (GPU::OutputCap, as the app's surfaces send it), so the frame is drawn no bigger than the screens are shown; without it the frame stays at the internal resolution |
 | `--no-threaded2d` | 2D on the emulator thread |
 | `--no-threaded-soft` | software 3D on the emulator thread |
-| `--jit`, `--no-jit`, `--fastmem` | the x86-64 JIT on or off for the run (`enable_jit`; off by default, see [Differences from the app](#differences-from-the-app)); `--fastmem` is the JIT with fast memory, as the app runs it |
+| `--jit`, `--no-jit`, `--fastmem` | the x86-64 JIT on or off for the run (`enable_jit`; on by default); `--fastmem` is the JIT with fast memory, as the app runs it |
 | `--ldmdirect 0\|1` | JIT: slow block transfers in one plain region straight in host memory (default 1) |
 
 #### WideMelon
@@ -184,7 +193,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--sync-now` | scan the library and sync at the start, without the library screen (with `--open settings/achievements`, say), with RetroAchievements' hash library fetched whatever its age |
 | `--ra-web-api-key KEY` | a RetroAchievements Web API key for this run only, never stored |
 | `--metadata-base-url URL`, `--thumbnails-base-url URL`, `--dat-url URL` | the sync's hosts for this run (a local test server), in place of retroachievements.org, the libretro thumbnails and the DAT's address. [more](README-details.md#--metadata-base-url---thumbnails-base-url-and---dat-url) |
-| `--sync-backoff S` | a sync that stopped early tries again after S seconds, then twice that (default 900, the app's 15 minutes), for tests |
+| `--sync-backoff S` | a sync that stopped early tries again after S seconds, then twice that (default 60), for tests |
 
 #### RetroAchievements flags
 
@@ -263,7 +272,7 @@ F10 = fit of the focused detached window.
 | `frame_pacing_buffer` | `true`, `false` | Triple buffering: paced frames are due a refresh later (default on, as in the app; `--frame-buffer`) |
 | `frame_pacing_smooth_30fps` | `true`, `false` | Frame interpolation: in-between 3D scenes in 30 fps games, not with Software (default off, as in the app; `--smooth30`) |
 | `frame_pacing_lock_60hz` | `true`, `false` | Force 60 Hz: exclusive fullscreen runs the monitor at a multiple of 60 Hz (default off, unlike the app: switching a PC monitor's mode blanks it and moves other windows) |
-| `enable_jit` | `true`, `false` | from the next game on (desktop default off; faster in some games, slower in others) |
+| `enable_jit` | `true`, `false` | from the next game on (default on) |
 | `adaptive_3d` | `"0"` off, `"1"` auto, `"2"` half rate, `"3"` third rate | [Adaptive 3D](README-details.md#adaptive-3d): draws the 3D scene less often, OpenGL and Compute only (default off, as in the app) |
 | `console_type` | `ds`, `dsi` | from the next game on; DSi needs the custom BIOS and both folders below |
 | `use_custom_bios`, `bios_dir`, `dsi_bios_dir`, `show_bios` | | the custom BIOS and firmware (off: FreeBIOS) and the boot screen, from the next game on |
@@ -602,7 +611,7 @@ A scripted check, e.g. comparing renderers on the same frame:
 
 ## Differences from the app
 
-- No JIT by default: the x86-64 JIT is faster in some games and slower in others. [more](README-details.md#no-jit-by-default)
+- The JIT runs without fast memory unless `--fastmem` asks for it. [more](README-details.md#jit)
 - The screens are drawn with the app's filters, deband, layouts and backgrounds, but not with its on-screen controls. [more](README-details.md#drawing-layouts-and-pacing)
 - No local multiplayer or camera. The microphone is off by default.
 - The library reads banner titles in Windows' display language (English when the banner has none in it); the app reads English.

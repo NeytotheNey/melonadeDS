@@ -148,6 +148,24 @@ std::string RequestApi(const std::string& body)
     return "";
 }
 
+std::string HideName(const std::string& text, const std::string& name)
+{
+    if (name.empty())
+        return text;
+    auto lower = [](unsigned char c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; };
+    auto isWord = [](unsigned char c) { return isalnum(c) || c == '_'; };
+    std::string out;
+    for (size_t at = 0; at < text.size();)
+    {
+        size_t end = at + name.size();
+        bool isName = end <= text.size() && (at == 0 || !isWord(text[at - 1])) && (end == text.size() || !isWord(text[end]))
+            && std::equal(name.begin(), name.end(), text.begin() + at, [&](char a, char b) { return lower(a) == lower(b); });
+        out += isName ? "(user)" : text.substr(at, 1);
+        at = isName ? end : at + 1;
+    }
+    return out;
+}
+
 bool IsSameSession(bool active, uint32_t current, uint32_t madeFor)
 {
     return active && current == madeFor;

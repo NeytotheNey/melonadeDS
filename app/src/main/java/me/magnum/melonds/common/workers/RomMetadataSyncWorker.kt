@@ -51,13 +51,13 @@ class RomMetadataSyncWorker @AssistedInject constructor(
     private val libretroSync: LibretroSync,
 ) : CoroutineWorker(appContext, workerParams) {
 
-    private companion object {
+    internal companion object {
         // RetroAchievements publishes no rate limit but asks clients not to hammer it, and this runs in the background anyway
-        const val DELAY_BETWEEN_API_CALLS_MS = 500L
-        const val MAX_CONCURRENT_ART_DOWNLOADS = 2
-        const val GAMES_PER_ART_BATCH = 20
-        // After this, a later scan or a manual action starts over, instead of backing off for hours on end
-        const val MAX_RUN_ATTEMPTS = 5
+        private const val DELAY_BETWEEN_API_CALLS_MS = 500L
+        private const val MAX_CONCURRENT_ART_DOWNLOADS = 2
+        private const val GAMES_PER_ART_BATCH = 20
+        // About 4 hours of doubling waits; after them a later scan or a manual action starts over
+        const val MAX_RUN_ATTEMPTS = 9
     }
 
     private val artTracker = ArtDownloadTracker()

@@ -579,4 +579,4 @@ The experiment codes are the ones in `notes/plans/plan-gpu-discovery.md` and the
 | `glpace` | | 1 since 11-17 | free while the GPU keeps up |
 | `skiprepeat` | F1 | 1 since 12-08 | Duo Compute 4x title: GPU ms/frame -11%, fps +12% |
 | `glbuforphan` | | 1 since 12-09 | Shield TV 8x single-screen overworld: 53.5 to 59.6 fps |
-| `skipscreen` | | 1 since 12-25 | not measured on a device yet |
+| `skipscreen` | | 1 since 12-25 | Duo OpenGL 6x White 2 title: 57.3 to 60.1 fps, 1% low 39.2 to 60.0; the compare costs 0.11 to 0.15 ms a frame |

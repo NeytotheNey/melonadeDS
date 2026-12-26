@@ -307,8 +307,8 @@ class FrameRenderCoordinator {
                 val renderDuration = System.nanoTime() - renderStart
                 val isEverySurfaceSkipped = skippedSurfaces == managedSurfaces.size
                 isLastRenderEverySurfaceSkipped = isEverySurfaceSkipped
-                // A render where every surface skipped its repeat stays out of the mean that sets the presentFrame() wait
-                if (skippedSurfaces == 0 || !isEverySurfaceSkipped) {
+                // Only a render where every surface drew counts for the mean that sets the presentFrame() wait, as the next one can be such a render
+                if (skippedSurfaces == 0) {
                     renderStatistics.trackRenderEvent(renderDuration)
                 }
 
