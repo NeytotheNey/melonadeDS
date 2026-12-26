@@ -27,7 +27,7 @@ const SaveFileUser* FindSaveClash(const SaveFileUser& game, const std::vector<Sa
 // Why [rom] can't have its .sav beside the other files of its folder, for the player; empty when it can. [isSlotRom]: a GBA ROM whatever its ending, for a DS game's slot.
 std::string FindSaveClashBeside(const std::filesystem::path& rom, bool isSlotRom = false);
 
-// Fills SaveClash of the read games in [games] by the same rule, whose DS and GBA games may be thousands.
+// Fills SaveClash of the games in [games], but for archives not read yet, by the same rule, whose DS and GBA games may be thousands.
 void MarkSaveClashes(std::vector<LibraryEntry>& games);
 
 }

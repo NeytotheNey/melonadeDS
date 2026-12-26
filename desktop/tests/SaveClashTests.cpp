@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "FileUtil.h"
+#include "Library.h"
 #include "SaveClash.h"
 #include "Settings.h"
 #include "Test.h"
@@ -216,6 +217,26 @@ TEST(SaveClash, theTextNamesTheSaveToRename)
     folder.Write("Game v1.2.gba");
     folder.Write("Game v1.2.nds");
     CHECK(folder.Text("Game v1.2.gba").find("If Game v1.2.sav is that game's, rename it, the game's savestates and its files in save-backups too.") != std::string::npos);
+}
+
+TEST(SaveClash, aFileNotReadYetIsMarkedByItsEnding)
+{
+    auto entry = [](const char* path, int state, RomSystem system)
+    {
+        LibraryEntry e;
+        e.Path = std::string("/roms/") + path;
+        e.FileName = path;
+        e.State = state;
+        e.System = system;
+        return e;
+    };
+    std::vector<LibraryEntry> games {entry("A.nds", LibraryEntry::kRead, RomSystem::Ds), entry("A.gba", LibraryEntry::kFailed, RomSystem::Gba),
+        entry("B.nds", LibraryEntry::kNotRead, RomSystem::Ds), entry("B.gba", LibraryEntry::kRead, RomSystem::Gba),
+        entry("C.zip", LibraryEntry::kNotRead, RomSystem::Ds), entry("C.gba", LibraryEntry::kRead, RomSystem::Gba)};
+    MarkSaveClashes(games);
+    const char* const clashes[] = {"A.gba", "A.nds", "B.gba", "B.nds", "", ""};
+    for (size_t i = 0; i < games.size(); i++)
+        CHECK(games[i].SaveClash == clashes[i]);
 }
 
 }

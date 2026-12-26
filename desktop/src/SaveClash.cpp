@@ -80,17 +80,19 @@ void MarkSaveClashes(std::vector<LibraryEntry>& games)
     {
         return a.first != b.first ? a.first < b.first : LuaText::CompareIgnoringCase(a.second, b.second) < 0;
     };
+    // (an archive's system is known once it was read, a plain file's by its ending)
+    auto isKnown = [](const LibraryEntry& e) { return e.State == LibraryEntry::kRead || !e.IsArchive(); };
     std::map<Save, std::vector<LibraryEntry*>, decltype(isBefore)> gbaGames(isBefore);
     for (LibraryEntry& e : games)
     {
-        if (e.State == LibraryEntry::kRead && e.System == RomSystem::Gba)
+        if (isKnown(e) && e.System == RomSystem::Gba)
             gbaGames[saveOf(e)].push_back(&e);
     }
     if (gbaGames.empty())
         return;
     for (LibraryEntry& e : games)
     {
-        if (!e.IsDsGame())
+        if (!isKnown(e) || e.System != RomSystem::Ds)
             continue;
         auto found = gbaGames.find(saveOf(e));
         if (found == gbaGames.end())

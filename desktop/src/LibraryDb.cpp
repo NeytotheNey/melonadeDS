@@ -179,10 +179,12 @@ bool LibraryDb::Exec(const char* sql)
 
 bool LibraryDb::Migrate()
 {
+    auto readVersion = [&]
     {
         Statement version(Db, "PRAGMA user_version");
         Version = version && sqlite3_step(version.S) == SQLITE_ROW ? (int)version.ColInt(0) : 0;
-    }
+    };
+    readVersion();
     int latest = kMigrations[sizeof(kMigrations) / sizeof(kMigrations[0]) - 1].Version;
     if (Version > latest)
     {
@@ -196,7 +198,16 @@ bool LibraryDb::Migrate()
             continue;
         char setVersion[64];
         snprintf(setVersion, sizeof(setVersion), "PRAGMA user_version = %d", m.Version);
-        if (!Exec("BEGIN") || !Exec(m.Sql) || !Exec(setVersion) || !Exec("COMMIT"))
+        bool isLocked = Exec("BEGIN IMMEDIATE");
+        // another copy of the app may have made this step while this one waited
+        if (isLocked)
+            readVersion();
+        if (isLocked && m.Version <= Version)
+        {
+            Exec("ROLLBACK");
+            continue;
+        }
+        if (!isLocked || !Exec(m.Sql) || !Exec(setVersion) || !Exec("COMMIT"))
         {
             Exec("ROLLBACK");
             fprintf(stderr, "library: the update to schema version %d failed\n", m.Version);
