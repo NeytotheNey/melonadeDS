@@ -433,11 +433,11 @@ void LayoutEditor::MenuRows(App& app)
         OpenBackground(app);
         return;
     }
-    bool snap = settings && settings->GetBool("layout_editor_snap_to_grid", false);
+    bool snap = settings && settings->GetBool("layout_editor_snap_to_grid", true);
     if (settings && SwitchRow(app, "##snap", "Snap to grid", "To the grid, the edges and the other screen", snap))
         settings->Set("layout_editor_snap_to_grid", picojson::value(!snap));
-    std::string grid = settings ? settings->GetString("layout_editor_grid_size", "MEDIUM") : "MEDIUM";
-    int gridAt = grid == "SMALL" ? 0 : grid == "LARGE" ? 2 : 1;
+    std::string grid = settings ? settings->GetString("layout_editor_grid_size", "SMALL") : "SMALL";
+    int gridAt = grid == "MEDIUM" ? 1 : grid == "LARGE" ? 2 : 0;
     if (int ch = settings ? StepRow(app, "##grid", "Grid size", kGridLabels[gridAt]) : 0)
         settings->Set("layout_editor_grid_size", picojson::value(std::string(kGridSizes[Cycle(gridAt, ch, 3)])));
     for (const char* screen : {TOP, BOTTOM})

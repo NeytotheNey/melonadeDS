@@ -61,8 +61,8 @@ bool Inside(ImVec2 p, ImVec2 a, ImVec2 b)
 // LayoutEditorGridSize: the grid's spacing in dp (here reference pixels)
 float GridSpacing(const Frontend::Settings* settings)
 {
-    std::string size = settings ? settings->GetString("layout_editor_grid_size", "MEDIUM") : "MEDIUM";
-    return size == "SMALL" ? 16.f : size == "LARGE" ? 48.f : 32.f;
+    std::string size = settings ? settings->GetString("layout_editor_grid_size", "SMALL") : "SMALL";
+    return size == "MEDIUM" ? 32.f : size == "LARGE" ? 48.f : 16.f;
 }
 
 bool Pressed(ImGuiKey key, bool repeat = true)
@@ -221,7 +221,7 @@ EditorSpace LayoutEditor::Space(App& app, const std::string& name) const
     space.W = Session.Target().W;
     space.H = Session.Target().H;
     const Frontend::Settings* settings = HostRef ? HostRef->Settings : nullptr;
-    space.Snap = settings && settings->GetBool("layout_editor_snap_to_grid", false);
+    space.Snap = settings && settings->GetBool("layout_editor_snap_to_grid", true);
     // the app's sizes are dp: reference pixels at the UI's scale, in the window's pixels
     float fb = std::max(ImGui::GetIO().DisplayFramebufferScale.x, 0.01f);
     space.Cell = std::max(4, Frontend::RoundToInt(app.Px(GridSpacing(settings)) * fb));

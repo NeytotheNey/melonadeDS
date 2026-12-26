@@ -51,6 +51,11 @@ class LayoutEditorViewModel @Inject constructor(
     // Ratio of a new wide layout, applied to each variant it's shown in until the first save
     private var newLayoutWideAspect: WidescreenAspect? = null
 
+    // Only has steps of the shown variant, so an undo never changes a layout that isn't on screen
+    private val undoHistory = LayoutUndoHistory()
+    private var undoCount = 0
+    val canUndo = undoHistory.canUndo
+
     private val _currentLayoutConfiguration = MutableStateFlow<LayoutConfiguration?>(null)
     val currentLayoutConfiguration = _currentLayoutConfiguration.asStateFlow()
 
@@ -101,6 +106,7 @@ class LayoutEditorViewModel @Inject constructor(
 
         viewModelScope.launch {
             _currentLayoutConfiguration.filterNotNull().collect {
+                undoHistory.record(it)
                 uiLayoutProvider.setCurrentLayoutConfiguration(it)
             }
         }
@@ -112,8 +118,11 @@ class LayoutEditorViewModel @Inject constructor(
                 } else {
                     val (variant, layout) = it
                     val currentLayoutConfig = _currentLayoutConfiguration.value ?: return@collect
+                    if (variant != currentLayoutVariant) {
+                        undoHistory.startFrom(currentLayoutConfig)
+                    }
                     currentLayoutVariant = variant
-                    _currentLayout.value = CurrentLayoutState(layout, currentLayoutConfig.orientation)
+                    _currentLayout.value = CurrentLayoutState(layout, currentLayoutConfig.orientation, undoCount)
 
                     val newWideAspect = newLayoutWideAspect
                     if (newWideAspect != null && currentLayoutConfig.id == null && currentLayoutConfig.layoutVariants[variant] == null) {
@@ -122,6 +131,7 @@ class LayoutEditorViewModel @Inject constructor(
                         if (currentLayoutConfig == initialLayoutConfiguration) {
                             initialLayoutConfiguration = widenedLayout
                         }
+                        undoHistory.replaceCurrent(widenedLayout)
                         _currentLayoutConfiguration.value = widenedLayout
                     }
                 }
@@ -246,34 +256,53 @@ class LayoutEditorViewModel @Inject constructor(
         layoutComponents: List<PositionedLayoutComponent>?,
         secondaryDisplayLayoutComponents: List<PositionedLayoutComponent>?,
     ) {
-        if (layoutComponents == null && secondaryDisplayLayoutComponents == null) return
-        val currentVariant = currentLayoutVariant ?: return
-
         _currentLayoutConfiguration.update {
-            it?.copy(
-                layoutVariants = it.layoutVariants.toMutableMap().apply {
-                    val currentLayout = this[currentVariant]
-                    val updatedLayout = if (currentLayout != null) {
-                        val mainScreenLayout = layoutComponents?.let {
-                            currentLayout.mainScreenLayout.copy(components = it)
-                        } ?: currentLayout.mainScreenLayout
-                        val secondaryScreenLayout = secondaryDisplayLayoutComponents?.let {
-                            currentLayout.secondaryScreenLayout.copy(components = it)
-                        } ?: currentLayout.secondaryScreenLayout
-
-                        currentLayout.copy(
-                            mainScreenLayout = mainScreenLayout,
-                            secondaryScreenLayout = secondaryScreenLayout,
-                        )
-                    } else {
-                        // A variant borrowed from a similar one shows its ratio, which is kept
-                        UILayout(ScreenLayout(layoutComponents), ScreenLayout(secondaryDisplayLayoutComponents), _currentLayout.value?.layout?.wideAspect)
-                    }
-
-                    this[currentVariant] = updatedLayout
-                }
-            )
+            it?.withShownComponents(layoutComponents, secondaryDisplayLayoutComponents)
         }
+    }
+
+    /** Makes what changed since the last call one undo step; nothing is stored, as that shows the layout again and ends the selection. */
+    fun recordLayoutChange(
+        layoutComponents: List<PositionedLayoutComponent>?,
+        secondaryDisplayLayoutComponents: List<PositionedLayoutComponent>?,
+    ) {
+        _currentLayoutConfiguration.value?.let {
+            undoHistory.record(it.withShownComponents(layoutComponents, secondaryDisplayLayoutComponents))
+        }
+    }
+
+    /** Takes back the last change and shows the layout again; returns false if there is none. */
+    fun undo(): Boolean {
+        val configuration = undoHistory.undo() ?: return false
+        undoCount++
+        if (configuration == _currentLayoutConfiguration.value) {
+            // The change was never stored, so the layout provider has nothing new to give
+            _currentLayout.update { it?.copy(undoCount = undoCount) }
+        } else {
+            _currentLayoutConfiguration.value = configuration
+        }
+        return true
+    }
+
+    /** This configuration with the shown variant's components replaced by the given ones, where null keeps those it has. */
+    private fun LayoutConfiguration.withShownComponents(
+        layoutComponents: List<PositionedLayoutComponent>?,
+        secondaryDisplayLayoutComponents: List<PositionedLayoutComponent>?,
+    ): LayoutConfiguration {
+        if (layoutComponents == null && secondaryDisplayLayoutComponents == null) return this
+        val currentVariant = currentLayoutVariant ?: return this
+
+        val storedLayout = layoutVariants[currentVariant]
+        val updatedLayout = if (storedLayout != null) {
+            storedLayout.copy(
+                mainScreenLayout = layoutComponents?.let { storedLayout.mainScreenLayout.copy(components = it) } ?: storedLayout.mainScreenLayout,
+                secondaryScreenLayout = secondaryDisplayLayoutComponents?.let { storedLayout.secondaryScreenLayout.copy(components = it) } ?: storedLayout.secondaryScreenLayout,
+            )
+        } else {
+            // A variant borrowed from a similar one shows its ratio, which is kept
+            UILayout(ScreenLayout(layoutComponents), ScreenLayout(secondaryDisplayLayoutComponents), _currentLayout.value?.layout?.wideAspect)
+        }
+        return copy(layoutVariants = layoutVariants + (currentVariant to updatedLayout))
     }
 
     fun savePropertiesToCurrentConfiguration(name: String?, orientation: LayoutOrientation, useCustomOpacity: Boolean, layoutOpacity: Int) {

@@ -513,7 +513,7 @@ class LayoutEditorItemControls(
             (itemTop + marginPx).coerceIn(minY, maxY),
         )
 
-        val menuButton = binding.buttonFloatingMenu
+        val menuButton = binding.layoutFloatingButtons
         val centeredX = ((itemLeft + itemRight - pill.width) / 2f).coerceIn(minX, maxX)
         val candidateXs = listOf(
             centeredX,
@@ -567,7 +567,7 @@ class LayoutEditorItemControls(
         }
         val dockedBottom = dockedTop + dockedHeight
 
-        val button = binding.buttonFloatingMenu
+        val button = binding.layoutFloatingButtons
         var topMargin = marginPx
         var bottomMargin = marginPx
         if (button.overlaps(panelLeft, dockedTop, panelRight, dockedBottom)) {
