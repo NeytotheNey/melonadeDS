@@ -29,7 +29,7 @@
 #include "camera/WidescreenLaunch.h"
 
 struct Frame;
-namespace MelonDSAndroid { class EmulatorCore; class GbaCore; class MelonInstance; }
+namespace MelonDSAndroid { class EmulatorCore; class GbaCore; class LuaHost; class MelonInstance; }
 namespace melonDS { class Net; struct NDSArgs; }
 
 namespace Frontend
@@ -232,7 +232,7 @@ private:
     // Makes a camera session for the booting game from its settings, with command-line flags over them.
     void StartWidescreen(const RomConfig& game);
     // Scripts for a boot: --lua-script files, else the game's enabled scripts from its linked folder.
-    LuaLaunch MakeLuaLaunch(bool commandLine, MelonDSAndroid::MelonInstance& instance);
+    LuaLaunch MakeLuaLaunch(bool commandLine, MelonDSAndroid::LuaHost& host);
     // The game's camera and layout undone: when it stops, or when its boot fails after it set them.
     void ResetGameView();
     // the game's settings with --rom-config over them, and the console it boots as (opts.ConsoleType)

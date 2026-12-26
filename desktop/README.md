@@ -343,7 +343,7 @@ Dear ImGui screens in `src/ui/`, one file each, on a small stack (`ui/Ui.cpp`): 
 | Menu input | Keyboard, mouse and controllers. While a menu is open the game is paused and gets no input. The F-key hotkeys still work in the menus. [more](README-details.md#menu-input) |
 | Library | No game running: see [Game library](#game-library). |
 | Game details | Select or a click on DETAILS in the library: the game's art and title, Play and Game settings, and its facts (codes, size, file, when it was last played and for how long, its game settings that aren't the default). [more](README-details.md#game-details) |
-| Game settings | The game with PLAY, over two tabs (L / R): Configuration (display name, boot system, layout, microphone, GBA slot, save backups) and Mods (widescreen and Lua scripts). A GBA game has fewer rows. They're kept by the ROM's RetroAchievements hash and apply the next time the game starts. [more](README-details.md#game-settings) |
+| Game settings | The game with PLAY, over two tabs (L / R): Configuration (display name, boot system, layout, microphone, GBA slot, save backups) and Mods (widescreen and Lua scripts). A GBA game has fewer rows, and no widescreen. They're kept by the ROM's RetroAchievements hash and apply the next time the game starts. [more](README-details.md#game-settings) |
 | Launch card | A starting game's crest on its color, which splits into the two screens (Effects on Full). [more](README-details.md#launch-card) |
 | Pause menu | Esc, Guide, or Select + Start held: Resume and four tabs (L / R), Game, States, Tools and System, beside the frozen game. Start resumes from anywhere in it. [more](README-details.md#pause-menu) |
 | Mods | The Lua scripts on a game's Mods tab: the script folder, each script's switch and options. The pause menu's Mods starts or stops a script for this session only. [more](README-details.md#mods) |
@@ -491,7 +491,7 @@ The camera eases in wall-clock time, so a short unthrottled run shows only part 
 ### Lua scripts
 
 A game's Lua mods run as in the app ([MODS.md](../MODS.md) has the rules and the API). The shared `LuaEngine` runs them inside
-`MelonInstance`, and `src/lua/LuaSession.cpp` does what the app's `AndroidEmulatorManager` and `EmulatorViewModel` do around it, with the
+`MelonInstance`, or `GbaCore` for a GBA game, and `src/lua/LuaSession.cpp` does what the app's `AndroidEmulatorManager` and `EmulatorViewModel` do around it, with the
 app's Kotlin side ported in `src/lua/`.
 
 | Part | What it does |
@@ -630,7 +630,7 @@ A scripted check, e.g. comparing renderers on the same frame:
 - The screens are drawn with the app's filters, deband, layouts and backgrounds, but not with its on-screen controls. [more](README-details.md#drawing-layouts-and-pacing)
 - No local multiplayer or camera. The microphone is off by default.
 - GBA games (mGBA) have the in-game save, save backups and the nine savestate slots, and one picture that fills the window. They have no
-  Lua scripts, RetroAchievements, covers or layouts here yet.
+  RetroAchievements, covers or layouts here yet, so a script's layout options aren't shown and its `set_layout` changes nothing.
 - The library reads banner titles in Windows' display language (English when the banner has none in it); the app reads English.
 - The game settings are kept by RetroAchievements hash, and a change waits for the game's next start. [more](README-details.md#game-settings-and-camera)
 - A hidden run (`--hidden`) takes no input from real controllers, only `--ui-script`'s and its `--virtual-pad`'s, and never

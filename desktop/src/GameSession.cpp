@@ -420,7 +420,7 @@ void GameSession::PickLayout(const std::string& id)
     ApplyLayout();
 }
 
-LuaLaunch GameSession::MakeLuaLaunch(bool commandLine, MelonDSAndroid::MelonInstance& instance)
+LuaLaunch GameSession::MakeLuaLaunch(bool commandLine, MelonDSAndroid::LuaHost& host)
 {
     Frontend::LuaLaunch launch;
     if (commandLine && !opts.LuaScriptPaths.empty())
@@ -487,12 +487,12 @@ LuaLaunch GameSession::MakeLuaLaunch(bool commandLine, MelonDSAndroid::MelonInst
         launch.ContentFolder = folder;
     }
     // where the scripts' saved data is kept: by the cart's game code, or for homebrew's placeholder codes by the game's settings key
-    std::optional<std::string> gameCode;
-    if (NDSCart::CartCommon* cart = instance.getNds()->NDSCartSlot.GetCart())
-        gameCode = std::string(cart->GetHeader().GameCode, strnlen(cart->GetHeader().GameCode, 4));
+    std::string gameCode, title;
+    host.getLuaGameInfo(gameCode, title);
     launch.DataGameKey = Frontend::LuaScriptDataStore::GetGameKey(gameCode, GameConfigKey);
     // the app's areSaveStateLoadsAllowed: not in hardcore (where no script runs at all, as in the app)
     launch.AreStateLoadsAllowed = !BootHardcore.load();
+    launch.HasLayouts = host.getLuaSystem() == MelonDSAndroid::LuaHost::System::Ds;
     return launch;
 }
 
@@ -638,7 +638,7 @@ bool GameSession::BootFirmware(bool isDsi)
         return FailBoot();
     }
     // no scripts either, which belong to games
-    luaSession.Start(*instance, LuaLaunch(), windows.IsSwapped());
+    luaSession.Start(instance->getLuaEngine(), LuaLaunch(), windows.IsSwapped());
     Emu = Ds = instance.get();
     metadata.GameStarted();
     ResetRun();
@@ -727,8 +727,9 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
 
 bool GameSession::BootGba(const std::string& path, const std::string& romFile, bool commandLine)
 {
-    // what Stop leaves of a DS game; nothing a GBA game does yet stores a setting of its own
-    GameConfigKey.clear();
+    // the whole ROM's MD5, which the library already has for the games it lists
+    GameConfigKey = Library::ConfigKey(library.IdentityFor(path, romFile).RaHash, path);
+    // what Stop leaves of a DS game
     IsRewindHeld = false;
     GameNet = nullptr;
     std::optional<std::string> savePath = PrepareSave(path, RomSystem::Gba, commandLine);
@@ -736,6 +737,7 @@ bool GameSession::BootGba(const std::string& path, const std::string& romFile, b
         return FailBoot();
     auto core = std::make_unique<MelonDSAndroid::GbaCore>(ScreenshotBuffer.data(), opts.Rewind.IsEnabled, GbaRewindSeconds(opts.Rewind),
         opts.Rewind.PeriodSeconds, MelonDSAndroid::frontendContext.eventMessenger);
+    core->setLuaDrawingsInScreenshots(opts.Toggles.LuaDrawingsInScreenshots);
     // an empty save for a new game, as in the app; loadRom itself takes a read-only one
     if (EnsureFile(PathFromUtf8(*savePath)) && Platform::CheckFileWritable(*savePath) && core->loadRom(romFile, *savePath))
     {
@@ -1034,9 +1036,9 @@ void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::EmulatorCore> ins
 {
     if (BootHardcore && commandLine && !opts.LuaScriptPaths.empty())
         fprintf(stderr, "ra: --lua-script ignored in hardcore mode\n");
-    // the scripts, before the emulator thread starts, whose MelonInstance::start() loads them with the game
-    if (ds)
-        luaSession.Start(*ds, BootHardcore ? Frontend::LuaLaunch() : MakeLuaLaunch(commandLine, *ds), windows.IsSwapped());
+    // the scripts, before the emulator thread starts, whose core's start() loads them with the game
+    MelonDSAndroid::LuaHost& luaHost = ds ? static_cast<MelonDSAndroid::LuaHost&>(*ds) : *gba;
+    luaSession.Start(instance->getLuaEngine(), BootHardcore ? Frontend::LuaLaunch() : MakeLuaLaunch(commandLine, luaHost), windows.IsSwapped());
     Emu = instance.get();
     Ds = ds;
     Gba = gba;

@@ -85,7 +85,7 @@ else
 end
 ```
 
-The PC build runs only DS games, so test a GBA script on the phone. The list of what changes on a GBA game is in [MODS.md, GBA games](../MODS.md#gba-games).
+The desktop app runs GBA scripts too, the same way as a DS game's. The list of what changes on a GBA game is in [MODS.md, GBA games](../MODS.md#gba-games).
 
 ## 5. Common mistakes
 

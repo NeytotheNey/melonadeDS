@@ -102,6 +102,8 @@ std::map<std::string, std::string> ResolveValues(const std::vector<LuaScriptOpti
 
 // the section heading to show before the option at [index], or none when it's in the same section as the one before it (or in none)
 std::optional<std::string> SectionHeadingBefore(const std::vector<LuaScriptOption>& options, int index);
+// Leaves out the layout options, for a menu of a GBA game's script (it has no layouts here)
+void DropLayoutOptions(std::vector<LuaScriptOption>& options);
 
 // A script's header as LuaScriptHeaderParser reads it, with the number of option lines it skipped
 struct LuaScriptHeader

@@ -163,13 +163,6 @@ public:
     std::vector<RetroAchievements::RARuntimeAchievement> getRuntimeAchievements() override;
     // Achievement progress source for savestates, null for the manager's own; emulator thread or before start.
     void setAchievementsProgressHandler(RetroAchievements::ProgressHandler* handler) { retroAchievementsManager->SetProgressHandler(handler); }
-    // Must be called before the emulator thread starts (the scripts load when the game starts)
-    void setLuaScripts(std::vector<LuaScriptSource> scripts, std::shared_ptr<const LuaFolderContent> folderContent, bool areStateLoadsAllowed) { luaEngine.setScripts(std::move(scripts), std::move(folderContent), areStateLoadsAllowed); }
-    void disableLuaScript(int scriptId) { luaEngine.disableScript(scriptId); }
-    void enableLuaScript(int scriptId) { luaEngine.enableScript(scriptId); }
-    void restartLuaScript(int scriptId, std::vector<LuaOptionValue> options) { luaEngine.restartScript(scriptId, std::move(options)); }
-    // Emulator thread, between frames
-    void flushLuaStorage() { luaEngine.flushStorage(); }
     bool areSavesPending() const override;
     // Any thread: areSavesPending() for the DS game's own save, without the GBA slot's and the firmware's
     bool isNdsSavePending() const;
@@ -181,7 +174,6 @@ public:
     void setSavesHurriedByPause(bool hurried) override;
     void finishRewindScreenshot(bool wait) override;
     void savePipelineCache();
-    void updateLuaSticks(float leftX, float leftY, float rightX, float rightY) { luaEngine.updateSticks(leftX, leftY, rightX, rightY); }
     void updateWideCamera(float x, float zoom, float y) { luaEngine.updateWideCamera(x, zoom, y); }
     LuaEngine& getLuaEngine() override { return luaEngine; }
     // The known Pokemon game's scene for the WideMelon camera (GameState::pollScene), GameState::Unknown for other games; any thread

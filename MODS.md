@@ -307,7 +307,7 @@ g++ -std=c++17 -O1 -Isrc/main/cpp/lua -Isrc/main/cpp src/test/cpp/LuaStorageTest
 ./lua-storage-test
 ```
 
-The desktop tests run the engine against a fake core (`desktop/tests/LuaEngineTests.cpp`) and test the drawings' picture blend (`LuaDrawTests.cpp`). The Android emulator has no GLES 3.2, so there it can only check the Mods tab and layout UI of a DS game. WideMelon output needs the desktop build (`--wide W`, `--wide-margin M`) or a phone. GBA scripts don't run on the desktop. Not phone-tested yet: the wings' window handling, and script drawings in savestate pictures.
+The desktop tests run the engine against a fake core (`desktop/tests/LuaEngineTests.cpp`) and test the drawings' picture blend (`LuaDrawTests.cpp`). The Android emulator has no GLES 3.2, so there it can only check the Mods tab and layout UI of a DS game. WideMelon output needs the desktop build (`--wide W`, `--wide-margin M`) or a phone. Not phone-tested yet: the wings' window handling, and script drawings in savestate pictures.
 
 ## Remaining
 

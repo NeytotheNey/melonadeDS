@@ -128,3 +128,12 @@ TEST(LuaScriptOption, aHeadingGoesBeforeEachNewSection)
     CHECK_SAME(std::optional<std::string>("Sun"), SectionHeadingBefore(std::vector<Option>(options.begin() + 1, options.end()), 0));
     CHECK_NONE(SectionHeadingBefore(options, (int)options.size()));
 }
+
+TEST(LuaScriptOption, onlyTheLayoutOptionsAreLeftOutForAGbaGame)
+{
+    std::vector<Option> options {TOGGLE, Option::Layout("place", "Layout"), CHOICE, Option::Layout("other", "Other")};
+    DropLayoutOptions(options);
+    CHECK(options.size() == 2);
+    CHECK_SAME(std::string("hud"), options[0].Key);
+    CHECK_SAME(std::string("mode"), options[1].Key);
+}

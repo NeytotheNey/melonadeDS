@@ -271,10 +271,14 @@ void ScreenRenderer::UpdateScreenCoordinates(bool isWindowOnly)
     const WideWindow* wideWindow = FrameWideWindow ? &*FrameWideWindow : nullptr;
     if (FrameOneScreenHeight > 0)
     {
-        // all of the texture where Presenter::Place puts it, whatever its width; it has no Lua drawings
+        // all of the texture where Presenter::Place puts it, whatever its width, under as many of the Lua drawings' columns and rows as it has
         const Rect& r = Screens.PlacedTop;
         if (r.W > 0 && r.H > 0)
-            top = ScreenQuad {.Draw = r, .BottomRow = (float)FrameOneScreenHeight, .NativeW = r.W, .NativeH = r.H};
+        {
+            OverlayDrawing overlay {.Left = r.X, .Top = r.Y, .Right = r.X + r.W, .Bottom = r.Y + r.H,
+                .RightU = FrameTopScreenWidth / (float)SCREEN_WIDTH, .BottomV = FrameOneScreenHeight / (float)SCREEN_HEIGHT};
+            top = ScreenQuad {.Draw = r, .BottomRow = (float)FrameOneScreenHeight, .NativeW = r.W, .NativeH = r.H, .Overlay = overlay};
+        }
     }
     else if (Screens.AsPlaced)
     {
