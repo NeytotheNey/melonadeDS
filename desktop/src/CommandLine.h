@@ -55,9 +55,8 @@ struct Options
     std::optional<float> WideCameraZoomArg;
     int WideShiftX = 0;        // --wide-shift: the OpenGL view shift (MelonInstance::setDebugViewShift)
     int WideShiftY = 0;
-    // JIT and fast memory are off: whether the x86-64 JIT is faster depends on the game (see README).
-    bool Jit = false;
-    bool FastMem = false;
+    bool Jit = true;
+    bool FastMem = false;      // --fastmem: the JIT with fast memory, which the app always uses
     int LdmDirect = -1;        // debug.melonade.ldmdirect (ARMJIT::SetDirectBlockTransfers), -1 keeps the core's default
     bool BetterPolygons = false;
     bool HighResCoordinates = true;

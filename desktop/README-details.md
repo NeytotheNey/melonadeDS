@@ -1463,12 +1463,11 @@ prints which); on a driver that keeps it per context it's set before each swap i
 
 ## Differences from the app
 
-### No JIT by default
+### JIT
 
-**No JIT by default.** Whether the x86-64 JIT is faster than the interpreter depends on the game. Pokemon
-Platinum's intro (2400 frames) ran at 342 fps interpreted, 175 with the JIT and fast memory, and 66 with the JIT alone.
-Three other games on another PC ran at 370 to 457 fps with the JIT and 220 to 317 without. The PC build interprets
-unless the `enable_jit` setting, `--jit` or `--fastmem` asks for the JIT. The app runs the ARM64 JIT, which this doesn't test.
+The JIT is on by default, as in the app, but without the app's fast memory (`--fastmem` turns that on). On Windows with a
+Ryzen 7 7800X3D it was 13 to 83% faster than the interpreter in six games, with the software renderer and with OpenGL. The
+`enable_jit` setting or `--no-jit` turns it off. The app runs the ARM64 JIT, which the x86-64 one here doesn't test.
 
 ### Drawing, layouts and pacing
 
