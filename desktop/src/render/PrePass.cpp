@@ -57,7 +57,7 @@ const Shader& PrePass::BeginRender(const PassTarget& target, GLuint inputTexture
         glVertexAttribPointer(Program->AttribUv, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)(2 * sizeof(float)));
     Program->SetTextureSize(inputWidth, inputHeight);
     Program->SetTopScreenWidth(topScreenWidth);
-    Program->SetTopScreenHeight(frame.TopScreenHeight);
+    Program->SetFrameLayout(frame.TopScreenHeight, frame.FrameHeight);
     Program->SetTopScreenGuard(frame.Guard);
     Program->SetBottomScreenWide(isBottomScreenWide);
     return *Program;

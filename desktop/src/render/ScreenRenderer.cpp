@@ -8,6 +8,7 @@
 
 #include "Frontend.h"
 #include "render/Backgrounds.h"
+#include "render/FrameTextureLayout.h"
 #include "render/Shader.h"
 
 namespace Frontend
@@ -16,10 +17,9 @@ namespace Frontend
 namespace
 {
 
-// the app's SCREEN_WIDTH, SCREEN_HEIGHT and SCREEN_GAP (domain/model/NDS.kt)
+// the app's SCREEN_WIDTH and SCREEN_HEIGHT (domain/model/NDS.kt)
 constexpr int SCREEN_WIDTH = 256;
 constexpr int SCREEN_HEIGHT = 192;
-constexpr int SCREEN_GAP = 2;
 
 // Screen shadow: radius as a share of the screen's shorter side with a minimum in window pixels, and alpha at the screen's edge
 constexpr float SHADOW_RADIUS_FACTOR = 0.06f;
@@ -34,39 +34,6 @@ constexpr int VERTICES_PER_SCREEN = 6;
 // PresentFrameWrapper.kt's OVERLAY_SCREEN_TOP and OVERLAY_SCREEN_BOTTOM (FrameView::OverlayScreens' bits)
 constexpr int OVERLAY_SCREEN_TOP = 1;
 constexpr int OVERLAY_SCREEN_BOTTOM = 2;
-
-// FrameTextureLayout.kt: the v coordinates of the screens' rows in a frame whose top screen's half is 192 + 2 * margin rows
-struct FrameTextureLayout
-{
-    explicit FrameTextureLayout(int topScreenMargin)
-        : TopScreenRows(SCREEN_HEIGHT + 2 * std::max(topScreenMargin, 0)),
-          FrameRows((float)(TopScreenRows + SCREEN_GAP + SCREEN_HEIGHT)),
-          BottomScreenStartRow(TopScreenRows + SCREEN_GAP)
-    {
-        // The gap's 2 rows are one on each side of the split, which is the middle (0.5) without a margin
-        float lineRelativeSize = 1.f / FrameRows;
-        float split = (TopScreenRows + SCREEN_GAP / 2) / FrameRows;
-        TopScreenBottomV = split - lineRelativeSize;
-        BottomScreenTopV = split + lineRelativeSize;
-    }
-
-    // the v of [row] of the top screen's half (0 to TopScreenRows); its edges are exactly 0 and TopScreenBottomV
-    float TopScreenV(float row) const
-    {
-        return row <= 0.f ? 0.f : row >= TopScreenRows ? TopScreenBottomV : row / FrameRows;
-    }
-
-    // the v of [row] of the bottom screen's half (0 to SCREEN_HEIGHT); its edges are exactly BottomScreenTopV and 1
-    float BottomScreenV(float row) const
-    {
-        return row <= 0.f ? BottomScreenTopV : row >= SCREEN_HEIGHT ? 1.f : (BottomScreenStartRow + row) / FrameRows;
-    }
-
-    int TopScreenRows;
-    float FrameRows;
-    int BottomScreenStartRow;
-    float TopScreenBottomV = 0, BottomScreenTopV = 0;
-};
 
 // start to end at t (0 to 1), landing on the ends exactly (DSRenderer.lerpV)
 float LerpV(float start, float end, float t)
@@ -287,7 +254,7 @@ void ScreenRenderer::ApplyRendererConfiguration()
 void ScreenRenderer::UpdateScreenCoordinates(bool isWindowOnly)
 {
     // The texture has 2 empty lines between the screens (SCREEN_GAP), and the top screen's half is taller by the camera's margin (stage 2)
-    FrameTextureLayout layout(FrameTopScreenMargin);
+    FrameTextureLayout layout(FrameTopScreenMargin, FrameOneScreenHeight);
     int frameWidth = std::max(FrameTopScreenWidth, SCREEN_WIDTH);
     // The sun's guard band is rendered and filtered but cut off here (Frame::topScreenGuard, which MelonInstance keeps within the frame)
     const MelonDSAndroid::FrameGuard& guard = FrameTopScreenGuard;
@@ -302,7 +269,14 @@ void ScreenRenderer::UpdateScreenCoordinates(bool isWindowOnly)
     };
     std::optional<ScreenQuad> top, bottom;
     const WideWindow* wideWindow = FrameWideWindow ? &*FrameWideWindow : nullptr;
-    if (Screens.AsPlaced)
+    if (FrameOneScreenHeight > 0)
+    {
+        // all of the texture where Presenter::Place puts it, whatever its width; it has no Lua drawings
+        const Rect& r = Screens.PlacedTop;
+        if (r.W > 0 && r.H > 0)
+            top = ScreenQuad {.Draw = r, .BottomRow = (float)FrameOneScreenHeight, .NativeW = r.W, .NativeH = r.H};
+    }
+    else if (Screens.AsPlaced)
     {
         int shownWidth = frameWidth - guard.left - guard.right;
         const WideWindow* window = UsableWideWindow(wideWindow, shownWidth);
@@ -515,18 +489,21 @@ int ScreenRenderer::PutShadow(int offset, const Rect& rect, float alpha)
 
 void ScreenRenderer::UpdateShader()
 {
+    // Deband smooths the DS's 6-bit 3D colors; on a GBA game's pixel art it erases close-colored tile detail. The DS's screen colors aren't its own.
+    bool isOneScreen = FrameOneScreenHeight > 0;
+    bool dsScreenColors = Config.DsScreenColors && !isOneScreen, deband = Config.Deband && !isOneScreen;
     // Building the filter compiles its shaders, so it's only done when the filter changes
-    if (!MustRebuildScreenFilter && Config.Filtering == ScreenFilterFiltering && Config.DsScreenColors == ScreenFilterDsScreenColors
-        && Config.Deband == ScreenFilterDeband)
+    if (!MustRebuildScreenFilter && Config.Filtering == ScreenFilterFiltering && dsScreenColors == ScreenFilterDsScreenColors
+        && deband == ScreenFilterDeband)
         return;
 
     ScreenFilter.reset();
     const ShaderLibrary* library = ShaderLibrary::Get();
     if (library)
-        ScreenFilter = std::make_unique<VideoFilterPipeline>(library->GetFilter(Config.Filtering, Config.Deband), Config.DsScreenColors);
+        ScreenFilter = std::make_unique<VideoFilterPipeline>(library->GetFilter(Config.Filtering, deband), dsScreenColors);
     ScreenFilterFiltering = Config.Filtering;
-    ScreenFilterDsScreenColors = Config.DsScreenColors;
-    ScreenFilterDeband = Config.Deband;
+    ScreenFilterDsScreenColors = dsScreenColors;
+    ScreenFilterDeband = deband;
     MustRebuildScreenFilter = false;
 }
 
@@ -554,6 +531,11 @@ void ScreenRenderer::DrawFrame(const FrameView& frame, const std::optional<TiltS
     if (frame.IsValid() && frame.TopMargin != FrameTopScreenMargin)
     {
         FrameTopScreenMargin = frame.TopMargin;
+        MustUpdateConfiguration = true;
+    }
+    if (frame.IsValid() && frame.OneScreenHeight != FrameOneScreenHeight)
+    {
+        FrameOneScreenHeight = frame.OneScreenHeight;
         MustUpdateConfiguration = true;
     }
     if (frame.IsValid() && frame.TopGuard != FrameTopScreenGuard)
@@ -678,7 +660,7 @@ void ScreenRenderer::UseScreenShader(const Shader& shader, GLuint textureId, int
     UseScreenQuadShader(shader, textureId);
     shader.SetTextureSize(textureWidth, textureHeight);
     shader.SetTopScreenWidth(frame.TopWidth);
-    shader.SetTopScreenHeight(frame.TopScreenHeight());
+    shader.SetFrameLayout(frame.TopScreenHeight(), frame.FrameHeight());
     shader.SetBottomScreenWide(IsBottomScreenWideInQuads);
     shader.SetTopScreenGuard(frame.TopGuard);
     shader.SetHalvesAt1x(frame.HalvesAt1x, frame.Scale, frame.HalfScale);

@@ -23,6 +23,8 @@ struct FrameView
     int Width = 0, Height = 0;
     // the top screen's width in DS pixels (wider than 256 with WideMelon), and its margin rows above and below (WideMelon camera stage 2)
     int TopWidth = 256, TopMargin = 0;
+    // A one-screen frame's rows (a GBA game's: one TopWidth x OneScreenHeight screen fills the texture), 0 for the DS's two screens
+    int OneScreenHeight = 0;
     // The sun guard band: rendered and filtered but not shown; native screens sit in the middle.
     MelonDSAndroid::FrameGuard TopGuard {};
     // GPU::Comp1x: the halves the compositor drew at 1x (bit 0 the top one), the frame's scale and the scale they were drawn at
@@ -45,9 +47,10 @@ struct FrameView
     int OverlayScreens = 0;
 
     bool IsValid() const { return Texture != 0; }
-    // the top screen's half of the frame in DS pixels (192 plus the margin on both sides), and the whole frame's
-    int TopScreenHeight() const { return 192 + 2 * TopMargin; }
-    int FrameHeight() const { return TopScreenHeight() + 2 + 192; }
+    // the top screen's half of the frame in DS pixels (192 plus the margin on both sides), and the whole frame's;
+    // both are the one screen's height in a one-screen frame
+    int TopScreenHeight() const { return OneScreenHeight > 0 ? OneScreenHeight : 192 + 2 * TopMargin; }
+    int FrameHeight() const { return OneScreenHeight > 0 ? OneScreenHeight : TopScreenHeight() + 2 + 192; }
     // the top screen's shown width and margin rows: the guard band left out
     int ShownTopWidth() const { return TopWidth - TopGuard.left - TopGuard.right; }
     int ShownTopMargin() const { return TopMargin - (TopGuard.top + TopGuard.bottom) / 2; }

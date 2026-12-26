@@ -234,16 +234,7 @@ void ScreenWindows::Start(SDL_GLContext context)
     IntervalPerContext = false;
     // the second window before the main one's fullscreen, so opening it can't take the focus from an exclusive fullscreen window
     if (IsDetachedMode && !OpenSecond())
-    {
-        // together after all, in the together place
-        IsDetachedMode = false;
-        printf("screens: together (the second window didn't open)\n");
-        if (!(SDL_GetWindowFlags(MainWindow) & SDL_WINDOW_MAXIMIZED))
-        {
-            PlaceWindow(MainWindow, MainTogetherPlace, !Opts.MainOverride);
-            MarkApplied(MainWindow, MainTogetherPlace);
-        }
-    }
+        FallBackToTogether();
     if (MainFull != Fullscreen::Off)
         SetFullscreen(MainWindow, MainFull);
     UpdateTitles(Stats);
@@ -270,6 +261,12 @@ void ScreenWindows::Close()
 ScreenWindows::SurfacePlan ScreenWindows::MakePlan(bool detached, bool top, int w, int h) const
 {
     SurfacePlan plan;
+    if (OneScreen)
+    {
+        // on black: the layouts and their backgrounds are the DS's
+        plan.Screens = Arranged(Presenter::Place(Shape, w, h, Layout::TopOnly, FitTop));
+        return plan;
+    }
     Layout arrangement = ArrangementOf(Choice.BuiltIn);
     if (!detached && arrangement != Layout::Count)
     {
@@ -358,8 +355,8 @@ const ScreenWindows::SurfacePlan& ScreenWindows::Plan(int surface, int w, int h)
     bool top = i == 0 ? MainShowsTop() : !MainShowsTop();
     // a camera window's show width shapes the desktop's own placements (Presenter::Place), not its moves
     const WideWindow* window = UsableWideWindow(Shape.Window ? &*Shape.Window : nullptr, Shape.ShownTopWidth());
-    PlanKey key {detached, top, Swap, w, h, FitTop, FitBottom, Shape.TopWidth, Shape.TopMargin, Shape.TopGuard, Version,
-        window ? window->ShowWidth : 0};
+    PlanKey key {detached, top, Swap, w, h, FitTop, FitBottom, Shape.TopWidth, Shape.TopMargin, Shape.OneScreenHeight, Shape.TopGuard,
+        Version, window ? window->ShowWidth : 0};
     if (!(key == PlanKeys[i]))
     {
         Plans[i] = Preview && Preview->Surface == i ? MakePreviewPlan(detached, top) : MakePlan(detached, top, w, h);
@@ -429,7 +426,7 @@ std::optional<UILayout> ScreenWindows::ShownAsLayout(int surface) const
 
 std::string ScreenWindows::Title(bool main) const
 {
-    if (!IsDetachedMode)
+    if (!IsDetachedMode || OneScreen)
         return "melonadeDS";
     bool top = main ? MainShowsTop() : !MainShowsTop();
     return top ? "melonadeDS: top" : "melonadeDS: bottom";
@@ -904,7 +901,8 @@ void ScreenWindows::SetDetached(bool detached)
     {
         // the second window first: when it doesn't open, nothing changes (no setting stored, the main window left as it is)
         IsDetachedMode = true;
-        if (!OpenSecond())
+        // a one-screen game's end opens it
+        if (!OneScreen && !OpenSecond())
         {
             IsDetachedMode = false;
             printf("screens: still together (the second window didn't open)\n");
@@ -928,6 +926,32 @@ void ScreenWindows::SetDetached(bool detached)
     UpdateTitles(Stats);
     printf("screens: %s\n", IsDetachedMode ? "detached" : "together");
     SavePlaces();
+}
+
+void ScreenWindows::FallBackToTogether()
+{
+    IsDetachedMode = false;
+    printf("screens: together (the second window didn't open)\n");
+    // a fullscreen window gets the place when it leaves
+    if (!(SDL_GetWindowFlags(MainWindow) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED)))
+    {
+        PlaceWindow(MainWindow, MainTogetherPlace, !Opts.MainOverride);
+        MarkApplied(MainWindow, MainTogetherPlace);
+    }
+}
+
+void ScreenWindows::SetOneScreen(bool oneScreen)
+{
+    if (oneScreen == OneScreen)
+        return;
+    OneScreen = oneScreen;
+    Version++;
+    if (OneScreen)
+        CloseSecond();
+    else if (IsDetachedMode && !OpenSecond())
+        FallBackToTogether();
+    MainRects = SecondRects = {};
+    UpdateTitles(Stats);
 }
 
 void ScreenWindows::ToggleSwap()

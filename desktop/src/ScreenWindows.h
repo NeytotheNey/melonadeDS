@@ -71,6 +71,8 @@ public:
 
     // together <-> detached, saved as desktop_screens
     void SetDetached(bool detached);
+    // A one-screen game (GBA) shows its picture alone in the main window: the second window is closed until it's off again, and no setting changes.
+    void SetOneScreen(bool oneScreen);
     void ToggleSwap();
     // the swap a Lua script asks for (melon.screen.swap), not stored: desktop_swap_screens stays the player's
     void SetSwapped(bool swapped);
@@ -150,7 +152,7 @@ private:
         bool Detached = false, Top = false, Swap = false;
         int W = -1, H = -1;
         Fit FitTop = Fit::Aspect, FitBottom = Fit::Aspect;
-        int TopWidth = 0, TopMargin = 0;
+        int TopWidth = 0, TopMargin = 0, OneScreenHeight = 0;
         MelonDSAndroid::FrameGuard TopGuard {};
         int Version = -1;
         int WindowShowWidth = 0;
@@ -171,6 +173,8 @@ private:
     // false when it can't (MELONADE_TEST_NO_SECOND_WINDOW=1 makes it fail, for tests)
     bool OpenSecond();
     void CloseSecond();
+    // the second window didn't open: together after all, in the together place
+    void FallBackToTogether();
     void MarkApplied(SDL_Window* window, WindowPlace& place);
     // the place to use for a window: the override, the stored one, or the default size
     WindowPlace& MainSlot() { return IsDetachedMode ? MainDetachedPlace : MainTogetherPlace; }
@@ -197,6 +201,7 @@ private:
     SDL_GLContext Context = nullptr;
     bool IsDetachedMode = false;
     bool Swap = false;
+    bool OneScreen = false;
     LayoutChoice Choice;
     std::optional<std::string> BackgroundKey;
     std::optional<BackgroundMode> BackgroundModeOverride;
