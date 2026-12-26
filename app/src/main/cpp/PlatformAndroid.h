@@ -12,6 +12,9 @@ namespace Platform
 
 melonDS::Platform::FileHandle* OpenInternalFile(const std::string path, FileMode mode);
 
+/** Writes a whole save file; false when any part of it failed. */
+bool WriteSaveFile(const std::string& path, const u8* data, u32 length);
+
 /** Kernel thread ID of a Thread_Create thread, or 0 if it has not started. */
 pid_t GetThreadTid(Thread* thread);
 

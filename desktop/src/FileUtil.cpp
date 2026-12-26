@@ -5,6 +5,7 @@
 #else
 #include <cerrno>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -18,14 +19,25 @@ namespace fs = std::filesystem;
 namespace Frontend
 {
 
-#ifdef _WIN32
 namespace
 {
 
 std::error_code LastError()
 {
+#ifdef _WIN32
     return {(int)GetLastError(), std::system_category()};
+#else
+    return {errno, std::generic_category()};
+#endif
 }
+
+}
+
+#ifdef _WIN32
+namespace
+{
+
+const std::error_code IO_ERROR(ERROR_IO_DEVICE, std::system_category());
 
 bool IsNothingThere(DWORD error)
 {
@@ -64,6 +76,8 @@ fs::path UsualForm(const fs::path& path)
 }
 
 }
+#else
+static const std::error_code IO_ERROR(EIO, std::generic_category());
 #endif
 
 bool IsNetworkPath(const fs::path& path)
@@ -277,7 +291,8 @@ FlushResult FlushToDisk(const fs::path& path)
     HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
     if (file == INVALID_HANDLE_VALUE)
         return FlushResult::NotOpened;
-    bool ok = FlushFileBuffers(file);
+    // some network file systems can't flush, and say so
+    bool ok = FlushFileBuffers(file) || GetLastError() == ERROR_INVALID_FUNCTION || GetLastError() == ERROR_NOT_SUPPORTED;
     CloseHandle(file);
     return ok ? FlushResult::Done : FlushResult::Failed;
 #else
@@ -301,24 +316,39 @@ bool CanWriteIn(const fs::path& folder)
     return true;
 }
 
-bool WriteFileAtomically(const fs::path& file, const void* data, size_t size, const char* tempSuffix, bool isDurable)
+bool WriteFileAtomically(const fs::path& file, const void* data, size_t size, const char* tempSuffix, bool isDurable, std::error_code* refusal)
 {
-    std::error_code ec;
+    std::error_code ec, refused;
     MakeFolders(file.parent_path(), ec);
     fs::path temp = file;
     temp += tempSuffix;
     bool ok;
     {
         std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        if (!out.is_open())
+            refused = LastError();
         out.write((const char*)data, (std::streamsize)size);
         // the last of it is only written when the file closes, so that's what's checked: a cut file never replaces the old one
         out.close();
         ok = !out.fail();
     }
-    ok = ok && (!isDurable || FlushToDisk(temp) == FlushResult::Done);
+    if (ok && isDurable)
+    {
+        FlushResult flushed = FlushToDisk(temp);
+        ok = flushed == FlushResult::Done;
+        if (flushed == FlushResult::NotOpened)
+            refused = LastError();
+    }
+    // a failing disk, unless only the rename below says it
+    if (refused == IO_ERROR)
+        refused.clear();
 #ifdef _WIN32
     // MoveFileEx replaces the old file in one step
-    ok = ok && MoveFileExW(temp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    if (ok && !MoveFileExW(temp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+    {
+        refused = LastError();
+        ok = false;
+    }
     // (libstdc++'s remove doesn't find a "\\?\UNC\" path, which WriteTarget gives for a link to a share)
     if (!ok)
         DeleteFileW(temp.c_str());
@@ -326,14 +356,25 @@ bool WriteFileAtomically(const fs::path& file, const void* data, size_t size, co
     // rename replaces the old file in one step
     if (ok)
     {
-        fs::rename(temp, file, ec);
-        ok = !ec;
+        // the others who may write the old file may write the new one
+        struct stat old;
+        if (stat(file.c_str(), &old) == 0 && S_ISREG(old.st_mode))
+        {
+            // (only root can give a file away, but anyone to a group of their own)
+            if (chown(temp.c_str(), old.st_uid, old.st_gid) != 0)
+                ec.assign(chown(temp.c_str(), (uid_t)-1, old.st_gid), std::generic_category());
+            fs::permissions(temp, (fs::perms)(old.st_mode & 07777), ec);
+        }
+        fs::rename(temp, file, refused);
+        ok = !refused;
     }
     if (!ok)
         fs::remove(temp, ec);
 #endif
     if (ok && isDurable)
         (void)FlushToDisk(file.has_parent_path() ? file.parent_path() : "."); // (the new file is in place either way)
+    if (refusal)
+        *refusal = refused;
     return ok;
 }
 

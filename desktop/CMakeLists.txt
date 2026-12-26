@@ -310,6 +310,7 @@ add_executable(melonade-desktop
     src/SaveBackupNames.h
     src/SaveBackups.cpp
     src/SaveBackups.h
+    src/SaveFile.cpp
     src/SaveBindings.cpp
     src/SaveBindings.h
     src/SaveSlots.cpp
@@ -831,6 +832,11 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/TestLinks.h
     src/FileUtil.cpp
     src/FileUtil.h)
+# the app's save writer with the desktop's write of the file
+target_sources(melonade-desktop-tests PRIVATE
+    tests/SaveManagerTests.cpp
+    src/SaveFile.cpp
+    "${APP_CPP}/SaveManager.cpp")
 # the DS's Wi-Fi (src/NetSetup) on the core's net code, without the emulator
 target_sources(melonade-desktop-tests PRIVATE
     tests/NetSetupTests.cpp
