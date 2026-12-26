@@ -264,7 +264,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
             val view = selectedView
             val corner = view?.let { findHandleAt(it, ev.x, ev.y) }
-            if (view != null && corner != null && !isInSystemGestureArea(this, ev)) {
+            if (view != null && corner != null && !isLeftToSystemGesture(view, this, ev)) {
                 resizeGesture = ResizeGesture(corner, view.getRect(), ev.x, ev.y, modifiedByUser)
                 invalidate()
                 return true
@@ -476,8 +476,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
                 if (view == null || motionEvent == null)
                     return false
 
-                // Let touches that start in the system gesture area (e.g. the back gesture) go to the system instead of grabbing the view
-                if (motionEvent.actionMasked == MotionEvent.ACTION_DOWN && isInSystemGestureArea(view, motionEvent)) {
+                if (motionEvent.actionMasked == MotionEvent.ACTION_DOWN && isLeftToSystemGesture(layoutComponentView, view, motionEvent)) {
                     return false
                 }
 
@@ -535,6 +534,11 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
                 }
             }
         })
+    }
+
+    /** Whether a touch on [component] is for the system's back gesture; controls, often at an edge, keep all of theirs. */
+    private fun isLeftToSystemGesture(component: LayoutComponentView, touchedView: View, motionEvent: MotionEvent): Boolean {
+        return component.component.isScreen() && isInSystemGestureArea(touchedView, motionEvent)
     }
 
     private fun isInSystemGestureArea(view: View, motionEvent: MotionEvent): Boolean {

@@ -300,6 +300,7 @@ class EmulatorActivity : AppCompatActivity() {
             isGamePausedByOverlay.value = false
             disableScreenTimeOut()
             performanceOverlay.setMenusOpen(false)
+            binding.viewLayoutControls.areControlsKeptFromBackGesture = true
             emulatorDisplays.presentation?.setPauseOverlayVisibility(false)
             // Closing the last overlay resumes the game, so ask for audio focus again in case it was lost for good while paused
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !isFinishing) {
@@ -312,6 +313,8 @@ class EmulatorActivity : AppCompatActivity() {
             // Nor the camera's sticks and D-pad
             wideCameraController.releaseHeldInput()
             enableScreenTimeOut()
+            // The controls are under the menu now, where a back swipe closes it
+            binding.viewLayoutControls.areControlsKeptFromBackGesture = false
             emulatorDisplays.presentation?.setPauseOverlayVisibility(true)
             performanceOverlay.setMenusOpen(true)
             frameRenderCoordinator.setPausedByOverlay(true)
