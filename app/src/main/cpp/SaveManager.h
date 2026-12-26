@@ -58,6 +58,10 @@ public:
     void SetHeld(bool held);
     // Any thread, before the computer sleeps: from now on a save is written a second after its last change, the least it ever waits, instead of up to two; SetHeld(false) ends it.
     void SetHurried();
+    // Any thread, once the player pauses or leaves the app: the same with SETTLED_WAIT, as the system can end the app at any moment.
+    void SetHurriedByPause();
+    // Any thread: whether the game changed the save within SETTLED_WAIT, so it may be in the middle of one.
+    bool IsChanging();
 
     // Returns false if the data could not be flushed and is left pending for a retry, true if there was nothing to flush.
     bool FlushSecondaryBuffer();
@@ -76,6 +80,7 @@ private:
     // under WakeLock
     bool IsHeld = false;
     bool IsHurried = false;
+    std::chrono::milliseconds HurriedWait {};
 
     std::unique_ptr<u8[]> Buffer;
     u32 Length;

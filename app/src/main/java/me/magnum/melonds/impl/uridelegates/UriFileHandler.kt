@@ -3,9 +3,10 @@ package me.magnum.melonds.impl.uridelegates
 import android.content.Context
 import android.util.Log
 import androidx.core.net.toUri
+import me.magnum.melonds.impl.emulator.SaveFileWriter
 import java.io.FileNotFoundException
 
-class UriFileHandler(private val context: Context, private val uriHandler: UriHandler) {
+class UriFileHandler(private val context: Context, private val uriHandler: UriHandler, private val saveFileWriter: SaveFileWriter) {
     companion object {
         private const val TAG = "UriFileHandler"
         private const val FILE_NOT_FOUND = -1
@@ -41,4 +42,7 @@ class UriFileHandler(private val context: Context, private val uriHandler: UriHa
             null
         } ?: FILE_NOT_FOUND
     }
+
+    /** Called by native code, on the save writer's thread or the one that needs the save written now. */
+    fun writeSave(path: String, data: ByteArray): Boolean = saveFileWriter.write(path, data)
 }

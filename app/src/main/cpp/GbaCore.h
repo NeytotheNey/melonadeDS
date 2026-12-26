@@ -63,6 +63,8 @@ public:
     void finishRewindScreenshot(bool wait) override {}
     /** Settles a game save still in mGBA's dirty wait as mGBA's cleanup does (clock data, then the write); emulator thread or while it is stopped. */
     void writePendingGameSave() override;
+    bool isSaving() override;
+    void setSavesHurriedByPause(bool hurried) override;
     bool takeScreenshot(int& width, int& height) override;
     LuaEngine& getLuaEngine() override { return luaEngine; }
     bool areSavesPending() const override;

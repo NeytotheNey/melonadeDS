@@ -367,6 +367,18 @@ namespace MelonDSAndroid
             core->writePendingGameSave();
     }
 
+    bool isSaving()
+    {
+        return core && core->isSaving();
+    }
+
+    void setSavesHurriedByPause(bool hurried)
+    {
+        std::lock_guard lock(presentationMutex);
+        if (core)
+            core->setSavesHurriedByPause(hurried);
+    }
+
     void savePipelineCache()
     {
         if (instance)

@@ -65,6 +65,11 @@ public:
     virtual void writePendingGameSave() {}
     /** Writes what the game saved until now to its files, one held back included; false when that failed, and the save writer tries again. */
     virtual bool writeSaves() = 0;
+    /** Whether the game changed a save a moment ago, so it may be in the middle of one. */
+    virtual bool isSaving() = 0;
+    // Any thread
+    /** While the game is paused its saves go to their files as soon as they are whole, as the system can end the app at any moment. */
+    virtual void setSavesHurriedByPause(bool hurried) = 0;
     // Any thread but the emulator thread
     /** Waits for the next frame's screenshot in the screenshot buffer and gives its size in pixels; false if the core stopped. */
     virtual bool takeScreenshot(int& width, int& height) = 0;

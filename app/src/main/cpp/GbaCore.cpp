@@ -663,6 +663,20 @@ void GbaCore::hurrySaves()
         saveWriter->SetHurried();
 }
 
+bool GbaCore::isSaving()
+{
+    // mGBA holds a save back until the game left it alone for 15 frames
+    return liveSavedata(core).dirty || saveWriter->IsChanging();
+}
+
+void GbaCore::setSavesHurriedByPause(bool hurried)
+{
+    if (hurried)
+        saveWriter->SetHurriedByPause();
+    else
+        saveWriter->SetHeld(false);
+}
+
 std::optional<GbaCore::ClockData> GbaCore::readClockData()
 {
     static_assert(sizeof(struct GBASavedataRTCBuffer) == sizeof(ClockData), "GbaCore copies mGBA's clock data as 16 bytes");
