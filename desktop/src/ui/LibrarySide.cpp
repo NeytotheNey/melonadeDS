@@ -29,7 +29,7 @@ std::vector<Fact> FactsOf(const Frontend::LibraryEntry& e, bool isFull)
 {
     std::vector<Fact> facts;
     if (isFull)
-        facts.push_back({"System", UpperCase(e.DsiWare ? "DSiWare" : "Nintendo DS")});
+        facts.push_back({"System", UpperCase(e.System == Frontend::RomSystem::Gba ? "Game Boy Advance" : e.DsiWare ? "DSiWare" : "Nintendo DS")});
     facts.push_back({"Last played", UpperCase(LastPlayedText(e.LastPlayed))});
     if (e.PlayTime > 0)
         facts.push_back({"Play time", UpperCase(PlayTimeText(e.PlayTime))});
@@ -162,7 +162,10 @@ void LibraryScreen::DrawSide(App& app, const Place& place)
     y = DrawTitle(app, game->Name(), titles, ImVec2(left, y + app.Px(isLow ? 10 : 40)), right - left) + app.Px(8);
     DetailsLabelAt(app, ImVec2(left, y), isHovered);
     y += FontPx(app, app.Mono, MONO_12);
-    FactsAt(app, FactsOf(*game, !isLow), !isLow, ImVec2(left, y), ImVec2(right, place.PlayTop - app.Px(isLow ? 10 : 26)));
+    float bottom = place.PlayTop - app.Px(isLow ? 10 : 26), warningTop = y + app.Px(isLow ? 4 : 12);
+    if (float warning = SaveClashAt(app, *game, ImVec2(left, warningTop), right - left, bottom - warningTop); warning > 0)
+        y = warningTop + warning;
+    FactsAt(app, FactsOf(*game, !isLow), !isLow, ImVec2(left, y), ImVec2(right, bottom));
     DrawPlay(app, ImVec2(min.x, place.PlayTop), max.x - min.x, sizes.Play);
 }
 
@@ -188,7 +191,11 @@ void LibraryScreen::DrawFoot(App& app, const Place& place)
     const LibraryEntry& game = *Shown(app);
     y = DrawTitle(app, game.Name(), titles, ImVec2(left, y), right - left);
     if (!place.IsList)
-        FactsAt(app, FactsOf(game, false), false, ImVec2(left, y), ImVec2(right, max.y - app.Px(14)));
+    {
+        float bottom = max.y - app.Px(14);
+        y += SaveClashAt(app, game, ImVec2(left, y), right - left, bottom - y);
+        FactsAt(app, FactsOf(game, false), false, ImVec2(left, y), ImVec2(right, bottom));
+    }
     DrawPlay(app, ImVec2(place.Min.x, place.PlayTop), max.x - min.x, place.IsList ? LIST_PLAY_HEIGHT : sizes.Play);
 }
 

@@ -21,7 +21,7 @@ A fork of the [melonDS Android port](https://github.com/rafaelvcaetano/melonDS-a
 *  Frame interpolation for 30fps games
 *  Frame pacing optimizations
 *  Adaptive 3D (experimental)
-*  Added [mGBA](https://mgba.io) (Android only)
+*  Added [mGBA](https://mgba.io)
 *  GBA screen colors, like the GBA games on Switch Online
 *  GBA games on either screen of a dual-screen handheld
 *  Marathon-inspired UI
@@ -35,7 +35,7 @@ A fork of the [melonDS Android port](https://github.com/rafaelvcaetano/melonDS-a
 *  Precise depth
 *  Settings and save backups
 *  Performance overlay
-*  Windows and Linux app (DS only)
+*  Windows and Linux app
 
 No local multiplayer or DSi SD cards. Slow on 32 bit devices.
 

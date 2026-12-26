@@ -477,6 +477,26 @@ TEST(SaveBackups, aLeftoverThatMayBeNewOrWholeStays)
     CHECK(f.Files().empty());
 }
 
+TEST(SaveBackups, aGbaSaveWithClockDataIsWhole)
+{
+    struct { size_t Current, Leftover; bool IsLeft, IsBackup; } cases[] = {
+        {131072, 65536 + 16, true, false},
+        {131072 + 16, 131072 + 16, false, true},
+        {0, 131072 + 16, false, true},
+        {131072 + 16, 100000, false, false},
+    };
+    for (auto [current, leftover, isLeft, isBackup] : cases)
+    {
+        Folder f("melonade-tests-leftover-clock");
+        Folder::Write(f.Save, std::string(current, 'a'));
+        WriteOld(Leftover(f, DEAD_PROCESS), std::string(leftover, 'b'));
+        f.Backups.SettleLeftovers(f.Save);
+        CHECK(fs::exists(Leftover(f, DEAD_PROCESS)) == isLeft);
+        CHECK(f.Files().size() == (isBackup ? 1u : 0u));
+        CHECK(Folder::Read(f.Save) == std::string(current, 'a'));
+    }
+}
+
 TEST(SaveBackups, aLeftoverStaysWhileItsProcessRuns)
 {
     Folder f("melonade-tests-leftover-running");

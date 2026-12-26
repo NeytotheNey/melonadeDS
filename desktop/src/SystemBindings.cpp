@@ -75,8 +75,8 @@ void BindSystem(Ui::Host& host, Ui::App& ui, GameSession& session, EmulatorThrea
         {
             // the emulator thread reads them while a game runs
             CoreSettings core = ReadCoreSettings(settings);
-            if (session.Emu)
-                emuThread.Post([&, core](MelonDSAndroid::MelonInstance& instance) { opts.Core = core; session.UpdateConfiguration(instance); });
+            if (session.Ds)
+                session.PostDs([&, core](MelonDSAndroid::MelonInstance& instance) { opts.Core = core; session.UpdateConfiguration(instance); });
             else
                 opts.Core = core;
         }

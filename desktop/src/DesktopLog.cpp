@@ -1,6 +1,7 @@
 // Desktop stand-in for the app's debug code; all log macros write to the core's log.
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
 
 #include "MelonLog.h"
 #include "Platform.h"
@@ -72,7 +73,9 @@ void logCoreMessage(Platform::LogLevel level, const char* format, va_list args)
 {
     char text[1024];
     vsnprintf(text, sizeof(text), format, args);
-    Platform::Log(level, "%s", text);
+    // mGBA's messages have no line end
+    size_t length = strlen(text);
+    Platform::Log(level, length > 0 && text[length - 1] == '\n' ? "%s" : "%s\n", text);
 }
 
 bool takeLuaLogBudget()

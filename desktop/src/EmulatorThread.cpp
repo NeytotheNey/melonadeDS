@@ -9,6 +9,7 @@
 #include <cmath>
 
 #include "Configuration.h"
+#include "EmulatorCore.h"
 #include "MelonInstance.h"
 #include "MonotonicClock.h"
 
@@ -120,7 +121,8 @@ bool EmulatorThread::WaitForFrame(int64_t untilNs)
 #endif
 }
 
-void EmulatorThread::Start(SDL_Window* window, SDL_GLContext context, std::unique_ptr<Instance> instance, Callbacks callbacks)
+void EmulatorThread::Start(SDL_Window* window, SDL_GLContext context, std::unique_ptr<Instance> instance, MelonDSAndroid::MelonInstance* ds,
+    Callbacks callbacks)
 {
     // a thread that ran before is done (Stop() joined it): its state goes back to a fresh one
     if (Handle.joinable())
@@ -145,6 +147,7 @@ void EmulatorThread::Start(SDL_Window* window, SDL_GLContext context, std::uniqu
     HoldFrame = kNoFrame;
     Held = kNoFrame;
     Emu = std::move(instance);
+    Ds = ds;
     Hooks = std::move(callbacks);
     Handle = std::thread([this, window, context] { Run(window, context); });
 }
@@ -315,7 +318,7 @@ void EmulatorThread::LimitFrame(u32 lines, double speed, double& frameLimitError
 {
     double currentTick = NowMs();
     double delay = currentTick - lastTick;
-    double frameTimeStep = (double)lines / (EMULATOR_TARGET_FPS * 263.0) * 1000.0 / speed;
+    double frameTimeStep = (double)lines / ((double)Emu->getTargetFps() * Emu->getLinesPerFrame()) * 1000.0 / speed;
     addFrameLimitStep(frameLimitError, frameTimeStep, delay);
 
     // On any error over 0, where the app's runTimerLimiter sleeps only from half a millisecond on (round)
@@ -362,11 +365,14 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
                 break;
             if (parked && Commands.empty())
             {
-                // As the app does when it parks: the scripts' storage, the last rewind capture's screenshot and the Vulkan pipelines, before waiting
+                // As the app does when it parks: the scripts' storage, the last rewind capture's screenshot and the Vulkan pipelines, before waiting; and a GBA save
                 lock.unlock();
-                Emu->flushLuaStorage();
+                if (Ds)
+                    Ds->flushLuaStorage();
                 Emu->finishRewindScreenshot(true);
-                Emu->savePipelineCache();
+                Emu->writePendingGameSave();
+                if (Ds)
+                    Ds->savePipelineCache();
                 lock.lock();
                 auto woken = [this] { return FinishRequested || (!Paused && Held == kNoFrame) || !Commands.empty(); };
                 if (!Hooks.OnIdle)
@@ -436,7 +442,8 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
         int64_t workNs = std::chrono::nanoseconds(workTime).count();
         // the auto mode only follows frames paced at normal speed
         bool isSteady = LimitFps.load(std::memory_order_relaxed) && !FastForward.load(std::memory_order_relaxed) && !isFirstAfterPause;
-        Emu->updateAdaptive3D(workNs, 1'000'000'000 / EMULATOR_TARGET_FPS, isSteady);
+        if (Ds)
+            Ds->updateAdaptive3D(workNs, 1'000'000'000 / EMULATOR_TARGET_FPS, isSteady);
 
         double frameTick = lastTick;
         PaceNextFrame(pacing, lines, workNs, frameLimitError, lastTick);

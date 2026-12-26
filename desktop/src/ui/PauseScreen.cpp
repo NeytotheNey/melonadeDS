@@ -52,10 +52,20 @@ bool IsFirmware(App& app)
     return host.IsFirmware && host.IsFirmware();
 }
 
-// the firmware has no save states
+bool IsGba(App& app)
+{
+    Host& host = app.GetHost();
+    return host.IsGba && host.IsGba();
+}
+
+bool HasStates(App& app)
+{
+    return !IsFirmware(app);
+}
+
 std::vector<PauseTab> TabsOf(App& app)
 {
-    if (IsFirmware(app))
+    if (!HasStates(app))
         return {PauseTab::Game, PauseTab::Tools, PauseTab::System};
     return {PauseTab::Game, PauseTab::States, PauseTab::Tools, PauseTab::System};
 }
@@ -154,7 +164,7 @@ public:
         if (IsHardcore(app))
             IsSaving = true;
         // the Game tab doesn't wait for the save folder to show itself
-        if (!IsFirmware(app))
+        if (HasStates(app))
             Slots.Update(app, isFirstFrame && Current == PauseTab::Game);
 
         const TerminalColors& c = app.Terminal();
@@ -247,8 +257,9 @@ private:
     {
         const TerminalColors& c = app.Terminal();
         Host& host = app.GetHost();
-        right -= LabelSize(app, MONO_13, "DS").x;
-        LabelAt(app, MONO_13, ImVec2(right, y), c.DsTag, "DS");
+        const char* tag = IsGba(app) ? "GBA" : "DS";
+        right -= LabelSize(app, MONO_13, tag).x;
+        LabelAt(app, MONO_13, ImVec2(right, y), IsGba(app) ? c.GbaTag : c.DsTag, tag);
         right -= app.Px(12);
         std::string renderer = host.RendererStatus ? host.RendererStatus() : "";
         float width = LabelSize(app, MONO_13, renderer).x;
@@ -289,25 +300,26 @@ private:
     static std::vector<Button> GameButtons(App& app)
     {
         std::vector<Button> buttons;
-        bool hasStates = !IsFirmware(app);
+        bool hasStates = HasStates(app);
         if (hasStates)
             buttons.push_back({"##save", "Save state", [](PauseScreen& menu, App&) { menu.OpenStates(true, 0); }});
         if (hasStates && !IsHardcore(app))
             buttons.push_back({"##load", "Load state", [](PauseScreen& menu, App&) { menu.OpenStates(false, menu.Slots.Newest()); }});
-        if (hasStates && !IsHardcore(app) && app.GetHost().Settings->GetBool("enable_rewind", false))
+        if (hasStates && !IsGba(app) && !IsHardcore(app) && app.GetHost().Settings->GetBool("enable_rewind", false))
             buttons.push_back({"##rewind", "Rewind", [](PauseScreen&, App& app)
             {
                 // in the menu's place, as leaving it goes back to the game
                 app.CloseAll();
                 app.Push(MakeRewindScreen());
             }});
-        buttons.push_back({"##swap", "Swap screens", [](PauseScreen&, App& app)
-        {
-            if (app.GetHost().ToggleSwap)
-                app.GetHost().ToggleSwap();
-            app.CloseAll();
-        }});
-        buttons.push_back({"##exit", hasStates ? "Exit game" : "Exit", ExitGame, true});
+        if (!IsGba(app))
+            buttons.push_back({"##swap", "Swap screens", [](PauseScreen&, App& app)
+            {
+                if (app.GetHost().ToggleSwap)
+                    app.GetHost().ToggleSwap();
+                app.CloseAll();
+            }});
+        buttons.push_back({"##exit", IsFirmware(app) ? "Exit" : "Exit game", ExitGame, true});
         return buttons;
     }
 
@@ -355,7 +367,7 @@ private:
             }
             y += app.Px(heights.Buttons[row] + (row + 1 < rows.size() ? heights.ButtonGap : heights.Gap));
         }
-        if (!IsFirmware(app))
+        if (HasStates(app))
             DrawQuickSlots(app, layout, heights, ImVec2(left, y), columns, cardWidth);
     }
 
@@ -401,6 +413,9 @@ private:
             bool isOn = app.GetHost().Settings->GetBool("perf_overlay_enabled", false);
             app.GetHost().ChangeSetting("perf_overlay_enabled", picojson::value(!isOn));
         }, host.Settings->GetBool("perf_overlay_enabled", false)});
+        // one screen: no second window, and the layouts are the DS's
+        if (IsGba(app))
+            return rows;
         // gamescope shows one window
         if (!Frontend::IsUnderGamescope() && host.IsDetached && host.SetDetached)
             rows.push_back({"##detach", "Detached screens", "Each screen in its own window",
@@ -411,7 +426,7 @@ private:
         // the layout in use in the layout editor; a built-in one can't change, so a new layout starts from what it shows
         bool isBuiltIn = inUse && inUse->BuiltIn != Frontend::BuiltInLayout::None;
         rows.push_back({"##editlayout", isBuiltIn ? "New layout from this one" : "Edit layout", "Place and size of the screens",
-            [](PauseScreen&, App& app) { app.Push(MakeLayoutEditorScreen({LayoutEditorOpen::What::InUse, ""})); }});
+            [](PauseScreen&, App& app) { (void)OpenLayoutEditor(app, {LayoutEditorOpen::What::InUse, ""}); }});
         return rows;
     }
 

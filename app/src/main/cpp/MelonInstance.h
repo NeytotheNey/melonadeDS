@@ -170,18 +170,13 @@ public:
     void restartLuaScript(int scriptId, std::vector<LuaOptionValue> options) { luaEngine.restartScript(scriptId, std::move(options)); }
     // Emulator thread, between frames
     void flushLuaStorage() { luaEngine.flushStorage(); }
-    // Any thread: whether something the game saved isn't in its file yet
-    bool areSavesPending() const;
-    // The same for the DS game's own save, without the GBA slot's and the firmware's
+    bool areSavesPending() const override;
+    // Any thread: areSavesPending() for the DS game's own save, without the GBA slot's and the firmware's
     bool isNdsSavePending() const;
-    // Any thread: the file of a save whose last write failed, empty when there is none
-    std::string getFailedSavePath() const;
-    // Any thread but the emulator's: writes what the game saved until now; false when that failed, and it's tried again later
-    bool writeSaves();
-    // Any thread: no save goes to its file while held (SaveManager::SetHeld)
-    void setSavesHeld(bool held);
-    // Any thread: a save goes to its file sooner, until setSavesHeld(false) (SaveManager::SetHurried)
-    void hurrySaves();
+    std::string getFailedSavePath() const override;
+    bool writeSaves() override;
+    void setSavesHeld(bool held) override;
+    void hurrySaves() override;
     void finishRewindScreenshot(bool wait) override;
     void savePipelineCache();
     void updateLuaSticks(float leftX, float leftY, float rightX, float rightY) { luaEngine.updateSticks(leftX, leftY, rightX, rightY); }

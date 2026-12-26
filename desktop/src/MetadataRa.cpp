@@ -71,7 +71,7 @@ std::string JsonText(const picojson::object& o, const char* key, bool& malformed
 bool MetadataSync::UpdateHashLibrary(bool force)
 {
     std::shared_ptr<const std::vector<LibraryEntry>> entries = Lib->Entries();
-    bool anyHash = std::any_of(entries->begin(), entries->end(), [](const LibraryEntry& e) { return !e.RaHash.empty(); });
+    bool anyHash = std::any_of(entries->begin(), entries->end(), [](const LibraryEntry& e) { return e.IsDsGame() && !e.RaHash.empty(); });
     if (!anyHash)
         return false;
     int64_t now = NowMs();
@@ -246,7 +246,7 @@ MetadataSync::Outcome MetadataSync::RetroAchievementsPhase()
         std::set<int64_t> ids;
         for (const LibraryEntry& e : *entries)
         {
-            auto id = e.RaHash.empty() ? HashLib.end() : HashLib.find(Lower(e.RaHash));
+            auto id = !e.IsDsGame() || e.RaHash.empty() ? HashLib.end() : HashLib.find(Lower(e.RaHash));
             if (id != HashLib.end() && ids.insert(id->second).second)
                 gameIds.push_back(id->second);
         }

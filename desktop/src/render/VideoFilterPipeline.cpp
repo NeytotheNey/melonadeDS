@@ -119,7 +119,7 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     Chain.InputTexture = frameTextureId;
     Chain.InputWidth = width;
     Chain.InputHeight = height;
-    Chain.InputFrame = {frame.TopScreenHeight(), frame.TopGuard};
+    Chain.InputFrame = {frame.TopScreenHeight(), frame.FrameHeight(), frame.TopGuard};
     Chain.IsStateSaved = false;
     bool isComplete = true;
     if (runsDeband)

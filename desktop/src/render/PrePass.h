@@ -8,10 +8,10 @@
 namespace Frontend
 {
 
-// What the passes need of the frame: the top half's rows and the sun guard band.
+// What the passes need of the frame: the top half's and the whole frame's rows in DS pixels, and the sun guard band.
 struct PassFrame
 {
-    int TopScreenHeight = 0;
+    int TopScreenHeight = 0, FrameHeight = 0;
     MelonDSAndroid::FrameGuard Guard;
 };
 

@@ -30,7 +30,6 @@
 #include "ScreenWindows.h"
 #include "Secret.h"
 #include "Settings.h"
-#include "StateFiles.h"
 #include "layout/Layouts.h"
 #include "lua/LuaSession.h"
 #include "render/Backgrounds.h"
@@ -143,8 +142,11 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             return std::nullopt;
         return check.get();
     };
+    host.IsGba = [&] { return session.Emu && !session.Ds; };
     host.RendererStatus = [&]
     {
+        if (host.IsGba())
+            return std::string(GBA_CORE_NAME);
         std::lock_guard guard(titleStats.Lock);
         if (titleStats.Renderer == RendererType::Software)
             return std::string("Software");
@@ -153,10 +155,11 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     host.Reset = [&]
     {
         if (session.Emu)
-            emuThread.Post([&](MelonDSAndroid::MelonInstance& instance)
+            emuThread.Post([&, ds = session.Ds](MelonDSAndroid::EmulatorCore& instance)
             {
                 instance.reset();
-                SetDateTime(opts, *instance.getNds());
+                if (ds)
+                    SetDateTime(opts, *ds->getNds());
                 printf("reset\n");
                 // (the reset reset the achievements' progress too: the list shows it)
                 messenger->Post([&] { ui.AchievementsChanged(); });
@@ -193,9 +196,9 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         }
         fs::path file = session.Slots.StatePath(slot);
         // Saves the state between frames, then the slot screenshot from the newest pushed frame.
-        emuThread.Post([&, slot, file, done](MelonDSAndroid::MelonInstance& instance)
+        emuThread.Post([&, slot, file, done](MelonDSAndroid::EmulatorCore& core)
         {
-            bool ok = SaveStateToPath(instance, file);
+            bool ok = session.SaveState(core, file);
             messenger->Post([&, slot, ok, done]
             {
                 if (ok && session.Emu)
@@ -211,8 +214,9 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
                         view = Frontend::FrameView::Of(*frame);
                         bool read = presenter.ReadFrame(view, pixels, w, h, LuaDrawingsInStatePictures(settings));
                         ReleaseFrame(frame);
-                        if (read
-                            && session.Slots.WriteScreenshot(slot, pixels, w, h, view.TopWidth, view.TopMargin, view.NativeLeft(), view.NativeTop()))
+                        bool written = read && (view.OneScreenHeight > 0 ? session.Slots.WriteOneScreenshot(slot, pixels, w, h)
+                            : session.Slots.WriteScreenshot(slot, pixels, w, h, view.TopWidth, view.TopMargin, view.NativeLeft(), view.NativeTop()));
+                        if (written)
                             printf("slot %d screenshot: %s\n", slot, Frontend::PathToUtf8(session.Slots.ScreenshotPath(slot)).c_str());
                         else
                             fprintf(stderr, "slot %d: no screenshot\n", slot);
@@ -238,9 +242,9 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             return;
         }
         fs::path file = session.Slots.StatePath(slot);
-        emuThread.Post([&, file, done](MelonDSAndroid::MelonInstance& instance)
+        emuThread.Post([&, file, done](MelonDSAndroid::EmulatorCore& core)
         {
-            bool ok = session.LoadState(instance, Frontend::PathToUtf8(file));
+            bool ok = session.LoadState(core, Frontend::PathToUtf8(file));
             // (the state brought its achievements' progress: the list shows it)
             messenger->Post([&, done, ok]
             {
@@ -251,9 +255,12 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     };
     host.ListRewind = [&](std::function<void(Ui::RewindList)> done)
     {
-        if (!session.Emu)
+        if (!session.Ds)
+        {
+            done({});
             return;
-        emuThread.Post([&, done = std::move(done)](MelonDSAndroid::MelonInstance& instance)
+        }
+        session.PostDs([&, done = std::move(done)](MelonDSAndroid::MelonInstance& instance)
         {
             messenger->Post([done, list = ListRewindStates(instance)]() mutable { done(std::move(list)); });
         });
@@ -261,13 +268,13 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     host.LoadRewind = [&](int frame, std::function<void(bool)> done)
     {
         // the menus and the hotkey don't offer it in hardcore; this is the last stop
-        if (!session.Emu || session.HardcoreNow())
+        if (!session.Ds || session.HardcoreNow())
         {
-            fprintf(stderr, "rewind: not without a game or in hardcore mode\n");
+            fprintf(stderr, "rewind: not without a DS game or in hardcore mode\n");
             done(false);
             return;
         }
-        emuThread.Post([&, frame, done = std::move(done)](MelonDSAndroid::MelonInstance& instance)
+        session.PostDs([&, frame, done = std::move(done)](MelonDSAndroid::MelonInstance& instance)
         {
             bool ok = LoadRewindState(opts, instance, frame);
             // (the state brought its achievements' progress: the list shows it)
@@ -336,6 +343,13 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             ui.Toast("Another game is starting");
             return false;
         }
+        // before an archive is unpacked; Boot looks again
+        if (std::string clash = session.SaveClashOf(path, false); !clash.empty())
+        {
+            fprintf(stderr, "can't start %s: %s\n", path.c_str(), clash.c_str());
+            ui.Toast(clash);
+            return false;
+        }
         menuBooting = true;
         // a zip or 7z unpacked on the library's worker first, so the menus keep drawing
         if (Frontend::IsArchiveName(Frontend::PathFromUtf8(path)))
@@ -379,16 +393,19 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     };
     host.OpenRom = [&, pickPath]
     {
-        if (opts.Hidden)
-        {
-            ui.Toast("The file dialog doesn't open in a hidden run");
-            return;
-        }
         messenger->Post([&, pickPath]
         {
             std::vector<std::string> recent = RecentRoms(settings);
             std::string start = recent.empty() ? "" : Frontend::PathToUtf8(Frontend::PathFromUtf8(recent[0]).parent_path());
-            pickPath(Frontend::PickKind::Rom, start, [&](const std::string& path) { host.BootRom(path); });
+            auto boot = [&](const std::string& path) { (void)host.BootRom(path); };
+            // a hidden run picks in the app's own browser, as no system dialog can be seen
+            if (opts.Hidden)
+            {
+                const Frontend::PickText& text = Frontend::PickTextFor(Frontend::PickKind::Rom);
+                ui.Push(Ui::MakeFileBrowserScreen(text.Title, text.Extensions, start, boot));
+                return;
+            }
+            pickPath(Frontend::PickKind::Rom, start, boot);
         });
     };
     host.Layouts = &layouts;
@@ -476,8 +493,8 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     auto applyToggles = [&]
     {
         Options::RenderToggles toggles = ReadToggles(opts, settings);
-        if (session.Emu)
-            emuThread.Post([&, toggles](MelonDSAndroid::MelonInstance& instance) { opts.Toggles = toggles; session.UpdateConfiguration(instance); });
+        if (session.Ds)
+            session.PostDs([&, toggles](MelonDSAndroid::MelonInstance& instance) { opts.Toggles = toggles; session.UpdateConfiguration(instance); });
         else
             opts.Toggles = toggles;
     };
@@ -536,20 +553,18 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         {
             std::string r = text();
             RendererType requested = RendererFromSetting(r);
-            if (session.Emu)
-                emuThread.Post([&, requested](MelonDSAndroid::MelonInstance& instance)
-                {
-                    session.Renderer = requested;
-                    session.UpdateConfiguration(instance);
-                });
+            session.PostDs([&, requested](MelonDSAndroid::MelonInstance& instance)
+            {
+                session.Renderer = requested;
+                session.UpdateConfiguration(instance);
+            });
             // the toggles shown for it change (edge marking for software, seams for OpenGL)
             return true;
         }
         if (key == "video_internal_resolution")
         {
             int value = std::clamp(settings.GetInt(key, 4), 1, 16);
-            if (session.Emu)
-                emuThread.Post([&, value](MelonDSAndroid::MelonInstance& instance) { session.Scale = value; session.UpdateConfiguration(instance); });
+            session.PostDs([&, value](MelonDSAndroid::MelonInstance& instance) { session.Scale = value; session.UpdateConfiguration(instance); });
             return true;
         }
         if (key == "video_hires_capture" || key == "video_filter_2d" || key == "video_sharper_rotated_2d" || key == "video_edge_marking"
@@ -561,8 +576,8 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         if (key == "enable_rewind" || key == "rewind_period" || key == "rewind_window")
         {
             RewindSettings rewind = ReadRewindSettings(settings);
-            if (session.Emu)
-                emuThread.Post([&, rewind](MelonDSAndroid::MelonInstance& instance) { opts.Rewind = rewind; session.UpdateConfiguration(instance); });
+            if (session.Ds)
+                session.PostDs([&, rewind](MelonDSAndroid::MelonInstance& instance) { opts.Rewind = rewind; session.UpdateConfiguration(instance); });
             else
                 opts.Rewind = rewind;
             return true;
@@ -575,8 +590,7 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         if (key == "desktop_smooth_textures")
         {
             int filter = SetValue(opts.Sets, "TexUpscale", TexUpscaleFromSetting(settings));
-            if (session.Emu)
-                emuThread.Post([filter](MelonDSAndroid::MelonInstance& instance) { instance.getNds()->GPU.TexUpscale = filter; });
+            session.PostDs([filter](MelonDSAndroid::MelonInstance& instance) { instance.getNds()->GPU.TexUpscale = filter; });
             return true;
         }
         if (key == "video_filtering" || key == "video_deband" || key == "video_ds_screen_colors" || key == "video_screen_shadow")

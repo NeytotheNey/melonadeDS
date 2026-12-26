@@ -74,7 +74,7 @@ TEST(LinuxPaths, aScannedFoldersRomIsListed)
 TEST(LinuxPaths, screenshotFolderOfANonAsciiNameHashesAsOnWindows)
 {
     SaveSlots slots;
-    slots.SetGame("/roms/Pok\xc3\xa9mon \xf0\x9f\x98\x80.nds", "/melonade-test-none/States", "/profile");
+    slots.SetGame("/roms/Pok\xc3\xa9mon \xf0\x9f\x98\x80.nds", RomSystem::Ds, "/melonade-test-none/States", "/profile");
     CHECK(std::string("-349644554") == slots.ScreenshotPath(0).parent_path().filename().native());
 }
 

@@ -62,6 +62,8 @@ cp desktop/third_party/fonts/material-symbols/LICENSE "$L/Material-Symbols.txt"
 cp app/src/main/cpp/lua/LICENSE "$L/Lua.txt"
 cp app/src/main/cpp/rcheevos/LICENSE "$L/rcheevos.txt"
 cp app/src/main/cpp/enet/LICENSE "$L/ENet.txt"
+cp app/src/main/cpp/mgba/LICENSE "$L/mGBA.txt"
+cp app/src/main/cpp/mgba/src/third-party/inih/LICENSE.txt "$L/inih.txt"
 cp desktop/licenses/libslirp.txt "$L/libslirp.txt"
 cp desktop/licenses/imgui-fonts.txt "$L/Dear-ImGui-fonts.txt"
 # the parts the core has in its own source

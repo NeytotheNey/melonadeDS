@@ -108,7 +108,7 @@ public:
         spec.Title = "New layout";
         spec.Summary = "Starts from the Default";
         if (FlatRow(app, "##new", spec).Pressed)
-            app.Push(MakeLayoutEditorScreen({LayoutEditorOpen::What::New, ""}));
+            (void)OpenLayoutEditor(app, {LayoutEditorOpen::What::New, ""});
         spec.End = RowEnd::Check;
         if (Mode == LayoutsFor::Game)
         {
@@ -201,7 +201,7 @@ private:
             if (MenuRow(app, "##edit", Icon::Edit, "Edit", nullptr, true))
             {
                 app.Pop();
-                app.Push(MakeLayoutEditorScreen({LayoutEditorOpen::What::Layout, id}));
+                (void)OpenLayoutEditor(app, {LayoutEditorOpen::What::Layout, id});
             }
             else if (MenuRow(app, "##rename", Icon::Title, "Rename", nullptr))
             {

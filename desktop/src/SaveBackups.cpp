@@ -123,6 +123,12 @@ bool IsLeftover(const fs::directory_entry& file)
     return !error && fs::file_time_type::clock::now() - written >= LEFTOVER_AGE;
 }
 
+// Whether a save can have [size] bytes: a save chip's, a power of two, with a GBA cartridge's 16 bytes of clock data or without.
+bool IsWholeSize(size_t size)
+{
+    return std::has_single_bit(size) || (size > 16 && std::has_single_bit(size - 16));
+}
+
 // Deletes [leftover] when it holds nothing that [save] doesn't have, makes it the backup [backup] (without one, a backup of its time) when it's
 // whole, and leaves it when that can't be told.
 void SettleLeftover(const fs::path& save, const fs::path& leftover, fs::path backup = {})
@@ -131,9 +137,7 @@ void SettleLeftover(const fs::path& save, const fs::path& leftover, fs::path bac
     std::vector<char> data, current;
     if (ReadWhole(leftover, data) == ReadResult::Unusable || ReadWhole(save, current) == ReadResult::Unusable)
         return;
-    // a whole one has the save's size, or another size of a save chip, a power of two
-    bool isChipSize = std::has_single_bit(data.size());
-    bool isCut = data.size() < current.size() && !isChipSize;
+    bool isCut = data.size() < current.size() && !IsWholeSize(data.size());
     std::error_code error;
     if (data.empty() || data == current || isCut)
     {
@@ -141,7 +145,7 @@ void SettleLeftover(const fs::path& save, const fs::path& leftover, fs::path bac
             printf("save: deleted %s, left by a write that was cut off\n", name.c_str());
         return;
     }
-    if (data.size() != current.size() && !(current.empty() && isChipSize))
+    if (data.size() != current.size() && !(current.empty() && IsWholeSize(data.size())))
         return;
     auto written = std::chrono::file_clock::to_sys(fs::last_write_time(leftover, error));
     if (error)

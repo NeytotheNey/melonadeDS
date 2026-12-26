@@ -203,8 +203,9 @@ TEST(SaveManager, aSaveThatCannotBeReadIsNoEmptySave)
     // a program that has a part of the save locked, which only a read of that part notices
     HANDLE locker = CreateFileW(file.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
     CHECK(LockFile(locker, 4096, 0, 16, 0));
-    // (Wine reads over the lock)
-    bool isLockIgnored = ReadAll(file).size() == SAVE_SIZE;
+    // (Wine reads over the lock; a read through the stream, as ReadAll's iterators throw at an error)
+    std::vector<char> bytes(SAVE_SIZE);
+    bool isLockIgnored = std::ifstream(file, std::ios::binary).read(bytes.data(), (std::streamsize)bytes.size()).good();
     bool wasRead = SaveManager::Read(PathToUtf8(file), data, length);
     CloseHandle(locker);
     if (isLockIgnored)

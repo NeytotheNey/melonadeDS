@@ -181,6 +181,11 @@ std::string PlayTimeText(int64_t ms)
     return minutes > 0 ? std::to_string(minutes) + " min" : "Under 1 min";
 }
 
+std::string SaveClashText(const std::string& otherFile)
+{
+    return "Same save name as " + otherFile;
+}
+
 WrappedTitle WrapTitle(const std::string& text, int maxLines, const std::function<bool(const std::string& line)>& fits)
 {
     WrappedTitle out;

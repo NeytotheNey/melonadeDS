@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "Library.h"
+#include "MetadataSync.h"
 #include "RomFile.h"
 #include "Settings.h"
 #include "Test.h"
@@ -67,8 +68,31 @@ std::string MakeRom(char fill, uint32_t arm9At = ARM9_AT)
     return rom;
 }
 
+// a GBA ROM of zeros after its header, with the title and code MakeRom gives
+std::string MakeGba(size_t size = 0x5000)
+{
+    std::string rom(size, '\0');
+    rom[0x03] = (char)0xEA;
+    memcpy(&rom[0xA0], "TEST GAME", 9);
+    memcpy(&rom[0xAC], "ATSE", 4);
+    rom[0xB2] = (char)0x96;
+    return rom;
+}
+// MakeGba's MD5 sums, from Python's hashlib
+constexpr const char* GBA_HASH = "86d931b2ec19a9e718ad91774227210c";
+constexpr const char* GBA_HASH_512 = "7e44420043697ce6f36d43a41bedee6f";
+constexpr const char* GBA_HASH_32M = "a8454c626eea4d579a1b00e552d3d285";
+
+// "g.gba", MakeGba(512), made by 7-Zip 26
+const std::string SEVEN_ZIP_WITH_GBA(
+    "\x37\x7a\xbc\xaf\x27\x1c\x00\x04\x1f\x82\xbd\xc4\x29\x00\x00\x00\x00\x00\x00\x00\x52\x00\x00\x00\x00\x00\x00\x00\xff\x0b\x5e\x49"
+    "\xe0\x01\xff\x00\x21\x5d\x00\x00\x68\x38\xdf\x31\xc6\x00\xa3\x09\x07\xc6\x50\x66\x1c\x7d\x5a\x2c\x61\xf0\xe1\x1c\x22\xbd\xf4\x34"
+    "\x7a\xa2\x6c\x24\x71\xc6\x9f\x00\x00\x01\x04\x06\x00\x01\x09\x29\x00\x07\x0b\x01\x00\x01\x21\x21\x01\x00\x0c\x82\x00\x00\x08\x0a"
+    "\x01\x47\x1b\xac\x42\x00\x00\x05\x01\x19\x0b\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x11\x0d\x00\x67\x00\x2e\x00\x67\x00\x62"
+    "\x00\x61\x00\x00\x00\x14\x0a\x01\x00\xc1\x1a\x32\x20\xe1\x94\xdd\x01\x15\x06\x01\x00\x20\x80\xa4\x81\x00\x00", 155);
+
 // a zip of [rom] in deflate's stored blocks, the one at [damagedAt] of a type that doesn't exist, so the size is the same either way
-std::string MakeZip(const std::string& rom, size_t damagedAt = std::string::npos)
+std::string MakeZip(const std::string& rom, size_t damagedAt = std::string::npos, const std::string& name = "game.nds")
 {
     constexpr size_t BLOCK = 0x2000;
     std::string data;
@@ -81,7 +105,6 @@ std::string MakeZip(const std::string& rom, size_t damagedAt = std::string::npos
         Append(data, ~size & 0xFFFF, 2);
         data.append(rom, at, size);
     }
-    const std::string name = "game.nds";
     std::string common;
     Append(common, 20, 2);
     Append(common, 0, 2);
@@ -160,11 +183,30 @@ public:
         sqlite3_close(db);
         return ok;
     }
+    // every row [sql] gives, a line for each
+    std::vector<std::string> Rows(const std::string& sql) const
+    {
+        std::vector<std::string> rows;
+        sqlite3* db = nullptr;
+        auto add = [](void* out, int count, char** values, char**)
+        {
+            std::string row;
+            for (int i = 0; i < count; i++)
+                row += std::string(values[i] ? values[i] : "NULL") + "|";
+            ((std::vector<std::string>*)out)->push_back(row);
+            return 0;
+        };
+        if (sqlite3_open(PathToUtf8(Root / "profile" / "library.db").c_str(), &db) != SQLITE_OK
+            || sqlite3_exec(db, sql.c_str(), add, &rows, nullptr) != SQLITE_OK)
+            rows = {std::string("failed: ") + sqlite3_errmsg(db)};
+        sqlite3_close(db);
+        return rows;
+    }
     // library.db as an older build left it, every row with a short read's hash and no title
     bool MakeOldRowsWrong() const
     {
         // (fails on a build without the columns, where there's nothing to undo)
-        (void)Sql("PRAGMA user_version = 3; ALTER TABLE roms DROP COLUMN read_checked; ALTER TABLE play_history DROP COLUMN play_time");
+        (void)Sql("PRAGMA user_version = 3; ALTER TABLE roms DROP COLUMN read_checked; ALTER TABLE play_history DROP COLUMN play_time; ALTER TABLE roms DROP COLUMN system");
         return Sql(std::string("UPDATE roms SET ra_hash = '") + WRONG_HASH + "', title = NULL, crc32 = '0000abcd'");
     }
 
@@ -197,8 +239,29 @@ std::string HashOf(const fs::path& file)
 {
     std::unique_ptr<RomData> data = OpenRomFile(file);
     RomInfo info;
-    return data && ReadRomInfo(*data, 1, info) ? info.RaHash : std::string();
+    return data && ReadRomInfo(*data, *SystemOfRomName(PathToUtf8(file)), 1, info) ? info.RaHash : std::string();
 }
+
+// the entry of the file [name], an empty one with the state -1 when it isn't listed
+LibraryEntry EntryOf(const std::vector<LibraryEntry>& entries, const std::string& name)
+{
+    auto entry = std::find_if(entries.begin(), entries.end(), [&](const LibraryEntry& e) { return e.FileName == name; });
+    if (entry != entries.end())
+        return *entry;
+    LibraryEntry none;
+    none.State = -1;
+    return none;
+}
+
+bool IsGbaGame(const LibraryEntry& e, const char* hash)
+{
+    return e.State == LibraryEntry::kRead && e.System == RomSystem::Gba && e.RaHash == hash && e.GameCode == "ATSE" && e.HeaderTitle == "TEST GAME"
+        && e.Title.empty() && !e.Icon;
+}
+
+// what an app of version 5 writes for an archive without a DS ROM, whether it adds the row or updates it
+constexpr const char* OLD_NOT_A_ROM = "state = 1, entry = '', rom_size = 0, game_code = NULL, region = NULL, header_title = NULL, title = NULL,"
+    " title_language = 1, developer = NULL, dsiware = 0, ra_hash = NULL, icon = NULL, scanned_at = scanned_at + 1, read_checked = scanned_at + 1";
 
 RomConfig Named(const char* name)
 {
@@ -216,20 +279,20 @@ TEST(LibraryRead, aFailedReadOfAPlainFileGivesNoRomInfo)
     Rewrite(file, MakeRom('a'));
     RomInfo info;
     WatchedData whole(OpenRomFile(file), [](int) { return true; });
-    CHECK(ReadRomInfo(whole, 1, info));
+    CHECK(ReadRomInfo(whole, RomSystem::Ds, 1, info));
     CHECK(info.Title == "Test Game");
     CHECK(info.RaHash.size() == 32);
     CHECK(whole.Reads > 3);
     for (int failing = 1; failing <= whole.Reads; failing++)
     {
         WatchedData data(OpenRomFile(file), [&](int read) { return read != failing; });
-        CHECK(!ReadRomInfo(data, 1, info));
+        CHECK(!ReadRomInfo(data, RomSystem::Ds, 1, info));
         CHECK(data.Failed());
     }
     // cut off behind the opened file's back, past its header
     std::unique_ptr<RomData> data = OpenRomFile(file);
     fs::resize_file(file, ARM9_AT + 0x10);
-    CHECK(!ReadRomInfo(*data, 1, info));
+    CHECK(!ReadRomInfo(*data, RomSystem::Ds, 1, info));
     CHECK(data->Failed());
 }
 
@@ -247,7 +310,7 @@ TEST(LibraryRead, aCancelledReadOfAZipGivesNoRomInfo)
     {
         std::atomic<bool> cancel = false;
         WatchedData data(OpenArchiveRom(file, entry, &cancel), [&](int read) { cancel = read >= at; return true; });
-        CHECK(!ReadRomInfo(data, 1, info));
+        CHECK(!ReadRomInfo(data, RomSystem::Ds, 1, info));
         CHECK(data.Failed());
     }
 }
@@ -546,11 +609,367 @@ TEST(LibraryRead, anArchiveWhoseSeekOrReadFailsIsUnreadable)
         fs::create_symlink("/proc/self/mem", file);
         ArchiveEntry entry;
         std::string error;
-        bool unreadable = false;
-        CHECK(!FindRomInArchive(file, entry, error, &unreadable));
-        CHECK(unreadable);
+        ArchiveProblem problem = ArchiveProblem::None;
+        CHECK(!FindRomInArchive(file, entry, error, &problem));
+        CHECK(problem == ArchiveProblem::ReadFailed);
     }
 }
 #endif
+
+// ---------- GBA games
+
+TEST(LibraryRead, aGbaRomNeedsAWholeAndRightHeader)
+{
+    Folders folders("gba-header");
+    fs::path file = folders.Root / "a.gba";
+    RomInfo info;
+    bool hasFailed = false;
+    auto isRead = [&](const std::string& rom)
+    {
+        Rewrite(file, rom);
+        std::unique_ptr<RomData> data = OpenRomFile(file);
+        bool isRom = ReadRomInfo(*data, RomSystem::Gba, 1, info);
+        hasFailed |= data->Failed();
+        return isRom;
+    };
+    CHECK(isRead(MakeGba()));
+    CHECK(info.RaHash == GBA_HASH);
+    CHECK(info.GameCode == "ATSE");
+    CHECK(info.HeaderTitle == "TEST GAME");
+    CHECK(info.Title.empty() && info.Icon.empty() && !info.DsiWare);
+    CHECK(isRead(MakeGba(0xC0)));
+    CHECK(!isRead(MakeGba().substr(0, 0xBF)));
+    CHECK(!isRead(""));
+    for (size_t at : {0x03, 0xB2})
+    {
+        std::string rom = MakeGba();
+        rom[at] = 0;
+        CHECK(!isRead(rom));
+    }
+    CHECK(!isRead(MakeRom('a')));
+    CHECK(!hasFailed);
+}
+
+TEST(LibraryRead, aGbaRomAbove32MiBHasNoHash)
+{
+    Folders folders("gba-size");
+    fs::path file = folders.Root / "a.gba";
+    Rewrite(file, MakeGba());
+    fs::resize_file(file, 32 << 20);
+    CHECK(HashOf(file) == GBA_HASH_32M);
+    fs::resize_file(file, (32 << 20) + 1);
+    std::unique_ptr<RomData> data = OpenRomFile(file);
+    RomInfo info;
+    CHECK(ReadRomInfo(*data, RomSystem::Gba, 1, info));
+    CHECK(info.RaHash.empty());
+}
+
+TEST(LibraryRead, aFailedReadOfAGbaRomGivesNoRomInfo)
+{
+    Folders folders("gba-failed");
+    fs::path file = folders.Root / "a.gba";
+    Rewrite(file, MakeGba(0x30000));
+    RomInfo info;
+    WatchedData whole(OpenRomFile(file), [](int) { return true; });
+    CHECK(ReadRomInfo(whole, RomSystem::Gba, 1, info));
+    CHECK(whole.Reads > 2);
+    for (int failing = 1; failing <= whole.Reads; failing++)
+    {
+        WatchedData data(OpenRomFile(file), [&](int read) { return read != failing; });
+        CHECK(!ReadRomInfo(data, RomSystem::Gba, 1, info));
+        CHECK(data.Failed());
+    }
+}
+
+TEST(LibraryRead, gbaGamesAreListedByTheirFileNameAndReadOnce)
+{
+    Folders folders("gba-list");
+    fs::path roms = folders.Root / "roms";
+    Rewrite(roms / "Plain.gba", MakeGba());
+    Rewrite(roms / "Zip.zip", MakeZip(MakeGba(), std::string::npos, "game.gba"));
+    Rewrite(roms / "Seven.7z", SEVEN_ZIP_WITH_GBA);
+    Rewrite(roms / "Wrong.gba", "not a ROM");
+    Rewrite(roms / "Damaged.zip", MakeZip(MakeGba(), 0x4000, "game.gba"));
+    std::vector<LibraryEntry> first = folders.Scan();
+    CHECK(first.size() == 4);
+    CHECK(IsGbaGame(EntryOf(first, "Plain.gba"), GBA_HASH));
+    CHECK(EntryOf(first, "Plain.gba").Name() == "Plain");
+    CHECK(IsGbaGame(EntryOf(first, "Zip.zip"), GBA_HASH));
+    CHECK(EntryOf(first, "Zip.zip").Entry == "game.gba");
+    CHECK(EntryOf(first, "Zip.zip").Name() == "Zip");
+    CHECK(IsGbaGame(EntryOf(first, "Seven.7z"), GBA_HASH_512));
+    LibraryEntry damaged = EntryOf(first, "Damaged.zip");
+    CHECK(damaged.State == LibraryEntry::kFailed && damaged.System == RomSystem::Gba && damaged.RaHash.empty());
+    std::vector<LibraryEntry> stored, next = folders.Scan([&](Library& library) { stored = *library.Entries(); });
+    CHECK(stored.size() == 4 && next.size() == 4);
+    for (const LibraryEntry& e : first)
+    {
+        LibraryEntry s = EntryOf(stored, e.FileName), n = EntryOf(next, e.FileName);
+        CHECK(s.State == e.State && s.System == e.System && s.RaHash == e.RaHash && s.Id == e.Id);
+        CHECK(e.State == LibraryEntry::kFailed || n.ScannedAt == e.ScannedAt);
+    }
+}
+
+TEST(LibraryRead, anOnlineOnlyGbaFileKeepsItsSystem)
+{
+    Folders folders("gba-online");
+    LibraryDb db;
+    CHECK(db.Open(folders.Root / "profile" / "library.db"));
+    LibraryEntry e;
+    e.Path = PathToUtf8(folders.Root / "roms" / "a.gba");
+    e.State = LibraryEntry::kNotRead;
+    e.System = RomSystem::Gba;
+    CHECK(db.StoreRom(e));
+    std::vector<LibraryEntry> rows;
+    CHECK(db.LoadRoms(rows));
+    CHECK(rows.size() == 1 && rows[0].State == LibraryEntry::kNotRead && rows[0].System == RomSystem::Gba);
+}
+
+TEST(LibraryRead, aVersion5LibraryKeepsItsRowsAndFindsItsGbaZip)
+{
+    Folders folders("gba-migration");
+    fs::path roms = folders.Root / "roms";
+    Rewrite(roms / "a.nds", MakeRom('a'));
+    Rewrite(roms / "b.zip", MakeZip(MakeRom('b')));
+    Rewrite(roms / "gba.zip", MakeZip(MakeGba(), std::string::npos, "game.gba"));
+    Rewrite(roms / "none.zip", MakeZip("text", std::string::npos, "readme.x"));
+    std::vector<LibraryEntry> first = folders.Scan({}, [&](Library& library)
+    {
+        library.SetConfig(HashOf(roms / "a.nds"), Named("Mine"));
+        library.MarkPlayed(PathToUtf8(roms / "a.nds"));
+        (void)library.Database().AddPlayTime(PathToUtf8(roms / "a.nds"), 1234);
+    });
+    CHECK(first.size() == 3);
+    // the version 5 app's own row for the two zips, and the tables of the metadata sync
+    CHECK(folders.Sql(std::string("UPDATE roms SET ") + OLD_NOT_A_ROM + " WHERE path LIKE '%gba.zip' OR path LIKE '%none.zip';"
+        "UPDATE roms SET crc32 = '0000abcd', md5 = 'm', sha1 = 's' WHERE path LIKE '%a.nds';"
+        "INSERT INTO ra_hash_library VALUES ('00112233445566778899aabbccddeeff', 7, 18);"
+        "INSERT INTO ra_game_metadata (game_id, title, fetched_at, fetch_status) VALUES (7, 'Seven', 5, 0);"
+        "INSERT INTO libretro_art VALUES ('Name', 'box', 6);"
+        "INSERT INTO sync_state VALUES ('last_sync', '99');"
+        "ALTER TABLE roms DROP COLUMN system; PRAGMA user_version = 5"));
+    std::vector<std::string> tables {"play_history", "rom_config", "ra_hash_library", "ra_game_metadata", "libretro_art", "sync_state"};
+    auto dump = [&]
+    {
+        std::vector<std::string> rows;
+        for (const std::string& table : tables)
+        {
+            std::vector<std::string> found = folders.Rows("SELECT '" + table + "', * FROM " + table + " ORDER BY 2, 3");
+            rows.insert(rows.end(), found.begin(), found.end());
+        }
+        return rows;
+    };
+    std::string oldColumns = "SELECT id, path, entry, file_size, file_time, state, rom_size, game_code, region, header_title, title, title_language,"
+        " developer, dsiware, ra_hash, crc32, md5, sha1, hex(icon), scanned_at, read_checked FROM roms ORDER BY id";
+    CHECK(folders.Rows("SELECT * FROM roms LIMIT 1") == folders.Rows("SELECT id, path, entry, file_size, file_time, state, rom_size, game_code, region,"
+        " header_title, title, title_language, developer, dsiware, ra_hash, crc32, md5, sha1, icon, scanned_at, read_checked FROM roms LIMIT 1"));
+    std::vector<std::string> before = dump(), romsBefore = folders.Rows(oldColumns);
+    CHECK(romsBefore.size() == 4);
+    // a row in each table
+    CHECK(before.size() == tables.size());
+    {
+        LibraryDb db;
+        CHECK(db.Open(folders.Root / "profile" / "library.db"));
+        CHECK(db.SchemaVersion() == 6);
+    }
+    CHECK(folders.Rows("PRAGMA user_version") == std::vector<std::string> {"6|"});
+    CHECK(dump() == before);
+    CHECK(folders.Rows(oldColumns) == romsBefore);
+    CHECK(folders.Rows("SELECT count(*) FROM roms WHERE system IS NOT NULL") == std::vector<std::string> {"0|"});
+
+    std::string dsRows = "SELECT * FROM roms WHERE state = 0 ORDER BY id", notRomRow = "SELECT * FROM roms WHERE path LIKE '%none.zip'";
+    std::vector<std::string> dsBefore = folders.Rows(dsRows);
+    CHECK(dsBefore.size() == 2);
+    std::vector<LibraryEntry> opened, scanned = folders.Scan([&](Library& library) { opened = *library.Entries(); });
+    CHECK(opened.size() == 2);
+    CHECK(scanned.size() == 3);
+    CHECK(IsGbaGame(EntryOf(scanned, "gba.zip"), GBA_HASH));
+    CHECK(EntryOf(scanned, "gba.zip").Id == EntryOf(first, "gba.zip").Id);
+    CHECK(EntryOf(scanned, "a.nds").Config == Named("Mine"));
+    CHECK(EntryOf(scanned, "a.nds").PlayTime == 1234);
+    // the DS rows weren't read again
+    CHECK(folders.Rows(dsRows) == dsBefore);
+    CHECK(dump() == before);
+    // and then nothing is
+    std::vector<std::string> all = folders.Rows("SELECT * FROM roms ORDER BY id");
+    CHECK(folders.Scan().size() == 3);
+    CHECK(folders.Rows("SELECT * FROM roms ORDER BY id") == all);
+}
+
+// an app of version 5 or older on this build's database, with its own SQL
+TEST(LibraryRead, whatAnOlderAppStoresOverGbaRowsIsListedRight)
+{
+    Folders folders("gba-older-app");
+    fs::path roms = folders.Root / "roms";
+    std::string gba = MakeZip(MakeGba(), std::string::npos, "game.gba"), ds = MakeZip(MakeRom('a'));
+    for (const char* name : {"added.zip", "now-ds.zip", "changed.zip", "now-gba.zip"})
+        Rewrite(roms / name, gba);
+    Rewrite(roms / "now-gba.zip", MakeZip(MakeGba(), std::string::npos, "game.txt"));
+    CHECK(folders.Scan().size() == 3);
+    // hidden from it, as it lists the state 0, 2 and 3
+    CHECK(folders.Rows("SELECT DISTINCT state FROM roms") == std::vector<std::string> {"1|"});
+    // the same size and time, so what it stores is what a scan finds
+    CHECK(gba.size() == ds.size());
+    Rewrite(roms / "now-ds.zip", ds);
+    Rewrite(roms / "now-gba.zip", gba);
+    CHECK(folders.Sql(std::string("CREATE TEMP TABLE old AS SELECT * FROM roms WHERE path LIKE '%added.zip';"
+        "DELETE FROM roms WHERE path LIKE '%added.zip';"
+        "INSERT INTO roms (path, entry, file_size, file_time, state, rom_size, title_language, dsiware, scanned_at, read_checked)"
+        " SELECT path, '', file_size, file_time, 1, 0, 1, 0, scanned_at, scanned_at FROM old;"
+        "UPDATE roms SET state = 0, entry = 'game.nds', rom_size = 20480, game_code = 'ATSE', header_title = 'TEST GAME', title = 'Test Game',"
+        " title_language = 1, ra_hash = '") + WRONG_HASH + "', scanned_at = scanned_at + 1, read_checked = scanned_at + 1 WHERE path LIKE '%now-ds.zip';"
+        "UPDATE roms SET " + OLD_NOT_A_ROM + " WHERE path LIKE '%changed.zip' OR path LIKE '%now-gba.zip'"));
+    std::vector<LibraryEntry> opened, scanned = folders.Scan([&](Library& library) { opened = *library.Entries(); });
+    // only the DS game until the scan has looked at the others
+    CHECK(opened.size() == 1);
+    CHECK(opened[0].FileName == "now-ds.zip");
+    CHECK(scanned.size() == 4);
+    LibraryEntry nowDs = EntryOf(scanned, "now-ds.zip");
+    CHECK(nowDs.IsDsGame() && nowDs.Title == "Test Game");
+    // (its hash shows that it wasn't read again)
+    CHECK(nowDs.RaHash == WRONG_HASH);
+    for (const char* name : {"added.zip", "changed.zip", "now-gba.zip"})
+        CHECK(IsGbaGame(EntryOf(scanned, name), GBA_HASH));
+}
+
+TEST(LibraryRead, aRowOfTheOtherSystemIsNotTheBootedGame)
+{
+    Folders folders("gba-replaced");
+    fs::path zip = folders.Root / "roms" / "a.zip", ds = folders.Root / "a.nds", gba = folders.Root / "a.gba";
+    Rewrite(ds, MakeRom('a'));
+    Rewrite(gba, MakeGba());
+    std::string dsHash = HashOf(ds), path = PathToUtf8(zip);
+    for (bool isGbaNow : {true, false})
+    {
+        Rewrite(zip, isGbaNow ? MakeZip(MakeRom('a')) : MakeZip(MakeGba(), std::string::npos, "game.gba"));
+        // (a new time, so the scan reads it)
+        fs::last_write_time(zip, fs::last_write_time(zip) + std::chrono::hours(1));
+        const std::string old = isGbaNow ? dsHash : GBA_HASH, now = isGbaNow ? GBA_HASH : dsHash;
+        folders.Scan({}, [&](Library& library)
+        {
+            CHECK(library.Entries()->size() == 1 && library.Entries()->at(0).RaHash == old);
+            library.SetConfig(now, RomConfig());
+            library.SetConfig(old, Named("Old"));
+            // the archive's new ROM, unpacked for the start
+            Library::Identity identity = library.IdentityFor(path, PathToUtf8(isGbaNow ? gba : ds));
+            CHECK(identity.Read);
+            CHECK(identity.RaHash == now);
+            CHECK(library.GetConfig(Library::ConfigKey(identity.RaHash, path)) == RomConfig());
+            CHECK(library.GetConfig(old) == Named("Old"));
+            CHECK(library.IdentityFor(path, PathToUtf8(isGbaNow ? ds : gba)).RaHash == old);
+        });
+    }
+}
+
+// ---------- the metadata sync and GBA games
+
+TEST(LibraryRead, theMetadataOfADsGameNeverGoesToAGbaGame)
+{
+    LibraryEntry e;
+    e.Id = 3;
+    e.GameCode = "ATSE";
+    e.RaHash = GBA_HASH;
+    MetadataIndex index;
+    index.HasHashLibrary = true;
+    index.GameIds[GBA_HASH] = 7;
+    auto game = std::make_shared<RaGameRow>();
+    game->Title = "Seven";
+    index.Games[7] = game;
+    index.RaArt[7][kArtBox] = {"box.png", 1};
+    index.LibretroNames[3] = "Seven (USA)";
+    index.LibretroArt["Seven (USA)"][0] = {"box.png", 1};
+    index.Hashes[3].Crc32 = "0000abcd";
+    ApplyMetadata(index, true, e);
+    CHECK(e.RaGameId == 7 && e.RaGame && !e.ArtFile.empty() && !e.Crc32.empty() && e.LibretroName == "Seven (USA)");
+    e.System = RomSystem::Gba;
+    ApplyMetadata(index, true, e);
+    CHECK(e.RaGameId == 0 && !e.RaGame && e.ArtFile.empty() && e.ArtSource == kArtNone && e.Crc32.empty() && e.LibretroName.empty());
+    CHECK(e.RaHashState == kRaHashUnknown);
+}
+
+TEST(LibraryRead, theSyncLeavesGbaGamesOut)
+{
+    Folders folders("gba-sync");
+    fs::path roms = folders.Root / "roms", profile = folders.Root / "profile";
+    Rewrite(roms / "a.gba", MakeGba());
+    CHECK(folders.Scan().size() == 1);
+    CHECK(folders.Sql(std::string("INSERT INTO ra_hash_library VALUES ('") + GBA_HASH + "', 7, 18);"
+        "INSERT INTO ra_game_metadata (game_id, title, image_box_art, fetched_at, fetch_status) VALUES (7, 'Seven', '/Images/000007.png', 5, 0)"));
+    auto sync = [&](Library& library, bool isOffline)
+    {
+        MetadataSync::Config config;
+        config.NoSync = isOffline;
+        config.RaBase = config.MediaBase = config.ThumbnailsBase = config.DatUrl = "http://127.0.0.1:9";
+        MetadataSync metadata;
+        metadata.Open(library, config, "key", true);
+        metadata.Request();
+        for (int i = 0; i < 10000 && metadata.Busy(); i++)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        return metadata.Busy() || !metadata.Close() ? "stuck" : metadata.RequestCounts();
+    };
+    // nothing to ask for: no hash library, no game, no DAT, no art
+    std::string requests;
+    folders.Scan({}, [&](Library& library) { requests = sync(library, false); });
+    CHECK(requests == "0");
+
+    // a DS game with the same game code, and a DAT that has it
+    Rewrite(roms / "b.nds", MakeRom('b'));
+    fs::create_directories(profile / "libretro");
+    fs::create_directories(profile / "media" / "ra" / "7");
+    Rewrite(profile / "media" / "ra" / "7" / "box.png", "image");
+    std::string dat = "clrmamepro (\n)\n";
+    for (int i = 0; i < 100; i++)
+        dat += "game (\n\tname \"Game " + std::to_string(i) + "\"\n\tserial \"" + (i ? "XXXX" : "ATSE") + "\"\n)\n";
+    Rewrite(profile / "libretro" / "Nintendo - Nintendo DS.dat", dat);
+    std::vector<LibraryEntry> entries;
+    std::vector<LibraryDb::RomHashRow> hashes;
+    folders.Scan({}, [&](Library& library)
+    {
+        CHECK(sync(library, true) == "0");
+        entries = *library.Entries();
+        CHECK(library.Database().LoadRomHashes(hashes));
+    });
+    LibraryEntry gba = EntryOf(entries, "a.gba"), ds = EntryOf(entries, "b.nds");
+    CHECK(ds.LibretroName == "Game 0" && !ds.Crc32.empty());
+    CHECK(IsGbaGame(gba, GBA_HASH) && gba.Name() == "a");
+    CHECK(gba.LibretroName.empty() && gba.Crc32.empty() && gba.RaGameId == 0 && !gba.RaGame && gba.ArtFile.empty());
+    CHECK(hashes.size() == 1 && hashes[0].Id == ds.Id);
+}
+
+// ---------- one .sav for two listed games
+
+TEST(LibraryRead, twoGamesOfOneSaveNameNameEachOther)
+{
+    Folders folders("gba-clash");
+    fs::path roms = folders.Root / "roms";
+    fs::create_directories(roms / "sub");
+    std::string gbaZip = MakeZip(MakeGba(), std::string::npos, "game.gba");
+    Rewrite(roms / "Plain.nds", MakeRom('a'));
+    Rewrite(roms / "PLAIN.gba", MakeGba());
+    Rewrite(roms / "sub" / "Other.gba", MakeGba());
+    Rewrite(roms / "Other.nds", MakeRom('a'));
+    Rewrite(roms / "Zip.zip", gbaZip);
+    Rewrite(roms / "Zip.dsi", MakeRom('a'));
+    Rewrite(roms / "Same.nds", MakeRom('a'));
+    Rewrite(roms / "Same.dsi", MakeRom('a'));
+    Rewrite(roms / "Both.gba", MakeGba());
+    Rewrite(roms / "Both.zip", gbaZip);
+    Rewrite(roms / "Bad.zip", MakeZip(MakeRom('a'), ARM9_AT));
+    Rewrite(roms / "Bad.gba", MakeGba());
+    std::vector<LibraryEntry> entries = folders.Scan({}, [&](Library& library)
+    {
+        // (a changed list keeps them)
+        library.MarkPlayed(PathToUtf8(roms / "Plain.nds"));
+    });
+    CHECK(entries.size() == 12);
+    CHECK(EntryOf(entries, "Plain.nds").SaveClash == "PLAIN.gba");
+    CHECK(EntryOf(entries, "PLAIN.gba").SaveClash == "Plain.nds");
+    CHECK(EntryOf(entries, "Zip.zip").SaveClash == "Zip.dsi");
+    CHECK(EntryOf(entries, "Zip.dsi").SaveClash == "Zip.zip");
+    for (const char* name : {"Other.gba", "Other.nds", "Same.nds", "Same.dsi", "Both.gba", "Both.zip", "Bad.zip", "Bad.gba"})
+        CHECK(EntryOf(entries, name).SaveClash.empty());
+    fs::remove(roms / "PLAIN.gba");
+    CHECK(EntryOf(folders.Scan(), "Plain.nds").SaveClash.empty());
+}
 
 }

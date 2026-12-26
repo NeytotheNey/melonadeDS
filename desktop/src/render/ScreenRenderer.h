@@ -181,6 +181,7 @@ private:
     // the frame shape the quads were built for (the last valid frame's), and the screens' places
     int FrameTopScreenWidth = 256;
     int FrameTopScreenMargin = 0;
+    int FrameOneScreenHeight = 0;
     MelonDSAndroid::FrameGuard FrameTopScreenGuard {};
     // the camera's window the quads were built for (none without the camera), and the drawn rects the shadows were built for
     std::optional<WideWindow> FrameWideWindow;

@@ -19,6 +19,7 @@
 #include "Metadata.h"
 #include "PlayTime.h"
 #include "RomConfig.h"
+#include "RomFile.h"
 
 namespace Frontend
 {
@@ -34,13 +35,14 @@ struct LibraryEntry
     int64_t FileTime = 0;      // its last write time (FILETIME, 100 ns since 1601)
     // Skip reasons: kNotRom (hidden), kNotRead (online-only file), kFailed (rescanned next time).
     int State = kRead;
+    RomSystem System = RomSystem::Ds; // by the ROM's ending; Ds too for an archive not read yet
     uint64_t RomSize = 0;      // the ROM's own size (an archive's entry uncompressed)
     std::string GameCode, Region, HeaderTitle, Title, Developer, RaHash;
     int TitleLanguage = -1;    // the banner language asked for when it was read
     bool DsiWare = false;
     std::shared_ptr<const std::vector<uint8_t>> Icon; // 32 x 32 RGBA, null without one
     int64_t ScannedAt = 0;
-    // false for a row an older build stored, whose hash may come from a short read: the next scan reads the file again
+    // false for a row an older build stored, whose hash may come from a short read or which may be a GBA game: the next scan reads the file again
     bool ReadChecked = true;
 
     // for the menus
@@ -50,6 +52,7 @@ struct LibraryEntry
     uint32_t Tint = 0;         // the icon's average color (RGBA), 0 without an icon
     uint32_t GameTint = 0;     // the game's color in the menus (RGBA), as the app picks it (ui/GameTint.h)
     RomConfig Config;          // the game's own settings (rom_config)
+    std::string SaveClash;     // the file name of a game for the other system that would use the same .sav, empty without one
 
     // Fields filled in from the metadata sync (RA game, hash, art files, No-Intro name, CRC32).
     int64_t RaGameId = 0;
@@ -64,6 +67,8 @@ struct LibraryEntry
     // a banner title was read (otherwise there's nothing but the file: "No metadata")
     bool HasMetadata() const { return !Title.empty(); }
     bool IsArchive() const;
+    // read, and a game the metadata sync knows about
+    bool IsDsGame() const { return State == kRead && System == RomSystem::Ds; }
 };
 
 class Library
@@ -113,7 +118,7 @@ public:
     RomConfig GetConfig(const std::string& key) const;
     bool SetConfig(const std::string& key, const RomConfig& config);
 
-    // Returns the game's RA hash and DSiWare flag, from the list or read from [romFile].
+    // Returns the game's RA hash and DSiWare flag, from the list (a row of [romFile]'s system) or read from [romFile].
     struct Identity
     {
         std::string RaHash;

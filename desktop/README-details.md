@@ -46,8 +46,8 @@ art, an animated one's first frame), `libsystemd` (sd-bus, for the [desktop port
 headers `SDL_syswm.h` includes) and `libdrm` (the display's vblanks, see
 [The vsync source on Linux](#the-vsync-source-on-linux)). The C++ compiler must be GCC 13 or newer: the code is C++20 and parses and prints doubles with `std::from_chars` and `std::to_chars` (libstdc++ 11), and
 `app/src/main/cpp/RewindManager.h` uses `size_t` without `<cstddef>`, which only libstdc++ 13's headers bring in. The script compiles
-the same code once to check. It fetches the two submodules the build uses (`melonDS-android-lib` and
-`app/src/main/cpp/enet`) when they're missing. `--windows` needs the `x86_64-w64-mingw32-` gcc, g++ and windres, and downloads SDL2's
+the same code once to check. It fetches the three submodules the build uses (`melonDS-android-lib`,
+`app/src/main/cpp/enet` and `app/src/main/cpp/mgba`) when they're missing. `--windows` needs the `x86_64-w64-mingw32-` gcc, g++ and windres, and downloads SDL2's
 MinGW release into `~/.cache/melonadeDS-deps/`, checked by its SHA-256. It builds but doesn't run the Windows tests. On Debian and
 Ubuntu it uses the `-posix` compilers (the win32 thread model's have no `std::condition_variable`). Ubuntu 24.04's MinGW-w64 11.0.1
 has no `libonecore.a`, which the core links for the JIT's memory mapping, so there the link fails.
@@ -344,7 +344,7 @@ Open a menu screen at the start: `library` (or `start`), `library/details` or `l
 
 Syntax: `--state F`
 
-Load a savestate after the reset (DS-mode states only; point `--sav` at a copy, the state replaces the save). States from the app and from `--at F:save=` load the app's way (`MelonInstance::loadState`, which also sets the RTC again); older desktop states without the RetroAchievements section load as the core's part.
+Load a savestate after the reset (a DS game takes DS-mode states only; point `--sav` at a copy, the state replaces the save). A GBA game takes only GBA states of its own ROM (`GbaStateFile`), and its clock is always the computer's. States from the app and from `--at F:save=` load the app's way (`MelonInstance::loadState`, which also sets the RTC again); older desktop states without the RetroAchievements section load as the core's part.
 
 ### `--rom-config`
 
@@ -456,6 +456,8 @@ library or the command line. The command line beats them: `--rom-config` for the
 `--open library/settings` opens the first game's, `--open library/settings/mods` its Mods tab with the focus on the script folder.
 PLAY only takes a press that began on this screen, as on the details.
 
+A GBA game has no Mods tab, and Configuration has only its display name (X goes back to the file name), Save backups and Reset to defaults.
+
 ### Launch card
 
 **Launch card** (`src/ui/LaunchCard.cpp`, its times and places in `src/ui/LaunchCardLayout.cpp`), the app's: with Effects on Full, a game
@@ -536,9 +538,10 @@ import in about a second on the ROG Ally, and only the rows in sight are drawn.
 
 **Save state / Load state** (the pause menu's States tab, `src/ui/StatesScreen.cpp`): the app's nine slots next to the ROM (`<rom>.ml0`, the quick slot, to
 `.ml8`, so states move between phone and PC), saved and loaded through `MelonInstance` on the
-emulator thread. Loading a state takes its save into memory only (`SaveManager::SyncFromState`), so
+emulator thread. A GBA game's slots are `<rom>.gba.ml0` to `.gba.ml8`, also the app's names and format (`GbaStateFile`), saved and loaded
+through `GbaCore`, so a DS and a GBA game with one name share no slot. Loading a state takes its save into memory only (`SaveManager::SyncFromState`), so
 the `.sav` on disk isn't touched until the game saves again. Each slot has a screenshot (a 256x384
-PNG, top over bottom, as the app's; the card shows the top screen), kept in the profile's `ss_screenshots` folder like the app keeps
+PNG, top over bottom, as the app's, or a GBA game's 240x160 frame), kept in the profile's `ss_screenshots` folder like the app keeps
 them in its own files; they don't travel with the states. The screenshot is read from the frame the
 game is paused on, since the app's `ScreenshotRenderer` only takes one as the next frame runs. The slots are listed again
 before each save, load and delete, in case a sync tool changed them while the menu was open. Saving over a used slot asks
@@ -664,13 +667,14 @@ press opens its settings. The strip and the list can be dragged, and a swipe ove
 ### Scanning
 
 **Scanning** (`src/Library.cpp`) runs on a worker thread when the library is first shown (not for a game started from the command
-line), when the folders change, and on Rescan. It walks the folders and their subfolders for `.nds`, `.dsi`, `.zip` and `.7z` files,
+line), when the folders change, and on Rescan. It walks the folders and their subfolders for `.nds`, `.dsi`, `.gba`, `.zip` and `.7z` files,
 and reads each new or changed one (its size or last write time differs) as the app's ROM processors do (`src/RomFile.cpp`): the
 header's game code, region and DSiWare flag (a header too short or ARM9/ARM7 code over 0x3BFE00 bytes is not a ROM), the banner's
 title in Windows' display language with English to fall back on (the app reads English only; `MELONADE_BANNER_LANGUAGE=0`-`7` picks
 one for a test), its developer line, its icon (the shared `RomIconBuilder`; one of a single color counts as none) and the
-RetroAchievements hash (rcheevos' `rc_hash` Nintendo DS method, the one the app's `RomProcessor` copies). An archive's ROM is the first
-`.nds`, `.dsi` or `.ids` file in it; a zip is only decompressed as far as those reads go, a 7z is decoded whole (the LZMA SDK decodes
+RetroAchievements hash (rcheevos' `rc_hash` Nintendo DS method, the one the app's `RomProcessor` copies). A GBA ROM has a title and a game code
+in its header and no banner, so its name is the file's, and its hash is the MD5 of the whole ROM, none above 32 MiB. An archive's ROM is the first
+`.nds`, `.dsi` or `.ids` file in it, or without one the first `.gba`; a zip is only decompressed as far as those reads go, a 7z is decoded whole (the LZMA SDK decodes
 whole blocks). Unchanged files aren't opened again, files that are gone drop out (unless their folder isn't there at all, a drive
 unplugged), and online-only files (OneDrive's cloud files) are listed with no metadata instead of being downloaded, then read once
 they're on the disk. A file that can't be read (a damaged archive, one too big for memory, a locked file) is listed without details
@@ -683,6 +687,12 @@ share (sshfs) that took a read and never answered it, Linux still lists the ende
 Japanese, Korean and Chinese titles draw with Windows' own fonts, merged into the menus'. On Linux fontconfig picks them (Noto Sans CJK
 first, else the system's choice for each language); without a CJK font installed (`noto-fonts-cjk`,
 `fonts-noto-cjk`, `google-noto-sans-cjk-fonts`), those titles show as boxes.
+
+### GBA games in the library
+
+A GBA game has the tag GBA in the list and a crest, as covers and details come for DS games only: the metadata sync leaves GBA games out.
+A DS and a GBA game with one name in one folder would use one `.sav`, so neither starts. The library says so before that, on both games
+("Same save name as ..."): in the list, beside the shown game, in its details and in its settings (`src/SaveClash.cpp`).
 
 ### library.db
 
@@ -708,6 +718,10 @@ A file that can't be read again keeps its row until a scan can. An older build o
 column.
 
 Schema version 5 adds `play_history.play_time`, in milliseconds.
+
+Schema version 6 adds `roms.system` and removes no row. An archive that an older build stored as "not a DS ROM" is read once more, as it may
+hold a GBA game. An older build uses a version 6 file as it is: it doesn't list the GBA games it could read, forgets the rows of all `.gba` files at its next
+scan, and keeps the play times and the games' settings. The next scan of this build lists the GBA games again.
 
 ### Playing
 

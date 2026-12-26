@@ -113,8 +113,8 @@ u64 FileLength(FileHandle* file)
 {
     FILE* f = reinterpret_cast<FILE*>(file);
     s64 pos = ftello64(f);
-    fseeko64(f, 0, SEEK_END);
-    s64 len = ftello64(f);
+    // a file without an end to seek to has no length, which is more than any caller takes; 0 would look like an empty file
+    s64 len = fseeko64(f, 0, SEEK_END) == 0 ? ftello64(f) : -1;
     fseeko64(f, pos, SEEK_SET);
     return (u64)len;
 }

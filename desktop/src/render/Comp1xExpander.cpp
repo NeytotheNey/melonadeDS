@@ -100,7 +100,7 @@ GLuint Comp1xExpander::Expand(PassChain& chain, const FrameView& frame)
     if (isReady)
     {
         glViewport(0, 0, width, height);
-        pass->Render(frame.Texture, width, height, frame.TopWidth, PassFrame {frame.TopScreenHeight(), frame.TopGuard}, false,
+        pass->Render(frame.Texture, width, height, frame.TopWidth, PassFrame {frame.TopScreenHeight(), frame.FrameHeight(), frame.TopGuard}, false,
             [&](const Shader& shader) { shader.SetHalvesAt1x(frame.HalvesAt1x, frame.Scale, frame.HalfScale); });
     }
     chain.RestoreState();

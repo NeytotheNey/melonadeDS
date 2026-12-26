@@ -269,7 +269,7 @@ TEST(LibraryClose, aRomIsHashedWhileAnotherOnesReadIsStuck)
     auto hashOf = [](RomData* data)
     {
         RomInfo info;
-        return data && ReadRomInfo(*data, 1, info) ? info.RaHash : std::string();
+        return data && ReadRomInfo(*data, RomSystem::Ds, 1, info) ? info.RaHash : std::string();
     };
     std::future<std::string> stuck = std::async(std::launch::async, [&] { return hashOf(&stuckRom); });
     reading.wait();

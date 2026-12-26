@@ -42,7 +42,7 @@ bool SessionCheats::AreAllowed() const
 
 std::optional<CheatRom> SessionCheats::Rom() const
 {
-    return session.Emu && !session.IsFirmware ? GameRom : std::nullopt;
+    return session.Ds && !session.IsFirmware ? GameRom : std::nullopt;
 }
 
 void SessionCheats::OnGameReady(const std::string& romFile)
@@ -63,7 +63,7 @@ void SessionCheats::OnGameReady(const std::string& romFile)
 
 void SessionCheats::Update()
 {
-    if (!IsHeldBack || !session.Emu || session.HardcoreNow())
+    if (!IsHeldBack || !session.Ds || session.HardcoreNow())
         return;
     IsHeldBack = false;
     Refresh();
@@ -109,7 +109,7 @@ void SessionCheats::Give(const std::vector<std::string>& codes)
         printf(", %zu left out as their code can't be read", codes.size() - list.size());
     printf("\n");
     fflush(stdout);
-    session.Emu->loadCheats(std::move(list));
+    session.Ds->loadCheats(std::move(list));
 }
 
 }

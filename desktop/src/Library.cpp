@@ -11,6 +11,7 @@
 #include "FileUtil.h"
 #include "PosixCompat.h"
 #include "RomFile.h"
+#include "SaveClash.h"
 #include "Settings.h"
 #include "ui/GameTint.h"
 
@@ -512,12 +513,14 @@ void Library::SetMetadata(std::shared_ptr<const MetadataIndex> index, bool libre
 Library::Identity Library::IdentityFor(const std::string& path, const std::string& romFile)
 {
     std::string norm = NormalizePath(path);
+    RomSystem system = SystemOfRomName(romFile).value_or(RomSystem::Ds);
     std::optional<LibraryEntry> unchecked;
     {
         std::lock_guard guard(Lock);
         for (const LibraryEntry& e : *Snapshot)
         {
-            if (e.State != LibraryEntry::kRead || _stricmp(e.Path.c_str(), norm.c_str()) != 0)
+            // (an archive's ROM of the other system took this one's place since the scan)
+            if (e.State != LibraryEntry::kRead || e.System != system || _stricmp(e.Path.c_str(), norm.c_str()) != 0)
                 continue;
             if (e.ReadChecked)
                 return {e.RaHash, e.DsiWare, true};
@@ -530,7 +533,7 @@ Library::Identity Library::IdentityFor(const std::string& path, const std::strin
     Identity id;
     std::unique_ptr<RomData> data = OpenRomFile(PathFromUtf8(romFile));
     RomInfo info;
-    if (data && ReadRomInfo(*data, Language, info))
+    if (data && ReadRomInfo(*data, system, Language, info))
         id = {info.RaHash, info.DsiWare, true};
     // an unchecked row's settings follow the hash read now (or at the next scan, if that fails); unread, its hash is the best guess
     if (unchecked && !id.Read)
@@ -566,6 +569,7 @@ void Library::Publish()
         if (Meta)
             ApplyMetadata(*Meta, MetaLibretro, list->back());
     }
+    MarkSaveClashes(*list);
     Snapshot = list;
     Gen++;
 }
@@ -784,7 +788,7 @@ void Library::Scan()
                 sameFile = &row;
             // Unchanged files are not reread; online-only and failed files are retried, and an older build's rows are read again once.
             bool same = sameFile && (row.ReadChecked || f.Online) && row.State != LibraryEntry::kFailed
-                && !(row.State == LibraryEntry::kNotRead && !f.Online) && (row.State != LibraryEntry::kRead || row.TitleLanguage == Language);
+                && !(row.State == LibraryEntry::kNotRead && !f.Online) && (!row.IsDsGame() || row.TitleLanguage == Language);
             if (same)
             {
                 seen[it->second] = true;
@@ -803,6 +807,7 @@ void Library::Scan()
         e.FileTime = f.Time;
         e.ScannedAt = NowMs();
         e.TitleLanguage = Language;
+        e.System = SystemOfRomName(f.Path).value_or(RomSystem::Ds);
         fs::path path = PathFromUtf8(f.Path);
         if (f.Online)
         {
@@ -820,9 +825,13 @@ void Library::Scan()
                 if (IsArchiveName(path))
                 {
                     ArchiveEntry entry;
-                    if (FindRomInArchive(path, entry, error, &broken))
+                    ArchiveProblem problem;
+                    bool isFound = FindRomInArchive(path, entry, error, &problem);
+                    broken = problem == ArchiveProblem::ReadFailed;
+                    if (isFound)
                     {
                         e.Entry = entry.Name;
+                        e.System = SystemOfRomName(entry.Name).value_or(RomSystem::Ds);
                         data = OpenArchiveRom(path, entry, &Stopping);
                         broken = !data;
                     }
@@ -835,7 +844,7 @@ void Library::Scan()
                     if (broken)
                         error = "can't open it";
                 }
-                ok = data && ReadRomInfo(*data, Language, info);
+                ok = data && ReadRomInfo(*data, e.System, Language, info);
                 broken = broken || (!ok && data && data->Failed());
             }
             catch (const std::exception& x)
@@ -886,7 +895,7 @@ void Library::Scan()
             {
                 e.State = LibraryEntry::kNotRom;
                 notRoms++;
-                printf("library: %s isn't a DS ROM%s%s\n", PathToUtf8(path.filename()).c_str(), error.empty() ? "" : ": ", error.c_str());
+                printf("library: %s isn't a DS or GBA ROM%s%s\n", PathToUtf8(path.filename()).c_str(), error.empty() ? "" : ": ", error.c_str());
             }
         }
         Derive(e);
@@ -900,7 +909,7 @@ void Library::Scan()
         if (e.State == LibraryEntry::kRead)
             printf("library: read %s (id %lld%s): %s, %s, \"%s\"%s\n", PathToUtf8(path.filename()).c_str(), (long long)e.Id,
                 oldId ? ", again" : "", e.GameCode.c_str(), e.RaHash.empty() ? "no RA hash" : e.RaHash.c_str(), e.Name().c_str(),
-                e.Icon ? "" : ", no icon");
+                e.Icon || e.System == RomSystem::Gba ? "" : ", no icon");
         fflush(stdout);
         {
             std::lock_guard guard(Lock);

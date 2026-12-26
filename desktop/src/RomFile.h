@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -29,6 +30,8 @@ public:
 // a plain ROM file (UTF-8 path); null when it can't be opened
 std::unique_ptr<RomData> OpenRomFile(const std::filesystem::path& path);
 
+enum class RomSystem { Ds, Gba };
+
 struct RomInfo
 {
     std::string GameCode;     // the header's four letters ("IRDO")
@@ -37,12 +40,12 @@ struct RomInfo
     std::string Developer;    // the banner title's last line, when it has more than one
     int TitleLanguage = -1;   // which banner language Title is in (0 Japanese, 1 English, ... 7 Korean), -1 with no title
     bool DsiWare = false;
-    std::string RaHash;       // 32 lowercase hex digits; empty when rc_hash refused the ROM
+    std::string RaHash;       // 32 lowercase hex digits; empty when rc_hash refused the ROM, or for a GBA ROM above 32 MiB
     std::vector<uint8_t> Icon; // 32 x 32 RGBA, empty when the banner has none (or one of a single color, as the app treats it)
 };
 
-// Reads header, banner and RA hash; false if not a DS ROM or unreadable (RomData::Failed says which); any thread, several at once.
-bool ReadRomInfo(RomData& data, int language, RomInfo& out);
+// Reads header, banner (a GBA ROM has none) and RA hash; false if not a ROM of [system] or unreadable (RomData::Failed says which); any thread, several at once.
+bool ReadRomInfo(RomData& data, RomSystem system, int language, RomInfo& out);
 
 // Banner language from the Windows display language (0-7, English default); env var overrides for tests.
 int BannerLanguage();
@@ -50,19 +53,23 @@ int BannerLanguage();
 // the region a game code's last letter stands for ("USA", "Europe", "Japan", ...), or "Region X" for one it doesn't know
 std::string RegionName(const std::string& gameCode);
 
-// .nds and .dsi files, and the archives the app reads them from
+// the system of the ROM file or archive entry [name] (UTF-8) by its ending, none for anything else
+std::optional<RomSystem> SystemOfRomName(const std::string& name);
+// .nds, .dsi and .gba files, and the archives the app reads them from
 bool IsRomFileName(const std::filesystem::path& path);
 bool IsArchiveName(const std::filesystem::path& path);
 
-// The ROM in a .zip or .7z: the first file in archive order with extension .nds, .dsi or .ids, as the app takes it
+// The ROM in a .zip or .7z: the first file in archive order with extension .nds, .dsi or .ids, or without one the first .gba
 struct ArchiveEntry
 {
     std::string Name;    // its path inside the archive, UTF-8 (a zip's name without the UTF-8 flag is read as code page 437, as zip says)
     uint64_t Size = 0;   // uncompressed
     uint32_t Index = 0;  // the archive's own index for it
 };
-// false when the archive has no ROM the app takes ([error] says why); [unreadable]: its list of files couldn't be read, worth trying again
-bool FindRomInArchive(const std::filesystem::path& archive, ArchiveEntry& entry, std::string& error, bool* unreadable = nullptr);
+// ReadFailed: its list of files couldn't be read, worth trying again. Damaged: read, but it's no archive we can take or lies about its ROM.
+enum class ArchiveProblem { None, ReadFailed, Damaged, NoRom };
+// false when the archive has no ROM the app takes ([error] says why)
+bool FindRomInArchive(const std::filesystem::path& archive, ArchiveEntry& entry, std::string& error, ArchiveProblem* problem = nullptr);
 // Reads the entry on demand; [cancel] stops a decompression partway.
 std::unique_ptr<RomData> OpenArchiveRom(const std::filesystem::path& archive, const ArchiveEntry& entry,
     const std::atomic<bool>* cancel = nullptr);

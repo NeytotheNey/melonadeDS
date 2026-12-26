@@ -13,9 +13,8 @@ namespace Frontend
 namespace
 {
 
-// the app's SCREEN_GAP and SCREEN_HEIGHT (domain/model/NDS.kt)
+// the app's SCREEN_GAP (domain/model/NDS.kt)
 constexpr int SCREEN_GAP = 2;
-constexpr int SCREEN_HEIGHT = 192;
 
 GLuint CompileShader(GLenum type, const std::string& code, const std::string& name)
 {
@@ -182,13 +181,14 @@ void Shader::SetTopScreenWidth(int width) const
         glUniform1f(UniformTopScreenWidth, (float)width);
 }
 
-void Shader::SetTopScreenHeight(int height) const
+void Shader::SetFrameLayout(int topScreenHeight, int frameHeight) const
 {
     if (UniformFrameLayout >= 0)
     {
-        // Screen band v coordinates, worked out in float like the constants they replace.
-        float frameRows = (float)(height + SCREEN_GAP + SCREEN_HEIGHT);
-        glUniform4f(UniformFrameLayout, height / frameRows, (height + SCREEN_GAP) / frameRows, (height + SCREEN_GAP / 2) / frameRows, frameRows);
+        // Screen band v coordinates, worked out in float like the constants they replace; past 1 in a one-screen frame, whose rows are all the top's.
+        float frameRows = (float)frameHeight;
+        glUniform4f(UniformFrameLayout, topScreenHeight / frameRows, (topScreenHeight + SCREEN_GAP) / frameRows,
+            (topScreenHeight + SCREEN_GAP / 2) / frameRows, frameRows);
     }
 }
 

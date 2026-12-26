@@ -254,7 +254,7 @@ MetadataSync::Outcome MetadataSync::LibretroPhase()
         {
             bool box, title;
             needs(e, box, title);
-            any = any || (e.State == LibraryEntry::kRead && (box || title));
+            any = any || (e.IsDsGame() && (box || title));
         }
     }
     if (!any)
@@ -290,7 +290,7 @@ MetadataSync::Outcome MetadataSync::LibretroPhase()
         std::set<std::pair<std::string, int>> queued;
         for (const LibraryEntry& e : *entries)
         {
-            if (e.State != LibraryEntry::kRead)
+            if (!e.IsDsGame())
                 continue;
             bool box, title;
             needs(e, box, title);

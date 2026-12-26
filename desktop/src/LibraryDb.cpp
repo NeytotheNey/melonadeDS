@@ -82,7 +82,17 @@ const Migration kMigrations[] = {
         "ALTER TABLE roms ADD COLUMN read_checked INTEGER NOT NULL DEFAULT 0;"},
     {5,
         "ALTER TABLE play_history ADD COLUMN play_time INTEGER NOT NULL DEFAULT 0;"}, // ms, unpaused
+    {6,
+        "ALTER TABLE roms ADD COLUMN system INTEGER;"}, // 1 a GBA game, 0 anything else, NULL when an older app stored the row (SetSystem)
 };
+
+constexpr int SYSTEM_GBA = 1;
+
+// A GBA game is stored as "not a DS ROM", since an older app uses a newer database as it is, and would list it as a DS game.
+bool IsGbaGame(const LibraryEntry& e)
+{
+    return e.State == LibraryEntry::kRead && e.System == RomSystem::Gba;
+}
 
 struct Statement
 {
@@ -102,8 +112,26 @@ struct Statement
         return t ? std::string((const char*)t, sqlite3_column_bytes(S, i)) : std::string();
     }
     int64_t ColInt(int i) { return sqlite3_column_int64(S, i); }
+    bool IsNull(int i) { return sqlite3_column_type(S, i) == SQLITE_NULL; }
     sqlite3_stmt* S = nullptr;
 };
+
+// The system of a loaded row, and its state for the menus; [i] is the column system.
+void SetSystem(LibraryEntry& e, Statement& q, int i)
+{
+    // an older app's update leaves the column as it was, so it counts only for the state 1; the other states go by the ending
+    e.System = e.State == LibraryEntry::kRead ? RomSystem::Ds : SystemOfRomName(e.Entry.empty() ? e.Path : e.Entry).value_or(RomSystem::Ds);
+    if (e.State != LibraryEntry::kNotRom)
+        return;
+    // an older app always stores a title language with it: it may have a GBA game there, so the next scan looks once
+    if (q.IsNull(i) || e.TitleLanguage >= 0)
+        e.ReadChecked = false;
+    else if (q.ColInt(i) == SYSTEM_GBA)
+    {
+        e.State = LibraryEntry::kRead;
+        e.System = RomSystem::Gba;
+    }
+}
 
 }
 
@@ -151,10 +179,12 @@ bool LibraryDb::Exec(const char* sql)
 
 bool LibraryDb::Migrate()
 {
+    auto readVersion = [&]
     {
         Statement version(Db, "PRAGMA user_version");
         Version = version && sqlite3_step(version.S) == SQLITE_ROW ? (int)version.ColInt(0) : 0;
-    }
+    };
+    readVersion();
     int latest = kMigrations[sizeof(kMigrations) / sizeof(kMigrations[0]) - 1].Version;
     if (Version > latest)
     {
@@ -168,7 +198,16 @@ bool LibraryDb::Migrate()
             continue;
         char setVersion[64];
         snprintf(setVersion, sizeof(setVersion), "PRAGMA user_version = %d", m.Version);
-        if (!Exec("BEGIN") || !Exec(m.Sql) || !Exec(setVersion) || !Exec("COMMIT"))
+        bool isLocked = Exec("BEGIN IMMEDIATE");
+        // another copy of the app may have made this step while this one waited
+        if (isLocked)
+            readVersion();
+        if (isLocked && m.Version <= Version)
+        {
+            Exec("ROLLBACK");
+            continue;
+        }
+        if (!isLocked || !Exec(m.Sql) || !Exec(setVersion) || !Exec("COMMIT"))
         {
             Exec("ROLLBACK");
             fprintf(stderr, "library: the update to schema version %d failed\n", m.Version);
@@ -387,7 +426,7 @@ bool LibraryDb::LoadRoms(std::vector<LibraryEntry>& out)
     if (!Db)
         return false;
     Statement q(Db, "SELECT id, path, entry, file_size, file_time, state, rom_size, game_code, region, header_title, title, title_language,"
-        " developer, dsiware, ra_hash, icon, scanned_at, read_checked FROM roms");
+        " developer, dsiware, ra_hash, icon, scanned_at, read_checked, system FROM roms");
     if (!q)
         return false;
     while (sqlite3_step(q.S) == SQLITE_ROW)
@@ -415,6 +454,7 @@ bool LibraryDb::LoadRoms(std::vector<LibraryEntry>& out)
         }
         e.ScannedAt = q.ColInt(16);
         e.ReadChecked = q.ColInt(17) == e.ScannedAt;
+        SetSystem(e, q, 18);
         out.push_back(std::move(e));
     }
     return true;
@@ -462,21 +502,23 @@ bool LibraryDb::StoreRom(LibraryEntry& e)
               " header_title = ?, title = ?, title_language = ?, developer = ?, dsiware = ?, ra_hash = ?, icon = ?, scanned_at = ?,"
               " crc32 = CASE WHEN file_size = ?3 AND file_time = ?4 THEN crc32 END,"
               " md5 = CASE WHEN file_size = ?3 AND file_time = ?4 THEN md5 END,"
-              " sha1 = CASE WHEN file_size = ?3 AND file_time = ?4 THEN sha1 END, read_checked = ?16 WHERE id = ?17"
+              " sha1 = CASE WHEN file_size = ?3 AND file_time = ?4 THEN sha1 END, read_checked = ?16, system = ?17 WHERE id = ?18"
             : "INSERT INTO roms (path, entry, file_size, file_time, state, rom_size, game_code, region, header_title, title,"
-              " title_language, developer, dsiware, ra_hash, icon, scanned_at, read_checked)"
-              " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?16)");
+              " title_language, developer, dsiware, ra_hash, icon, scanned_at, read_checked, system)"
+              " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?16, ?17)");
         ins.Text(1, e.Path);
         ins.Text(2, e.Entry);
         ins.Int(3, (int64_t)e.FileSize);
         ins.Int(4, e.FileTime);
-        ins.Int(5, e.State);
+        int state = IsGbaGame(e) ? (int)LibraryEntry::kNotRom : e.State;
+        ins.Int(5, state);
         ins.Int(6, (int64_t)e.RomSize);
         ins.TextOrNull(7, e.GameCode);
         ins.TextOrNull(8, e.Region);
         ins.TextOrNull(9, e.HeaderTitle);
         ins.TextOrNull(10, e.Title);
-        if (e.TitleLanguage >= 0)
+        // (SetSystem tells an older app's row by it)
+        if (e.TitleLanguage >= 0 && state != LibraryEntry::kNotRom)
             ins.Int(11, e.TitleLanguage);
         ins.TextOrNull(12, e.Developer);
         ins.Int(13, e.DsiWare ? 1 : 0);
@@ -484,8 +526,9 @@ bool LibraryDb::StoreRom(LibraryEntry& e)
         if (e.Icon)
             sqlite3_bind_blob(ins.S, 15, e.Icon->data(), (int)e.Icon->size(), SQLITE_TRANSIENT);
         ins.Int(16, e.ScannedAt);
+        ins.Int(17, IsGbaGame(e) ? SYSTEM_GBA : 0);
         if (id)
-            ins.Int(17, id);
+            ins.Int(18, id);
         ok = ins && sqlite3_step(ins.S) == SQLITE_DONE && (!id || sqlite3_changes(Db) == 1);
     }
     if (!ok)

@@ -25,7 +25,7 @@ struct mCheatDevice;
 namespace MelonDSAndroid
 {
 
-/** A Game Boy Advance game run by mGBA, one 240x160 screen; Android only. */
+/** A Game Boy Advance game run by mGBA, one 240x160 screen. */
 class GbaCore : public EmulatorCore, public LuaHost
 {
 public:
@@ -65,6 +65,11 @@ public:
     void writePendingGameSave() override;
     bool takeScreenshot(int& width, int& height) override;
     LuaEngine& getLuaEngine() override { return luaEngine; }
+    bool areSavesPending() const override;
+    std::string getFailedSavePath() const override;
+    bool writeSaves() override;
+    void setSavesHeld(bool held) override;
+    void hurrySaves() override;
     /** Any thread, after loadRom(): the rewind manager hands the settings to the emulator thread before its next frame. */
     void setRewindSettings(bool enabled, int lengthSeconds, int captureSpacingSeconds);
     /** Any thread: [codes], one cheat each with lines split by '\n', replace the cheats before the emulator thread's next frame, since mGBA has no locks; the latest list wins. */
@@ -96,10 +101,12 @@ public:
     static constexpr int OUTPUT_SAMPLE_RATE = 48000;
     // The same size as the DS output ring, which the output callback's fill targets are made for
     static constexpr int AUDIO_RING_FRAMES = 2048;
-
-private:
     static constexpr int SCREEN_WIDTH = 240;
     static constexpr int SCREEN_HEIGHT = 160;
+    // The largest GBA save (Flash 1M) plus mGBA's 16 bytes of clock data; loadRom() refuses a bigger file
+    static constexpr long MAX_SAVE_BYTES = 0x20000 + 16;
+
+private:
     static constexpr size_t SCREENSHOT_BYTES = SCREEN_WIDTH * SCREEN_HEIGHT * 4;
     // Bit 0 (A) to bit 9 (L); a script's other LuaKey bits are dropped
     static constexpr melonDS::u32 GBA_KEYS = 0x3FF;
@@ -112,8 +119,6 @@ private:
     static constexpr double NATIVE_FRAME_RATE = 16777216.0 / 280896.0;
     // The size of mGBA's sound buffer (AUDIO_BUFFER_SAMPLES), so one read empties it; a frame at the highest rate is 4389
     static constexpr int AUDIO_CHUNK_FRAMES = 0x4000;
-    // The largest GBA save (Flash 1M) plus mGBA's 16 bytes of clock data
-    static constexpr long MAX_SAVE_BYTES = 0x20000 + 16;
     // Room in a state file for sections a later version adds, which this one skips
     static constexpr size_t OTHER_SECTIONS_BYTES = 1024 * 1024;
     // Limits on the cheat codes the app hands over
@@ -165,6 +170,8 @@ private:
     std::unique_ptr<SaveManager> saveWriter;
     // Set by onSavedataUpdated() during runFrame() after the game wrote to save memory; emulator thread only
     bool isSaveUpdated = false;
+    // The game wrote to save memory and mGBA waits for more before it tells us; the emulator thread writes, areSavesPending() reads
+    std::atomic_bool isSaveSettling = false;
 
     std::vector<melonDS::u32> videoBuffer;
     // The frame in the presenter's BGRA order; mGBA keeps unchanged rows in videoBuffer, so that one stays untouched

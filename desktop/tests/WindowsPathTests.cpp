@@ -71,7 +71,7 @@ TEST(WindowsPaths, aSlotsPictureFolderIsNamedForItsPath)
     auto folderOf = [](const char* rom)
     {
         SaveSlots slots;
-        slots.SetGame(PathFromUtf8(rom), {}, "C:\\profile");
+        slots.SetGame(PathFromUtf8(rom), RomSystem::Ds, {}, "C:\\profile");
         return PathToUtf8(slots.ScreenshotPath(0).parent_path().filename());
     };
     auto hashOf = [](const std::u16string& text)

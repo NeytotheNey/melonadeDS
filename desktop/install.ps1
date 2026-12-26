@@ -141,7 +141,7 @@ pacman -U --needed --noconfirm --overwrite '*' "$1"
 set -euo pipefail
 exec </dev/null
 REPO="$1" BRANCH="$2" SOURCE="$(cygpath -u "$3")"
-SUBMODULES=(melonDS-android-lib app/src/main/cpp/enet)
+SUBMODULES=(melonDS-android-lib app/src/main/cpp/enet app/src/main/cpp/mgba)
 # in the main repo and each submodule: the commit this script checked out last
 REF=refs/melonade/installed
 

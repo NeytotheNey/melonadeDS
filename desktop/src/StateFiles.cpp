@@ -2,6 +2,7 @@
 
 #include <cstdio>
 
+#include "EmulatorCore.h"
 #include "MelonInstance.h"
 #include "Savestate.h"
 
@@ -15,6 +16,25 @@ using namespace melonDS;
 namespace fs = std::filesystem;
 
 using Frontend::ReadFile;
+
+namespace
+{
+
+// Writes through a temp file, so a failed write keeps the old state.
+bool WriteState(const fs::path& path, const void* data, size_t size)
+{
+    std::error_code error;
+    fs::path target = Frontend::WriteTarget(path, error);
+    if (error || !Frontend::WriteFileAtomically(target, data, size))
+    {
+        fprintf(stderr, "can't write savestate %s\n", Frontend::PathToUtf8(path).c_str());
+        return false;
+    }
+    printf("saved state: %s (%zu bytes)\n", Frontend::PathToUtf8(path).c_str(), size);
+    return true;
+}
+
+}
 
 bool LoadStateBytes(const Options& opts, MelonDSAndroid::MelonInstance& emu, const std::vector<u8>& data, const std::string& name)
 {
@@ -65,7 +85,6 @@ bool LoadStateFile(const Options& opts, MelonDSAndroid::MelonInstance& emu, cons
     return LoadStateBytes(opts, emu, data, path);
 }
 
-// Open the slot file only after the state is made, through a temp file, so a failed save keeps the old state.
 bool SaveStateToPath(MelonDSAndroid::MelonInstance& emu, const fs::path& path)
 {
     Savestate state;
@@ -74,13 +93,41 @@ bool SaveStateToPath(MelonDSAndroid::MelonInstance& emu, const fs::path& path)
         fprintf(stderr, "can't make a savestate\n");
         return false;
     }
+    return WriteState(path, state.Buffer(), state.Length());
+}
+
+bool LoadGbaStateFile(MelonDSAndroid::EmulatorCore& core, const std::string& path)
+{
     std::error_code error;
-    fs::path target = Frontend::WriteTarget(path, error);
-    if (error || !Frontend::WriteFileAtomically(target, state.Buffer(), state.Length()))
+    uint64_t size = Frontend::FileSize(Frontend::PathFromUtf8(path), error);
+    if (!error && size > core.getMaxStateFileSize())
     {
-        fprintf(stderr, "can't write savestate %s\n", Frontend::PathToUtf8(path).c_str());
+        fprintf(stderr, "savestate %s didn't load: it's bigger than any GBA state\n", path.c_str());
         return false;
     }
-    printf("saved state: %s (%u bytes)\n", Frontend::PathToUtf8(path).c_str(), state.Length());
+    std::vector<u8> data;
+    if (error || !ReadFile(path, data) || data.empty())
+    {
+        fprintf(stderr, "can't read savestate %s\n", path.c_str());
+        return false;
+    }
+    if (!core.deserializeState(data.data(), data.size()))
+    {
+        fprintf(stderr, "savestate %s didn't load: it's damaged or not a state of this GBA game\n", path.c_str());
+        return false;
+    }
+    printf("state: %s\n", path.c_str());
     return true;
+}
+
+bool SaveGbaStateToPath(MelonDSAndroid::EmulatorCore& core, const fs::path& path)
+{
+    std::vector<u8> state(core.getMaxStateSize());
+    size_t size = core.serializeState(state.data(), state.size());
+    if (size == 0)
+    {
+        fprintf(stderr, "can't make a savestate\n");
+        return false;
+    }
+    return WriteState(path, state.data(), size);
 }

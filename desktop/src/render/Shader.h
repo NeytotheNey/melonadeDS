@@ -37,8 +37,9 @@ public:
     // each one only where the shader declares the uniform; call after Use()
     void SetTextureSize(int width, int height) const;
     void SetTopScreenWidth(int width) const;
-    // the top screen's half in DS pixels (192 plus the WideMelon camera's margin on both sides), as frameLayout's v coordinates and rows
-    void SetTopScreenHeight(int height) const;
+    // the rows in DS pixels of the top screen's half (192 plus the WideMelon camera's margin on both sides) and of the whole frame, as
+    // frameLayout's v coordinates and rows
+    void SetFrameLayout(int topScreenHeight, int frameHeight) const;
     // The sun guard band in DS pixels (left, right, top, bottom), so native columns and the vignette are placed right.
     void SetTopScreenGuard(const MelonDSAndroid::FrameGuard& guard) const;
     void SetBottomScreenWide(bool isBottomScreenWide) const;

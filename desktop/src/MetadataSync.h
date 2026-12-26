@@ -105,7 +105,7 @@ private:
     void Run();
     Outcome RunOnce();
     void HashRoms();
-    // false when no ROM has a RetroAchievements hash (nothing asked for)
+    // false when no DS ROM has a RetroAchievements hash (nothing asked for)
     bool UpdateHashLibrary(bool force);
     Outcome RetroAchievementsPhase();
     Outcome LibretroPhase();

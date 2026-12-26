@@ -14,7 +14,7 @@ using namespace melonDS;
 namespace Frontend
 {
 
-UiScriptRunner::UiScriptRunner(std::vector<UiStep> script, MelonDSAndroid::MelonInstance* const& emu, const u32& presentedThisGame, Ui::App& ui,
+UiScriptRunner::UiScriptRunner(std::vector<UiStep> script, MelonDSAndroid::EmulatorCore* const& emu, const u32& presentedThisGame, Ui::App& ui,
     Library& library, MetadataSync& metadata, EmulatorThread& emuThread, bool& running, SDL_Window* const& window, Input& input,
     const std::atomic<u32>& currentFrame, bool& paused, std::function<void(const std::string&)> windowShot,
     std::function<void(const std::string&)> screenshot)

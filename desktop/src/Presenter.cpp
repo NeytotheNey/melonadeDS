@@ -1,7 +1,6 @@
 #include "Presenter.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -279,6 +278,7 @@ FrameView FrameView::Of(const Frame& frame)
     view.Height = (int)frame.height;
     view.TopWidth = (int)frame.topScreenWidth;
     view.TopMargin = (int)frame.topScreenMargin;
+    view.OneScreenHeight = (int)frame.oneScreenHeight;
     // MelonInstance keeps it within the frame's width and margin already
     view.TopGuard = frame.topScreenGuard;
     view.HalvesAt1x = frame.halvesAt1x;
@@ -294,87 +294,6 @@ FrameView FrameView::Of(const Frame& frame)
     view.OverlayTexture = frame.overlayTexture;
     view.OverlayScreens = frame.overlayTexture ? (frame.overlayRows[0].isEmpty() ? 0 : 1) | (frame.overlayRows[1].isEmpty() ? 0 : 2) : 0;
     return view;
-}
-
-ScreenRects Presenter::Place(const FrameView& frame, int windowW, int windowH, Layout layout, Fit fit, bool swap)
-{
-    if (swap && layout == Layout::TopOnly)
-        layout = Layout::BottomOnly;
-    else if (swap && layout == Layout::BottomOnly)
-        layout = Layout::TopOnly;
-    int margin = frame.ShownTopMargin();
-    // The frame size in DS pixels as shown; the WideMelon camera window uses its show width and 192 rows.
-    float topW = (float)frame.ShownTopWidth(), botW = 256.f, h = 192.f, topH = 192.f + 2.f * margin;
-    if (const WideWindow* window = UsableWideWindow(frame.Window ? &*frame.Window : nullptr, frame.ShownTopWidth()))
-    {
-        topW = (float)window->ShowWidth;
-        topH = h;
-    }
-    float boxW, boxH;
-    switch (layout)
-    {
-    case Layout::Horizontal: boxW = topW + botW; boxH = topH; break;
-    case Layout::TopOnly: boxW = topW; boxH = topH; break;
-    case Layout::BottomOnly: boxW = botW; boxH = h; break;
-    default: boxW = std::max(topW, botW); boxH = topH + h; break;
-    }
-    // the box's scale across (sx) and down (sy), which only the stretch fit makes differ
-    float sx = std::min(windowW / boxW, windowH / boxH), sy = sx;
-    float x0, y0;
-    if (fit == Fit::Stretch)
-    {
-        sx = windowW / boxW;
-        sy = windowH / boxH;
-        x0 = y0 = 0;
-    }
-    else if (fit == Fit::Integer && sx >= 1)
-    {
-        sx = sy = std::floor(sx);
-        // on whole pixels, so every DS pixel is the same size
-        x0 = std::floor((windowW - boxW * sx) / 2);
-        y0 = std::floor((windowH - boxH * sy) / 2);
-    }
-    else
-    {
-        x0 = (windowW - boxW * sx) / 2;
-        y0 = (windowH - boxH * sy) / 2;
-    }
-
-    Rect Top, Bottom;
-    switch (layout)
-    {
-    case Layout::Horizontal:
-        if (swap)
-        {
-            Bottom = {x0, y0 + (topH - h) * sy / 2, botW * sx, h * sy};
-            Top = {x0 + botW * sx, y0, topW * sx, topH * sy};
-        }
-        else
-        {
-            Top = {x0, y0, topW * sx, topH * sy};
-            Bottom = {x0 + topW * sx, y0 + (topH - h) * sy / 2, botW * sx, h * sy};
-        }
-        break;
-    case Layout::TopOnly:
-        Top = {x0, y0, topW * sx, topH * sy};
-        break;
-    case Layout::BottomOnly:
-        Bottom = {x0, y0, botW * sx, h * sy};
-        break;
-    default:
-        if (swap)
-        {
-            Bottom = {x0 + (boxW - botW) * sx / 2, y0, botW * sx, h * sy};
-            Top = {x0 + (boxW - topW) * sx / 2, y0 + h * sy, topW * sx, topH * sy};
-        }
-        else
-        {
-            Top = {x0 + (boxW - topW) * sx / 2, y0, topW * sx, topH * sy};
-            Bottom = {x0 + (boxW - botW) * sx / 2, y0 + topH * sy, botW * sx, h * sy};
-        }
-        break;
-    }
-    return {Top, Bottom};
 }
 
 ScreenRects Presenter::Draw(const FrameView& frame, int windowW, int windowH, const SurfaceScreens& screens, const SurfaceBackground& background,
@@ -516,6 +435,9 @@ bool Presenter::ReadScreens(const FrameView& frame, int maxScale, std::vector<u8
 {
     if (!frame.Texture)
         return false;
+    // a one-screen frame is that picture, and always at 1x (GbaCore::pushFrame)
+    if (frame.OneScreenHeight > 0)
+        return ReadFrame(frame, pixels, width, height);
     // errors the core left behind aren't the readback's
     while (glGetError() != GL_NO_ERROR) {}
     int frameWidth = 0, frameHeight = 0;

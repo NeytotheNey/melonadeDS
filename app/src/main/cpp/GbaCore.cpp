@@ -15,6 +15,7 @@
 #include <mgba/internal/arm/decoder.h>
 #include <mgba/internal/defines.h>
 #include <mgba/internal/gba/cheats.h>
+#include <mgba/internal/gba/dma.h>
 #include <mgba/internal/gba/gba.h>
 #include <mgba/internal/gba/serialize.h>
 #include <mgba-util/audio-buffer.h>
@@ -61,7 +62,8 @@ static void logGbaMessage(struct mLogger*, int category, enum mLogLevel level, c
         ourLevel = Platform::LogLevel::Warn;
         break;
     case mLOG_INFO:
-        ourLevel = Platform::LogLevel::Info;
+        // a game can start hundreds of DMA transfers a second, and each one is a line
+        ourLevel = category == _mLOG_CAT_GBA_DMA ? Platform::LogLevel::Debug : Platform::LogLevel::Info;
         break;
     case mLOG_STUB:
     case mLOG_GAME_ERROR:
@@ -284,6 +286,8 @@ u32 GbaCore::runFrame(int64_t presentDueTimeNs)
         isSaveUpdated = false;
         writeSave();
     }
+    // After writeSave(), so areSavesPending() always sees one of the two
+    isSaveSettling.store(liveSavedata(core).dirty != mSAVEDATA_DIRT_NONE, std::memory_order_release);
 
     if (isScreenshotRequested.load(std::memory_order_acquire)) [[unlikely]]
         writeScreenshot();
@@ -619,6 +623,36 @@ void GbaCore::writePendingGameSave()
     GBASavedataRTCWrite(&savedata);
     savedata.dirty = mSAVEDATA_DIRT_NONE;
     writeSave();
+    isSaveSettling.store(false, std::memory_order_release);
+}
+
+bool GbaCore::areSavesPending() const
+{
+    // The flag first, as it clears only once the save writer has the save
+    return isSaveSettling.load(std::memory_order_acquire) || (saveWriter && saveWriter->IsPending());
+}
+
+std::string GbaCore::getFailedSavePath() const
+{
+    return saveWriter && saveWriter->HasFailed() ? saveWriter->GetPath() : "";
+}
+
+bool GbaCore::writeSaves()
+{
+    writePendingGameSave();
+    return saveWriter->FlushSecondaryBuffer();
+}
+
+void GbaCore::setSavesHeld(bool held)
+{
+    if (saveWriter)
+        saveWriter->SetHeld(held);
+}
+
+void GbaCore::hurrySaves()
+{
+    if (saveWriter)
+        saveWriter->SetHurried();
 }
 
 std::optional<GbaCore::ClockData> GbaCore::readClockData()

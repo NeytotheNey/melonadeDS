@@ -22,7 +22,7 @@ The Android port of melonDS. This app is a fork of the first, and our core is a 
 
 By Jeffrey Pfau and the mGBA contributors. <https://mgba.io> (MPL-2.0)
 
-The core that runs Game Boy Advance games.
+The core that runs Game Boy Advance games. The exact source we build: <https://github.com/mgba-emu/mgba/tree/d93e4449b8b2ed334e70bd1eb629d3a4484851cb>.
 
 ## Code and fixes taken from
 

@@ -1,4 +1,4 @@
-// Nine savestate slots next to the ROM (.ml0 to .ml8), same as the app; screenshots stay per device.
+// Nine savestate slots next to the ROM (.ml0 to .ml8, .gba.ml0 to .gba.ml8 for a GBA game), same as the app; screenshots stay per device.
 #pragma once
 
 #include <filesystem>
@@ -6,6 +6,8 @@
 #include <vector>
 
 #include "types.h"
+
+#include "RomFile.h"
 
 namespace Frontend
 {
@@ -26,7 +28,7 @@ public:
     };
 
     // the game: its ROM, the folder for its slots (the ROM's when empty) and the profile for the screenshots
-    void SetGame(const std::filesystem::path& rom, const std::filesystem::path& stateDir, const std::filesystem::path& profileDir);
+    void SetGame(const std::filesystem::path& rom, RomSystem system, const std::filesystem::path& stateDir, const std::filesystem::path& profileDir);
     void Clear() { Rom.clear(); }
     bool HasGame() const { return !Rom.empty(); }
 
@@ -41,12 +43,17 @@ public:
     // Builds the slot screenshot from a read-back frame, scaled to 256x384 without sides and margins.
     bool WriteScreenshot(int slot, const std::vector<melonDS::u8>& frame, int width, int height, int topWidth, int topMargin, int nativeLeft,
         int nativeTop) const;
+    // a GBA game's slot screenshot, the read-back frame as it is
+    bool WriteOneScreenshot(int slot, const std::vector<melonDS::u8>& frame, int width, int height) const;
     void DeleteScreenshot(int slot) const;
     // the slot's state to the recycle bin, and its screenshot deleted
     bool Delete(int slot) const;
 
 private:
-    std::filesystem::path Rom, Dir, ShotDir;
+    bool WritePicture(int slot, const std::vector<melonDS::u8>& rgba, int width, int height) const;
+
+    // Prefix: the slots' file name without its number, the app's SaveStateFileNames
+    std::filesystem::path Rom, Dir, Prefix, ShotDir;
 };
 
 // "Slot 3", or "Quick slot" for 0, as the app names them

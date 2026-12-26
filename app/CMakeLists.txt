@@ -90,10 +90,6 @@ add_library(
         ${ANDROID-CPP}/AndroidMelonEventMessenger.cpp
         ${ANDROID-CPP}/EmulatorMessageQueueJNI.cpp
         ${ANDROID-CPP}/EmulatorThread.cpp
-        ${ANDROID-CPP}/GbaAudioResampler.cpp
-        ${ANDROID-CPP}/GbaCore.cpp
-        ${ANDROID-CPP}/GbaMemoryPeek.cpp
-        ${ANDROID-CPP}/GbaStateFile.cpp
         ${ANDROID-CPP}/JniEnvHandler.cpp
         ${ANDROID-CPP}/MelonDS.cpp
         ${ANDROID-CPP}/MelonDSAndroidCameraHandler.cpp
@@ -147,26 +143,6 @@ foreach(function ${GPU_MEMORY_WRAPPED_GL_FUNCTIONS})
     target_link_options(melonDS-android-frontend PRIVATE "-Wl,--wrap=${function}")
 endforeach()
 
-# mGBA goes last so its option variables reach no other subdirectory; EXCLUDE_FROM_ALL selects its library-only path, which reads plain variables
-set(BINARY_NAME mgba)
-set(M_CORE_GBA ON)
-set(M_CORE_GB OFF)
-set(ENABLE_SCRIPTING OFF)
-set(USE_LUA OFF)
-set(ENABLE_DEBUGGERS OFF)
-set(ENABLE_GDB_STUB OFF)
-set(USE_EDITLINE OFF)
-foreach(feature FFMPEG ZLIB MINIZIP PNG LIBZIP SQLITE3 ELF JSON_C FREETYPE LZMA DISCORD_RPC EPOXY)
-    set(USE_${feature} OFF)
-endforeach()
-foreach(build GL GLES2 GLES3 LIBRETRO PERF TEST SUITE CINEMA HEADLESS EXAMPLE PYTHON DOCGEN MAINTAINER_TOOLS)
-    set(BUILD_${build} OFF)
-endforeach()
-add_subdirectory(${ANDROID-CPP}/mgba ./mgba EXCLUDE_FROM_ALL)
-target_link_libraries(melonDS-android-frontend mgba)
-# GbaCore.cpp's guard for mGBA's wait loop search
-target_link_options(melonDS-android-frontend PRIVATE "-Wl,--wrap=ARMDecodeThumb")
-# mGBA's headers need the definitions it keeps to its own directory and target (ENABLE_DIRECTORIES changes struct mCore), so the files that include them get the same
-get_directory_property(MGBA_DIRECTORY_DEFINITIONS DIRECTORY ${ANDROID-CPP}/mgba COMPILE_DEFINITIONS)
-get_target_property(MGBA_TARGET_DEFINITIONS mgba COMPILE_DEFINITIONS)
-set_source_files_properties(${ANDROID-CPP}/GbaCore.cpp PROPERTIES COMPILE_DEFINITIONS "${MGBA_DIRECTORY_DEFINITIONS};${MGBA_TARGET_DEFINITIONS}")
+# last, so mGBA's option variables reach no other subdirectory
+include("${ANDROID-CPP}/GbaCore.cmake")
+add_gba_core(melonDS-android-frontend)

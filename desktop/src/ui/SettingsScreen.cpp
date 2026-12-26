@@ -787,8 +787,8 @@ private:
             app.Toast("Scanning the ROM folders again");
         }
         Track("rescan");
-        NoteText(app, "The library looks in these folders and their subfolders for .nds and .dsi files, and for .zip and .7z archives with "
-                  "one in them. A rescan reads only new and changed files. Files that are online-only (OneDrive) are listed without "
+        NoteText(app, "The library looks in these folders and their subfolders for .nds, .dsi and .gba files, and for .zip and .7z archives "
+                  "with one in them. A rescan reads only new and changed files. Files that are online-only (OneDrive) are listed without "
                   "being downloaded.");
         if (s.IsOverridden("rom_search_dirs"))
             NoteText(app, "--rom-folder set these folders for this run: changes here last until it ends.");
@@ -838,12 +838,12 @@ private:
             std::shared_ptr<const std::vector<Frontend::LibraryEntry>> entries = host.Library->Entries();
             for (const Frontend::LibraryEntry& e : *entries)
             {
-                if (e.State != Frontend::LibraryEntry::kRead)
+                if (!e.IsDsGame())
                     continue;
                 games++;
                 withArt += e.ArtFile.empty() ? 0 : 1;
             }
-            std::string line = "Art: " + std::to_string(withArt) + " of " + std::to_string(games) + (games == 1 ? " game" : " games");
+            std::string line = "Art: " + std::to_string(withArt) + " of " + std::to_string(games) + (games == 1 ? " DS game" : " DS games");
             if (st.LastSync > 0)
             {
                 time_t t = (time_t)(st.LastSync / 1000);

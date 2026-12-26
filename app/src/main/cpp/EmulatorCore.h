@@ -63,6 +63,8 @@ public:
     virtual void finishRewindScreenshot(bool wait) = 0;
     /** Hands a save that only more frames would settle to the save writer, for a thread that parks; the DS core never holds one back. */
     virtual void writePendingGameSave() {}
+    /** Writes what the game saved until now to its files, one held back included; false when that failed, and the save writer tries again. */
+    virtual bool writeSaves() = 0;
     // Any thread but the emulator thread
     /** Waits for the next frame's screenshot in the screenshot buffer and gives its size in pixels; false if the core stopped. */
     virtual bool takeScreenshot(int& width, int& height) = 0;
@@ -98,6 +100,16 @@ public:
     virtual int64_t getFrameStartLeadNs() const = 0;
     /** Frames a second of the real console. */
     virtual double getNativeFrameRate() const = 0;
+
+    // Any thread
+    /** Whether something the game saved isn't in its file yet. */
+    virtual bool areSavesPending() const = 0;
+    /** The file of a save whose last write failed, empty when there is none. */
+    virtual std::string getFailedSavePath() const = 0;
+    /** No save goes to its file while held (SaveManager::SetHeld). */
+    virtual void setSavesHeld(bool held) = 0;
+    /** A save goes to its file sooner, until setSavesHeld(false) (SaveManager::SetHurried). */
+    virtual void hurrySaves() = 0;
 
 protected:
     /** loadRewindState() of either core: the state through deserializeState(), then its [frame] counter and [rewindManager]'s window go back to it. */

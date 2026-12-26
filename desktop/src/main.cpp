@@ -90,7 +90,6 @@
 #include "Settings.h"
 #include "SleepHold.h"
 #include "SleepWatch.h"
-#include "StateFiles.h"
 #include "SystemBindings.h"
 #include "UiScript.h"
 #include "UiScriptRunner.h"
@@ -709,7 +708,7 @@ int main(int argc, char** argv)
         config.RichPresence = settings.GetBool("ra_rich_presence", true);
         Frontend::Achievements::Hooks hooks;
         hooks.PostToUi = [&](std::function<void()> task) { messenger->Post(std::move(task)); };
-        hooks.PostToEmulator = [&](std::function<void()> task) { emuThread.Post([task](MelonDSAndroid::MelonInstance&) { task(); }); };
+        hooks.PostToEmulator = [&](std::function<void()> task) { emuThread.Post([task](MelonDSAndroid::EmulatorCore&) { task(); }); };
         hooks.SaveToken = [&](const std::string& userName, const std::string& token)
         {
             std::string protectedToken = Frontend::ProtectSecret(profileDir, "desktop_ra_token", token);
@@ -752,7 +751,11 @@ int main(int argc, char** argv)
     Frontend::EmulatorThread::Callbacks callbacks;
     Frontend::GameSession session(opts, settings, layouts, library, windows, presenter, audio, input, emuThread, achievements, luaSession,
         metadata, *messenger, profileDir, temporaryProfile, emuWindow, emuContext, callbacks, std::move(layoutPicks));
-    messenger->OnLuaStateLoadedNow = [&] { session.BackUpAfterStateLoad(*session.Emu); };
+    messenger->OnLuaStateLoadedNow = [&]
+    {
+        if (session.Ds)
+            session.BackUpAfterStateLoad(*session.Ds);
+    };
     luaSession.Hooks.OnWideCameraChanged = [&](const Frontend::WideCameraRequest& request) { session.Camera.SetScriptRequest(request); };
     // Test runs end the app when the core stops; otherwise the main loop ends the game.
     Platform::StopReason stopReason = Platform::StopReason::Unknown;
@@ -782,7 +785,8 @@ int main(int argc, char** argv)
         else
             fprintf(stderr, "screenshot %s failed\n", path.c_str());
     };
-    callbacks.OnStart = [&](MelonDSAndroid::MelonInstance& instance)
+    // emulator thread: what the run's options and the achievements ask of a DS game before its first frame
+    auto setUpDs = [&](MelonDSAndroid::MelonInstance& instance)
     {
         SetDateTime(opts, *instance.getNds());
         // as LuaEngine::wantsDepth: the depth of field, shading, sun shadows, haze, a 3D-only glow and the lights read the depth
@@ -802,6 +806,11 @@ int main(int argc, char** argv)
         // the savestates' achievement progress is rc_client's (before a --state loads, so its progress goes there)
         if (achievements.IsEnabled())
             instance.setAchievementsProgressHandler(&achievements);
+    };
+    callbacks.OnStart = [&](MelonDSAndroid::EmulatorCore& instance)
+    {
+        if (session.Ds)
+            setUpDs(*session.Ds);
         if (session.CommandLineGame && !opts.StatePath.empty() && session.BootHardcore)
             fprintf(stderr, "ra: --state ignored in hardcore mode\n");
         else if (session.CommandLineGame && !opts.StatePath.empty() && !session.LoadState(instance, opts.StatePath))
@@ -813,7 +822,7 @@ int main(int argc, char** argv)
     };
     bool lastWideField = false;
     std::vector<s16> audioBuf(2 * 1024);
-    callbacks.BeforeFrame = [&](MelonDSAndroid::MelonInstance& instance, u32 frame)
+    callbacks.BeforeFrame = [&](MelonDSAndroid::EmulatorCore& instance, u32 frame)
     {
         if (session.StopRequested || (opts.Frames && frame + uiFrames >= opts.Frames))
             return false;
@@ -827,7 +836,7 @@ int main(int argc, char** argv)
             (mask & (1u << bit)) ? instance.pressKey(bit) : instance.releaseKey(bit);
 
         // --touch: a point of the bottom screen's window, through the same mapping as the mouse
-        if (session.CommandLineGame && !opts.Touches.empty())
+        if (session.Ds && session.CommandLineGame && !opts.Touches.empty())
         {
             bool held = false;
             for (const Options::Touch& touch : opts.Touches)
@@ -848,12 +857,12 @@ int main(int argc, char** argv)
                 }
                 if (frame == touch.From)
                     printf("touch %.0f,%.0f at frame %u: DS %d,%d\n", touch.X, touch.Y, frame, tx, ty);
-                instance.touchScreen((u16)tx, (u16)ty);
+                session.Ds->touchScreen((u16)tx, (u16)ty);
                 held = true;
                 break;
             }
             if (!held && session.ScriptTouching)
-                instance.releaseScreen();
+                session.Ds->releaseScreen();
             session.ScriptTouching = held;
         }
 
@@ -864,7 +873,8 @@ int main(int argc, char** argv)
             if (at.Action == "reset")
             {
                 instance.reset();
-                SetDateTime(opts, *instance.getNds());
+                if (session.Ds)
+                    SetDateTime(opts, *session.Ds->getNds());
             }
             else if (at.Action == "state")
             {
@@ -880,12 +890,7 @@ int main(int argc, char** argv)
                 }
             }
             else if (at.Action.rfind("save=", 0) == 0)
-                SaveStateToPath(instance, Frontend::PathFromUtf8(at.Action.substr(5)));
-            else if (at.Action.rfind("scale=", 0) == 0)
-            {
-                session.Scale = std::clamp(atoi(at.Action.c_str() + 6), 1, 16);
-                session.UpdateConfiguration(instance);
-            }
+                session.SaveState(instance, Frontend::PathFromUtf8(at.Action.substr(5)));
             else if (at.Action.rfind("shot=", 0) == 0)
             {
                 std::string path = at.Action.substr(5);
@@ -909,14 +914,21 @@ int main(int argc, char** argv)
                 else
                     runOnUiThread([&] { hotkey(key, mod, 0); input.TypeKeyHotkeys(key, mod); });
             }
+            else if (!session.Ds)
+                fprintf(stderr, "--at %u:%s: only for a DS game\n", at.Frame, at.Action.c_str());
+            else if (at.Action.rfind("scale=", 0) == 0)
+            {
+                session.Scale = std::clamp(atoi(at.Action.c_str() + 6), 1, 16);
+                session.UpdateConfiguration(*session.Ds);
+            }
             else if (at.Action == "renderer=soft" || at.Action == "renderer=gl" || at.Action == "renderer=compute" || at.Action == "renderer=vulkan")
             {
                 session.Renderer = at.Action == "renderer=gl" ? RendererType::OpenGL
                          : at.Action == "renderer=compute" ? RendererType::Compute
                          : at.Action == "renderer=vulkan" ? RendererType::Vulkan : RendererType::Software;
-                session.UpdateConfiguration(instance);
+                session.UpdateConfiguration(*session.Ds);
             }
-            else if (!ApplySet(instance.getNds()->GPU, at.Action))
+            else if (!ApplySet(session.Ds->getNds()->GPU, at.Action))
                 fprintf(stderr, "unknown --at %u:%s (see --list-sets)\n", at.Frame, at.Action.c_str());
             else if (at.Action.rfind("OutputCapDeband=", 0) == 0)
             {
@@ -927,7 +939,8 @@ int main(int argc, char** argv)
         }
         return true;
     };
-    callbacks.AfterFrame = [&](MelonDSAndroid::MelonInstance& instance, u32 frame, u32 lines, double workMs)
+    // emulator thread, after a DS game's frame: the renderer line and stats, and what the debug options print
+    auto reportDsFrame = [&](MelonDSAndroid::MelonInstance& instance, u32 frame)
     {
         NDS& nds = *instance.getNds();
         RendererType current = DesktopRenderer(instance.getCurrentRenderer());
@@ -936,15 +949,12 @@ int main(int argc, char** argv)
             printf("renderer: %s, scale %d, width %d, margin %d\n", RendererName(current), ActiveScale(instance), opts.WideWidth, opts.WideMargin);
             session.PrintRenderer = false;
         }
-        session.Stats.Add(workMs);
         session.StatsLabel = RendererName(current);
         {
             std::lock_guard guard(titleStats.Lock);
-            titleStats.Second.Add(workMs);
             titleStats.Renderer = current;
             titleStats.Scale = ActiveScale(instance);
         }
-        session.CurrentFrame = frame + 1;
 
         if (cameraDump)
         {
@@ -993,6 +1003,17 @@ int main(int argc, char** argv)
                 session.LastScene = scene;
             }
         }
+    };
+    callbacks.AfterFrame = [&](MelonDSAndroid::EmulatorCore& instance, u32 frame, u32 lines, double workMs)
+    {
+        session.Stats.Add(workMs);
+        {
+            std::lock_guard guard(titleStats.Lock);
+            titleStats.Second.Add(workMs);
+        }
+        session.CurrentFrame = frame + 1;
+        if (session.Ds)
+            reportDsFrame(*session.Ds, frame);
 
         // the audio callback reads the core's audio itself; without sound it's dropped, so the ring doesn't sit full
         if (audio.IsOpen())
@@ -1001,14 +1022,20 @@ int main(int argc, char** argv)
             while (instance.readAudioOutput(audioBuf.data(), (int)audioBuf.size() / 2) > 0) {}
 
         // the achievements' frame, on the memory this frame left
-        achievements.DoFrame(AchievementsMemory(nds), frame);
+        if (session.Ds)
+            achievements.DoFrame(AchievementsMemory(*session.Ds->getNds()), frame);
     };
     // rc_client's timers (an unlock's retry, the pings) while the game is paused; without RetroAchievements the parked thread just waits
     if (achievements.IsEnabled())
-        callbacks.OnIdle = [&](MelonDSAndroid::MelonInstance& instance) { achievements.Idle(AchievementsMemory(*instance.getNds())); };
-    callbacks.OnStop = [&](MelonDSAndroid::MelonInstance& instance)
+        callbacks.OnIdle = [&](MelonDSAndroid::EmulatorCore&)
+        {
+            if (session.Ds)
+                achievements.Idle(AchievementsMemory(*session.Ds->getNds()));
+        };
+    callbacks.OnStop = [&](MelonDSAndroid::EmulatorCore&)
     {
-        instance.setAchievementsProgressHandler(nullptr);
+        if (session.Ds)
+            session.Ds->setAchievementsProgressHandler(nullptr);
         OpenGL::ShaderCacheStats cacheStats;
         OpenGL::SaveShaderCache(cacheStats);
     };
@@ -1020,7 +1047,7 @@ int main(int argc, char** argv)
     auto touchAt = [&](int x, int y)
     {
         Frontend::Rect r = windows.BottomRect();
-        if (r.W <= 0 || !session.Emu)
+        if (r.W <= 0 || !session.Ds)
             return;
         // window points to drawable pixels, as the rect is in the latter
         SDL_Window* bottom = windows.BottomWindow();
@@ -1032,7 +1059,7 @@ int main(int argc, char** argv)
         if (!session.Touching && (tx < 0 || tx > 255 || ty < 0 || ty > 191))
             return;
         session.Touching = true;
-        session.Emu->touchScreen((u16)std::clamp(tx, 0, 255), (u16)std::clamp(ty, 0, 191));
+        session.Ds->touchScreen((u16)std::clamp(tx, 0, 255), (u16)std::clamp(ty, 0, 191));
     };
 
     // Menus draw over the game only when a screen, toast, keyboard or RA popup is up.
@@ -1083,7 +1110,7 @@ int main(int argc, char** argv)
     windows.BottomOverlay = [&](Frontend::Presenter& p, const Frontend::Rect& r, int w, int h)
     {
         Frontend::Input::Cursor cursor = input.GetCursor();
-        if (!session.Emu || ui.IsOpen() || !cursor.Visible)
+        if (!session.Ds || ui.IsOpen() || !cursor.Visible)
             return;
         float px = r.X + (cursor.X + 0.5f) / 256 * r.W, py = r.Y + (cursor.Y + 0.5f) / 192 * r.H;
         p.DrawCursor(px, py, std::max(6.f, r.W / 256 * 6), cursor.Pressed, w, h);
@@ -1175,8 +1202,8 @@ int main(int argc, char** argv)
         Frontend::RendererConfig config = ReadRendererConfig(settings);
         presenter.SetRendererConfig(config);
         sendPresentation();
-        if (session.Emu)
-            emuThread.Post([&, config](MelonDSAndroid::MelonInstance& instance)
+        if (session.Ds)
+            session.PostDs([&, config](MelonDSAndroid::MelonInstance& instance)
             {
                 bool ditherChanged = config.Deband != opts.Render.Deband;
                 opts.Render = config;
@@ -1338,7 +1365,7 @@ int main(int argc, char** argv)
     // the game goes on after a pause of any length
     auto resumeGame = [&]
     {
-        emuThread.Post(SyncClock);
+        session.PostDs(SyncClock);
         emuThread.Resume();
     };
 
@@ -1366,10 +1393,11 @@ int main(int argc, char** argv)
         case SDLK_r:
             if ((mod & KMOD_CTRL) && session.Emu)
             {
-                emuThread.Post([&](MelonDSAndroid::MelonInstance& instance)
+                emuThread.Post([&, ds = session.Ds](MelonDSAndroid::EmulatorCore& instance)
                 {
                     instance.reset();
-                    SetDateTime(opts, *instance.getNds());
+                    if (ds)
+                        SetDateTime(opts, *ds->getNds());
                     printf("reset\n");
                 });
             }
@@ -1380,25 +1408,24 @@ int main(int argc, char** argv)
         {
             RendererType requested = key == SDLK_F5 ? RendererType::Software : key == SDLK_F6 ? RendererType::OpenGL : RendererType::Compute;
             settings.Set("video_renderer", picojson::value(std::string(RendererSettingValue(requested))));
-            if (session.Emu)
-                emuThread.Post([&, requested](MelonDSAndroid::MelonInstance& instance)
-                {
-                    session.Renderer = requested;
-                    session.UpdateConfiguration(instance);
-                });
+            session.PostDs([&, requested](MelonDSAndroid::MelonInstance& instance)
+            {
+                session.Renderer = requested;
+                session.UpdateConfiguration(instance);
+            });
             break;
         }
         case SDLK_F3:
         case SDLK_F4:
         {
             int step = key == SDLK_F3 ? -1 : 1;
-            if (!session.Emu)
+            if (!session.Ds)
             {
                 int value = std::clamp(settings.GetInt("video_internal_resolution", 4) + step, 1, 16);
                 settings.Set("video_internal_resolution", picojson::value(std::to_string(value)));
                 break;
             }
-            emuThread.Post([&, step](MelonDSAndroid::MelonInstance& instance)
+            session.PostDs([&, step](MelonDSAndroid::MelonInstance& instance)
             {
                 session.Scale = std::clamp(session.Scale + step, 1, 16);
                 session.UpdateConfiguration(instance);
@@ -1450,6 +1477,15 @@ int main(int argc, char** argv)
         {
             ui.Toast("Save states are not supported while running the firmware");
             return;
+        }
+        if (host.IsGba())
+        {
+            if (!ui.IsOpen() && action == Action::Rewind)
+                ui.Toast("Rewind doesn't work in GBA games yet");
+            // what a second screen, a lid or a microphone is needed for
+            if (action == Action::Rewind || action == Action::SwapScreens || action == Action::DetachScreens
+                || action == Action::ToggleLid || action == Action::ToggleMicrophone)
+                return;
         }
         switch (action)
         {
@@ -1544,8 +1580,8 @@ int main(int argc, char** argv)
                 session.Camera.OnZoomPress();
             break;
         case Action::ToggleLid:
-            if (session.Emu && !ui.IsOpen())
-                emuThread.Post([&](MelonDSAndroid::MelonInstance& instance)
+            if (!ui.IsOpen())
+                session.PostDs([&](MelonDSAndroid::MelonInstance& instance)
                 {
                     // from the console's own state, which a reset or a state load changes
                     constexpr u32 LID_KEY = 16 + 7;
@@ -1752,8 +1788,8 @@ int main(int argc, char** argv)
             if (ev.button.button == SDL_BUTTON_LEFT && session.Touching)
             {
                 session.Touching = false;
-                if (session.Emu)
-                    session.Emu->releaseScreen();
+                if (session.Ds)
+                    session.Ds->releaseScreen();
             }
             if (ev.button.button == SDL_BUTTON_LEFT && session.CameraDragging)
             {
@@ -1821,17 +1857,17 @@ int main(int argc, char** argv)
         // combos held long enough, the touch cursor's move; then the DS buttons for the next frame (none under a menu)
         input.Tick();
         session.KeyMask = session.Emu && !ui.IsOpen() ? input.GameMask() : 0;
-        if (session.Emu && !ui.IsOpen())
+        if (session.Ds && !ui.IsOpen())
         {
             // for the Lua scripts
             std::array<float, 4> sticks = input.RawSticks();
-            session.Emu->updateLuaSticks(sticks[0], sticks[1], sticks[2], sticks[3]);
+            session.Ds->updateLuaSticks(sticks[0], sticks[1], sticks[2], sticks[3]);
         }
-        if (auto sample = motion.Update(session.Emu && session.HasMotionPak && !ui.IsOpen() && !emuThread.IsPaused()))
+        if (auto sample = motion.Update(session.Ds && session.HasMotionPak && !ui.IsOpen() && !emuThread.IsPaused()))
         {
             const auto& [ax, ay, az] = sample->Acceleration;
             const auto& [rx, ry, rz] = sample->Rotation;
-            session.Emu->updateMotionData(ax, ay, az, rx, ry, rz);
+            session.Ds->updateMotionData(ax, ay, az, rx, ry, rz);
         }
         // Camera sticks and D-pad input, not while a menu is up.
         if (session.Emu && !ui.IsOpen() && session.Camera.IsEnabled())
@@ -1858,18 +1894,18 @@ int main(int argc, char** argv)
         {
             // the touch cursor taps where it is, as long as the tap is held
             Frontend::Input::Cursor cursor = input.GetCursor();
-            if (session.Emu && !ui.IsOpen() && cursor.Pressed)
+            if (session.Ds && !ui.IsOpen() && cursor.Pressed)
             {
                 if (!session.PadTouching)
                     printf("touch cursor: tap at DS %d,%d\n", (int)cursor.X, (int)cursor.Y);
-                session.Emu->touchScreen((u16)cursor.X, (u16)cursor.Y);
+                session.Ds->touchScreen((u16)cursor.X, (u16)cursor.Y);
                 session.PadTouching = true;
             }
             else if (session.PadTouching)
             {
                 session.PadTouching = false;
-                if (session.Emu && !session.Touching)
-                    session.Emu->releaseScreen();
+                if (session.Ds && !session.Touching)
+                    session.Ds->releaseScreen();
             }
             if (cursor.Visible != lastCursor.Visible || cursor.Pressed != lastCursor.Pressed
                 || (cursor.Visible && (cursor.X != lastCursor.X || cursor.Y != lastCursor.Y)))
@@ -2034,9 +2070,10 @@ int main(int argc, char** argv)
                 sum += ms;
             if (session.Emu)
             {
+                std::string renderer = session.Ds ? std::string(RendererName(titleStats.Renderer)) + " " + std::to_string(titleStats.Scale) + "x"
+                                                  : Frontend::GBA_CORE_NAME;
                 char title[256];
-                snprintf(title, sizeof(title), " - %s %dx - %.1f fps - %.2f ms%s", RendererName(titleStats.Renderer),
-                    titleStats.Scale, work.size() / secs, work.empty() ? 0.0 : sum / work.size(), session.Paused || menuOverGame ? " (paused)" : "");
+                snprintf(title, sizeof(title), " - %s - %.1f fps - %.2f ms%s", renderer.c_str(), work.size() / secs, work.empty() ? 0.0 : sum / work.size(), session.Paused || menuOverGame ? " (paused)" : "");
                 windows.UpdateTitles(title);
             }
             if (opts.AudioLog)
@@ -2059,14 +2096,14 @@ int main(int argc, char** argv)
         if (step == Step::Mute || step == Step::Hold)
             audio.SetRunning(false);
         if (step == Step::Mute && session.Emu)
-            emuThread.Post([](MelonDSAndroid::MelonInstance& instance) { instance.hurrySaves(); });
+            emuThread.Post([](MelonDSAndroid::EmulatorCore& instance) { instance.hurrySaves(); });
         if (step == Step::Hold && !session.Emu)
             isGameHeld = true;
         else if (step == Step::Hold)
         {
             emuThread.Pause();
             // after the frame that runs now, whose save writes are held back too
-            emuThread.Post([&](MelonDSAndroid::MelonInstance& instance)
+            emuThread.Post([&](MelonDSAndroid::EmulatorCore& instance)
             {
                 instance.setSavesHeld(true);
                 isGameHeld = true;
@@ -2074,7 +2111,7 @@ int main(int argc, char** argv)
         }
         else if ((step == Step::Release || step == Step::Resume) && session.Emu)
         {
-            emuThread.Post([](MelonDSAndroid::MelonInstance& instance) { instance.setSavesHeld(false); });
+            emuThread.Post([](MelonDSAndroid::EmulatorCore& instance) { instance.setSavesHeld(false); });
             if (step == Step::Resume)
             {
                 resumeGame();
@@ -2170,7 +2207,7 @@ int main(int argc, char** argv)
                 if (session.Touching || session.PadTouching)
                 {
                     session.Touching = session.PadTouching = false;
-                    session.Emu->releaseScreen();
+                    session.Ds->releaseScreen();
                 }
                 emuThread.Pause();
                 audio.SetRunning(false);
@@ -2190,7 +2227,7 @@ int main(int argc, char** argv)
         // no game or a paused one, and the sound faded out: the audio device pauses
         audio.PauseWhenSilent();
         // a pause, a menu and the sleep have paused the emulator thread by here
-        mic.Update(session.Emu && !emuThread.IsParked(), nowMs());
+        mic.Update(session.Ds && !emuThread.IsParked(), nowMs());
         if (mic.TakeFailure())
             ui.Toast("Can't open the microphone");
         steps.End("the app's own tasks");
@@ -2265,6 +2302,7 @@ int main(int argc, char** argv)
     input.StopRumble();
     emuThread.Stop();
     session.Emu = nullptr;
+    session.Ds = nullptr;
     session.CloseFirmware();
     achievements.EndSession();
     // the scripts' last storage, which the instance's stop put in the outbox

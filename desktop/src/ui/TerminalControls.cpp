@@ -224,7 +224,8 @@ RowResult FlatRow(App& app, const char* id, const FlatRowSpec& spec, bool isDefa
     row.Active = row.Focused || ImGui::IsItemActive();
     RowBackAt(app, row.Min, row.Max, row.Active);
     row.TitleColor = Faded(row.Active ? c.RowTitle : spec.Danger ? c.Danger : c.Ink, spec.Enabled);
-    row.DetailColor = Faded(row.Active ? c.RowDetail : c.Dim, spec.Enabled);
+    // (on the light theme's focus fill red doesn't show)
+    row.DetailColor = Faded(spec.HasWarning && !(row.Active && !c.Dark) ? c.Danger : row.Active ? c.RowDetail : c.Dim, spec.Enabled);
 
     float middle = pos.y + height / 2, left = pos.x + app.Px(BAR + 16), right = row.Max.x - (action > 0 ? action : app.Px(12));
     row.Leading = ImVec2(left, pos.y + app.Px(8));

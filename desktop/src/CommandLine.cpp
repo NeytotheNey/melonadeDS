@@ -23,7 +23,7 @@ void Usage()
 {
     printf(
         "melonadeDS for PC " MELONADE_VERSION_NAME "\n"
-        "usage: melonade-desktop [options] [game.nds|.dsi|.zip|.7z]\n"
+        "usage: melonade-desktop [options] [game.nds|.dsi|.gba|.zip|.7z]\n"
         "\n"
         "  Without a ROM the game library opens. With one the game boots (a zip or 7z unpacked first), and Esc or\n"
         "  a controller's Start or Guide opens the pause menu. The options below are for testing and scripted runs.\n"
@@ -82,8 +82,8 @@ void Usage()
         "                              key=ctrl+r: what it changes is saved as when typed), or a --set\n"
         "  --touch F[-L]:X,Y           touch at X,Y in the drawable pixels of the window that shows the bottom\n"
         "                              screen over frames F..L (6 frames without L); off the screen does nothing\n"
-        "  --state-dir DIR             the command line's game's savestate slots (.ml0-.ml8) in DIR instead of\n"
-        "                              next to the ROM (without it, a test run keeps them in its profile)\n"
+        "  --state-dir DIR             the command line's game's savestate slots (.ml0-.ml8, or .gba.ml0-.gba.ml8)\n"
+        "                              in DIR instead of next to the ROM (without it, a test run keeps them in its profile)\n"
         "  --list-sets                 list the switches --set knows\n"
         "  --widedrops                 log a WIDEDROPS line once a second (WideMelon's dropped polygons)\n"
         "\n"
