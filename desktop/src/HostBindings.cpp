@@ -7,7 +7,6 @@
 #include <vector>
 
 #include "GPU3D_Vulkan.h"
-#include "GbaCore.h"
 #include "MelonInstance.h"
 #ifdef VKRENDERER_ENABLED
 #include "VulkanShared.h"
@@ -499,8 +498,6 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             session.PostDs([&, toggles](MelonDSAndroid::MelonInstance& instance) { opts.Toggles = toggles; session.UpdateConfiguration(instance); });
         else
             opts.Toggles = toggles;
-        if (session.Gba)
-            session.Gba->setLuaDrawingsInScreenshots(toggles.LuaDrawingsInScreenshots);
     };
     host.ChangeSetting = [&, applyToggles, applyRendererConfig, applyFramePacing, audioConfig](const std::string& key,
         const picojson::value& value) -> bool
