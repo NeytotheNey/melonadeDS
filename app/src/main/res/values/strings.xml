@@ -48,6 +48,7 @@
     <string name="message_stop_emulation">Stop emulation and load new ROM?</string>
     <string name="error_load_gba_rom">Could not load GBA ROM</string>
     <string name="save_write_failed">The game\'s save can\'t be written, trying again</string>
+    <string name="save_finishing">The game is finishing its save</string>
     <string name="vulkan_failed">Vulkan failed, so this game uses OpenGL</string>
     <string name="vulkan_and_opengl_failed">Vulkan and OpenGL failed, so this game uses Software</string>
     <string name="action_search_roms">Search ROMs</string>

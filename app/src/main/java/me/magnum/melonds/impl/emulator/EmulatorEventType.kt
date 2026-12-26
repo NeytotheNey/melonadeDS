@@ -10,6 +10,9 @@ enum class EmulatorEventType(val event: Int) {
     /** Vulkan failed: whether it had been drawing (`i32`), then whether OpenGL took over and not software (`i32`). */
     EventVulkanFailed(103),
 
+    /** A load, a rewind, a reset or an exit waits for the game to finish its save; no data. */
+    EventSaveFinishing(104),
+
     /** RA achievement primed, with the achievement ID (`i64`). */
     EventRAAchievementPrimed(200),
 

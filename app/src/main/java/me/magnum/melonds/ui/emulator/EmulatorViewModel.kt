@@ -247,6 +247,10 @@ class EmulatorViewModel @Inject constructor(
                 uiLayoutProvider.setCurrentLayoutConfiguration(it)
             }
         }
+        // Not in the session's scope, which an exit cancels before it waits for the save
+        viewModelScope.launch {
+            emulatorManager.emulatorEvents.filter { it == EmulatorEvent.SaveFinishing }.collect { _toastEvent.tryEmit(ToastEvent.SaveFinishing) }
+        }
 
         val launchArgs = LaunchArgs.fromSavedStateHandle(savedStateHandle)
         // After an older session's onCleared(), which cleans the shared emulator: a game that gets a task of its own starts before the old screen is gone
@@ -804,6 +808,7 @@ class EmulatorViewModel @Inject constructor(
                         _toastEvent.tryEmit(if (it.fallback == VideoRenderer.OPENGL) ToastEvent.VulkanFailed else ToastEvent.VulkanAndOpenGlFailed)
                     }
                     EmulatorEvent.SaveWriteFailed -> _toastEvent.tryEmit(ToastEvent.SaveWriteFailed)
+                    EmulatorEvent.SaveFinishing -> { /* The toast is shown from init */ }
                     is EmulatorEvent.LuaScriptStopped -> luaSessionRequests.send(LuaUiEvent.ScriptStopped(it.scriptId, it.scriptName, it.error))
                     is EmulatorEvent.LuaSwapScreens -> luaSessionRequests.send(LuaUiEvent.Request(LuaUiSetting.SWAP_SCREENS, it.scriptId, it.swapped))
                     is EmulatorEvent.LuaShowControls -> luaSessionRequests.send(LuaUiEvent.Request(LuaUiSetting.SHOW_CONTROLS, it.scriptId, it.visible))
