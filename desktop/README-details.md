@@ -363,9 +363,9 @@ The RTC starts at that date and time (2000-2099) instead of now, so runs can be 
 
 ### `--metadata-base-url`, `--thumbnails-base-url` and `--dat-url`
 
-Syntax: `--metadata-base-url URL`, `--thumbnails-base-url URL`, `--dat-url URL`
+Syntax: `--metadata-base-url URL`, `--thumbnails-base-url URL`, `--dat-url URL`, `--gba-thumbnails-base-url URL`, `--gba-dat-url URL`
 
-The sync's hosts for this run (a local test server): `URL/dorequest.php`, `URL/API/API_GetGame.php` and `URL/Images/...` in place of retroachievements.org and media.retroachievements.org; `URL/Named_Boxarts/<name>.png` and `URL/Named_Titles/<name>.png` for the libretro thumbnails; the DAT's address.
+The sync's hosts for this run (a local test server): `URL/dorequest.php`, `URL/API/API_GetGame.php` and `URL/Images/...` in place of retroachievements.org and media.retroachievements.org; `URL/Named_Boxarts/<name>.png` and `URL/Named_Titles/<name>.png` for the DS games' libretro thumbnails; their DAT's address. The two `--gba-` flags are the same for GBA games, which otherwise use the real hosts.
 
 ### `--frames`
 
@@ -459,7 +459,7 @@ library or the command line. The command line beats them: `--rom-config` for the
 `--open library/settings` opens the first game's, `--open library/settings/mods` its Mods tab with the focus on the script folder.
 PLAY only takes a press that began on this screen, as on the details.
 
-A GBA game's Mods tab has only the Lua scripts, and its Configuration only the display name (X goes back to the file name), Save backups and Reset to
+A GBA game's Mods tab has only the Lua scripts, and its Configuration only the display name (X goes back to RetroAchievements' title or the file name), Save backups and Reset to
 defaults. Its settings are kept by the MD5 of the whole ROM.
 
 ### Launch card
@@ -699,7 +699,7 @@ first, else the system's choice for each language); without a CJK font installed
 
 ### GBA games in the library
 
-A GBA game has the tag GBA in the list and a crest, as covers and details come for DS games only: the metadata sync leaves GBA games out.
+A GBA game has the tag GBA in the list. Its cover and details come as a DS game's do ([Metadata and art](#metadata-and-art)), from lists of its own.
 A DS and a GBA game with one name in one folder would use one `.sav`, so neither starts. The library says so before that, on both games
 ("Same save name as ..."): in the list, beside the shown game, in its details and in its settings (`src/SaveClash.cpp`).
 
@@ -763,7 +763,8 @@ into `roms`.
 
 ### Hash library
 
-**Hash library**: RetroAchievements' connect API `hashlibrary` for DS (18) and DSi (78), replaced at most once a day, needs no key.
+**Hash library**: RetroAchievements' connect API `hashlibrary` for DS (18) and DSi (78) when the library has a DS game, and for GBA (5) when it has a GBA game and there's a
+Web API key or the libretro thumbnails are on. Each is replaced at most once a day and needs no key.
 It says which game id each ROM's RetroAchievements hash is, and which hashes RetroAchievements doesn't know.
 
 ### RetroAchievements requests
@@ -781,21 +782,22 @@ image failures in a row (or a 429) stop the art for the run, so a blocked or bro
 ### libretro thumbnails
 
 **libretro thumbnails** (Settings > RetroAchievements, on by default), for games RetroAchievements has no box art or title screen for: the
-No-Intro DS DAT from libretro-database (downloaded the first sync, kept in the profile's `libretro` folder, again after Refresh
+No-Intro DAT of the game's system from libretro-database (downloaded the first sync with a DS or a GBA game, kept in the profile's `libretro` folder, again after Refresh
 metadata once it's two weeks old), each ROM's name by its CRC32, else by its game code (a trimmed ROM's CRC32 never matches the
 full-size dump) with its region's and the retail release preferred, then `Named_Boxarts/<name>.png` and `Named_Titles/<name>.png` with
 each of ``&*/:`<>?\|"`` in the name made `_`. They come from the libretro-thumbnails repository on GitHub
-(`raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Nintendo_DS/master`): `thumbnails.libretro.com` answered 404 for the DS
+(`raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Nintendo_DS/master`, `Nintendo_-_Game_Boy_Advance` for GBA games): `thumbnails.libretro.com` answered 404 for the DS
 folder on 2026-11-21. Many games have no title screen there, so a missing image doesn't count as a failure; it's remembered
 (`libretro_art`, until a refresh two weeks later) only once an image of the same run was saved, and ten missing in a row with none
 saved stop the run, so a blanket 404 can't mark the whole library. Three other failures in a row, or a 429, stop it as above.
+All of this counts for each system by itself, so one system's DAT or images failing leaves the other's games alone; only a 429 stops both.
 
 ### Art files
 
 Art goes in `<profile>\media\ra\<game id>\<box|title|icon>.png` and `<profile>\media\libretro\<name> ~<hash>\<box|title>.png`, and
 stays until Clear downloaded art. The libretro folder is the thumbnail's name made safe for Windows (control characters, leading spaces,
 trailing dots and spaces dropped, so `.` and `..` have none and are skipped; a reserved device name such as `CON` or `COM1.txt` gets a
-`_` in front; at most 120 bytes) with the name's hash after it, so no two names share one, and the final path is checked to be in
+`_` in front; at most 120 bytes) with the name's hash after it, so no two names share one; a GBA game's has `gba_` in front and another hash, so it never shares a DS game's, and the final path is checked to be in
 `media\libretro`. An image over 4096 pixels a side or 4 megapixels in all doesn't count as an image (its size is read before it's
 decoded). WebP, which RetroAchievements allows and stb_image can't read, is decoded with Windows' WIC when Windows has a WebP decoder
 (Windows 11, and 10 with the WebP Image Extensions); without one, a WebP is skipped without counting as a failure or clearing its path.
@@ -831,7 +833,7 @@ doing). Requests carry the User-Agent `melonadeDS-desktop/<version>` and nothing
 
 The achievements while playing (`src/achievements/`) run on rcheevos' `rc_client` (the app's vendored rcheevos, 12.3 by its `rc_version.h`), not on the
 app's `RetroAchievementsManager` and its `rc_runtime`, which stays empty on the desktop. `rc_client` loads a game's achievements,
-leaderboards and rich presence by its RetroAchievements hash (the library's, `rc_hash`'s DS method), runs them each frame and sends
+leaderboards and rich presence by its RetroAchievements hash (the library's: `rc_hash`'s DS method, or a GBA ROM's whole MD5), runs them each frame and sends
 the unlocks, scores and pings itself. It needs rcheevos' server API (`src/rapi`), which the app's `rcheevos` target leaves out: the
 desktop builds it as `rcheevos-rapi` (`desktop/CMakeLists.txt`). Settings > RetroAchievements has the login and the settings; the running
 game shows popups and indicators and the pause menu has the achievement list (all below). The events are also printed (`ra: ...` lines on stdout, a tracker's every change left out) and `rc_client`'s own log goes to the log at
@@ -870,13 +872,14 @@ pings leave out the rich presence (the `m=` field); hardcore always sends it.
 **The emulator thread** runs `rc_client_do_frame` after each frame and `rc_client_idle` every 200 ms while the game is paused
 (`EmulatorThread`'s `OnIdle`, a timed wait in its pause that changes nothing once it resumes); those are the only places `rc_client`
 reads the console (background reads are off): main RAM at `0x00xxxxxx` and the ARM9's DTCM at `0x01xxxxxx`, wrapped byte by byte as
-the app's `peekDsMemory` reads them, nothing else.
+the app's `peekDsMemory` reads them, nothing else. In a GBA game it reads the app's GBA map (`peekGbaMemory`) through
+`GbaCore::refreshMemoryView`, which fetches the save memory's address again each time, as mGBA moves it.
 
 ### Savestates
 
 **Savestates** keep `rc_client`'s progress in the app's `RCHV` section, same format (`RetroAchievementsManager::SetProgressHandler`):
 a state from the app mostly carries over, a state without the section or with progress that doesn't fit resets it, and a reset
-(Ctrl+R) resets it too.
+(Ctrl+R) resets it too. A GBA state has the same section in its own file format (`GbaStateFile`), with the same rules.
 
 ### Hardcore rules
 

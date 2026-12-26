@@ -67,16 +67,36 @@ std::string JsonText(const picojson::object& o, const char* key, bool& malformed
 
 }
 
-// RetroAchievements' hash library for DS and DSi: replaced when it's over a day old (or [force]), kept as it is when the call fails
+void MetadataSync::LoadHashLibrary(RomSystem system)
+{
+    std::map<std::string, int64_t>& hashes = ListsOf(system).HashLib;
+    hashes.clear();
+    for (const HashConsole& console : kHashConsoles)
+    {
+        if (console.System == system)
+            Db->LoadHashLibrary(console.Id, hashes);
+    }
+}
+
+// RetroAchievements' hash library for the consoles whose games are there: replaced when over a day old (or [force]), kept when the call fails
 bool MetadataSync::UpdateHashLibrary(bool force)
 {
     std::shared_ptr<const std::vector<LibraryEntry>> entries = Lib->Entries();
-    bool anyHash = std::any_of(entries->begin(), entries->end(), [](const LibraryEntry& e) { return e.IsDsGame() && !e.RaHash.empty(); });
-    if (!anyHash)
+    std::array<bool, 2> hasGames {};
+    for (const LibraryEntry& e : *entries)
+        hasGames[(size_t)e.System] |= e.State == LibraryEntry::kRead && !e.RaHash.empty();
+    {
+        // (the DS lists are fetched with both sources of covers off too)
+        std::lock_guard guard(Lock);
+        hasGames[(size_t)RomSystem::Gba] &= !Key.empty() || LibretroOn;
+    }
+    if (!hasGames[0] && !hasGames[1])
         return false;
     int64_t now = NowMs();
-    for (int console : {kConsoleDs, kConsoleDsi})
+    for (const auto& [console, system] : kHashConsoles)
     {
+        if (!hasGames[(size_t)system])
+            continue;
         std::string key = "hash_library_" + std::to_string(console);
         std::string last = Db->GetState(key);
         if (!force && !last.empty() && now - _atoi64(last.c_str()) < kDayMs)
@@ -122,9 +142,7 @@ bool MetadataSync::UpdateHashLibrary(bool force)
         printf("metadata: hash library for console %d: %zu hashes\n", console, hashes.size());
         fflush(stdout);
         std::lock_guard guard(Data);
-        HashLib.clear();
-        Db->LoadHashLibrary(HashLib);
-        HasHashLib = !HashLib.empty();
+        LoadHashLibrary(system);
     }
     return true;
 }
@@ -246,8 +264,9 @@ MetadataSync::Outcome MetadataSync::RetroAchievementsPhase()
         std::set<int64_t> ids;
         for (const LibraryEntry& e : *entries)
         {
-            auto id = !e.IsDsGame() || e.RaHash.empty() ? HashLib.end() : HashLib.find(Lower(e.RaHash));
-            if (id != HashLib.end() && ids.insert(id->second).second)
+            const std::map<std::string, int64_t>& hashes = ListsOf(e.System).HashLib;
+            auto id = e.State != LibraryEntry::kRead || e.RaHash.empty() ? hashes.end() : hashes.find(Lower(e.RaHash));
+            if (id != hashes.end() && ids.insert(id->second).second)
                 gameIds.push_back(id->second);
         }
     }

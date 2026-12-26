@@ -10,6 +10,7 @@
 #include <vector>
 #include "types.h"
 #include "RewindManager.h"
+#include "retroachievements/ProgressHandler.h"
 #include "retroachievements/RAAchievement.h"
 #include "retroachievements/RALeaderboard.h"
 
@@ -91,6 +92,8 @@ public:
     virtual void unloadRetroAchievementsData() = 0;
     virtual std::string getRichPresenceStatus() = 0;
     virtual std::vector<RetroAchievements::RARuntimeAchievement> getRuntimeAchievements() = 0;
+    // Achievement progress source for savestates, null for the manager's own; emulator thread or before start.
+    virtual void setAchievementsProgressHandler(RetroAchievements::ProgressHandler* handler) = 0;
 
     // Any thread; the engine says which of its calls each thread may make
     /** The engine that runs the game's Lua scripts, alive as long as the core. */

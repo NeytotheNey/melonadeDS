@@ -10,11 +10,14 @@
 #include <vector>
 
 #include "MetadataSync.h"
+#include "RomFile.h"
 
 namespace Frontend
 {
 
-constexpr int kConsoleDs = 18, kConsoleDsi = 78;
+// RetroAchievements' consoles, each with the system whose games it lists
+struct HashConsole { int Id; RomSystem System; };
+constexpr HashConsole kHashConsoles[] = {{18, RomSystem::Ds}, {78, RomSystem::Ds}, {5, RomSystem::Gba}};
 constexpr int64_t kDayMs = 24ll * 60 * 60 * 1000;
 // the app's MIN_AGE_TO_REFETCH: a manual refresh fetches again what's older than this
 constexpr int64_t kRefreshAgeMs = 14 * kDayMs;

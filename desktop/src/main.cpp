@@ -40,6 +40,7 @@
 
 // the app's shared native code (app/src/main/cpp/SharedNative.cmake)
 #include "FrontendContext.h"
+#include "GbaCore.h"
 #include "MelonInstance.h"
 #include "gamestate/GameState.h"
 #include "MonotonicClock.h"
@@ -557,6 +558,10 @@ int main(int argc, char** argv)
             config.ThumbnailsBase = base(opts.ThumbnailsBaseUrl);
         if (!opts.DatUrl.empty())
             config.DatUrl = opts.DatUrl;
+        if (!opts.GbaThumbnailsBaseUrl.empty())
+            config.GbaThumbnailsBase = base(opts.GbaThumbnailsBaseUrl);
+        if (!opts.GbaDatUrl.empty())
+            config.GbaDatUrl = opts.GbaDatUrl;
         // a generic User-Agent: the app and its version, nothing about the user
         config.UserAgent = "melonadeDS-desktop/" MELONADE_VERSION_NAME;
         // the key: the command line's for the run, else the one saved (settings.json's desktop_ra_web_api_key: DPAPI, or the keyring on Linux)
@@ -782,7 +787,7 @@ int main(int argc, char** argv)
         else
             fprintf(stderr, "screenshot %s failed\n", path.c_str());
     };
-    // emulator thread: what the run's options and the achievements ask of a DS game before its first frame
+    // emulator thread: what the run's options ask of a DS game before its first frame
     auto setUpDs = [&](MelonDSAndroid::MelonInstance& instance)
     {
         SetDateTime(opts, *instance.getNds());
@@ -800,14 +805,14 @@ int main(int argc, char** argv)
         instance.setFrontendLightTextures(opts.LightTextures);
         instance.setFrontendUiTextures(opts.UiTextures);
         instance.setFrontendFocusTextures(opts.FocusTextures);
-        // the savestates' achievement progress is rc_client's (before a --state loads, so its progress goes there)
-        if (achievements.IsEnabled())
-            instance.setAchievementsProgressHandler(&achievements);
     };
     callbacks.OnStart = [&](MelonDSAndroid::EmulatorCore& instance)
     {
         if (session.Ds)
             setUpDs(*session.Ds);
+        // the savestates' achievement progress is rc_client's (a --state loads before the set has come, so its progress is dropped)
+        if (achievements.IsEnabled())
+            instance.setAchievementsProgressHandler(&achievements);
         if (session.CommandLineGame && !opts.StatePath.empty() && session.BootHardcore)
             fprintf(stderr, "ra: --state ignored in hardcore mode\n");
         else if (session.CommandLineGame && !opts.StatePath.empty() && !session.LoadState(instance, opts.StatePath))
@@ -1001,6 +1006,13 @@ int main(int argc, char** argv)
             }
         }
     };
+    // emulator thread: the game's memory as the achievements read it, fetched each time as mGBA moves the save memory
+    auto achievementsMemory = [&]() -> Frontend::ConsoleMemoryView
+    {
+        if (session.Ds)
+            return AchievementsMemory(*session.Ds->getNds());
+        return session.Gba->refreshMemoryView();
+    };
     callbacks.AfterFrame = [&](MelonDSAndroid::EmulatorCore& instance, u32 frame, u32 lines, double workMs)
     {
         session.Stats.Add(workMs);
@@ -1019,20 +1031,14 @@ int main(int argc, char** argv)
             while (instance.readAudioOutput(audioBuf.data(), (int)audioBuf.size() / 2) > 0) {}
 
         // the achievements' frame, on the memory this frame left
-        if (session.Ds)
-            achievements.DoFrame(AchievementsMemory(*session.Ds->getNds()), frame);
+        achievements.DoFrame(achievementsMemory(), frame);
     };
     // rc_client's timers (an unlock's retry, the pings) while the game is paused; without RetroAchievements the parked thread just waits
     if (achievements.IsEnabled())
-        callbacks.OnIdle = [&](MelonDSAndroid::EmulatorCore&)
-        {
-            if (session.Ds)
-                achievements.Idle(AchievementsMemory(*session.Ds->getNds()));
-        };
-    callbacks.OnStop = [&](MelonDSAndroid::EmulatorCore&)
+        callbacks.OnIdle = [&](MelonDSAndroid::EmulatorCore&) { achievements.Idle(achievementsMemory()); };
+    callbacks.OnStop = [&](MelonDSAndroid::EmulatorCore& instance)
     {
-        if (session.Ds)
-            session.Ds->setAchievementsProgressHandler(nullptr);
+        instance.setAchievementsProgressHandler(nullptr);
         OpenGL::ShaderCacheStats cacheStats;
         OpenGL::SaveShaderCache(cacheStats);
     };
