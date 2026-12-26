@@ -88,6 +88,7 @@ public:
     void Close();
     bool IsEnabled() const { return Client_ != nullptr; }
 
+    // nothing while logged in or logging in (the settings offer Log out then)
     void LoginWithPassword(const std::string& userName, const std::string& password);
     void Logout();
     User GetUser() const;
@@ -110,10 +111,10 @@ public:
     bool HasPendingUnlocks() const { return PendingUnlocks.load(); }
 
     // Emulator thread: runs after frame [frame] or while parked, with the console memory view.
-    void DoFrame(const NdsMemoryView& memory, uint32_t frame);
-    void Idle(const NdsMemoryView& memory);
+    void DoFrame(const ConsoleMemoryView& memory, uint32_t frame);
+    void Idle(const ConsoleMemoryView& memory);
 
-    // ProgressHandler, for MelonInstance::setAchievementsProgressHandler: the RCHV section is rc_client's progress; emulator thread
+    // ProgressHandler, for EmulatorCore::setAchievementsProgressHandler: a state's RCHV section is rc_client's progress; emulator thread
     size_t ProgressSize() override;
     bool SerializeProgress(uint8_t* buffer, size_t size) override;
     bool DeserializeProgress(const uint8_t* buffer, size_t size) override;
@@ -154,7 +155,7 @@ private:
     void DropHardcoreIfSignedOut();
     void Push(AchievementEvent event);
     // [memory] and this thread as the one rc_client may read through, around a call into it
-    void BeginMemoryAccess(const NdsMemoryView& memory);
+    void BeginMemoryAccess(const ConsoleMemoryView& memory);
     void EndMemoryAccess();
 
     rc_client_t* Client_ = nullptr;
@@ -194,7 +195,7 @@ private:
 
     // The thread rc_client may read memory on, and its view, which only that thread touches.
     std::atomic<std::thread::id> MemoryThread;
-    NdsMemoryView Memory;
+    ConsoleMemoryView Memory;
 
     // the events for the UI thread, guarded by EventLock; capped, so a UI that doesn't drain can't grow it for ever
     std::mutex EventLock;

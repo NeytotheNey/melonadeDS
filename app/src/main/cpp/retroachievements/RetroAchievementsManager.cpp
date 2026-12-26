@@ -86,6 +86,8 @@ void RetroAchievementsManager::UnloadEverything()
 bool RetroAchievementsManager::IsSetLoaded()
 {
     std::unique_lock lock(runtimeLock);
+    if (progressHandler)
+        return progressHandler->ProgressSize() > 0;
     return !loadedAchievements.empty() || !loadedLeaderboards.empty() || isRichPresenceEnabled;
 }
 
@@ -246,6 +248,11 @@ size_t RetroAchievementsManager::GetProgressSize()
 size_t RetroAchievementsManager::SerializeProgress(u8* buffer, size_t size)
 {
     std::unique_lock lock(runtimeLock);
+    if (progressHandler)
+    {
+        size_t handlerSize = progressHandler->ProgressSize();
+        return handlerSize > 0 && handlerSize <= size && progressHandler->SerializeProgress(buffer, handlerSize) ? handlerSize : 0;
+    }
     // Sized under the same lock: rcheevos' writers trust the sizes this call caches and can write past a smaller buffer
     uint32_t progressSize = rc_runtime_progress_size(&rcheevosRuntime, nullptr);
     if (progressSize == 0 || progressSize > size)
@@ -259,7 +266,15 @@ bool RetroAchievementsManager::LoadProgress(const u8* data, size_t size)
 {
     std::unique_lock lock(runtimeLock);
     // rcheevos' reader trusts the chunk lengths, so a crafted file could make it loop or read far past the bytes
-    if (!isProgressWellFormed(data, size))
+    bool isWellFormed = isProgressWellFormed(data, size);
+    if (progressHandler)
+    {
+        if (isWellFormed && progressHandler->DeserializeProgress(data, size))
+            return true;
+        progressHandler->ResetProgress();
+        return false;
+    }
+    if (!isWellFormed)
     {
         rc_runtime_reset(&rcheevosRuntime);
         return false;

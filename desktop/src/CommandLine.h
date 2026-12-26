@@ -163,7 +163,7 @@ struct Options
     std::vector<std::pair<std::string, std::string>> RomConfigOverrides;
     // the metadata sync (MetadataSync.h): --no-sync, --sync-now, the test servers, and a Web API key for the run only
     bool NoSync = false, SyncNow = false;
-    std::string MetadataBaseUrl, ThumbnailsBaseUrl, DatUrl, RaWebApiKey;
+    std::string MetadataBaseUrl, ThumbnailsBaseUrl, DatUrl, GbaThumbnailsBaseUrl, GbaDatUrl, RaWebApiKey;
     int SyncBackoffMs = 0;     // --sync-backoff S: the first wait after a sync stopped early (tests; a minute otherwise)
     // RetroAchievements options for this run only: --no-ra, --ra-hardcore, --ra-host, --ra-user and --ra-token.
     bool NoRa = false;

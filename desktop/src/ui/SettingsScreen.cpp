@@ -839,12 +839,12 @@ private:
             std::shared_ptr<const std::vector<Frontend::LibraryEntry>> entries = host.Library->Entries();
             for (const Frontend::LibraryEntry& e : *entries)
             {
-                if (!e.IsDsGame())
+                if (e.State != Frontend::LibraryEntry::kRead)
                     continue;
                 games++;
                 withArt += e.ArtFile.empty() ? 0 : 1;
             }
-            std::string line = "Art: " + std::to_string(withArt) + " of " + std::to_string(games) + (games == 1 ? " DS game" : " DS games");
+            std::string line = "Art: " + std::to_string(withArt) + " of " + std::to_string(games) + (games == 1 ? " game" : " games");
             if (st.LastSync > 0)
             {
                 time_t t = (time_t)(st.LastSync / 1000);

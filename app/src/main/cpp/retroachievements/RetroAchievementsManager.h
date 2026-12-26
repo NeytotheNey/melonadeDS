@@ -32,7 +32,7 @@ public:
     bool LoadAchievements(std::list<RAAchievement> achievements);
     bool LoadLeaderboards(std::list<RALeaderboard> leaderboards);
     void UnloadEverything();
-    /** Whether achievements, leaderboards or a rich presence script are loaded. */
+    /** Whether achievements, leaderboards or a rich presence script are loaded, or the progress handler has a game. */
     bool IsSetLoaded();
     void SetupRichPresence(std::string richPresenceScript);
     std::string GetRichPresenceStatus();
@@ -42,13 +42,13 @@ public:
     bool DoSavestate(melonDS::Savestate* savestate);
     /** The bytes SerializeProgress() writes for the loaded set now, 0 if the runtime cannot be serialized. */
     size_t GetProgressSize();
-    /** Writes the progress into [buffer]; returns its length, or 0 if it does not fit [size] or cannot be serialized. */
+    /** Writes the progress into [buffer]; returns its length, or 0 if it does not fit [size], cannot be serialized or the handler has none. */
     size_t SerializeProgress(melonDS::u8* buffer, size_t size);
-    /** Loads progress SerializeProgress() wrote; empty or refused bytes reset the runtime and give false. */
+    /** Loads progress SerializeProgress() wrote; empty or refused bytes reset the runtime (or the handler's progress) and give false. */
     bool LoadProgress(const melonDS::u8* data, size_t size);
     void Reset();
     void FrameUpdate();
-    /** [handler] (null for none) owns the RCHV section; it must outlive the manager or be cleared first; emulator thread. */
+    /** [handler] (null for none) owns the progress in states; it must outlive the manager or be cleared first; emulator thread. */
     void SetProgressHandler(ProgressHandler* handler);
 
     static void CheevosEventHandler(const rc_runtime_event_t* runtime_event);
