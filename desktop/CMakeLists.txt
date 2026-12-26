@@ -925,7 +925,7 @@ target_sources(melonade-desktop-tests PRIVATE
     "${APP_CPP}/RomIconBuilder.cpp")
 target_link_libraries(melonade-desktop-tests PRIVATE miniz lzma7z rhash-rom sqlite3)
 if (WIN32)
-    target_sources(melonade-desktop-tests PRIVATE tests/WindowsPathTests.cpp)
+    target_sources(melonade-desktop-tests PRIVATE tests/WindowsPathTests.cpp tests/WindowsSleepWatchTests.cpp src/SleepWatch.cpp)
     target_link_libraries(melonade-desktop-tests PRIVATE ole32 uuid shell32 windowscodecs winhttp)
 else()
     target_sources(melonade-desktop-tests PRIVATE

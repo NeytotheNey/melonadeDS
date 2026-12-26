@@ -1,6 +1,11 @@
 #include "SleepWatch.h"
 
-#ifndef _WIN32
+#include <chrono>
+#include <cstdio>
+
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <fcntl.h>
 #include <glob.h>
 #include <poll.h>
@@ -10,9 +15,7 @@
 
 #include <algorithm>
 #include <cerrno>
-#include <chrono>
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -24,6 +27,40 @@
 namespace Frontend
 {
 
+namespace
+{
+
+#ifdef _WIN32
+// Windows waits about 2 s for the answer, and SleepHold holds a save back at 1.9 s
+constexpr auto MAX_HOLD = std::chrono::milliseconds(1950);
+#else
+// logind itself stops waiting after 5 s by default
+constexpr auto MAX_HOLD = std::chrono::milliseconds(2000);
+#endif
+constexpr auto READY_POLL = std::chrono::milliseconds(5);
+
+// the sleep waits as long as this doesn't return
+void HoldUntilReady(const SleepWatch::Hooks& hooks, const std::atomic_bool& stopRequested)
+{
+    auto start = std::chrono::steady_clock::now();
+    auto held = [&] { return std::chrono::steady_clock::now() - start; };
+    bool isReady = false;
+    while (!stopRequested && !(isReady = hooks.IsReady()) && held() < MAX_HOLD)
+        std::this_thread::sleep_for(READY_POLL);
+    printf("sleep: the computer may sleep after %d ms%s\n", (int)std::chrono::duration_cast<std::chrono::milliseconds>(held()).count(),
+        isReady ? "" : ", without waiting longer for the game");
+    fflush(stdout);
+}
+
+void CallOnWake(const SleepWatch::Hooks& hooks)
+{
+    printf("sleep: the computer is awake\n");
+    fflush(stdout);
+    hooks.OnWake();
+}
+
+}
+
 SleepWatch::~SleepWatch()
 {
     Stop();
@@ -31,9 +68,117 @@ SleepWatch::~SleepWatch()
 
 #ifdef _WIN32
 
-void SleepWatch::Start(Hooks hooks) {}
-void SleepWatch::Stop() {}
-void SleepWatch::Run() {}
+namespace
+{
+
+// this long after a suspend message without one for the wake, the computer is awake: a sleeping one runs no timer
+constexpr UINT NO_WAKE_MESSAGE_MS = 30000;
+
+// what the window's messages do, on the watch's thread
+struct PowerSession
+{
+    const SleepWatch::Hooks& Hooks;
+    const std::atomic_bool& StopRequested;
+    bool IsAsleep = false;
+
+    void OnSuspend(HWND window)
+    {
+        // the broadcast and the registration each bring one
+        if (IsAsleep)
+            return;
+        IsAsleep = true;
+        Hooks.OnSleep();
+        HoldUntilReady(Hooks, StopRequested);
+        // without the timer only the message ends the sleep
+        (void)SetTimer(window, 1, NO_WAKE_MESSAGE_MS, nullptr);
+    }
+    void OnResume(HWND window)
+    {
+        if (!IsAsleep)
+            return;
+        IsAsleep = false;
+        KillTimer(window, 1);
+        CallOnWake(Hooks);
+    }
+};
+
+LRESULT CALLBACK OnWindowMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    auto* session = reinterpret_cast<PowerSession*>(GetWindowLongPtrW(window, GWLP_USERDATA));
+    if (message == WM_CLOSE)
+        return 0; // taskkill closes every window of a program, and this one goes with the watch
+    if (!session || (message != WM_POWERBROADCAST && message != WM_TIMER))
+        return DefWindowProcW(window, message, wParam, lParam);
+    if (message == WM_POWERBROADCAST && wParam == PBT_APMSUSPEND)
+        session->OnSuspend(window);
+    else if (message == WM_TIMER || wParam == PBT_APMRESUMEAUTOMATIC || wParam == PBT_APMRESUMESUSPEND)
+        session->OnResume(window);
+    return TRUE;
+}
+
+}
+
+void SleepWatch::Start(Hooks hooks)
+{
+    if (Handle.joinable())
+        return;
+    StopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (!StopEvent)
+    {
+        fprintf(stderr, "sleep: not watched (error %lu)\n", GetLastError());
+        return;
+    }
+    Hook = std::move(hooks);
+    StopRequested = false;
+    Handle = std::thread([this] { Run(); });
+}
+
+void SleepWatch::Stop()
+{
+    if (!Handle.joinable())
+        return;
+    StopRequested = true;
+    SetEvent(StopEvent);
+    Handle.join();
+    CloseHandle(StopEvent);
+    StopEvent = nullptr;
+}
+
+void SleepWatch::Run()
+{
+    PowerSession session {Hook, StopRequested};
+    WNDCLASSEXW windowClass {};
+    windowClass.cbSize = sizeof(windowClass);
+    windowClass.lpfnWndProc = OnWindowMessage;
+    windowClass.hInstance = GetModuleHandleW(nullptr);
+    windowClass.lpszClassName = WINDOW_CLASS;
+    // a window of its own, as the hold would block the UI thread, which saves meanwhile; not a message-only one, which gets no broadcasts
+    HWND window = RegisterClassExW(&windowClass)
+        ? CreateWindowExW(WS_EX_TOOLWINDOW, WINDOW_CLASS, L"", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, windowClass.hInstance, nullptr) : nullptr;
+    if (!window)
+    {
+        fprintf(stderr, "sleep: not watched (error %lu)\n", GetLastError());
+        UnregisterClassW(WINDOW_CLASS, windowClass.hInstance);
+        return;
+    }
+    SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&session));
+    // modern standby only tells programs that ask
+    HPOWERNOTIFY registration = RegisterSuspendResumeNotification(window, DEVICE_NOTIFY_WINDOW_HANDLE);
+    if (!registration)
+        fprintf(stderr, "sleep: modern standby isn't watched (error %lu)\n", GetLastError());
+    HANDLE stop = StopEvent;
+    while (MsgWaitForMultipleObjects(1, &stop, FALSE, INFINITE, QS_ALLINPUT) == WAIT_OBJECT_0 + 1)
+    {
+        MSG message;
+        while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
+            DispatchMessageW(&message);
+    }
+    if (registration)
+        UnregisterSuspendResumeNotification(registration);
+    DestroyWindow(window);
+    UnregisterClassW(WINDOW_CLASS, windowClass.hInstance);
+}
+
 int LongestCardBufferMs(const std::string& asoundDir) { return 0; }
 
 #else
@@ -44,9 +189,6 @@ namespace
 const char* const DESTINATION = "org.freedesktop.login1";
 const char* const OBJECT_PATH = "/org/freedesktop/login1";
 const char* const INTERFACE = "org.freedesktop.login1.Manager";
-// logind itself stops waiting after 5 s by default
-constexpr auto MAX_HOLD = std::chrono::milliseconds(2000);
-constexpr auto READY_POLL = std::chrono::milliseconds(5);
 // more than any sound card's buffer: a value past it isn't one
 constexpr int MAX_CARD_BUFFER_MS = 2000;
 
@@ -150,27 +292,16 @@ void SleepSession::OnLogind(bool isThere)
 void SleepSession::Sleep()
 {
     IsAsleep = true;
-    auto start = std::chrono::steady_clock::now();
-    auto held = [&] { return std::chrono::steady_clock::now() - start; };
     Hooks.OnSleep();
-    bool isReady = false;
-    while (LockFd >= 0 && !StopRequested && !(isReady = Hooks.IsReady()) && held() < MAX_HOLD)
-        std::this_thread::sleep_for(READY_POLL);
     if (LockFd >= 0)
-    {
-        Unlock();
-        printf("sleep: the computer may sleep after %d ms%s\n", (int)std::chrono::duration_cast<std::chrono::milliseconds>(held()).count(),
-            isReady ? "" : ", without waiting longer for the game");
-        fflush(stdout);
-    }
+        HoldUntilReady(Hooks, StopRequested);
+    Unlock();
 }
 
 void SleepSession::Wake()
 {
     IsAsleep = false;
-    printf("sleep: the computer is awake\n");
-    fflush(stdout);
-    Hooks.OnWake();
+    CallOnWake(Hooks);
 }
 
 void SleepWatch::Start(Hooks hooks)

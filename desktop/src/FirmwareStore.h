@@ -26,6 +26,16 @@ bool ApplyFirmwareFile(const std::filesystem::path& file, melonDS::Firmware& fir
 class FirmwareStore
 {
 public:
+    // the last change's way to the file
+    enum class Result
+    {
+        // written, on its way, or none yet
+        Fine,
+        Failed,
+        // written after a failure
+        Recovered,
+    };
+
     ~FirmwareStore() { Close(); }
 
     // Before the game runs: [firmware] is what it starts with, and later changes go to [file].
@@ -36,6 +46,8 @@ public:
     void OnWrite(const melonDS::Firmware& firmware);
     // Any thread: a change is about to be written; one that couldn't be isn't waited for
     bool IsPending();
+    // Any thread: how the writes of the game opened last went, also after Close
+    Result LastResult();
 
 private:
     void Run();
@@ -49,6 +61,7 @@ private:
     std::chrono::steady_clock::time_point Due;
     bool IsWaiting = false;
     bool IsClosing = false;
+    Result Last = Result::Fine;
     std::thread Writer;
 };
 

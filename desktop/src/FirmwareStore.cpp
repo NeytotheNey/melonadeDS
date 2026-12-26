@@ -152,16 +152,17 @@ bool ApplyFirmwareFile(const fs::path& file, Firmware& firmware)
 void FirmwareStore::Open(const fs::path& file, const Firmware& firmware)
 {
     Close();
+    std::lock_guard guard(Lock);
+    Latest = Saved = RegionBytes(firmware);
+    IsClosing = false;
+    Last = Result::Fine;
     if (!IsReadable(file))
     {
         fprintf(stderr, "firmware: %s is there but can't be read, so it stays as it is and changed settings hold for this run only\n",
             PathToUtf8(file).c_str());
         return;
     }
-    std::lock_guard guard(Lock);
     File = file;
-    Latest = Saved = RegionBytes(firmware);
-    IsClosing = false;
 }
 
 void FirmwareStore::Close()
@@ -182,9 +183,15 @@ void FirmwareStore::OnWrite(const Firmware& firmware)
     std::vector<u8> bytes = RegionBytes(firmware);
     {
         std::lock_guard guard(Lock);
-        if (File.empty() || IsClosing || bytes.empty() || bytes == Latest)
+        if (IsClosing || bytes.empty() || bytes == Latest)
             return;
         Latest = std::move(bytes);
+        // a file that couldn't be read stays as it is
+        if (File.empty())
+        {
+            Last = Result::Failed;
+            return;
+        }
         Due = std::chrono::steady_clock::now() + WRITE_DELAY;
         IsWaiting = true;
         if (!Writer.joinable())
@@ -197,6 +204,12 @@ bool FirmwareStore::IsPending()
 {
     std::lock_guard guard(Lock);
     return IsWaiting;
+}
+
+FirmwareStore::Result FirmwareStore::LastResult()
+{
+    std::lock_guard guard(Lock);
+    return Last;
 }
 
 void FirmwareStore::Run()
@@ -232,6 +245,10 @@ void FirmwareStore::Write(std::unique_lock<std::mutex>& lock)
         IsWaiting = false;
     if (isWritten)
         Saved = std::move(bytes);
+    if (!isWritten)
+        Last = Result::Failed;
+    else if (Last == Result::Failed)
+        Last = Result::Recovered;
 }
 
 }
