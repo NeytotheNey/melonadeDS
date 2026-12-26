@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.common.componentbuilders
 
 import android.content.Context
+import android.graphics.drawable.StateListDrawable
 import android.view.View
 import androidx.core.content.ContextCompat
 import me.magnum.melonds.R
@@ -14,7 +15,10 @@ class EditorBackgroundLayoutComponentViewBuilder(private val baseBuilder: Layout
 
     override fun build(context: Context, style: ControllerStyle, spacing: Float): View {
         return baseBuilder.build(context, style, spacing).apply {
-            background = ContextCompat.getDrawable(context, R.drawable.background_uiview_selector)
+            background = StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_selected), SelectedBorderDrawable(context))
+                addState(intArrayOf(), ContextCompat.getDrawable(context, R.drawable.background_uiview))
+            }
         }
     }
 
