@@ -77,6 +77,27 @@ bool MelonInstance::isNdsSavePending() const
     return ndsSave && ndsSave->IsPending();
 }
 
+std::string MelonInstance::getFailedSavePath() const
+{
+    for (SaveManager* save : {ndsSave.get(), gbaSave.get(), firmwareSave.get()})
+    {
+        if (save && save->HasFailed())
+            return save->GetPath();
+    }
+    return "";
+}
+
+bool MelonInstance::writeSaves()
+{
+    bool areWritten = true;
+    for (SaveManager* save : {ndsSave.get(), gbaSave.get(), firmwareSave.get()})
+    {
+        if (save && !save->FlushSecondaryBuffer())
+            areWritten = false;
+    }
+    return areWritten;
+}
+
 void MelonInstance::setSavesHeld(bool held)
 {
     for (SaveManager* save : {ndsSave.get(), gbaSave.get(), firmwareSave.get()})

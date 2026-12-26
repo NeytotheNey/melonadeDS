@@ -8,11 +8,35 @@
 #include "GameSession.h"
 #include "Settings.h"
 #include "ui/Host.h"
+#include "ui/Screens.h"
+#include "ui/Ui.h"
 
 namespace fs = std::filesystem;
 
 namespace Frontend
 {
+
+void LeaveGame(Ui::App& ui, GameSession& session, std::function<void()> leave)
+{
+    // (empty when the save's writer succeeded in this moment)
+    std::string file = session.WriteSaves() ? "" : session.FailedSavePath();
+    if (file.empty())
+    {
+        leave();
+        return;
+    }
+    // (a minimized window draws nothing, so the question couldn't be seen)
+    ui.ShowWindow();
+    if (ui.HasScreen(Ui::SAVE_FAILED_ID))
+        return;
+    auto tryAgain = [&, leave]
+    {
+        LeaveGame(ui, session, leave);
+        if (ui.HasScreen(Ui::SAVE_FAILED_ID))
+            ui.Toast("The save still can't be written");
+    };
+    ui.Push(Ui::MakeSaveFailedScreen(file, std::move(tryAgain), std::move(leave)));
+}
 
 void BindSaves(Ui::Host& host, GameSession& session, DesktopEventMessenger& messenger)
 {

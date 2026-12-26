@@ -8,6 +8,7 @@
 #include "NDS.h"
 #include "NDSCart.h"
 #include "OpenGLSupport.h"
+#include "Platform.h"
 #include "Args.h"
 #include "SPI_Firmware.h"
 
@@ -54,6 +55,7 @@ namespace
 constexpr size_t kMaxRecent = 10;
 constexpr const char* RESTORING_TEXT = "Its save is being restored, try again in a moment";
 constexpr const char* DEAD_LINK_TEXT = "Its save is a link that leads to no file";
+constexpr const char* READ_ONLY_TEXT = "Its save can't be written: the file is read-only or locked";
 
 void AddRecentRom(Frontend::Settings& settings, const std::string& path)
 {
@@ -768,6 +770,34 @@ bool GameSession::AreSavesPending()
     return Emu && (Emu->areSavesPending() || FirmwareChanges.IsPending());
 }
 
+std::string GameSession::FailedSavePath() const
+{
+    return Emu ? Emu->getFailedSavePath() : "";
+}
+
+bool GameSession::WriteSaves()
+{
+    if (!Emu)
+        return true;
+    bool wasRunning = !emuThread.IsPaused();
+    if (wasRunning)
+    {
+        // the frame that runs now ends first, as its save is asked for at its end; the thread may wait for this one meanwhile
+        emuThread.Pause();
+        std::atomic_bool isParked = false;
+        emuThread.Post([&](MelonDSAndroid::MelonInstance&) { isParked = true; });
+        while (!isParked)
+        {
+            messenger.Drain();
+            SDL_Delay(1);
+        }
+    }
+    bool areWritten = Emu->writeSaves();
+    if (!areWritten && wasRunning)
+        emuThread.Resume();
+    return areWritten;
+}
+
 RomConfig::GbaSlot GameSession::GbaSlotOf(const RomConfig& game, bool commandLine) const
 {
     if (!commandLine || opts.GbaRomPath.empty())
@@ -800,6 +830,8 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
     // before the core has the .sav, so nothing writes it: the last game's writer ended with it
     if (settings.GetBool("save_backup_on_game_start", true))
         (void)Backups.BackUp(PathFromUtf8(savePath), SaveBackupsToKeep());
+    // after the backup, whose prune could take a kept one at once
+    Backups.SettleLeftovers(PathFromUtf8(savePath));
     std::vector<u8> sav;
     if (ReadFile(savePath, sav) && !sav.empty())
         printf("save: %s\n", savePath.c_str());
@@ -808,6 +840,8 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
     {
         if (IsDeadLink(PathFromUtf8(savePath)))
             BootError = DEAD_LINK_TEXT;
+        else if (!IsMissing(PathFromUtf8(savePath)) && !Platform::CheckFileWritable(savePath))
+            BootError = READ_ONLY_TEXT;
         fprintf(stderr, "can't load ROM %s with the save %s (%s)\n", romFile.c_str(), savePath.c_str(),
             BootError.empty() ? "not a DS ROM the core can parse, or a file it can't read or write" : BootError.c_str());
         Backups.MarkStopped();

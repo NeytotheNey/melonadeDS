@@ -317,7 +317,7 @@ std::string DescribeEvent(const AchievementEvent& e)
         snprintf(text, sizeof(text), "%s (%s, %u): %s", name, e.Api.c_str(), e.Id, e.Message.c_str());
         break;
     case T::LoginSucceeded:
-        snprintf(text, sizeof(text), "%s as %s (%u points, %u softcore)", name, e.Title.c_str(), e.Points, e.SoftcorePoints);
+        snprintf(text, sizeof(text), "%s (%u points, %u softcore)", name, e.Points, e.SoftcorePoints);
         break;
     case T::LoginFailed:
     case T::GameLoadFailed:

@@ -100,6 +100,8 @@ public:
     bool HasIndicators() { return Ra.HasIndicators(*this); }
     // Opens [url] in the browser; a toast in exclusive fullscreen, printed only in hidden runs.
     void OpenUrl(const std::string& url);
+    // the main window back from minimized and in front, for a question that can't wait
+    void ShowWindow();
 
     // the look from desktop_theme and the terminal_* settings, again (after one changed)
     void ApplyTheme();

@@ -295,6 +295,7 @@ bool SaveManager::FlushSecondaryBuffer()
             TimeAtLastFlushRequest = 0;
         Platform::Mutex_Unlock(SecondaryBufferLock);
     }
+    Failed = !flushed;
     Platform::Mutex_Unlock(FlushLock);
     return flushed;
 }

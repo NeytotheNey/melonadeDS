@@ -38,6 +38,10 @@ void MakeFolders(const std::filesystem::path& folder, std::error_code& error);
 bool IsMissing(const std::filesystem::path& path);
 // fs::is_directory, which sees a network share's root too
 bool IsFolder(const std::filesystem::path& path);
+// Whether [path] is on a disk of this computer; false when that can't be told.
+bool IsOnLocalDisk(const std::filesystem::path& path);
+// Whether a process of this computer has [id]; true when that can't be told.
+bool IsProcessRunning(int id);
 // The size of [file], or of the file a link there leads to.
 uint64_t FileSize(const std::filesystem::path& file, std::error_code& error);
 // The file to replace for a write to [file], so a link there stays one; an error when it leads nowhere or something else than a file is there.

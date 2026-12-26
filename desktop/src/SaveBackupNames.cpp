@@ -25,13 +25,17 @@ bool IsValid(const BackupTime& t)
 
 }
 
-BackupTime LocalBackupTime()
+BackupTime BackupTimeOf(std::time_t time)
 {
-    time_t now = time(nullptr);
     tm local {};
-    localtime_s(&local, &now);
+    localtime_s(&local, &time);
     // a leap second would make a name that isn't read back
     return {local.tm_year + 1900, local.tm_mon + 1, local.tm_mday, local.tm_hour, local.tm_min, std::min(local.tm_sec, 59)};
+}
+
+BackupTime LocalBackupTime()
+{
+    return BackupTimeOf(time(nullptr));
 }
 
 std::string BackupTimeText(const BackupTime& t)

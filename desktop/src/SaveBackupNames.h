@@ -3,6 +3,7 @@
 
 #include <compare>
 #include <cstdint>
+#include <ctime>
 #include <optional>
 #include <string>
 #include <vector>
@@ -22,6 +23,7 @@ struct BackupTime
     int Year = 0, Month = 0, Day = 0, Hour = 0, Minute = 0, Second = 0;
     auto operator<=>(const BackupTime&) const = default;
 };
+BackupTime BackupTimeOf(std::time_t time);
 BackupTime LocalBackupTime();
 // "Nov 19, 2026, 11:47:07 AM"
 std::string BackupTimeText(const BackupTime& time);

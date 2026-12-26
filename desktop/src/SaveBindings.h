@@ -1,7 +1,9 @@
-// The games' saves in the menus: the save backups, their restore and their settings.
+// The games' saves in the menus: the save backups, their restore and their settings, and the question about a save that can't be written.
 #pragma once
 
-namespace Ui { struct Host; }
+#include <functional>
+
+namespace Ui { class App; struct Host; }
 
 namespace Frontend
 {
@@ -11,5 +13,7 @@ class GameSession;
 
 // After BindHost, whose ChangeSetting it extends; all of them must outlive the last callback.
 void BindSaves(Ui::Host& host, GameSession& session, DesktopEventMessenger& messenger);
+// Calls [leave], which ends the game, once its saves are written; when they can't be, a dialog offers another try or to leave all the same.
+void LeaveGame(Ui::App& ui, GameSession& session, std::function<void()> leave);
 
 }
