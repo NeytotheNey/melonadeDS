@@ -143,6 +143,16 @@ TEST(AchievementsLog, otherTextStays)
     CHECK(HideName("bo", "bob") == "bo");
 }
 
+TEST(AchievementsLog, theLoginsLineHasNoName)
+{
+    AchievementEvent event;
+    event.Kind = AchievementEvent::Type::LoginSucceeded;
+    event.Title = "Bob";
+    event.Points = 12;
+    event.SoftcorePoints = 3;
+    CHECK(DescribeEvent(event) == "logged in (12 points, 3 softcore)");
+}
+
 TEST(AchievementsSession, aTaskRunsOnlyInItsOwnSession)
 {
     // made in session 3, which still runs

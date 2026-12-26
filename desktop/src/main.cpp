@@ -719,7 +719,7 @@ int main(int argc, char** argv)
             else
                 settings.SetStored("desktop_ra_token", picojson::value(protectedToken));
             settings.Save();
-            printf("settings: ra_username = %s, desktop_ra_token = (encrypted)\n", userName.c_str());
+            printf("settings: ra_username and desktop_ra_token stored\n");
         };
         hooks.ClearToken = [&]
         {
