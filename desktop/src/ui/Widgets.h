@@ -1,4 +1,4 @@
-// The controls every screen uses, drawn the Terminal way (more in Terminal.h); their icons aren't drawn.
+// The controls every screen uses, drawn the Terminal way (more in Terminal.h); only DetailRow draws its icon.
 #pragma once
 
 #include <functional>
@@ -12,6 +12,7 @@ namespace Ui
 {
 
 class App;
+struct LineIcon;
 
 // ImGui's size for [size] reference pixels of [font]
 float FontPx(App& app, ImFont* font, float size);
@@ -39,7 +40,7 @@ int ChoiceRow(App& app, const char* id, ImWchar icon, const char* label, const c
 int SliderRow(App& app, const char* id, ImWchar icon, const char* label, const std::function<std::string(int step)>& format, int step,
     int stepCount, bool isDefault = false, bool enabled = true);
 // A settings row that opens something: a second line (a folder, a binding) and an arrow; true when chosen
-bool DetailRow(App& app, const char* id, ImWchar icon, const char* label, const char* detail, bool isDefault = false, bool enabled = true);
+bool DetailRow(App& app, const char* id, const LineIcon* icon, const char* label, const char* detail, bool isDefault = false, bool enabled = true);
 // Tabs as wide as their text between L and R boxes, scrolling when they don't fit (TabRow has equal ones); returns the tab clicked or -1.
 int TabStrip(App& app, ImVec2 pos, float width, const char* const* labels, int count, int selected);
 // A large button, filled or a box; [width] 0 is the region's width

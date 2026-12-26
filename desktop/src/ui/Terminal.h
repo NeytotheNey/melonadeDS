@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "imgui.h"
+#include "LineIcon.h"
 #include "TerminalMath.h"
 
 namespace Ui
@@ -41,6 +42,9 @@ ImVec2 LabelAt(App& app, float size, ImVec2 pos, ImU32 color, const std::string&
 ImVec2 LabelSize(App& app, float size, const std::string& text, float spacing = LABEL_SPACING);
 // [text] in capitals, cut with an ellipsis to fit [width]
 std::string FitLabel(App& app, float size, const std::string& text, float width, float spacing = LABEL_SPACING);
+// the size and spacing at which all of [text] fits [width]: the ones given, else no spacing, else the largest smaller size
+struct LabelFit { float Size, Spacing; };
+LabelFit FitWholeLabel(App& app, float size, const std::string& text, float width, float spacing = LABEL_SPACING);
 
 // A line of Jersey 10 with whole pixels, whose box is the letters and one font pixel (Pixel) above and below
 struct BigLine
@@ -77,6 +81,8 @@ struct BoxLook
     float CutTopRight = 0, CutBottomLeft = 0;
 };
 void BoxAt(App& app, ImVec2 min, ImVec2 max, const BoxLook& look);
+// [pos] is the top left of its [size] x [size] box
+void LineIconAt(App& app, const LineIcon& icon, float size, ImVec2 pos, ImU32 color);
 void DashedLineAt(App& app, float x0, float x1, float y, ImU32 color);
 // a row's fill and the bar at its start
 void ActiveRowAt(App& app, ImVec2 min, ImVec2 max);
@@ -145,9 +151,11 @@ struct SettingRowResult
     ImVec2 Control;          // the control's top left
     float ControlWidth = 0;
 };
-// A settings row: a big title over a summary, with room for a control of [controlWidth] x [controlHeight], which the caller draws.
+// A settings row: [icon] in the title's color, a big title over a summary, and room for [controlWidth] x [controlHeight], which the caller draws.
 SettingRowResult SettingRow(App& app, const char* id, const std::string& title, const std::string& summary, float controlWidth,
-    float controlHeight, ControlPlace place, bool isDefault = false, bool enabled = true);
+    float controlHeight, ControlPlace place, bool isDefault = false, bool enabled = true, const LineIcon* icon = nullptr);
+// whether a row [width] wide has room for an icon before all of [title]
+bool HasIconRoom(App& app, const std::string& title, float width, float controlWidth);
 // A list setting's value between arrows, whose confirm opens the list of [values]; returns the new index (from the list, frames later) or -1
 int SelectorRow(App& app, const char* id, const char* title, const char* summary, const std::vector<std::string>& values, int index,
     bool isDefault = false, bool isScale = false, bool enabled = true);

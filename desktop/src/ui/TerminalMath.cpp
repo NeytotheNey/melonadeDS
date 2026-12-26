@@ -82,6 +82,13 @@ int FitBigPixels(int wanted, float room, const std::function<float(int pixels)>&
     return pixels;
 }
 
+int FitTextPixels(int size, float room, const std::function<float(int size)>& widthAt)
+{
+    while (size > 1 && widthAt(size) > room)
+        size--;
+    return std::max(size, 1);
+}
+
 int WholeLine(float px)
 {
     return std::max(1, (int)std::lround(px));

@@ -23,6 +23,8 @@ constexpr float DISABLED = 0.4f;
 constexpr float DISABLED_SUMMARY = 0.65f; // a disabled row's summary often says why, so it stays readable
 constexpr int SUMMARY_LINES = 3;
 constexpr int TITLE_LINES = 2;
+constexpr float ROW_PADDING = 16, ROW_CONTROL_GAP = 12;
+constexpr float ROW_ICON = 28, ROW_ICON_GAP = 16;
 
 ImU32 Faded(ImU32 color, bool enabled, float alpha = DISABLED)
 {
@@ -264,14 +266,15 @@ RowResult FlatRow(App& app, const char* id, const FlatRowSpec& spec, bool isDefa
 }
 
 SettingRowResult SettingRow(App& app, const char* id, const std::string& title, const std::string& summary, float controlWidth,
-    float controlHeight, ControlPlace place, bool isDefault, bool enabled)
+    float controlHeight, ControlPlace place, bool isDefault, bool enabled, const LineIcon* icon)
 {
     const TerminalColors& c = app.Terminal();
     ImVec2 pos = ImGui::GetCursorScreenPos();
-    float width = ImGui::GetContentRegionAvail().x, padding = app.Px(16), gap = app.Px(12);
+    float width = ImGui::GetContentRegionAvail().x, padding = app.Px(ROW_PADDING), gap = app.Px(ROW_CONTROL_GAP);
     float inner = std::max(width - 2 * padding, 0.f), wanted = std::min(app.Px(controlWidth), inner), control = app.Px(controlHeight);
     bool isBelow = place == ControlPlace::Below || (place == ControlPlace::EndOrBelow && inner - wanted - gap < app.Px(220));
-    float textWidth = isBelow || wanted <= 0 ? inner : std::max(inner - wanted - gap, 0.f);
+    float iconRoom = icon ? app.Px(ROW_ICON + ROW_ICON_GAP) : 0;
+    float textWidth = std::max((isBelow || wanted <= 0 ? inner : inner - wanted - gap) - iconRoom, 0.f);
 
     std::vector<BigLine> titles = WrapBig(app, title, BIG_TITLE, textWidth, TITLE_LINES);
     float titleLine = BigLineHeight(titles[0]), titleHeight = titles.size() * titleLine, summaryLine = FontPx(app, app.Mono, MONO_12);
@@ -292,14 +295,18 @@ SettingRowResult SettingRow(App& app, const char* id, const std::string& title, 
 
     float contentTop = pos.y + (height - content) / 2, x = pos.x + padding;
     float y = isBelow ? contentTop : pos.y + (height - texts) / 2;
+    ImU32 titleColor = Faded(row.Ink.Title, enabled);
+    if (icon)
+        LineIconAt(app, *icon, ROW_ICON, ImVec2(x, y + (texts - app.Px(ROW_ICON)) / 2), titleColor);
+    float textX = x + iconRoom;
     for (const BigLine& line : titles)
     {
-        BigAt(app, line, ImVec2(x, y + BigLineTop(line)), Faded(row.Ink.Title, enabled));
+        BigAt(app, line, ImVec2(textX, y + BigLineTop(line)), titleColor);
         y += titleLine;
     }
     for (const std::string& text : lines)
     {
-        TextAt(app, app.Mono, MONO_12, ImVec2(x, y), Faded(row.Ink.Detail, enabled, DISABLED_SUMMARY), text.c_str());
+        TextAt(app, app.Mono, MONO_12, ImVec2(textX, y), Faded(row.Ink.Detail, enabled, DISABLED_SUMMARY), text.c_str());
         y += summaryLine;
     }
     row.Control = isBelow ? ImVec2(x, contentTop + texts + app.Px(8))
@@ -310,6 +317,13 @@ SettingRowResult SettingRow(App& app, const char* id, const std::string& title, 
             *color = WithAlpha(*color, DISABLED);
     }
     return row;
+}
+
+bool HasIconRoom(App& app, const std::string& title, float width, float controlWidth)
+{
+    float room = width - app.Px(2 * ROW_PADDING + controlWidth + ROW_CONTROL_GAP + ROW_ICON + ROW_ICON_GAP);
+    // a cut title ends with an ellipsis
+    return title.ends_with(WrapBig(app, title, BIG_TITLE, std::max(room, 0.f), TITLE_LINES).back().Text);
 }
 
 int SelectorRowWith(App& app, const char* id, const char* title, const char* summary, const char* value, const SelectorState& state,

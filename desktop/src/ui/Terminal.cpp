@@ -130,6 +130,16 @@ std::string FitLabel(App& app, float size, const std::string& text, float width,
     return cut + "\xe2\x80\xa6";
 }
 
+LabelFit FitWholeLabel(App& app, float size, const std::string& text, float width, float spacing)
+{
+    if (LabelSize(app, size, text, spacing).x <= width)
+        return {size, spacing};
+    // each size is measured, as the letters are whole pixels wide
+    float scale = app.GetScale();
+    int pixels = FitTextPixels((int)FontPx(app, app.Mono, size), width, [&](int px) { return LabelSize(app, px / scale, text, 0).x; });
+    return {pixels / scale, 0};
+}
+
 BigLine FitBig(App& app, const std::string& text, float size, float width, float height, float spacing)
 {
     float perPoint = app.PixelsPerPoint();
@@ -246,6 +256,32 @@ void BoxAt(App& app, ImVec2 min, ImVec2 max, const BoxLook& look)
     {
         CutOutline line = CutCorners(min, max, topRight, bottomLeft, inset + width / 2);
         draw->AddPolyline(line.Points, line.Count, look.Border, width, ImDrawFlags_Closed);
+    }
+}
+
+void LineIconAt(App& app, const LineIcon& icon, float size, ImVec2 pos, ImU32 color)
+{
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    float perPoint = app.PixelsPerPoint();
+    IconGrid grid(app.Px(size) * perPoint);
+    ImVec2 origin = Snap(app, pos);
+    auto addPoints = [&](const IconPath& path)
+    {
+        for (const IconPoint& point : path.Points)
+        {
+            ImVec2 at = grid.Place(point);
+            draw->PathLineTo(ImVec2(origin.x + at.x / perPoint, origin.y + at.y / perPoint));
+        }
+    };
+    for (const IconPath& path : icon.Lines)
+    {
+        addPoints(path);
+        draw->PathStroke(color, grid.LineWidth() / perPoint, ImDrawFlags_JoinMiter | (path.IsClosed ? ImDrawFlags_Closed : 0));
+    }
+    for (const IconPath& path : icon.Fills)
+    {
+        addPoints(path);
+        draw->PathFillConvex(color);
     }
 }
 

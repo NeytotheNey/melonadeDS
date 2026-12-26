@@ -207,11 +207,11 @@ int SliderRow(App& app, const char* id, ImWchar icon, const char* label, const s
     return result;
 }
 
-bool DetailRow(App& app, const char* id, ImWchar icon, const char* label, const char* detail, bool isDefault, bool enabled)
+bool DetailRow(App& app, const char* id, const LineIcon* icon, const char* label, const char* detail, bool isDefault, bool enabled)
 {
     ImVec2 arrow = TextSize(app, app.Mono, MONO_16, ARROW_NEXT);
     SettingRowResult row = SettingRow(app, id, label, detail ? detail : "", arrow.x / app.GetScale(), arrow.y / app.GetScale(), ControlPlace::End,
-        isDefault, enabled);
+        isDefault, enabled, icon);
     TextAt(app, app.Mono, MONO_16, row.Control, row.Ink.Detail, ARROW_NEXT);
     return row.Pressed;
 }
