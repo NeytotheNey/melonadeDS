@@ -4,7 +4,7 @@
 # the stdio wrappers, the semaphore and the mutex). Included, not added as a subdirectory, so it gets the includer's compile flags; the core
 # (the core and net-utils targets) must be added first.
 #
-# Each frontend brings the rest: the rest of the core's Platform layer (Platform.h, plus OpenInternalFile and GetThreadTid from PlatformAndroid.h), the
+# Each frontend brings the rest: the rest of the core's Platform layer (Platform.h, plus OpenInternalFile, WriteSaveFile and GetThreadTid from PlatformAndroid.h), the
 # MelonEventMessenger it fills FrontendContext with, and debug/: DebugLog and LogQueue (logcat, Oboe and system properties on Android; a
 # small stand-in on the desktop), with MelonLog.h's log function on the desktop.
 

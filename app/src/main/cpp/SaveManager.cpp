@@ -23,6 +23,7 @@
 
 #include "SaveManager.h"
 #include "Platform.h"
+#include "PlatformAndroid.h"
 
 // Retry backoff after a failed flush, in ticks of RETRY_TICK: 1, 2, 4, ... up to the cap.
 static const u32 MAX_RETRY_DELAY_TICKS = 32;
@@ -257,8 +258,6 @@ void SaveManager::run()
 
 bool SaveManager::FlushSecondaryBuffer()
 {
-    bool flushed = true;
-
     Platform::Mutex_Lock(FlushLock);
     // Hold SecondaryBufferLock only to snapshot, or the emulator thread stalls in CheckFlush().
     Platform::Mutex_Lock(SecondaryBufferLock);
@@ -283,20 +282,9 @@ bool SaveManager::FlushSecondaryBuffer()
     u32 version = FlushVersion;
     Platform::Mutex_Unlock(SecondaryBufferLock);
 
-    FileHandle* f = Platform::OpenFile(Path, FileMode::Write);
-    if (f)
-    {
-        bool written = FileWrite(WriteBuffer.get(), WriteBufferLength, 1, f) == 1;
-        // Always close the file, even after a short write, since a failed close can also mean lost data.
-        bool closed = CloseFile(f);
-        flushed = written && closed;
-        if (flushed)
-            Log(LogLevel::Info, "SaveManager: Wrote %u bytes to %s\n", WriteBufferLength, Path.c_str());
-    }
-    else
-    {
-        flushed = false;
-    }
+    bool flushed = Platform::WriteSaveFile(Path, WriteBuffer.get(), WriteBufferLength);
+    if (flushed)
+        Log(LogLevel::Info, "SaveManager: Wrote %u bytes to %s\n", WriteBufferLength, Path.c_str());
 
     // Mark only the written version flushed, so a request during the write or a failed write is retried.
     if (flushed)

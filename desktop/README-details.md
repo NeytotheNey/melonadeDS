@@ -142,6 +142,11 @@ one is made if it's missing, as the app does, and the app's `SaveManager` writes
 only, and in a test run, with its temporary profile, a game without one gets a copy of its save there), and the
 Compute program cache and log (`melonade.log`) next to the exe.
 
+A save is written to a new file next to the old one (`<save>.<process id>.tmp`), put on the disk, and then renamed over the old one, so
+a crash or a power cut leaves the old save or the new one, never a cut one. A link to a save stays a link. On a full disk the old save
+stays and the write is tried again until there is room, or until the game closes. The save is written in place, as on Android, only when the folder or its file
+system refuses the new file or the rename.
+
 ### Firmware
 
 Without a dump of your own the DS starts with a generated firmware (`src/FirmwareProfile.cpp`): Settings > BIOS and firmware > Internal
