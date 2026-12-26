@@ -359,37 +359,45 @@ TEST(MicRing, aFullOneDropsAndAReaderThatFellBehindGetsTheNewest)
 // what the recording thread and the emulator thread do at the same time
 TEST(MicRing, twoThreadsKeepTheOrder)
 {
+    constexpr int BLOCKS = 100, BLOCK = 300;
     MicRing ring;
-    std::atomic_bool isDone = false;
+    std::atomic_int taken = 0;
     std::thread writer([&]
     {
-        std::vector<int16_t> ramp(300);
-        for (int i = 0; i < 100; i++)
+        std::vector<int16_t> ramp(BLOCK);
+        for (int i = 0; i < BLOCKS; i++)
         {
-            // 0 to 29999, slower than the reader empties it
-            for (int j = 0; j < 300; j++)
-                ramp[j] = (int16_t)(i * 300 + j);
-            ring.Write(ramp.data(), 300);
-            std::this_thread::sleep_for(std::chrono::microseconds(200));
+            // the reader's pace, not the clock's: never so far ahead that the ring drops or skips samples
+            while (i * BLOCK - taken > 1500)
+                std::this_thread::yield();
+            for (int j = 0; j < BLOCK; j++)
+                ramp[j] = (int16_t)(i * BLOCK + j);
+            ring.Write(ramp.data(), BLOCK);
         }
-        isDone = true;
     });
+    // the first place past the last block isn't written
+    const int expected = (int)std::ceil(BLOCKS * BLOCK * MicRing::OUTPUT_RATE / MicRing::INPUT_RATE);
     std::vector<int16_t> out(64);
-    int last = -1, bad = 0;
-    bool isLast = false;
-    while (!isLast)
+    int last = 0, bad = 0;
+    auto start = std::chrono::steady_clock::now();
+    while (taken < expected && std::chrono::steady_clock::now() - start < std::chrono::seconds(30))
     {
-        isLast = isDone;
-        for (int taken; (taken = ring.Read(out.data(), 64)) > 0;)
+        int count = ring.Read(out.data(), 64);
+        for (int i = 0; i < count; i++)
         {
-            for (int i = 0; i < taken; i++)
-            {
-                bad += out[i] < last;
-                last = out[i];
-            }
+            // each sample is the one before plus the rates' ratio, 1.005, rounded
+            bad += out[i] < last || out[i] > last + 2;
+            last = out[i];
         }
+        taken += count;
+        if (count == 0)
+            std::this_thread::yield();
     }
+    // the writer's wait ends even when samples got lost
+    int total = taken.exchange(BLOCKS * BLOCK);
     writer.join();
     CHECK_EQ(0, bad);
+    CHECK_EQ(expected, total);
     CHECK(last > 29990);
+    CHECK_EQ(0, ring.Read(out.data(), 64));
 }
