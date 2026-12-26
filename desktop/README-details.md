@@ -173,7 +173,7 @@ What a game writes into the firmware is kept in the profile folder (`src/Firmwar
 game's end: the generated firmware's Wi-Fi settings in `wfcsettings.bin`, the app's file, and for a dump its Wi-Fi settings and user data
 in `firmware-ds-XXXXXXXX.bin` or `firmware-dsi-XXXXXXXX.bin`, named by the dump's CRC-32. They're laid over the dump at each start, and
 `firmware.bin` itself is only read. A damaged file is left out (`wfcsettings.bin` keeps its intact access points, and the damaged one stays as `.bad`), and one that can't be written is
-given up on, so neither holds up a start or the computer's sleep. The DSi's `nand.bin` is the console's storage, which a DSi game writes to.
+given up on until the next change or the game's end, with a toast, so neither holds up a start or the computer's sleep. The DSi's `nand.bin` is the console's storage, which a DSi game writes to.
 
 **Boot DS firmware** and **Boot DSi firmware** in the library's More menu start your own firmware without a game. They need the BIOS folders
 of the settings, whether Use custom BIOS and firmware is on or not. No save, backup, state, rewind, cheat, script or play time goes with it.
