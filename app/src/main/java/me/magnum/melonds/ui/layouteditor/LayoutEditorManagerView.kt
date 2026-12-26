@@ -244,6 +244,9 @@ class LayoutEditorManagerView(
         binding.viewLayoutEditor.setOnViewDeselectedListener {
             itemControls.hide()
         }
+        binding.viewLayoutEditor.setOnGroupChangedListener { size ->
+            if (size > 0) itemControls.showGroup(size) else itemControls.hide()
+        }
     }
 
     override fun onAttachedToWindow() {

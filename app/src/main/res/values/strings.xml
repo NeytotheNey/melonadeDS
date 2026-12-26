@@ -734,6 +734,10 @@
     <string name="layout_editor_make_bigger">Make bigger</string>
     <string name="layout_editor_show_all_options">Show all options</string>
     <string name="layout_editor_show_fewer_options">Show fewer options</string>
+    <plurals name="layout_editor_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
     <string name="layout_editor_move_left">Move left</string>
     <string name="layout_editor_move_up">Move up</string>
     <string name="layout_editor_move_down">Move down</string>

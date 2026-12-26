@@ -276,6 +276,16 @@
             android:contentDescription="@string/layout_editor_make_bigger"
             android:src="@drawable/ic_add" />
 
+        <TextView
+            android:id="@+id/text_pill_selected_count"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:paddingHorizontal="8dp"
+            android:textAppearance="?attr/textAppearanceTitleSmall"
+            android:textColor="@color/textLayoutEditor"
+            android:visibility="gone" />
+
         <ImageButton
             android:id="@+id/button_pill_center_horizontal"
             style="@style/Button.EditorIcon"
