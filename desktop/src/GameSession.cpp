@@ -515,7 +515,7 @@ void GameSession::Stop()
 {
     if (!Emu)
         return;
-    IsWaitingForSave = false;
+    OnSaveFinished = nullptr;
     EndPlayTime();
     // the audio callback lets go of the instance first
     audio.SetInstance(nullptr);
@@ -885,15 +885,16 @@ std::string GameSession::FailedSavePath() const
 
 void GameSession::AfterSave(std::function<void()> then)
 {
-    if (IsWaitingForSave)
+    bool isWaiting = OnSaveFinished != nullptr;
+    OnSaveFinished = std::move(then);
+    if (isWaiting)
         return;
-    IsWaitingForSave = true;
-    emuThread.PostAfterSave([this, then = std::move(then)](MelonDSAndroid::EmulatorCore&)
+    emuThread.PostAfterSave([this](MelonDSAndroid::EmulatorCore&)
     {
-        messenger.Post([this, then]
+        messenger.Post([this]
         {
-            if (std::exchange(IsWaitingForSave, false))
-                then();
+            if (auto finished = std::exchange(OnSaveFinished, nullptr))
+                finished();
         });
     });
 }

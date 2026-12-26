@@ -471,6 +471,9 @@ Java_me_magnum_melonds_MelonEmulator_saveStateInternal(JNIEnv* env, jobject thiz
 
     if (!wasPaused)
         Java_me_magnum_melonds_MelonEmulator_resumeEmulation(env, thiz);
+    else
+        // The save parked the thread at once, so the wait of a pause for the game's save starts again
+        EmulatorThread::pause(true);
 
     return result;
 }
@@ -525,7 +528,8 @@ Java_me_magnum_melonds_MelonEmulator_loadRewindState(JNIEnv* env, jobject thiz, 
 
     // Not loaded, and false, while the emulation is stopping or was resumed before the thread parked
     bool wasPaused = false;
-    if (EmulatorThread::pauseAndWait(wasPaused, true)) {
+    // The rewind window has waited for the game's save; more frames could write over the state picked
+    if (EmulatorThread::pauseAndWait(wasPaused, false)) {
         jclass rewindSaveStateClass = env->FindClass("me/magnum/melonds/domain/model/rewind/RewindSaveState");
         jfieldID bufferField = env->GetFieldID(rewindSaveStateClass, "buffer", "Ljava/nio/ByteBuffer;");
         jfieldID bufferContentSizeField = env->GetFieldID(rewindSaveStateClass, "bufferContentSize", "J");

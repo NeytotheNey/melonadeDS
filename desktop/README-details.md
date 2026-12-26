@@ -157,7 +157,7 @@ A save that is there but can't be read stops the start with a message, or leaves
 empty save and write over it.
 
 A pause, loading a state, a rewind, a reset or the game's end in the middle of a save lets the game finish it first, at full speed and for 8 s at
-most; a toast tells when that takes over half a second (`EmulatorThread::PostAfterSave`). A `--ui-script` hold doesn't wait.
+most; for all but a pause a toast tells when that takes over half a second (`EmulatorThread::PostAfterSave`). A `--ui-script` hold doesn't wait.
 
 A save that can't be written shows a toast, and another one once it's written after all. A game that ends (Exit game, Quit, the window's
 close button, or the core stopping it) has its save written first; when that fails, a dialog names the file and offers another try or to
@@ -1141,7 +1141,7 @@ sound server. That's about 0.8 s with a game running, next to nothing with a pau
 A game that's saving runs on, muted, until its save is in the file, which the writer thread then writes 1 s after the game's last change
 (it's 1 to 2 s otherwise, too long for some saves made just before a sleep). A save the game still changes 0.9 s into the sleep stays out of
 the file until after the wake, so a game that runs never leaves a half one there: the old save is whole, and the new one is only lost if the
-computer never wakes. The hold itself doesn't wait for the end of a save, as a pause by the player does.
+computer never wakes. The hold itself doesn't wait for the end of a save, as a pause by the player does, but it comes after a load, rewind, reset or exit that does.
 
 On wake the game goes on, unless it was paused or has a menu over it, once the window shows pictures without a wait again, or after 5 s:
 the desktop can take a few seconds until it shows anything. logind or the bus going away during the sleep counts as the wake. Without a
