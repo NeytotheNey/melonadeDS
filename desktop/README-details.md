@@ -144,8 +144,8 @@ Compute program cache and log (`melonade.log`) next to the exe.
 
 A save is written to a new file next to the old one (`<save>.<process id>.tmp`), put on the disk, and then renamed over the old one, so
 a crash or a power cut leaves the old save or the new one, never a cut one. A link to a save stays a link. On a full disk the old save
-stays and the write is tried again until there is room, or until the game closes. The save is written in place, as on Android, only when the folder or its file
-system refuses the new file or the rename.
+stays and the write is tried again until there is room, or until the game closes. The save is written in place, as on Android, only when
+the folder or its file system refuses the new file or the rename.
 
 ### Firmware
 

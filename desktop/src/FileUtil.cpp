@@ -5,6 +5,7 @@
 #else
 #include <cerrno>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -334,6 +335,9 @@ bool WriteFileAtomically(const fs::path& file, const void* data, size_t size, co
         if (flushed == FlushResult::NotOpened)
             refused = LastError();
     }
+    // a failing disk, unless only the rename below says it
+    if (refused == std::errc::io_error)
+        refused.clear();
 #ifdef _WIN32
     // MoveFileEx replaces the old file in one step
     if (ok && !MoveFileExW(temp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
@@ -349,9 +353,14 @@ bool WriteFileAtomically(const fs::path& file, const void* data, size_t size, co
     if (ok)
     {
         // the others who may write the old file may write the new one
-        fs::file_status old = fs::status(file, ec);
-        if (fs::is_regular_file(old))
-            fs::permissions(temp, old.permissions(), ec);
+        struct stat old;
+        if (stat(file.c_str(), &old) == 0 && S_ISREG(old.st_mode))
+        {
+            // (only root can give a file away, but anyone to a group of their own)
+            if (chown(temp.c_str(), old.st_uid, old.st_gid) != 0)
+                ec.assign(chown(temp.c_str(), (uid_t)-1, old.st_gid), std::generic_category());
+            fs::permissions(temp, (fs::perms)(old.st_mode & 07777), ec);
+        }
         fs::rename(temp, file, refused);
         ok = !refused;
     }
