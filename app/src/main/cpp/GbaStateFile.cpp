@@ -7,6 +7,7 @@ static constexpr uint8_t MAGIC[4] = { 'M', 'L', 'G', 'B' };
 static constexpr uint8_t CORE_ID[4] = { 'C', 'O', 'R', 'E' };
 static constexpr uint8_t SAVE_ID[4] = { 'S', 'A', 'V', 'E' };
 static constexpr uint8_t PROGRESS_ID[4] = { 'R', 'C', 'H', 'V' };
+static constexpr uint8_t WHOLE_ID[4] = { 'W', 'H', 'O', 'L' };
 
 static void putId(uint8_t* out, const uint8_t (&id)[4])
 {
@@ -49,7 +50,7 @@ bool writeHeader(uint8_t* buffer, size_t size, uint32_t coreLength, uint32_t sav
 
     putId(buffer, MAGIC);
     put16(buffer + 4, VERSION);
-    put16(buffer + 6, 3);
+    put16(buffer + 6, 4);
 
     uint8_t* entry = buffer + PREFIX_SIZE;
     putId(entry, CORE_ID);
@@ -65,6 +66,11 @@ bool writeHeader(uint8_t* buffer, size_t size, uint32_t coreLength, uint32_t sav
     putId(entry, PROGRESS_ID);
     put32(entry + 4, (uint32_t) HEADER_SIZE + coreLength + saveLength);
     put32(entry + 8, progressLength);
+
+    entry += TABLE_ENTRY_SIZE;
+    putId(entry, WHOLE_ID);
+    put32(entry + 4, (uint32_t) HEADER_SIZE);
+    put32(entry + 8, 0);
     return true;
 }
 
@@ -101,6 +107,10 @@ bool read(const uint8_t* data, size_t size, Sections& sections)
         {
             sections.progress = data + offset;
             sections.progressLength = length;
+        }
+        else if (isId(entry, WHOLE_ID))
+        {
+            sections.isSaveWhole = true;
         }
     }
     return sections.core != nullptr && sections.coreLength > 0;

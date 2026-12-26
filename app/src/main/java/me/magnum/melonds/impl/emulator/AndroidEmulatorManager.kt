@@ -88,12 +88,12 @@ class AndroidEmulatorManager(
     @Volatile
     private var romWideViewMargin = 0
 
-    // The running game's save file, backed up at game start and with each state load; null for a firmware boot
+    // The running game's save file, backed up at game start, with each state load and with each rewind of a GBA game; null for a firmware boot
     @Volatile
     private var currentSram: SramSession? = null
 
     /** The running game's save, and the mark that stops the ROM details screen restoring a backup over it. */
-    private class SramSession(val location: SramLocation, val runningGame: SaveBackupManager.RunningGame)
+    private class SramSession(val location: SramLocation, val runningGame: SaveBackupManager.RunningGame, val isGba: Boolean)
 
     private val messageQueue = EmulatorMessageQueue { type, data ->
         when (type) {
@@ -168,7 +168,7 @@ class AndroidEmulatorManager(
 
                 LaunchStepLog.mark("save file found")
                 // Set before the game reads its .sav, so a restore from the ROM details screen waits for it or is refused
-                currentSram = SramSession(sram, saveBackupManager.markGameRunning(rom, sram))
+                currentSram = SramSession(sram, saveBackupManager.markGameRunning(rom, sram), isGba = false)
 
                 // Before the core reads the .sav, so nothing is writing it: the last game's SaveManager already flushed.
                 backUpSram("at game start") { settingsRepository.isSaveBackupOnGameStartEnabled() }
@@ -245,7 +245,7 @@ class AndroidEmulatorManager(
                 return RomLaunchResult.LaunchFailedSramProblem(exception)
             }
             LaunchStepLog.mark("save file found")
-            currentSram = SramSession(sram, saveBackupManager.markGameRunning(rom, sram))
+            currentSram = SramSession(sram, saveBackupManager.markGameRunning(rom, sram), isGba = true)
             backUpSram("at game start") { settingsRepository.isSaveBackupOnGameStartEnabled() }
             LaunchStepLog.mark("save backed up")
 
@@ -412,8 +412,12 @@ class AndroidEmulatorManager(
     }
 
     override suspend fun loadRewindState(rewindSaveState: RewindSaveState): Boolean = withContext(controlDispatcher) {
-        MelonEmulator.loadRewindState(rewindSaveState).also {
-            DebugLog.event { "Rewind state loaded (success=$it)" }
+        MelonEmulator.loadRewindState(rewindSaveState).also { success ->
+            DebugLog.event { "Rewind state loaded (success=$success)" }
+            // A GBA game's, as after a state load; a DS game's rewind makes no backup. On this thread, as the resume waits for it but not for the caller
+            if (success && currentSram?.isGba == true) {
+                backUpSram("after a rewind") { settingsRepository.isSaveBackupOnStateLoadEnabled() }
+            }
         }
     }
 
