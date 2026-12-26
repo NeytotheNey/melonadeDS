@@ -310,6 +310,13 @@ void MetadataSync::SetCovers(bool on)
         if (CoversOn == on)
             return;
         CoversOn = on;
+        if (!on)
+        {
+            // at once with the answer, so no request starts in between; a try that waits may be held off by a game for long
+            RetryPending = false;
+            Abort = true;
+            Net->Cancel();
+        }
     }
     // (off too: the run it starts makes no requests, and takes the place of one that waits to try again)
     Restart();
