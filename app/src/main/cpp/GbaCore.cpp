@@ -284,6 +284,8 @@ u32 GbaCore::runFrame(int64_t presentDueTimeNs)
         isSaveUpdated = false;
         writeSave();
     }
+    // After writeSave(), so areSavesPending() always sees one of the two
+    isSaveSettling.store(liveSavedata(core).dirty != mSAVEDATA_DIRT_NONE, std::memory_order_release);
 
     if (isScreenshotRequested.load(std::memory_order_acquire)) [[unlikely]]
         writeScreenshot();
@@ -619,6 +621,19 @@ void GbaCore::writePendingGameSave()
     GBASavedataRTCWrite(&savedata);
     savedata.dirty = mSAVEDATA_DIRT_NONE;
     writeSave();
+    isSaveSettling.store(false, std::memory_order_release);
+}
+
+bool GbaCore::areSavesPending() const
+{
+    // The flag first, as it clears only once the save writer has the save
+    return isSaveSettling.load(std::memory_order_acquire) || (saveWriter && saveWriter->IsPending());
+}
+
+void GbaCore::setSavesHeld(bool held)
+{
+    if (saveWriter)
+        saveWriter->SetHeld(held);
 }
 
 std::optional<GbaCore::ClockData> GbaCore::readClockData()

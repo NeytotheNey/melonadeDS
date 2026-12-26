@@ -63,6 +63,8 @@ public:
     void finishRewindScreenshot(bool wait) override {}
     bool takeScreenshot(int& width, int& height) override;
     LuaEngine& getLuaEngine() override { return luaEngine; }
+    bool areSavesPending() const override;
+    void setSavesHeld(bool held) override;
     /** Any thread, after loadRom(): the rewind manager hands the settings to the emulator thread before its next frame. */
     void setRewindSettings(bool enabled, int lengthSeconds, int captureSpacingSeconds);
     /** Any thread: [codes], one cheat each with lines split by '\n', replace the cheats before the emulator thread's next frame, since mGBA has no locks; the latest list wins. */
@@ -165,6 +167,8 @@ private:
     std::unique_ptr<SaveManager> saveWriter;
     // Set by onSavedataUpdated() during runFrame() after the game wrote to save memory; emulator thread only
     bool isSaveUpdated = false;
+    // The game wrote to save memory and mGBA waits for more before it tells us; the emulator thread writes, areSavesPending() reads
+    std::atomic_bool isSaveSettling = false;
 
     std::vector<melonDS::u32> videoBuffer;
     // The frame in the presenter's BGRA order; mGBA keeps unchanged rows in videoBuffer, so that one stays untouched

@@ -10,7 +10,7 @@
 
 #include "AudioDriftController.h"
 
-namespace MelonDSAndroid { class MelonInstance; }
+namespace MelonDSAndroid { class EmulatorCore; }
 
 namespace Frontend
 {
@@ -37,7 +37,7 @@ public:
     bool IsOpen() const { return Device != 0; }
 
     // the game it plays (null: none, silence); waits for a callback that's running to finish, so the instance can go right after
-    void SetInstance(MelonDSAndroid::MelonInstance* instance);
+    void SetInstance(MelonDSAndroid::EmulatorCore* instance);
     // the game paused (a menu over it) or going again: paused, the callback fades out and plays silence; going again, it primes first
     void SetRunning(bool running);
     // UI thread, each pass of the frame loop: pauses the device once the callback faded out, so the sound server and hardware can sleep
@@ -48,8 +48,8 @@ public:
     void SetFastForward(bool active, float speed);
 
     // emulator thread, before and after each frame: the frame's sound into the ring
-    void BeforeFrame(MelonDSAndroid::MelonInstance& instance);
-    void AfterFrame(MelonDSAndroid::MelonInstance& instance);
+    void BeforeFrame(MelonDSAndroid::EmulatorCore& instance);
+    void AfterFrame(MelonDSAndroid::EmulatorCore& instance);
 
     // --audio-wav FILE: everything the callback plays, before the volume, as a 48 kHz 16-bit stereo WAV (debugging)
     void RecordTo(const std::string& path);
@@ -66,7 +66,7 @@ private:
     int ReadRing(Sint16* out, int frames);
     void DropRing(int frames);
     void ApplyFades(Sint16* samples, int numRead, int numFrames);
-    void UpdateSkew(MelonDSAndroid::MelonInstance& instance, int numFrames, bool canSteer, int fill);
+    void UpdateSkew(MelonDSAndroid::EmulatorCore& instance, int numFrames, bool canSteer, int fill);
     // a trim the callback runs at its next call: the ring down to [keep] when it holds more than [threshold]
     void RequestTrim(int threshold, int keep);
     void CloseDevice();
@@ -87,7 +87,7 @@ private:
     std::vector<Sint16> Scratch = std::vector<Sint16>(2048 * 2);
 
     // shared with the callback
-    std::atomic<MelonDSAndroid::MelonInstance*> Instance = nullptr;
+    std::atomic<MelonDSAndroid::EmulatorCore*> Instance = nullptr;
     std::atomic_bool Running = false;
     std::atomic_bool FastForward = false;
     std::atomic_bool MuteFastForward = true;
@@ -102,10 +102,10 @@ private:
 
     // the callback's own
     AudioDriftController Drift;
-    const MelonDSAndroid::MelonInstance* DriftInstance = nullptr;
+    const MelonDSAndroid::EmulatorCore* DriftInstance = nullptr;
     uint32_t DriftRateGeneration = 0;
     bool DriftSteering = false;
-    const MelonDSAndroid::MelonInstance* PrimeInstance = nullptr;
+    const MelonDSAndroid::EmulatorCore* PrimeInstance = nullptr;
     uint32_t PrimeStartGeneration = 0;
     bool Primed = false;
     bool Repriming = false;

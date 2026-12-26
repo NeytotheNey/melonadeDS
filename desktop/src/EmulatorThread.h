@@ -1,4 +1,4 @@
-// Desktop emulator thread, a port of emulate() in the app's EmulatorThread.cpp; it owns the instance.
+// Desktop emulator thread, a port of emulate() in the app's EmulatorThread.cpp; it owns the running core.
 #pragma once
 
 #include <atomic>
@@ -16,7 +16,7 @@
 #include "renderer/FramePacing.h"
 #include "types.h"
 
-namespace MelonDSAndroid { class MelonInstance; }
+namespace MelonDSAndroid { class EmulatorCore; class MelonInstance; }
 
 namespace Frontend
 {
@@ -24,16 +24,16 @@ namespace Frontend
 class EmulatorThread
 {
 public:
-    using Instance = MelonDSAndroid::MelonInstance;
+    using Instance = MelonDSAndroid::EmulatorCore;
 
     // All called on the emulator thread, with its GL context current
     struct Callbacks
     {
-        // after MelonInstance::start(), before the first frame; false stops the thread there
+        // after EmulatorCore::start(), before the first frame; false stops the thread there
         std::function<bool(Instance&)> OnStart;
         // before the frame numbered [frame] (0 is the first one after the start); false stops before it
         std::function<bool(Instance&, melonDS::u32 frame)> BeforeFrame;
-        // after it, with its scanlines and its work time (MelonInstance::runFrame, plus a glFinish with GpuSync)
+        // after it, with its scanlines and its work time (EmulatorCore::runFrame, plus a glFinish with GpuSync)
         std::function<void(Instance&, melonDS::u32 frame, melonDS::u32 lines, double workMs)> AfterFrame;
         // as the thread ends, before the instance's stop() and destruction
         std::function<void(Instance&)> OnStop;
@@ -44,8 +44,8 @@ public:
 
     ~EmulatorThread();
 
-    // Starts the thread on [window] with [context]; after Stop() it can start again with another instance.
-    void Start(SDL_Window* window, SDL_GLContext context, std::unique_ptr<Instance> instance, Callbacks callbacks);
+    // Starts the thread on [window] with [context]; [ds] is [instance] in a DS game, else null; after Stop() it can start again with another.
+    void Start(SDL_Window* window, SDL_GLContext context, std::unique_ptr<Instance> instance, MelonDSAndroid::MelonInstance* ds, Callbacks callbacks);
     bool IsRunning() const { return Handle.joinable(); }
 
     void Pause();
@@ -114,6 +114,8 @@ private:
     void LimitFrame(melonDS::u32 lines, double speed, double& frameLimitError, double& lastTick);
 
     std::unique_ptr<Instance> Emu;
+    // Emu in a DS game, null for another core; set before the thread starts
+    MelonDSAndroid::MelonInstance* Ds = nullptr;
     Callbacks Hooks;
     std::thread Handle;
 

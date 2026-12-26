@@ -97,6 +97,12 @@ public:
     /** Frames a second of the real console. */
     virtual double getNativeFrameRate() const = 0;
 
+    // Any thread
+    /** Whether something the game saved isn't in its file yet. */
+    virtual bool areSavesPending() const = 0;
+    /** No save goes to its file while held (SaveManager::SetHeld). */
+    virtual void setSavesHeld(bool held) = 0;
+
 protected:
     /** loadRewindState() of either core: the state through deserializeState(), then its [frame] counter and [rewindManager]'s window go back to it. */
     bool restoreRewindState(melonDS::RewindSaveState rewindSaveState, melonDS::RewindManager& rewindManager, int& frame)

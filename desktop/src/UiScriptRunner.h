@@ -13,7 +13,7 @@
 
 #include "UiScript.h"
 
-namespace MelonDSAndroid { class MelonInstance; }
+namespace MelonDSAndroid { class EmulatorCore; }
 namespace Ui { class App; }
 
 namespace Frontend
@@ -28,7 +28,7 @@ class UiScriptRunner
 {
 public:
     // main()'s objects the steps read and drive, which all outlive the runner; UI thread only
-    UiScriptRunner(std::vector<UiStep> script, MelonDSAndroid::MelonInstance* const& emu, const melonDS::u32& presentedThisGame, Ui::App& ui,
+    UiScriptRunner(std::vector<UiStep> script, MelonDSAndroid::EmulatorCore* const& emu, const melonDS::u32& presentedThisGame, Ui::App& ui,
         Library& library, MetadataSync& metadata, EmulatorThread& emuThread, bool& running, SDL_Window* const& window, Input& input,
         const std::atomic<melonDS::u32>& currentFrame, bool& paused, std::function<void(const std::string&)> windowShot,
         std::function<void(const std::string&)> screenshot);
@@ -58,7 +58,7 @@ private:
     // the left button held by a mouse-down step, for the mouse-move steps of a drag
     bool scriptMouseHeld = false;
 
-    MelonDSAndroid::MelonInstance* const& emu;
+    MelonDSAndroid::EmulatorCore* const& emu;
     const melonDS::u32& presentedThisGame;
     Ui::App& ui;
     Library& library;

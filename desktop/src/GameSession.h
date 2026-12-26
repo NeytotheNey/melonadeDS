@@ -29,7 +29,7 @@
 #include "camera/WidescreenLaunch.h"
 
 struct Frame;
-namespace MelonDSAndroid { class MelonInstance; }
+namespace MelonDSAndroid { class EmulatorCore; class MelonInstance; }
 namespace melonDS { class Net; struct NDSArgs; }
 
 namespace Frontend
@@ -61,7 +61,7 @@ struct TitleStats
 };
 
 // Returns the frame to show or read, with fences set up as the app's presentFrame does.
-Frame* AcquireFrame(MelonDSAndroid::MelonInstance& emu, std::optional<std::chrono::steady_clock::time_point> deadline, int64_t vsyncNs = 0,
+Frame* AcquireFrame(MelonDSAndroid::EmulatorCore& emu, std::optional<std::chrono::steady_clock::time_point> deadline, int64_t vsyncNs = 0,
     int64_t dueToleranceNs = 0, int64_t upcomingDueNs = 0);
 void PrepareFrame(Frame* frame);
 void ReleaseFrame(Frame* frame);
@@ -108,6 +108,8 @@ public:
     void RefreshTouchRect();
     // emulator thread: a new configuration for the renderer and scale (applied at the next frame), and the renderer line printed after it
     void UpdateConfiguration(MelonDSAndroid::MelonInstance& instance);
+    // UI thread: [command] on the emulator thread between frames in a DS game; dropped without one, so nothing may wait for it
+    void PostDs(std::function<void(MelonDSAndroid::MelonInstance&)> command);
     // each pass: a game that booted in hardcore and fell back to softcore keeps rewind states from then on
     void StartRewindAfterHardcore();
     // Emulator thread: a savestate file into the running game, and its save's backup if that's on
@@ -133,7 +135,9 @@ public:
     void CloseFirmware() { FirmwareChanges.Close(); }
 
     // The game running now (none on the start screen); only the command line's ROM gets --state, --at and the like.
-    MelonDSAndroid::MelonInstance* Emu = nullptr;
+    MelonDSAndroid::EmulatorCore* Emu = nullptr;
+    // Emu in a DS game, null for another core; it changes only while no emulator thread runs, so that thread may read it too
+    MelonDSAndroid::MelonInstance* Ds = nullptr;
     std::string RomPath;
     bool CommandLineGame = false;
     // set before the emulator thread starts: BootFirmware's runs now, so Emu has no game
@@ -205,7 +209,7 @@ private:
     // the counters and the frame's shape for the next run
     void ResetRun();
     // [instance], which is Emu, on the emulator thread
-    void RunInstance(std::unique_ptr<MelonDSAndroid::MelonInstance> instance);
+    void RunInstance(std::unique_ptr<MelonDSAndroid::EmulatorCore> instance);
     // Makes a camera session for the booting game from its settings, with command-line flags over them.
     void StartWidescreen(const RomConfig& game);
     // Scripts for a boot: --lua-script files, else the game's enabled scripts from its linked folder.

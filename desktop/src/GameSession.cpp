@@ -88,7 +88,7 @@ std::shared_ptr<MelonDSAndroid::EmulatorConfiguration> MakeSessionConfiguration(
 
 }
 
-Frame* AcquireFrame(MelonDSAndroid::MelonInstance& emu, std::optional<std::chrono::steady_clock::time_point> deadline, int64_t vsyncNs,
+Frame* AcquireFrame(MelonDSAndroid::EmulatorCore& emu, std::optional<std::chrono::steady_clock::time_point> deadline, int64_t vsyncNs,
     int64_t dueToleranceNs, int64_t upcomingDueNs)
 {
     Frame* frame = emu.getPresentationFrame(deadline, vsyncNs, dueToleranceNs, upcomingDueNs);
@@ -193,21 +193,21 @@ WideCameraCallbacks GameSession::CameraCallbacks()
     };
     cameraCallbacks.OnCameraChanged = [this](float x, float zoom, float y)
     {
-        if (Emu)
-            Emu->updateWideCamera(x, zoom, y);
+        if (Ds)
+            Ds->updateWideCamera(x, zoom, y);
     };
-    cameraCallbacks.GameScene = [this] { return Emu ? Emu->pollGameScene() : Frontend::GameScene::UNKNOWN; };
+    cameraCallbacks.GameScene = [this] { return Ds ? Ds->pollGameScene() : Frontend::GameScene::UNKNOWN; };
     // Render width the camera's zoom needs; setWideView takes it from any thread before the next frame.
     cameraCallbacks.OnRenderZoomNeeded = [this](int session, float zoom)
     {
-        if (session != WideSession || !Emu)
+        if (session != WideSession || !Ds)
             return;
         int width = WideLaunch.GetRenderWidth(WideShowWidth, zoom), margin = WideLaunch.GetRenderMargin(WideShowWidth, zoom);
         if (width == WideRenderWidth && margin == WideRenderMargin)
             return;
         WideRenderWidth = width;
         WideRenderMargin = margin;
-        Emu->setWideView(width, margin);
+        Ds->setWideView(width, margin);
         printf("wide camera: render zoom %g, width %d, margin %d\n", zoom, width, margin);
     };
     return cameraCallbacks;
@@ -267,12 +267,18 @@ void GameSession::UpdateConfiguration(MelonDSAndroid::MelonInstance& instance)
     PrintRenderer = true;
 }
 
+void GameSession::PostDs(std::function<void(MelonDSAndroid::MelonInstance&)> command)
+{
+    if (Ds)
+        emuThread.Post([ds = Ds, command = std::move(command)](MelonDSAndroid::EmulatorCore&) { command(*ds); });
+}
+
 void GameSession::StartRewindAfterHardcore()
 {
     if (!Emu || !IsRewindHeld || achievements.IsHardcoreSession())
         return;
     IsRewindHeld = false;
-    emuThread.Post([this](MelonDSAndroid::MelonInstance& instance) { UpdateConfiguration(instance); });
+    PostDs([this](MelonDSAndroid::MelonInstance& instance) { UpdateConfiguration(instance); });
 }
 
 bool GameSession::LoadState(MelonDSAndroid::MelonInstance& instance, const std::string& file)
@@ -466,6 +472,7 @@ void GameSession::Stop()
     }
     emuThread.Stop();
     Emu = nullptr;
+    Ds = nullptr;
     FirmwareChanges.Close();
     messenger.Mic->EndGame();
     HasMotionPak = false;
@@ -573,7 +580,7 @@ bool GameSession::BootFirmware(bool isDsi)
     }
     // no scripts either, which belong to games
     luaSession.Start(*instance, LuaLaunch(), windows.IsSwapped());
-    Emu = instance.get();
+    Emu = Ds = instance.get();
     metadata.GameStarted();
     ResetRun();
     printf("firmware: %s\n", isDsi ? "DSi" : "DS");
@@ -858,7 +865,7 @@ void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> in
         fprintf(stderr, "ra: --lua-script ignored in hardcore mode\n");
     // the scripts, before the emulator thread starts, whose MelonInstance::start() loads them with the game
     luaSession.Start(*instance, BootHardcore ? Frontend::LuaLaunch() : MakeLuaLaunch(commandLine, *instance), windows.IsSwapped());
-    Emu = instance.get();
+    Emu = Ds = instance.get();
     RomPath = path;
     CommandLineGame = commandLine;
     // no sync while a game runs (one running stops), as the app's EmulatorViewModel
@@ -914,18 +921,18 @@ void GameSession::ResetRun()
     }
 }
 
-void GameSession::RunInstance(std::unique_ptr<MelonDSAndroid::MelonInstance> instance)
+void GameSession::RunInstance(std::unique_ptr<MelonDSAndroid::EmulatorCore> instance)
 {
     emuThread.SetFastForwardSpeed(opts.FastForwardSpeed);
     EmulatorThread::Callbacks hooks = callbacks;
     // whatever ended the thread: a packet that arrives while the instance goes finds no queue
-    hooks.OnStop = [net = GameNet, stop = callbacks.OnStop](MelonDSAndroid::MelonInstance& ended)
+    hooks.OnStop = [net = GameNet, stop = callbacks.OnStop](MelonDSAndroid::EmulatorCore& ended)
     {
         DisconnectNet(*net);
         if (stop)
             stop(ended);
     };
-    emuThread.Start(emuWindow, emuContext, std::move(instance), std::move(hooks));
+    emuThread.Start(emuWindow, emuContext, std::move(instance), Ds, std::move(hooks));
 }
 
 }

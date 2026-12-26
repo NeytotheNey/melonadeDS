@@ -4,8 +4,7 @@
 #include <chrono>
 #include <cstring>
 
-#include "Configuration.h"
-#include "MelonInstance.h"
+#include "EmulatorCore.h"
 #include "MonotonicClock.h"
 
 namespace Frontend
@@ -21,8 +20,6 @@ double NowMs()
 
 // the desktop's ring is deeper than the app's (docs/code-notes.md says why): the starving part of the target
 constexpr double kStarvingFraction = 0.25;
-// the DS's refresh rate, 33513982 Hz / (6 * 355 * 263), as OboeCallback.cpp has it
-constexpr double INTERNAL_FRAME_RATE = 59.8260982880808;
 
 }
 
@@ -117,7 +114,7 @@ void AudioOutput::Close()
     }
 }
 
-void AudioOutput::SetInstance(MelonDSAndroid::MelonInstance* instance)
+void AudioOutput::SetInstance(MelonDSAndroid::EmulatorCore* instance)
 {
     if (Device)
         SDL_LockAudioDevice(Device);
@@ -184,13 +181,13 @@ void AudioOutput::SetFastForward(bool active, float speedMultiplier)
         TrimAfterFramePending.store(true, std::memory_order_release);
 }
 
-void AudioOutput::BeforeFrame(MelonDSAndroid::MelonInstance&)
+void AudioOutput::BeforeFrame(MelonDSAndroid::EmulatorCore&)
 {
     if (Tracing && FrameTrace.size() < FrameTrace.capacity())
         FrameTrace.push_back({NowMs(), RingFill(), 'b'});
 }
 
-void AudioOutput::AfterFrame(MelonDSAndroid::MelonInstance& instance)
+void AudioOutput::AfterFrame(MelonDSAndroid::EmulatorCore& instance)
 {
     // the frame's sound out of the SPU's ring into this one; what doesn't fit (unlimited fast forward) is dropped, the newest first
     int got;
@@ -244,10 +241,10 @@ void SDLCALL AudioOutput::Callback(void* userdata, Uint8* stream, int len)
     static_cast<AudioOutput*>(userdata)->Fill((Sint16*)stream, len / 4);
 }
 
-void AudioOutput::UpdateSkew(MelonDSAndroid::MelonInstance& instance, int numFrames, bool canSteer, int fill)
+void AudioOutput::UpdateSkew(MelonDSAndroid::EmulatorCore& instance, int numFrames, bool canSteer, int fill)
 {
-    // The emulator runs 60 DS frames a second, slightly more than the DS's own rate (the app's OboeCallback::updateOutputSkew)
-    double baseSkew = std::clamp(EMULATOR_TARGET_FPS / INTERNAL_FRAME_RATE, 0.995, 1.005);
+    // The emulator runs at its target rate, slightly faster than the console's own rate (the app's OboeCallback::updateOutputSkew)
+    double baseSkew = std::clamp(instance.getTargetFps() / instance.getNativeFrameRate(), 0.995, 1.005);
     uint32_t rateGeneration = RateGeneration.load(std::memory_order_acquire);
     bool steering = canSteer;
     if (FastForward.load(std::memory_order_relaxed))
@@ -286,7 +283,7 @@ void AudioOutput::Fill(Sint16* samples, int numFrames)
         if (fill > threshold)
             DropRing(fill - keep);
     }
-    MelonDSAndroid::MelonInstance* instance = Instance.load();
+    MelonDSAndroid::EmulatorCore* instance = Instance.load();
     bool muted = FastForward.load(std::memory_order_relaxed) && MuteFastForward.load(std::memory_order_relaxed);
     int fill = RingFill();
     if (Tracing && CallbackTrace.size() < CallbackTrace.capacity())
