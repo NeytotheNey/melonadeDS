@@ -8,6 +8,7 @@
 #include "NDS.h"
 #include "NDSCart.h"
 #include "OpenGLSupport.h"
+#include "Platform.h"
 #include "Args.h"
 #include "SPI_Firmware.h"
 
@@ -54,6 +55,7 @@ namespace
 constexpr size_t kMaxRecent = 10;
 constexpr const char* RESTORING_TEXT = "Its save is being restored, try again in a moment";
 constexpr const char* DEAD_LINK_TEXT = "Its save is a link that leads to no file";
+constexpr const char* READ_ONLY_TEXT = "Its save can't be written: the file is read-only or locked";
 
 void AddRecentRom(Frontend::Settings& settings, const std::string& path)
 {
@@ -808,6 +810,8 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
     {
         if (IsDeadLink(PathFromUtf8(savePath)))
             BootError = DEAD_LINK_TEXT;
+        else if (!IsMissing(PathFromUtf8(savePath)) && !Platform::CheckFileWritable(savePath))
+            BootError = READ_ONLY_TEXT;
         fprintf(stderr, "can't load ROM %s with the save %s (%s)\n", romFile.c_str(), savePath.c_str(),
             BootError.empty() ? "not a DS ROM the core can parse, or a file it can't read or write" : BootError.c_str());
         Backups.MarkStopped();
