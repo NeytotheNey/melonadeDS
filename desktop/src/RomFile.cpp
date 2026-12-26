@@ -61,18 +61,6 @@ std::string LowerExtension(const fs::path& path)
     return ext;
 }
 
-// a name inside an archive that the app takes for a ROM
-bool IsRomEntryName(const std::string& name)
-{
-    size_t dot = name.find_last_of('.');
-    if (dot == std::string::npos)
-        return false;
-    std::string ext = name.substr(dot + 1);
-    for (char& c : ext)
-        c = (char)tolower((unsigned char)c);
-    return ext == "nds" || ext == "dsi" || ext == "ids";
-}
-
 bool Cancelled(const std::atomic<bool>* cancel)
 {
     return cancel && cancel->load();
@@ -297,11 +285,11 @@ bool FindInZip(const fs::path& path, ArchiveEntry& entry, std::string& error, bo
         if (!mz_zip_reader_file_stat(&zip.Zip, i, &stat) || stat.m_is_directory)
             continue;
         std::string name = ZipName(stat);
-        if (IsRomEntryName(name))
+        if (SystemOfRomName(name))
         {
             if (stat.m_uncomp_size > kMaxRomSize)
             {
-                error = name + " claims " + std::to_string(stat.m_uncomp_size) + " bytes, more than a DS ROM can be";
+                error = name + " claims " + std::to_string(stat.m_uncomp_size) + " bytes, more than a ROM can be";
                 return false;
             }
             entry.Name = name;
@@ -310,7 +298,7 @@ bool FindInZip(const fs::path& path, ArchiveEntry& entry, std::string& error, bo
             return true;
         }
     }
-    error = "no .nds, .dsi or .ids file in it";
+    error = "no .nds, .dsi, .ids or .gba file in it";
     return false;
 }
 
@@ -457,12 +445,12 @@ bool FindIn7z(const fs::path& path, ArchiveEntry& entry, std::string& error, boo
         if (SzArEx_IsDir(&file.Db, i))
             continue;
         std::string name = file.Name(i);
-        if (IsRomEntryName(name))
+        if (SystemOfRomName(name))
         {
             uint64_t size = SzArEx_GetFileSize(&file.Db, i);
             if (size > kMaxRomSize)
             {
-                error = name + " claims " + std::to_string(size) + " bytes, more than a DS ROM can be";
+                error = name + " claims " + std::to_string(size) + " bytes, more than a ROM can be";
                 return false;
             }
             entry.Name = name;
@@ -471,7 +459,7 @@ bool FindIn7z(const fs::path& path, ArchiveEntry& entry, std::string& error, boo
             return true;
         }
     }
-    error = "no .nds, .dsi or .ids file in it";
+    error = "no .nds, .dsi, .ids or .gba file in it";
     return false;
 }
 
@@ -792,6 +780,19 @@ std::string RegionName(const std::string& gameCode)
     case 'X': case 'Y': case 'Z': return "Europe";
     default: return std::string("Region ") + gameCode[3];
     }
+}
+
+std::optional<RomSystem> SystemOfRomName(const std::string& name)
+{
+    size_t dot = name.find_last_of('.');
+    if (dot == std::string::npos)
+        return std::nullopt;
+    std::string ext = name.substr(dot + 1);
+    for (char& c : ext)
+        c = (char)tolower((unsigned char)c);
+    if (ext == "gba")
+        return RomSystem::Gba;
+    return ext == "nds" || ext == "dsi" || ext == "ids" ? std::optional(RomSystem::Ds) : std::nullopt;
 }
 
 bool IsRomFileName(const fs::path& path)

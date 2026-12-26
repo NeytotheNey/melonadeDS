@@ -757,9 +757,16 @@ void LayoutEditor::Draw(App& app)
         FooterHints(app, {{"D-pad|Arrows", "Move"}, {"LT/RT|- +", "Size"}, {"A|Enter", "Options"}, {"X|Ctrl+Z", "Undo"}, {"B|Esc", "Back"}}, ground);
 }
 
-std::unique_ptr<Screen> MakeLayoutEditorScreen(const LayoutEditorOpen& open)
+bool OpenLayoutEditor(App& app, const LayoutEditorOpen& open)
 {
-    return std::make_unique<LayoutEditor>(open);
+    Host& host = app.GetHost();
+    if (host.IsGba && host.IsGba())
+    {
+        app.Toast("Layouts are for DS games: exit the GBA game to edit one");
+        return false;
+    }
+    app.Push(std::make_unique<LayoutEditor>(open));
+    return true;
 }
 
 }

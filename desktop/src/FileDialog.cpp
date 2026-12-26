@@ -155,7 +155,7 @@ bool ShowPickDialog(SDL_Window* parent, const std::string& startDir, PickKind ki
     else
     {
         const COMDLG_FILTERSPEC filters[] = {
-            {L"DS games (*.nds, *.dsi, *.zip, *.7z)", L"*.nds;*.dsi;*.zip;*.7z"},
+            {L"DS and GBA games (*.nds, *.dsi, *.gba, *.zip, *.7z)", L"*.nds;*.dsi;*.gba;*.zip;*.7z"},
             {L"All files", L"*.*"},
         };
         dialog->SetFileTypes(2, filters);
@@ -196,7 +196,7 @@ bool ShowPickDialog(SDL_Window* parent, const std::string& startDir, PickKind ki
 const PickText& PickTextFor(PickKind kind)
 {
     static const PickText texts[] = {
-        {"Open ROM", "DS games (*.nds, *.dsi, *.zip, *.7z)", {"nds", "dsi", "zip", "7z"}},
+        {"Open ROM", "DS and GBA games (*.nds, *.dsi, *.gba, *.zip, *.7z)", {"nds", "dsi", "gba", "zip", "7z"}},
         {"Choose a folder", "", {}},
         {"GBA ROM for the GBA slot", "GBA games (*.gba)", {"gba"}},
         {"Background image", "Images (*.png, *.jpg, *.jpeg, *.gif, *.bmp, *.svg)", {"png", "jpg", "jpeg", "gif", "bmp", "svg"}},

@@ -13,6 +13,7 @@
 
 #include "FrontendContext.h"
 #include "EmulatorArgsBuilder.h"
+#include "GbaCore.h"
 #include "MelonInstance.h"
 #include "renderer/FrameQueue.h"
 #include "renderer/GpuFence.h"
@@ -31,8 +32,10 @@
 #include "PosixCompat.h"
 #include "Presenter.h"
 #include "RomConfig.h"
+#include "RomFile.h"
 #include "RunConfig.h"
 #include "RunOptions.h"
+#include "SaveClash.h"
 #include "ScreenWindows.h"
 #include "Settings.h"
 #include "StateFiles.h"
@@ -54,6 +57,7 @@ namespace
 constexpr size_t kMaxRecent = 10;
 constexpr const char* RESTORING_TEXT = "Its save is being restored, try again in a moment";
 constexpr const char* DEAD_LINK_TEXT = "Its save is a link that leads to no file";
+constexpr const char* BIG_SAVE_TEXT = "Its save file is bigger than any GBA save, so the game doesn't start and the file stays as it is";
 
 void AddRecentRom(Frontend::Settings& settings, const std::string& path)
 {
@@ -451,6 +455,7 @@ void GameSession::ResetGameView()
     input.RightStickMovesCursor = true;
     Picks.GameLayoutId.clear();
     Picks.GameRunLayoutId.reset();
+    windows.SetOneScreen(false);
     windows.SetFrameShape({});
     ApplyLayout();
 }
@@ -593,9 +598,24 @@ bool GameSession::BootFirmware(bool isDsi)
     return true;
 }
 
+std::string GameSession::SaveClashOf(const std::string& path, bool commandLine) const
+{
+    // --sav names a file of its own
+    if (commandLine && !opts.SavePath.empty())
+        return "";
+    std::string clash = FindSaveClashBeside(PathFromUtf8(path));
+    return clash.empty() ? "" : SaveClashText(clash);
+}
+
 bool GameSession::Boot(const std::string& path, bool commandLine, std::string romFile)
 {
-    // before the game that runs now is stopped for nothing
+    // before the game that runs now is stopped for nothing, and before anything is unpacked, made or backed up
+    BootError = SaveClashOf(path, commandLine);
+    if (!BootError.empty())
+    {
+        fprintf(stderr, "can't start %s: %s\n", path.c_str(), BootError.c_str());
+        return false;
+    }
     if (Backups.IsRestoring(PathFromUtf8(SavePathOf(path))))
     {
         BootError = RESTORING_TEXT;
@@ -614,6 +634,9 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
         }
     }
     TakeSettings();
+    // an unpacked ROM keeps its ending
+    if (SystemOfRomName(romFile) == RomSystem::Gba)
+        return BootGba(path, romFile, commandLine);
 
     Frontend::Library::Identity identity = library.IdentityFor(path, romFile);
     Frontend::RomConfig stored = library.GetConfig(Frontend::Library::ConfigKey(identity.RaHash, path));
@@ -646,8 +669,40 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     LoadGbaSlot(*instance, game, commandLine);
     // MicInput's sources are RomConfig's after its Default, which gives -1
     messenger.Mic->SetGameSource((int)game.Mic - (int)RomConfig::MicSource::None);
-    StartSession(std::move(instance), path, romFile, commandLine, identity.RaHash);
+    MelonDSAndroid::MelonInstance* ds = instance.get();
+    StartSession(std::move(instance), ds, path, romFile, commandLine, identity.RaHash);
     return true;
+}
+
+bool GameSession::BootGba(const std::string& path, const std::string& romFile, bool commandLine)
+{
+    // what Stop leaves of a DS game
+    GameConfigKey.clear();
+    IsRewindHeld = false;
+    GameNet = nullptr;
+    std::optional<std::string> savePath = PrepareSave(path, commandLine);
+    if (!savePath)
+        return FailBoot();
+    fs::path save = PathFromUtf8(*savePath);
+    // no rewind yet
+    auto core = std::make_unique<MelonDSAndroid::GbaCore>(ScreenshotBuffer.data(), false, 0, 0, MelonDSAndroid::frontendContext.eventMessenger);
+    std::error_code sizeError;
+    uint64_t saveSize = FileSize(save, sizeError);
+    // checked here for the message, as loadRom refuses it too
+    if (!sizeError && saveSize > (uint64_t)MelonDSAndroid::GbaCore::MAX_SAVE_BYTES)
+        BootError = BIG_SAVE_TEXT;
+    // an empty save for a new game, as in the app
+    else if (EnsureFile(save) && core->loadRom(romFile, *savePath))
+    {
+        StartSession(std::move(core), nullptr, path, romFile, commandLine, "");
+        return true;
+    }
+    else if (IsDeadLink(save))
+        BootError = DEAD_LINK_TEXT;
+    fprintf(stderr, "can't load GBA ROM %s with the save %s (%s)\n", romFile.c_str(), savePath->c_str(),
+        BootError.empty() ? "not a ROM mGBA takes, or a file it can't read or write" : BootError.c_str());
+    Backups.MarkStopped();
+    return FailBoot();
 }
 
 RomConfig GameSession::ResolveConsole(const Library::Identity& identity, const RomConfig& stored)
@@ -782,7 +837,7 @@ RomConfig::GbaSlot GameSession::GbaSlotOf(const RomConfig& game, bool commandLin
     return opts.GbaRomPath == "rumble" ? RomConfig::GbaSlot::RumblePak : RomConfig::GbaSlot::GbaRom;
 }
 
-bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const std::string& path, const std::string& romFile, bool commandLine)
+std::optional<std::string> GameSession::PrepareSave(const std::string& path, bool commandLine)
 {
     // Test runs copy the save into the temp profile so they never write a real save.
     std::string savePath = SavePathOf(path);
@@ -800,13 +855,22 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
     if (!Backups.MarkRunning(PathFromUtf8(savePath)))
     {
         BootError = RESTORING_TEXT;
-        return false;
+        return std::nullopt;
     }
     RunningSave = savePath;
     ApplySaveBackupSettings();
     // before the core has the .sav, so nothing writes it: the last game's writer ended with it
     if (settings.GetBool("save_backup_on_game_start", true))
         (void)Backups.BackUp(PathFromUtf8(savePath), SaveBackupsToKeep());
+    return savePath;
+}
+
+bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const std::string& path, const std::string& romFile, bool commandLine)
+{
+    std::optional<std::string> prepared = PrepareSave(path, commandLine);
+    if (!prepared)
+        return false;
+    const std::string& savePath = *prepared;
     std::vector<u8> sav;
     if (ReadFile(savePath, sav) && !sav.empty())
         printf("save: %s\n", savePath.c_str());
@@ -846,7 +910,10 @@ void GameSession::LoadGbaSlot(MelonDSAndroid::MelonInstance& instance, const Rom
     {
         // its save next to it, as --gba has always done
         std::string gbaSave = Frontend::PathToUtf8(Frontend::PathFromUtf8(gbaRom).replace_extension(".sav"));
-        if (!EnsureFile(PathFromUtf8(gbaSave)))
+        std::string clash = FindSaveClashBeside(PathFromUtf8(gbaRom));
+        if (!clash.empty())
+            fprintf(stderr, "GBA slot: empty, as %s\n", SaveClashText(clash).c_str());
+        else if (!EnsureFile(PathFromUtf8(gbaSave)))
             fprintf(stderr, "GBA slot: empty, as the save %s can't be made or is a link that leads to no file\n", gbaSave.c_str());
         else if (!instance.loadGbaRom(gbaRom, gbaSave))
             fprintf(stderr, "%s isn't a GBA ROM the core can parse\n", gbaRom.c_str());
@@ -860,19 +927,48 @@ void GameSession::LoadGbaSlot(MelonDSAndroid::MelonInstance& instance, const Rom
     }
 }
 
-void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> instance, const std::string& path, const std::string& romFile,
-    bool commandLine, const std::string& raHash)
+void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::EmulatorCore> instance, MelonDSAndroid::MelonInstance* ds, const std::string& path,
+    const std::string& romFile, bool commandLine, const std::string& raHash)
 {
     if (BootHardcore && commandLine && !opts.LuaScriptPaths.empty())
         fprintf(stderr, "ra: --lua-script ignored in hardcore mode\n");
     // the scripts, before the emulator thread starts, whose MelonInstance::start() loads them with the game
-    luaSession.Start(*instance, BootHardcore ? Frontend::LuaLaunch() : MakeLuaLaunch(commandLine, *instance), windows.IsSwapped());
-    Emu = Ds = instance.get();
+    if (ds)
+        luaSession.Start(*ds, BootHardcore ? Frontend::LuaLaunch() : MakeLuaLaunch(commandLine, *ds), windows.IsSwapped());
+    Emu = instance.get();
+    Ds = ds;
     RomPath = path;
     CommandLineGame = commandLine;
     // no sync while a game runs (one running stops), as the app's EmulatorViewModel
     metadata.GameStarted();
-    // the slots: --state-dir for the command line's game only; otherwise next to the ROM, or in a test run in the profile
+    // a GBA game has no slots yet, and these names are a DS game's
+    if (Ds)
+        SetSlots(path, commandLine);
+    ResetRun();
+    AddRecentRom(settings, path);
+    library.MarkPlayed(path);
+    if (romFile != path)
+        printf("game: %s (unpacked to %s)\n", path.c_str(), romFile.c_str());
+    else
+        printf("game: %s\n", path.c_str());
+    if (Ds)
+        OnGameReady(romFile);
+    RunInstance(std::move(instance));
+    RaLoadSettled = !Ds;
+    if (Ds)
+    {
+        // the achievements' session, once the thread can take what it posts: its game loads by hash, with hardcore fixed from here on
+        achievements.SetRichPresence(settings.GetBool("ra_rich_presence", true));
+        achievements.BeginSession(raHash, settings.GetBool("ra_hardcore_enabled", false));
+    }
+    audio.SetInstance(Emu);
+    audio.SetRunning(true);
+    PlayTime.Start(path);
+}
+
+void GameSession::SetSlots(const std::string& path, bool commandLine)
+{
+    // --state-dir for the command line's game only; otherwise next to the ROM, or in a test run in the profile
     fs::path stateDir = commandLine && !opts.StateDir.empty() ? Frontend::PathFromUtf8(opts.StateDir)
         : temporaryProfile ? profileDir / "states" : fs::path();
     if (!stateDir.empty())
@@ -881,22 +977,6 @@ void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::MelonInstance> in
         MakeFolders(stateDir, dirError);
     }
     Slots.SetGame(Frontend::PathFromUtf8(path), stateDir, profileDir);
-    ResetRun();
-    AddRecentRom(settings, path);
-    library.MarkPlayed(path);
-    if (romFile != path)
-        printf("game: %s (unpacked to %s)\n", path.c_str(), romFile.c_str());
-    else
-        printf("game: %s\n", path.c_str());
-    OnGameReady(romFile);
-    RunInstance(std::move(instance));
-    // the achievements' session, once the thread can take what it posts: its game loads by hash, with hardcore fixed from here on
-    achievements.SetRichPresence(settings.GetBool("ra_rich_presence", true));
-    RaLoadSettled = false;
-    achievements.BeginSession(raHash, settings.GetBool("ra_hardcore_enabled", false));
-    audio.SetInstance(Emu);
-    audio.SetRunning(true);
-    PlayTime.Start(path);
 }
 
 void GameSession::ResetRun()
@@ -904,23 +984,30 @@ void GameSession::ResetRun()
     CurrentFrame = 0;
     PresentedThisGame = 0;
     Stats = {};
-    StatsLabel = RendererName(Renderer);
+    StatsLabel = Ds ? RendererName(Renderer) : GBA_CORE_NAME;
     PrintRenderer = true;
     LastShadowMode = 0;
     LastScene = -2;
     ScriptTouching = false;
     StopRequested = false;
+    windows.SetOneScreen(!Ds);
+    Frontend::FrameView planned;
+    if (!Ds)
     {
-        Frontend::FrameView planned;
+        planned.TopWidth = MelonDSAndroid::GbaCore::SCREEN_WIDTH;
+        planned.OneScreenHeight = MelonDSAndroid::GbaCore::SCREEN_HEIGHT;
+    }
+    else
+    {
         bool wide = Renderer != RendererType::Software && opts.WideWidth != 256;
         planned.TopWidth = wide ? opts.WideWidth : 256;
         planned.TopMargin = wide ? opts.WideMargin : 0;
         // the camera's first window, the middle of the frame at its start zoom
         if (wide && Camera.IsEnabled())
             planned.Window = Frontend::WideWindow::Centered(WideShowWidth, opts.WideWidth, planned.TopScreenHeight());
-        windows.SetFrameShape(planned);
-        RefreshTouchRect();
     }
+    windows.SetFrameShape(planned);
+    RefreshTouchRect();
 }
 
 void GameSession::RunInstance(std::unique_ptr<MelonDSAndroid::EmulatorCore> instance)
@@ -930,7 +1017,8 @@ void GameSession::RunInstance(std::unique_ptr<MelonDSAndroid::EmulatorCore> inst
     // whatever ended the thread: a packet that arrives while the instance goes finds no queue
     hooks.OnStop = [net = GameNet, stop = callbacks.OnStop](MelonDSAndroid::EmulatorCore& ended)
     {
-        DisconnectNet(*net);
+        if (net)
+            DisconnectNet(*net);
         if (stop)
             stop(ended);
     };

@@ -1014,13 +1014,13 @@ void ScreenWindows::ApplySecondStyle()
 
 void ScreenWindows::CycleFit(Uint32 windowId)
 {
-    if (!IsDetached())
+    if (!IsDetached() && !OneScreen)
     {
         printf("fit: only detached screens have one (F9)\n");
         return;
     }
     bool second = windowId && windowId == SDL_GetWindowID(SecondWindow);
-    bool top = second ? !MainShowsTop() : MainShowsTop();
+    bool top = OneScreen || (second ? !MainShowsTop() : MainShowsTop());
     Fit& fit = top ? FitTop : FitBottom;
     fit = (Fit)(((int)fit + 1) % (int)Fit::Count);
     Store->Set(top ? "desktop_fit_top" : "desktop_fit_bottom", picojson::value(std::string(FitName(fit))));

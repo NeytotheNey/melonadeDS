@@ -92,7 +92,7 @@ public:
     void SetFit(bool top, Fit fit);
     // the second window's title bar and always-on-top again from desktop_bottom_no_title and desktop_bottom_on_top
     void ApplySecondStyle();
-    // the fit of the screen the window [windowId] shows (0: the main window); detached only
+    // the fit of the screen the window [windowId] shows (0: the main window); detached, or a one-screen game's picture
     void CycleFit(Uint32 windowId);
     // Fullscreen on or off for [windowId]; the second window is always borderless.
     void ToggleFullscreen(Uint32 windowId);

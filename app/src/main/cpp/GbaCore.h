@@ -61,6 +61,8 @@ public:
     bool loadRewindState(melonDS::RewindSaveState rewindSaveState) override;
     // A rewind capture copies its screenshot at once, so none is ever pending
     void finishRewindScreenshot(bool wait) override {}
+    /** Settles a game save still in mGBA's dirty wait as mGBA's cleanup does (clock data, then the write); emulator thread or while it is stopped. */
+    void writePendingGameSave() override;
     bool takeScreenshot(int& width, int& height) override;
     LuaEngine& getLuaEngine() override { return luaEngine; }
     bool areSavesPending() const override;
@@ -96,10 +98,12 @@ public:
     static constexpr int OUTPUT_SAMPLE_RATE = 48000;
     // The same size as the DS output ring, which the output callback's fill targets are made for
     static constexpr int AUDIO_RING_FRAMES = 2048;
-
-private:
     static constexpr int SCREEN_WIDTH = 240;
     static constexpr int SCREEN_HEIGHT = 160;
+    // The largest GBA save (Flash 1M) plus mGBA's 16 bytes of clock data; loadRom() refuses a bigger file
+    static constexpr long MAX_SAVE_BYTES = 0x20000 + 16;
+
+private:
     static constexpr size_t SCREENSHOT_BYTES = SCREEN_WIDTH * SCREEN_HEIGHT * 4;
     // Bit 0 (A) to bit 9 (L); a script's other LuaKey bits are dropped
     static constexpr melonDS::u32 GBA_KEYS = 0x3FF;
@@ -112,8 +116,6 @@ private:
     static constexpr double NATIVE_FRAME_RATE = 16777216.0 / 280896.0;
     // The size of mGBA's sound buffer (AUDIO_BUFFER_SAMPLES), so one read empties it; a frame at the highest rate is 4389
     static constexpr int AUDIO_CHUNK_FRAMES = 0x4000;
-    // The largest GBA save (Flash 1M) plus mGBA's 16 bytes of clock data
-    static constexpr long MAX_SAVE_BYTES = 0x20000 + 16;
     // Room in a state file for sections a later version adds, which this one skips
     static constexpr size_t OTHER_SECTIONS_BYTES = 1024 * 1024;
     // Limits on the cheat codes the app hands over
@@ -133,8 +135,6 @@ private:
     void pushFrame(int64_t presentDueTimeNs);
     // Hands the whole live save image to the save writer, only after the game wrote to it; emulator thread or while it is stopped
     void writeSave();
-    // Settles a game save still in mGBA's dirty wait as mGBA's cleanup does (clock data, then the write); emulator thread or while it is stopped
-    void writePendingGameSave();
     // The 16 bytes of clock data mGBA appends to the save of a game with a real-time clock
     using ClockData = std::array<melonDS::u8, 16>;
     std::optional<ClockData> readClockData();

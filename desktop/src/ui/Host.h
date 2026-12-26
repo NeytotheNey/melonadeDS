@@ -17,7 +17,7 @@ namespace Frontend { class Settings; class Input; class Library; class MetadataS
 namespace Ui
 {
 
-// the game's top screen over its bottom one, as rows of RGBA
+// the game's top screen over its bottom one, or a GBA game's one, as rows of RGBA
 struct GamePicture
 {
     std::vector<unsigned char> Rgba;
@@ -69,13 +69,15 @@ struct Host
     std::function<bool()> HardcoreAtNextStart;
 
     std::function<bool()> GameRunning;
-    // the game's name (its ROM's file name without the extension) and "Compute 4x"
+    // the game running is a GBA one: one screen, and no save states, rewind, layouts or scripts
+    std::function<bool()> IsGba;
+    // the game's name (its ROM's file name without the extension) and "Compute 4x", or "mGBA"
     std::function<std::string()> GameTitle;
     std::function<std::string()> RendererStatus;
     // whether this PC can run the Vulkan renderer, nothing until the check the first call starts is done
     std::function<std::optional<bool>()> IsVulkanSupported;
 
-    // The game's last frame, 256 x 384 times up to 4, or an empty picture on failure; [done] comes in a later pass, when the asker may be gone
+    // The game's last frame, 256 x 384 times up to 4 (a GBA game's 240 x 160), or an empty picture on failure; [done] comes in a later pass, when the asker may be gone
     std::function<void(std::function<void(GamePicture picture)> done)> CaptureGame;
 
     std::function<void()> Reset;

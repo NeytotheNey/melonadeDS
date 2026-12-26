@@ -27,6 +27,8 @@ private:
     std::shared_ptr<GamePicture> Picture;
     App* Owner = nullptr;
     unsigned Texture = 0;
+    // a GBA game's picture is one screen
+    int Screens = 2;
     ImVec2 ScreenSize;
 };
 

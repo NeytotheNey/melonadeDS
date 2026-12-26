@@ -620,11 +620,12 @@ bool App::OpenPath(const std::string& path)
     }
     else if (path == "pause" || path == "pause/save" || path == "pause/load" || path == "pause/layout")
     {
-        if (!game)
+        bool isGba = HostPtr->IsGba && HostPtr->IsGba();
+        if (!game || (isGba && path == "pause/layout"))
             return false;
         // a RetroAchievements hardcore session loads no states: pause/load is the pause menu alone
         bool hardcore = HostPtr->HardcoreSession && HostPtr->HardcoreSession();
-        bool canSave = !HostPtr->IsFirmware || !HostPtr->IsFirmware();
+        bool canSave = !isGba && (!HostPtr->IsFirmware || !HostPtr->IsFirmware());
         if (canSave && (path == "pause/save" || (path == "pause/load" && !hardcore)))
             Push(MakeStatesScreen(path == "pause/save"));
         else if (Stack.empty())
@@ -655,7 +656,7 @@ bool App::OpenPath(const std::string& path)
             Push(MakeSettingsScreen("display"));
             Push(MakeLayoutsScreen(LayoutsFor::Global));
         }
-        Push(MakeLayoutEditorScreen(open));
+        return OpenLayoutEditor(*this, open);
     }
     else if (path == "settings" || path.rfind("settings/", 0) == 0 || path == "input")
     {
@@ -695,7 +696,9 @@ bool App::OpenPath(const std::string& path)
 
 void App::Toast(const std::string& text)
 {
-    Toasts.push_back({text, std::chrono::steady_clock::now() + std::chrono::milliseconds(2500)});
+    // over 50 letters it stays long enough to be read
+    int shownMs = std::max(2500, (int)text.size() * 50);
+    Toasts.push_back({text, std::chrono::steady_clock::now() + std::chrono::milliseconds(shownMs)});
     if (Toasts.size() > MAX_TOASTS)
         Toasts.erase(Toasts.begin());
     printf("ui: toast \"%s\"\n", text.c_str());
@@ -740,13 +743,15 @@ void App::DrawToasts()
     for (auto it = Toasts.rbegin(); it != Toasts.rend(); ++it)
     {
         float size = FontPx(*this, Mono, MONO_14), line = LineWidth(*this);
-        ImVec2 t = Mono->CalcTextSizeA(size, FLT_MAX, 0, it->Text.c_str());
-        float padX = Px(18), h = Px(44);
+        float padX = Px(18), wrap = std::max(viewport->Size.x - 2 * padX - Px(24), 1.f);
+        ImVec2 t = Mono->CalcTextSizeA(size, FLT_MAX, wrap, it->Text.c_str());
+        float h = Px(44) + std::max(t.y - size, 0.f);
         ImVec2 min = Snap(*this, ImVec2(viewport->Pos.x + (viewport->Size.x - t.x) / 2 - padX, y - h));
         ImVec2 max = Snap(*this, ImVec2(min.x + t.x + 2 * padX, y));
         FillAt(draw, min, max, Terminal_.SegmentLine);
         FillAt(draw, ImVec2(min.x + line, min.y + line), ImVec2(max.x - line, max.y - line), Terminal_.Ground);
-        draw->AddText(Mono, size, ImVec2(IM_ROUND(min.x + padX), IM_ROUND(min.y + (h - t.y) / 2)), Terminal_.Ink, it->Text.c_str());
+        draw->AddText(Mono, size, ImVec2(IM_ROUND(min.x + padX), IM_ROUND(min.y + (h - t.y) / 2)), Terminal_.Ink, it->Text.c_str(),
+            nullptr, wrap);
         y -= h + Px(8);
     }
 }

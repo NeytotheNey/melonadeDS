@@ -23,7 +23,7 @@ void Usage()
 {
     printf(
         "melonadeDS for PC " MELONADE_VERSION_NAME "\n"
-        "usage: melonade-desktop [options] [game.nds|.dsi|.zip|.7z]\n"
+        "usage: melonade-desktop [options] [game.nds|.dsi|.gba|.zip|.7z]\n"
         "\n"
         "  Without a ROM the game library opens. With one the game boots (a zip or 7z unpacked first), and Esc or\n"
         "  a controller's Start or Guide opens the pause menu. The options below are for testing and scripted runs.\n"

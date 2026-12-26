@@ -1,0 +1,157 @@
+// The rule that keeps a DS and a GBA ROM off one .sav: the cases of the app's SaveFileClashTest.kt, then real folders and archives
+#include <filesystem>
+#include <fstream>
+#include <initializer_list>
+#include <string>
+#include <vector>
+
+#include "FileUtil.h"
+#include "SaveClash.h"
+#include "Settings.h"
+#include "Test.h"
+#include "miniz/miniz.h"
+
+using namespace Frontend;
+namespace fs = std::filesystem;
+
+namespace Tests
+{
+
+namespace
+{
+
+SaveFileUser Ds(const char* fileName = "Game.nds") { return {fileName, RomSystem::Ds}; }
+SaveFileUser Gba(const char* fileName = "Game.gba") { return {fileName, RomSystem::Gba}; }
+
+// a ROM folder of its own, gone with the test
+struct Folder
+{
+    explicit Folder(const char* name) : Root(fs::temp_directory_path() / (std::string("melonade-tests-clash-") + name))
+    {
+        std::error_code error;
+        RemoveTree(Root, error);
+        fs::create_directories(Root, error);
+    }
+    ~Folder()
+    {
+        std::error_code error;
+        RemoveTree(Root, error);
+    }
+    void Write(const std::string& name, const std::string& data = "rom") const
+    {
+        std::ofstream(Root / PathFromUtf8(name), std::ios::binary) << data;
+    }
+    void WriteZip(const std::string& name, std::initializer_list<const char*> entries) const
+    {
+        mz_zip_archive zip {};
+        void* data = nullptr;
+        size_t size = 0;
+        bool ok = mz_zip_writer_init_heap(&zip, 0, 0);
+        for (const char* entry : entries)
+            ok = ok && mz_zip_writer_add_mem(&zip, entry, "rom", 3, MZ_DEFAULT_COMPRESSION);
+        CHECK(ok && mz_zip_writer_finalize_heap_archive(&zip, &data, &size));
+        Write(name, std::string((const char*)data, size));
+        mz_free(data);
+        mz_zip_writer_end(&zip);
+    }
+    std::string Clash(const std::string& name) const { return FindSaveClashBeside(Root / PathFromUtf8(name)); }
+
+    fs::path Root;
+};
+
+// "g.gba", 512 zeros, made by 7-Zip 26
+const std::string SEVEN_ZIP_WITH_GBA(
+    "\x37\x7a\xbc\xaf\x27\x1c\x00\x04\xe1\x88\xda\x8d\x10\x00\x00\x00\x00\x00\x00\x00\x52\x00\x00\x00\x00\x00\x00\x00\xee\xe9\xd7\xc1"
+    "\xe0\x01\xff\x00\x08\x5d\x00\x00\x6f\xfd\xfe\xb3\x5f\xa8\x00\x00\x01\x04\x06\x00\x01\x09\x10\x00\x07\x0b\x01\x00\x01\x21\x21\x01"
+    "\x00\x0c\x82\x00\x00\x08\x0a\x01\x78\x75\xaa\xb2\x00\x00\x05\x01\x19\x0b\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x11\x0d\x00"
+    "\x67\x00\x2e\x00\x67\x00\x62\x00\x61\x00\x00\x00\x14\x0a\x01\x00\x63\x32\xa9\x36\xd8\x94\xdd\x01\x15\x06\x01\x00\x20\x80\xa4\x81"
+    "\x00\x00", 130);
+
+}
+
+// ---------- SaveFileClashTest.kt
+
+TEST(SaveClash, bothGamesOfAClashAreRefused)
+{
+    std::vector<SaveFileUser> ds {Ds()}, gba {Gba()};
+    CHECK(FindSaveClash(Gba(), ds) == &ds[0]);
+    CHECK(FindSaveClash(Ds(), gba) == &gba[0]);
+}
+
+TEST(SaveClash, sameSystemIsNoClash)
+{
+    CHECK(FindSaveClash(Ds("Game.dsi"), {Ds()}) == nullptr);
+}
+
+TEST(SaveClash, otherNameIsNoClash)
+{
+    CHECK(FindSaveClash(Gba("Other.gba"), {Ds()}) == nullptr);
+}
+
+TEST(SaveClash, saveNamesCompareWithoutCase)
+{
+    CHECK(HasSameSaveName("GAME.GBA", "game.nds"));
+    CHECK(!HasSameSaveName("Game 2.gba", "Game.nds"));
+    CHECK(HasSameSaveName("POK\xc3\x89MON.gba", "Pok\xc3\xa9mon.nds"));
+    std::vector<SaveFileUser> zip {Ds("game.zip")};
+    CHECK(FindSaveClash(Gba("GAME.gba"), zip) == &zip[0]);
+}
+
+// ---------- the look at the disk
+
+TEST(SaveClash, eachRomEndingBesideTheRomIsSeen)
+{
+    for (const char* ds : {"Game.nds", "game.DSI", "GAME.ids"})
+    {
+        Folder folder("endings");
+        folder.Write("Game.gba");
+        folder.Write(ds);
+        CHECK(folder.Clash("Game.gba") == ds);
+        CHECK(folder.Clash(ds) == "Game.gba");
+    }
+}
+
+TEST(SaveClash, otherFoldersAndFilesAreNoClash)
+{
+    Folder folder("others");
+    folder.Write("Game.gba");
+    folder.Write("Game.sav");
+    folder.Write("Game.v2.nds");
+    folder.Write("Game");
+    std::error_code error;
+    fs::create_directories(folder.Root / "sub", error);
+    fs::create_directories(folder.Root / "Game.nds", error); // a folder, not a ROM
+    folder.Write("sub/Game.nds");
+    CHECK(folder.Clash("Game.gba") == "");
+    CHECK(folder.Clash("sub/Game.nds") == "");
+    CHECK(folder.Clash("gone/Game.nds") == "");
+}
+
+TEST(SaveClash, anArchiveHasTheSystemOfItsFirstRom)
+{
+    Folder folder("archives");
+    folder.Write("Game.nds");
+    folder.WriteZip("Game.zip", {"readme.txt", "b.GBA", "a.nds"});
+    CHECK(folder.Clash("Game.nds") == "Game.zip");
+    CHECK(folder.Clash("Game.zip") == "Game.nds");
+    // the same game twice
+    folder.WriteZip("Game.zip", {"readme.txt", "a.nds", "b.gba"});
+    CHECK(folder.Clash("Game.nds") == "");
+    CHECK(folder.Clash("Game.zip") == "");
+    folder.Write("Game.7z", SEVEN_ZIP_WITH_GBA);
+    CHECK(folder.Clash("Game.nds") == "Game.7z");
+    CHECK(folder.Clash("Game.zip") == "Game.7z");
+    CHECK(!folder.Clash("Game.7z").empty());
+}
+
+TEST(SaveClash, anArchiveWithoutARomIsNoClash)
+{
+    Folder folder("no-rom");
+    folder.Write("Game.gba");
+    folder.WriteZip("Game.zip", {"Game.txt"});
+    folder.Write("Game.7z", "damaged");
+    CHECK(folder.Clash("Game.gba") == "");
+    CHECK(folder.Clash("Game.zip") == "");
+}
+
+}

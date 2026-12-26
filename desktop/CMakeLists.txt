@@ -315,6 +315,8 @@ add_executable(melonade-desktop
     src/SaveFile.cpp
     src/SaveBindings.cpp
     src/SaveBindings.h
+    src/SaveClash.cpp
+    src/SaveClash.h
     src/SaveSlots.cpp
     src/SaveSlots.h
     src/ScreenWindows.cpp
@@ -898,6 +900,7 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/LibraryReadTests.cpp
     tests/PlayHistoryTests.cpp
     tests/SaveBackupsTests.cpp
+    tests/SaveClashTests.cpp
     src/ArtImage.cpp
     src/FileBrowser.cpp
     src/Http.cpp
@@ -911,6 +914,7 @@ target_sources(melonade-desktop-tests PRIVATE
     src/RomFile.cpp
     src/RomHashes.cpp
     src/SaveBackups.cpp
+    src/SaveClash.cpp
     src/SaveSlots.cpp
     src/Settings.cpp
     "${APP_CPP}/RomIconBuilder.cpp")

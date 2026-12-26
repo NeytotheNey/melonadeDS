@@ -365,11 +365,12 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
                 break;
             if (parked && Commands.empty())
             {
-                // As the app does when it parks: the scripts' storage, the last rewind capture's screenshot and the Vulkan pipelines, before waiting
+                // As the app does when it parks: the scripts' storage, the last rewind capture's screenshot and the Vulkan pipelines, before waiting; and a GBA save
                 lock.unlock();
                 if (Ds)
                     Ds->flushLuaStorage();
                 Emu->finishRewindScreenshot(true);
+                Emu->writePendingGameSave();
                 if (Ds)
                     Ds->savePipelineCache();
                 lock.lock();

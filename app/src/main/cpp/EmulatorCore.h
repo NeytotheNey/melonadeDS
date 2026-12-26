@@ -61,6 +61,8 @@ public:
     // Emulator thread, between frames
     /** Copies the last rewind capture's screenshot into its state, waiting for the GPU if [wait]. */
     virtual void finishRewindScreenshot(bool wait) = 0;
+    /** Hands a save that only more frames would settle to the save writer, for a thread that parks; the DS core never holds one back. */
+    virtual void writePendingGameSave() {}
     // Any thread but the emulator thread
     /** Waits for the next frame's screenshot in the screenshot buffer and gives its size in pixels; false if the core stopped. */
     virtual bool takeScreenshot(int& width, int& height) = 0;

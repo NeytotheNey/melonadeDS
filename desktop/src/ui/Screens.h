@@ -72,7 +72,8 @@ struct LayoutEditorOpen
     enum class What { Layout, New, InUse } Kind = What::New;
     std::string Id;
 };
-std::unique_ptr<Screen> MakeLayoutEditorScreen(const LayoutEditorOpen& open);
+// false, with a toast, over a GBA game, whose one screen it would hide
+bool OpenLayoutEditor(App& app, const LayoutEditorOpen& open);
 // The in-app file browser, from [start] (home when it's gone); without [extensions] it picks a folder. [picked] isn't called when it's left.
 std::unique_ptr<Screen> MakeFileBrowserScreen(const std::string& title, const std::vector<std::string>& extensions, const std::string& start,
     std::function<void(const std::string& path)> picked);

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -50,11 +51,14 @@ int BannerLanguage();
 // the region a game code's last letter stands for ("USA", "Europe", "Japan", ...), or "Region X" for one it doesn't know
 std::string RegionName(const std::string& gameCode);
 
+enum class RomSystem { Ds, Gba };
+// the system of the ROM file or archive entry [name] (UTF-8) by its ending, none for anything else
+std::optional<RomSystem> SystemOfRomName(const std::string& name);
 // .nds and .dsi files, and the archives the app reads them from
 bool IsRomFileName(const std::filesystem::path& path);
 bool IsArchiveName(const std::filesystem::path& path);
 
-// The ROM in a .zip or .7z: the first file in archive order with extension .nds, .dsi or .ids, as the app takes it
+// The ROM in a .zip or .7z: the first file in archive order with extension .nds, .dsi, .ids or .gba, as the app takes it
 struct ArchiveEntry
 {
     std::string Name;    // its path inside the archive, UTF-8 (a zip's name without the UTF-8 flag is read as code page 437, as zip says)

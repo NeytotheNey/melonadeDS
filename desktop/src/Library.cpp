@@ -820,7 +820,10 @@ void Library::Scan()
                 if (IsArchiveName(path))
                 {
                     ArchiveEntry entry;
-                    if (FindRomInArchive(path, entry, error, &broken))
+                    bool isFound = FindRomInArchive(path, entry, error, &broken);
+                    if (isFound && SystemOfRomName(entry.Name) == RomSystem::Gba)
+                        error = "a GBA game, which the library doesn't list yet";
+                    else if (isFound)
                     {
                         e.Entry = entry.Name;
                         data = OpenArchiveRom(path, entry, &Stopping);

@@ -140,8 +140,11 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             return std::nullopt;
         return check.get();
     };
+    host.IsGba = [&] { return session.Emu && !session.Ds; };
     host.RendererStatus = [&]
     {
+        if (host.IsGba())
+            return std::string(GBA_CORE_NAME);
         std::lock_guard guard(titleStats.Lock);
         if (titleStats.Renderer == RendererType::Software)
             return std::string("Software");
@@ -332,6 +335,13 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             ui.Toast("Another game is starting");
             return false;
         }
+        // before an archive is unpacked; Boot looks again
+        if (std::string clash = session.SaveClashOf(path, false); !clash.empty())
+        {
+            fprintf(stderr, "can't start %s: %s\n", path.c_str(), clash.c_str());
+            ui.Toast(clash);
+            return false;
+        }
         menuBooting = true;
         // a zip or 7z unpacked on the library's worker first, so the menus keep drawing
         if (Frontend::IsArchiveName(Frontend::PathFromUtf8(path)))
@@ -375,16 +385,19 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     };
     host.OpenRom = [&, pickPath]
     {
-        if (opts.Hidden)
-        {
-            ui.Toast("The file dialog doesn't open in a hidden run");
-            return;
-        }
         messenger->Post([&, pickPath]
         {
             std::vector<std::string> recent = RecentRoms(settings);
             std::string start = recent.empty() ? "" : Frontend::PathToUtf8(Frontend::PathFromUtf8(recent[0]).parent_path());
-            pickPath(Frontend::PickKind::Rom, start, [&](const std::string& path) { host.BootRom(path); });
+            auto boot = [&](const std::string& path) { (void)host.BootRom(path); };
+            // a hidden run picks in the app's own browser, as no system dialog can be seen
+            if (opts.Hidden)
+            {
+                const Frontend::PickText& text = Frontend::PickTextFor(Frontend::PickKind::Rom);
+                ui.Push(Ui::MakeFileBrowserScreen(text.Title, text.Extensions, start, boot));
+                return;
+            }
+            pickPath(Frontend::PickKind::Rom, start, boot);
         });
     };
     host.Layouts = &layouts;

@@ -31,6 +31,7 @@ FrozenFrame::~FrozenFrame()
 void FrozenFrame::Ask(App& app)
 {
     Owner = &app;
+    Screens = app.GetHost().IsGba && app.GetHost().IsGba() ? 1 : 2;
     Picture = std::make_shared<GamePicture>();
     if (app.GetHost().CaptureGame)
         app.GetHost().CaptureGame([into = std::weak_ptr<GamePicture>(Picture)](GamePicture picture)
@@ -55,7 +56,7 @@ void FrozenFrame::Upload()
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, picture.Width, picture.Height, 0, GL_RGBA, GL_UNSIGNED_BYTE, picture.Rgba.data());
     glBindTexture(GL_TEXTURE_2D, 0);
-    ScreenSize = ImVec2((float)picture.Width, picture.Height / 2.f);
+    ScreenSize = ImVec2((float)picture.Width, (float)picture.Height / Screens);
     *Picture = {};
 }
 
@@ -70,7 +71,8 @@ void FrozenFrame::Draw(App& app, ImVec2 min, ImVec2 max, bool isStacked, float s
     const TerminalColors& c = app.Terminal();
     ImDrawList* draw = ImGui::GetWindowDrawList();
     InkPair inks = InksFor(c);
-    std::vector<FrameBox> boxes = ScreenBoxes(max.x - min.x, max.y - min.y, isStacked, Snap(app, app.Px(8)));
+    ImVec2 area(max.x - min.x, max.y - min.y);
+    std::vector<FrameBox> boxes = Screens == 1 ? std::vector<FrameBox> {{ImVec2(0, 0), area}} : ScreenBoxes(area.x, area.y, isStacked, Snap(app, app.Px(8)));
     for (size_t screen = 0; screen < boxes.size(); screen++)
     {
         ImVec2 size(boxes[screen].Max.x - boxes[screen].Min.x, boxes[screen].Max.y - boxes[screen].Min.y);
@@ -86,7 +88,7 @@ void FrozenFrame::Draw(App& app, ImVec2 min, ImVec2 max, bool isStacked, float s
             FrameBox crop = CropToShape(ScreenSize, size);
             // half a texel in, so the other screen doesn't bleed in at the middle of the picture
             float edge = 0.5f / ScreenSize.y, from = std::max(crop.Min.y, edge), height = std::min(crop.Max.y, 1 - edge) - from;
-            auto v = [&](float share) { return (screen + from + share * height) / 2; };
+            auto v = [&](float share) { return (screen + from + share * height) / Screens; };
             draw->AddImage(ImTextureRef((ImTextureID)(intptr_t)Texture), a, b, ImVec2(crop.Min.x, v(strip.Top)), ImVec2(crop.Max.x, v(strip.Bottom)),
                 inks.Tint);
             FillAt(draw, a, b, inks.Wash);

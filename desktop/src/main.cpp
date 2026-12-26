@@ -752,7 +752,11 @@ int main(int argc, char** argv)
     Frontend::EmulatorThread::Callbacks callbacks;
     Frontend::GameSession session(opts, settings, layouts, library, windows, presenter, audio, input, emuThread, achievements, luaSession,
         metadata, *messenger, profileDir, temporaryProfile, emuWindow, emuContext, callbacks, std::move(layoutPicks));
-    messenger->OnLuaStateLoadedNow = [&] { session.BackUpAfterStateLoad(*session.Ds); };
+    messenger->OnLuaStateLoadedNow = [&]
+    {
+        if (session.Ds)
+            session.BackUpAfterStateLoad(*session.Ds);
+    };
     luaSession.Hooks.OnWideCameraChanged = [&](const Frontend::WideCameraRequest& request) { session.Camera.SetScriptRequest(request); };
     // The command line's game and test runs end the app when the core stops; a game from the menus goes back to the library (main loop).
     Platform::StopReason stopReason = Platform::StopReason::Unknown;
@@ -812,6 +816,8 @@ int main(int argc, char** argv)
             fprintf(stderr, "ra: --state ignored in hardcore mode\n");
         else if (session.CommandLineGame && !opts.StatePath.empty() && (!session.Ds || !session.LoadState(*session.Ds, opts.StatePath)))
         {
+            if (!session.Ds)
+                fprintf(stderr, "--state: only for a DS game\n");
             session.StartFailed = true;
             return false;
         }
@@ -1107,7 +1113,7 @@ int main(int argc, char** argv)
     windows.BottomOverlay = [&](Frontend::Presenter& p, const Frontend::Rect& r, int w, int h)
     {
         Frontend::Input::Cursor cursor = input.GetCursor();
-        if (!session.Emu || ui.IsOpen() || !cursor.Visible)
+        if (!session.Ds || ui.IsOpen() || !cursor.Visible)
             return;
         float px = r.X + (cursor.X + 0.5f) / 256 * r.W, py = r.Y + (cursor.Y + 0.5f) / 192 * r.H;
         p.DrawCursor(px, py, std::max(6.f, r.W / 256 * 6), cursor.Pressed, w, h);
@@ -1471,6 +1477,15 @@ int main(int argc, char** argv)
         {
             ui.Toast("Save states are not supported while running the firmware");
             return;
+        }
+        if (host.IsGba())
+        {
+            if (!ui.IsOpen() && (action == Action::QuickSave || action == Action::QuickLoad || action == Action::Rewind))
+                ui.Toast("Save states and rewind don't work in GBA games yet");
+            // what a second screen, a lid or a microphone is needed for
+            if (action == Action::QuickSave || action == Action::QuickLoad || action == Action::Rewind || action == Action::SwapScreens
+                || action == Action::DetachScreens || action == Action::ToggleLid || action == Action::ToggleMicrophone)
+                return;
         }
         switch (action)
         {
@@ -2026,9 +2041,10 @@ int main(int argc, char** argv)
                 sum += ms;
             if (session.Emu)
             {
+                std::string renderer = session.Ds ? std::string(RendererName(titleStats.Renderer)) + " " + std::to_string(titleStats.Scale) + "x"
+                                                  : Frontend::GBA_CORE_NAME;
                 char title[256];
-                snprintf(title, sizeof(title), " - %s %dx - %.1f fps - %.2f ms%s", RendererName(titleStats.Renderer),
-                    titleStats.Scale, work.size() / secs, work.empty() ? 0.0 : sum / work.size(), session.Paused || menuOverGame ? " (paused)" : "");
+                snprintf(title, sizeof(title), " - %s - %.1f fps - %.2f ms%s", renderer.c_str(), work.size() / secs, work.empty() ? 0.0 : sum / work.size(), session.Paused || menuOverGame ? " (paused)" : "");
                 windows.UpdateTitles(title);
             }
             if (opts.AudioLog)
@@ -2188,7 +2204,7 @@ int main(int argc, char** argv)
         // no game or a paused one, and the sound faded out: the audio device pauses
         audio.PauseWhenSilent();
         // a pause, a menu and the sleep have paused the emulator thread by here
-        mic.Update(session.Emu && !emuThread.IsParked(), nowMs());
+        mic.Update(session.Ds && !emuThread.IsParked(), nowMs());
         if (mic.TakeFailure())
             ui.Toast("Can't open the microphone");
         steps.End("the app's own tasks");
