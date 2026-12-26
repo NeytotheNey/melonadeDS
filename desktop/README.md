@@ -346,7 +346,7 @@ Dear ImGui screens in `src/ui/`, one file each, on a small stack (`ui/Ui.cpp`): 
 | Launch card | A starting game's crest on its color, which splits into the two screens (Effects on Full). [more](README-details.md#launch-card) |
 | Pause menu | Esc, Guide, or Select + Start held: Resume and four tabs (L / R), Game, States, Tools and System, beside the frozen game. Start resumes from anywhere in it. [more](README-details.md#pause-menu) |
 | Mods | The Lua scripts on a game's Mods tab: the script folder, each script's switch and options. The pause menu's Mods starts or stops a script for this session only. [more](README-details.md#mods) |
-| Cheats | Action Replay codes for DS games: an XML or usrcheat.dat database, and your own cheats and folders. Settings > Cheats, and the pause menu's Tools tab for the running game. Off in hardcore. [more](README-details.md#cheats) |
+| Cheats | Action Replay codes for DS games: an XML or usrcheat.dat database, and your own cheats and folders. For GBA games your own codes, and .cheats and .cht files. Settings > Cheats, and the pause menu's Tools tab for the running game. Off in hardcore. [more](README-details.md#cheats) |
 | Save state / Load state | The app's nine slots next to the ROM (`<rom>.ml0`, the quick slot, to `.ml8`; `<rom>.gba.ml0` to `.gba.ml8` for a GBA game), each with a screenshot, on the pause menu's States tab. Saving over a used slot asks first; Y, X or Delete deletes one. [more](README-details.md#save-state-and-load-state) |
 | Rewind | The states the game kept every few seconds, in a row at the bottom or top edge: pick one to go back to it. Off until Settings > Saves and rewind has it on. [more](README-details.md#rewind) |
 | Performance overlay | FPS, 1% low, CPU, GPU, memory and temperature over one of the DS screens, with a frame time graph. Settings > Performance, or the switch on the pause menu's Tools tab. [more](README-details.md#performance-overlay) |
@@ -629,7 +629,7 @@ A scripted check, e.g. comparing renderers on the same frame:
 - The screens are drawn with the app's filters, deband, layouts and backgrounds, but not with its on-screen controls. [more](README-details.md#drawing-layouts-and-pacing)
 - No local multiplayer or camera. The microphone is off by default.
 - GBA games (mGBA) have the in-game save, save backups and the nine savestate slots, and one picture that fills the window. They have no
-  cheats, Lua scripts, RetroAchievements, covers, GBA screen colors or layouts here yet.
+  Lua scripts, RetroAchievements, covers, GBA screen colors or layouts here yet.
 - The library reads banner titles in Windows' display language (English when the banner has none in it); the app reads English.
 - The game settings are kept by RetroAchievements hash, and a change waits for the game's next start. [more](README-details.md#game-settings-and-camera)
 - A hidden run (`--hidden`) takes no input from real controllers, only `--ui-script`'s and its `--virtual-pad`'s, and never

@@ -533,7 +533,7 @@ int main(int argc, char** argv)
     Frontend::Library library;
     library.PostToUi = [&](std::function<void()> task) { messenger->Post(std::move(task)); };
     library.SetFolders(settings.GetStringList("rom_search_dirs"), settings.IsOverridden("rom_search_dirs"));
-    // the DS cheats (cheats.db in the profile)
+    // the cheats (cheats.db in the profile)
     Frontend::Cheats cheats;
     cheats.PostToUi = library.PostToUi;
     cheats.Open(profileDir);

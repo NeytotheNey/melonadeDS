@@ -152,6 +152,17 @@ bool ShowPickDialog(SDL_Window* parent, const std::string& startDir, PickKind ki
         dialog->SetTitle(L"Import cheats");
         dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST);
     }
+    else if (kind == PickKind::GbaCheats)
+    {
+        const COMDLG_FILTERSPEC filters[] = {
+            {L"GBA cheat files (*.cheats, *.cht)", L"*.cheats;*.cht"},
+            {L"All files", L"*.*"},
+        };
+        dialog->SetFileTypes(2, filters);
+        dialog->SetFileTypeIndex(1);
+        dialog->SetTitle(L"Import cheat file");
+        dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST);
+    }
     else
     {
         const COMDLG_FILTERSPEC filters[] = {
@@ -201,6 +212,7 @@ const PickText& PickTextFor(PickKind kind)
         {"GBA ROM for the GBA slot", "GBA games (*.gba)", {"gba"}},
         {"Background image", "Images (*.png, *.jpg, *.jpeg, *.gif, *.bmp, *.svg)", {"png", "jpg", "jpeg", "gif", "bmp", "svg"}},
         {"Import cheats", "Cheat databases (*.xml, *.dat)", {"xml", "dat"}},
+        {"Import cheat file", "GBA cheat files (*.cheats, *.cht)", {"cheats", "cht"}},
     };
     return texts[(int)kind];
 }

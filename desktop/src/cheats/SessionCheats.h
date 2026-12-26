@@ -34,6 +34,7 @@ private:
     // the setting is on and the session isn't hardcore
     bool AreAllowed() const;
     void Give(const std::vector<std::string>& codes);
+    void GiveGba(const std::vector<std::string>& codes);
 
     Cheats& cheats;
     const Settings& settings;

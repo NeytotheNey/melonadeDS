@@ -621,7 +621,7 @@ private:
         if (DetailRow(app, "##cheatgames", 0, "Games with cheats", "Folders, cheats and which are on"))
             app.Push(MakeCheatGamesScreen());
         Track("cheatgames");
-        if (DetailRow(app, "##importcheats", 0, "Import cheats", "From an XML or a usrcheat.dat database. It replaces the last imported one"))
+        if (DetailRow(app, "##importcheats", 0, "Import cheats", "For DS games, from an XML or a usrcheat.dat database. It replaces the last imported one"))
             ImportCheats(app);
         Track("importcheats");
         if (DangerRow(app, "##deletecheats", "Delete imported cheats", "The ones you made stay", "Delete"))

@@ -1,4 +1,4 @@
-// The form for one of the player's cheats: a name, a description and an Action Replay code (the app's CheatForm.kt).
+// The form for one of the player's cheats: a name, a description and a code (the app's CheatForm.kt).
 #include <algorithm>
 #include <sstream>
 #include <string>
@@ -11,6 +11,7 @@
 #include "Widgets.h"
 #include "cheats/CheatCode.h"
 #include "cheats/Cheats.h"
+#include "cheats/GbaCheats.h"
 
 namespace Ui
 {
@@ -31,9 +32,9 @@ std::string Trimmed(const std::string& text)
 class CheatFormScreen : public Screen
 {
 public:
-    CheatFormScreen(int64_t folderId, const Frontend::Cheat& cheat) : FolderId(folderId), Edited(cheat)
+    CheatFormScreen(int64_t folderId, const Frontend::Cheat& cheat, bool isGba) : FolderId(folderId), Edited(cheat), IsGba(isGba)
     {
-        Edited.Code = Shown = Frontend::FormatCheatCode(cheat.Code);
+        Edited.Code = Shown = Format(cheat.Code);
     }
 
     const char* Id() const override { return Edited.Id ? "cheats/edit" : "cheats/new"; }
@@ -52,7 +53,7 @@ public:
             app.Pop();
         // typed or pasted text in the code's own shape once the keyboard is gone
         if (!app.KeyboardOpen() && Edited.Code != Shown)
-            Edited.Code = Shown = Frontend::FormatCheatCode(Edited.Code);
+            Edited.Code = Shown = Format(Edited.Code);
 
         float width = std::min(size.x - 2 * app.Px(SCREEN_MARGIN), app.Px(720)), top = win.y + app.Px(HEADER_HEIGHT);
         ImGui::SetCursorScreenPos(ImVec2(win.x + (size.x - width) / 2, top));
@@ -82,6 +83,8 @@ private:
     // kept with the answer on its way, which can outlive the form
     enum class Save { None, Running, Done };
     bool IsSaving() const { return *State != Save::None; }
+    std::string Format(const std::string& code) const { return IsGba ? Frontend::FormatGbaCheatCode(code) : Frontend::FormatCheatCode(code); }
+    const char* Problem(const std::string& code) const { return IsGba ? Frontend::GbaCheatProblem(code) : Frontend::CheatCodeProblem(code); }
 
     static bool Field(App& app, const char* id, const TextFieldSpec& spec, bool isDefault)
     {
@@ -95,7 +98,7 @@ private:
     bool CodeField(App& app)
     {
         const TerminalColors& c = app.Terminal();
-        const char* error = HasTried ? Frontend::CheatCodeProblem(Edited.Code) : nullptr;
+        const char* error = HasTried ? Problem(Edited.Code) : nullptr;
         ImVec2 pos = ImGui::GetCursorScreenPos();
         float width = ImGui::GetContentRegionAvail().x, label = FontPx(app, app.Mono, MONO_12) + app.Px(6);
         ImVec2 min(pos.x, pos.y + label), max(pos.x + width, min.y + app.Px(CODE_LINES_HEIGHT));
@@ -144,7 +147,7 @@ private:
         cheat.Name = Trimmed(cheat.Name);
         cheat.Description = Trimmed(cheat.Description);
         std::replace(cheat.Code.begin(), cheat.Code.end(), '\n', ' ');
-        if (cheat.Name.empty() || !Frontend::ParseCheatCode(cheat.Code))
+        if (cheat.Name.empty() || Problem(cheat.Code))
             return;
         *State = Save::Running;
         App* ui = &app;
@@ -161,6 +164,7 @@ private:
 
     int64_t FolderId;
     Frontend::Cheat Edited;
+    bool IsGba;
     std::string Shown;
     std::shared_ptr<Save> State = std::make_shared<Save>(Save::None);
     // Save was pressed, so the fields say what's wrong with them
@@ -169,9 +173,9 @@ private:
 
 }
 
-std::unique_ptr<Screen> MakeCheatFormScreen(int64_t folderId, const Frontend::Cheat& cheat)
+std::unique_ptr<Screen> MakeCheatFormScreen(int64_t folderId, const Frontend::Cheat& cheat, bool isGba)
 {
-    return std::make_unique<CheatFormScreen>(folderId, cheat);
+    return std::make_unique<CheatFormScreen>(folderId, cheat, isGba);
 }
 
 }

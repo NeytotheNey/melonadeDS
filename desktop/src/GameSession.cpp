@@ -1052,8 +1052,7 @@ void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::EmulatorCore> ins
         printf("game: %s (unpacked to %s)\n", path.c_str(), romFile.c_str());
     else
         printf("game: %s\n", path.c_str());
-    if (Ds)
-        OnGameReady(romFile);
+    OnGameReady(romFile);
     RunInstance(std::move(instance));
     RaLoadSettled = !Ds;
     if (Ds)

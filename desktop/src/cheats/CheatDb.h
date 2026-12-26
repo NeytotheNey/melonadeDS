@@ -33,7 +33,7 @@ public:
 
     // by name
     std::vector<CheatGame> Games();
-    // the game with [rom]'s code and checksum, 0 without one
+    // the game with [rom]'s code and checksum on its system, 0 without one
     int64_t FindGame(const CheatRom& rom);
     std::vector<CheatFolder> Folders(int64_t gameId);
     std::vector<Cheat> CheatsIn(int64_t folderId);
@@ -48,6 +48,8 @@ public:
     bool AddFolder(int64_t gameId, const std::string& name);
     // for a game that has none yet, which it's added with
     bool AddFolder(const CheatRom& rom, const std::string& name);
+    // a new folder of the player's own cheats, all off, in one step; false when nothing was added
+    bool AddFolder(const CheatRom& rom, const ParsedFolder& folder);
     bool DeleteFolder(int64_t folderId);
     // one of the player's own, off
     bool AddCheat(int64_t folderId, const Cheat& cheat);

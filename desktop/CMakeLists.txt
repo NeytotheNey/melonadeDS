@@ -153,6 +153,8 @@ add_executable(melonade-desktop
     src/cheats/Cheats.h
     src/cheats/CheatText.cpp
     src/cheats/CheatText.h
+    src/cheats/GbaCheats.cpp
+    src/cheats/GbaCheats.h
     src/cheats/SessionCheats.cpp
     src/cheats/SessionCheats.h
     src/cheats/UsrCheatParser.cpp
@@ -886,10 +888,12 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/CheatDbTests.cpp
     tests/CheatParserTests.cpp
     tests/CheatTestFiles.h
+    tests/GbaCheatTests.cpp
     src/cheats/CheatCode.cpp
     src/cheats/CheatDb.cpp
     src/cheats/Cheats.cpp
     src/cheats/CheatText.cpp
+    src/cheats/GbaCheats.cpp
     src/cheats/UsrCheatParser.cpp
     src/cheats/XmlCheatParser.cpp
     src/cheats/XmlReader.cpp)

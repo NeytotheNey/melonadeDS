@@ -11,7 +11,7 @@ namespace Frontend
 {
 
 // a ROM (.zip and .7z are unpacked before boot), a folder, a GBA ROM for a game's GBA slot, an image or SVG for a layout's background, a cheat database
-enum class PickKind { Rom, Folder, GbaRom, Image, Cheats };
+enum class PickKind { Rom, Folder, GbaRom, Image, Cheats, GbaCheats };
 
 struct PickText
 {

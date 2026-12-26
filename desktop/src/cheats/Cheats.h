@@ -31,6 +31,15 @@ struct CheatImportResult
 CheatImportResult ImportCheatFile(const std::filesystem::path& path, const std::filesystem::path& file, const std::atomic<bool>& isCancelled,
     const std::function<void(const std::string& game, float progress)>& onProgress);
 
+struct GbaCheatImport
+{
+    enum class Kind { Done, FolderExists, Empty, Unsupported, TooLarge, ReadFailed, WriteFailed } Outcome = Kind::ReadFailed;
+    size_t Cheats = 0, Skipped = 0;
+    std::string Folder;
+};
+// Adds the .cheats or .cht file at [path] to [rom]'s own cheats, all off, in a new folder with the file's name; on the database's worker.
+GbaCheatImport ImportGbaCheatFile(CheatDb& db, const std::filesystem::path& path, const CheatRom& rom);
+
 class Cheats
 {
 public:

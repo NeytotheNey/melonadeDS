@@ -9,6 +9,8 @@
 #include "CheatCode.h"
 #include "Cheats.h"
 #include "GameSession.h"
+#include "GbaCheats.h"
+#include "GbaCore.h"
 #include "MelonInstance.h"
 #include "Settings.h"
 
@@ -18,12 +20,14 @@ namespace Frontend
 namespace
 {
 
-std::optional<CheatRom> ReadCheatRom(const std::string& romFile, const std::string& name)
+// [gba]: the core that loaded the ROM, null for a DS game
+std::optional<CheatRom> ReadCheatRom(const std::string& romFile, const std::string& name, const MelonDSAndroid::GbaCore* gba)
 {
     std::array<char, ROM_HEADER_SIZE> header;
     std::ifstream file(PathFromUtf8(romFile), std::ios::binary);
     file.read(header.data(), header.size());
-    std::optional<CheatRom> rom = CheatRomFromHeader(std::string_view(header.data(), (size_t)file.gcount()), name);
+    std::string_view read(header.data(), (size_t)file.gcount());
+    std::optional<CheatRom> rom = gba ? GbaCheatRom(read, gba->getRomCrc32(), name) : CheatRomFromHeader(read, name);
     if (!rom)
         fprintf(stderr, "cheats: the ROM's header can't be read\n");
     return rom;
@@ -42,13 +46,13 @@ bool SessionCheats::AreAllowed() const
 
 std::optional<CheatRom> SessionCheats::Rom() const
 {
-    return session.Ds && !session.IsFirmware ? GameRom : std::nullopt;
+    return session.Emu && !session.IsFirmware ? GameRom : std::nullopt;
 }
 
 void SessionCheats::OnGameReady(const std::string& romFile)
 {
     Turn++;
-    GameRom = ReadCheatRom(romFile, PathToUtf8(PathFromUtf8(session.RomPath).stem()));
+    GameRom = ReadCheatRom(romFile, PathToUtf8(PathFromUtf8(session.RomPath).stem()), session.Gba);
     IsHeldBack = session.HardcoreNow();
     if (!GameRom || !AreAllowed())
         return;
@@ -63,7 +67,7 @@ void SessionCheats::OnGameReady(const std::string& romFile)
 
 void SessionCheats::Update()
 {
-    if (!IsHeldBack || !session.Ds || session.HardcoreNow())
+    if (!IsHeldBack || !session.Emu || session.HardcoreNow())
         return;
     IsHeldBack = false;
     Refresh();
@@ -95,6 +99,11 @@ void SessionCheats::Refresh()
 
 void SessionCheats::Give(const std::vector<std::string>& codes)
 {
+    if (session.Gba)
+    {
+        GiveGba(codes);
+        return;
+    }
     std::list<MelonDSAndroid::Cheat> list;
     for (const std::string& code : codes)
     {
@@ -110,6 +119,23 @@ void SessionCheats::Give(const std::vector<std::string>& codes)
     printf("\n");
     fflush(stdout);
     session.Ds->loadCheats(std::move(list));
+}
+
+void SessionCheats::GiveGba(const std::vector<std::string>& codes)
+{
+    // one cheat each, a line for each code; the core's log says how many mGBA took
+    std::vector<std::string> list;
+    for (const std::string& code : codes)
+    {
+        if (GbaCheatLines(code))
+            list.push_back(FormatGbaCheatCode(code));
+    }
+    printf("cheats: %zu on", list.size());
+    if (list.size() < codes.size())
+        printf(", %zu left out as their code can't be read", codes.size() - list.size());
+    printf("\n");
+    fflush(stdout);
+    session.Gba->setCheats(std::move(list));
 }
 
 }
