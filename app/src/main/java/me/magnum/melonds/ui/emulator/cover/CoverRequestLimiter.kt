@@ -9,12 +9,17 @@ import javax.inject.Singleton
 class CoverRequestLimiter @Inject constructor() {
     private val requestTimes = ArrayDeque<Long>()
     private var isBlocked = false
+    // Refused ones included
+    private var lastAttemptTime = 0L
 
-    /** Counts a request and allows it, or blocks this and all later ones after [MAX_REQUESTS] within [WINDOW_MS]. */
+    /** Counts a request and allows it; after [MAX_REQUESTS] within [WINDOW_MS] it refuses all until [BLOCK_MS] pass without an attempt. */
     fun tryRequest(now: Long = SystemClock.elapsedRealtime()): Boolean {
-        if (isBlocked) {
+        val timeSinceLastAttempt = now - lastAttemptTime
+        lastAttemptTime = now
+        if (isBlocked && timeSinceLastAttempt < BLOCK_MS) {
             return false
         }
+        isBlocked = false
         while (requestTimes.isNotEmpty() && now - requestTimes.first() >= WINDOW_MS) {
             requestTimes.removeFirst()
         }
@@ -30,19 +35,13 @@ class CoverRequestLimiter @Inject constructor() {
     fun onUnfolded(now: Long = SystemClock.elapsedRealtime()) {
         val lastRequestTime = requestTimes.lastOrNull() ?: return
         if (now - lastRequestTime >= WINDOW_MS) {
-            reset()
+            isBlocked = false
         }
-    }
-
-    fun onGameStarted() = reset()
-
-    private fun reset() {
-        requestTimes.clear()
-        isBlocked = false
     }
 
     private companion object {
         const val MAX_REQUESTS = 3
         const val WINDOW_MS = 30_000L
+        const val BLOCK_MS = 60_000L
     }
 }

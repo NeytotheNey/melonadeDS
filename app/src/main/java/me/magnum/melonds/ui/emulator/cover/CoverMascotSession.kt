@@ -19,6 +19,7 @@ import androidx.window.area.WindowAreaInfo
 import androidx.window.area.WindowAreaPresentationSessionCallback
 import androidx.window.area.WindowAreaSessionPresenter
 import androidx.window.core.ExperimentalWindowApi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -44,7 +45,9 @@ internal class CoverMascotSession(
     private val onDisplaysChanged: () -> Unit,
 ) : DefaultLifecycleObserver {
 
-    private val controller = WindowAreaController.getOrCreate()
+    // Not touched before the mascot is switched on, so a vendor's fault in it can't reach anyone else
+    private val controller by lazy { WindowAreaController.getOrCreate() }
+    private var areasJob: Job? = null
     private var area: WindowAreaInfo? = null
     private var status: WindowAreaCapability.Status? = null
     // Null until first told, so a game already running when the activity is recreated isn't taken for a new one
@@ -71,18 +74,19 @@ internal class CoverMascotSession(
         activity.addOnConfigurationChangedListener { onConfigurationChanged(it) }
         activity.lifecycleScope.launch {
             activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { gameRunning.collect { onGameRunningChanged(it) } }
-                controller.windowAreaInfos
-                    .catch { DebugLog.warn(COVER_MASCOT_TAG, "Could not read the window areas", it) }
-                    .collect { onAreasChanged(it) }
+                gameRunning.collect { onGameRunningChanged(it) }
             }
         }
     }
 
     override fun onResume(owner: LifecycleOwner) {
-        canRequest = true
+        // Not with a session open, or it would come straight back when the system ends it later
+        if (session == null) {
+            canRequest = true
+        }
         if (readMode() == MODE_OFF) {
             closeSession("switched off")
+            stopWatchingAreas()
         }
         update()
     }
@@ -96,9 +100,7 @@ internal class CoverMascotSession(
     override fun onStop(owner: LifecycleOwner) {
         // After Home the close fails and the system ends the session itself; no callback comes while the app is still on top
         update()
-        // The next start reads it again, and until then it may be old
-        area = null
-        status = null
+        stopWatchingAreas()
     }
 
     private fun onConfigurationChanged(configuration: Configuration) {
@@ -117,10 +119,29 @@ internal class CoverMascotSession(
     private fun onGameRunningChanged(isRunning: Boolean) {
         if (isRunning && isGameRunning == false) {
             canRequest = true
-            requestLimiter.onGameStarted()
         }
         isGameRunning = isRunning
         update()
+    }
+
+    private fun watchAreas() {
+        if (areasJob != null) {
+            return
+        }
+        // Not Main.immediate, which could run update() again before the job is stored
+        areasJob = activity.lifecycleScope.launch(Dispatchers.Main) {
+            controller.windowAreaInfos
+                .catch { DebugLog.warn(COVER_MASCOT_TAG, "Could not read the window areas", it) }
+                .collect { onAreasChanged(it) }
+        }
+    }
+
+    private fun stopWatchingAreas() {
+        areasJob?.cancel()
+        areasJob = null
+        // It may be old by the time they're watched again
+        area = null
+        status = null
     }
 
     private fun onAreasChanged(areas: List<WindowAreaInfo>) {
@@ -141,22 +162,25 @@ internal class CoverMascotSession(
             closeSession("gameRunning=$isGameRunning unfolded=$isUnfolded state=$state")
             return
         }
+        if (session != null || !canRequest || !state.isAtLeast(Lifecycle.State.RESUMED)) {
+            return
+        }
+        val mode = readMode()
+        if (mode == MODE_OFF) {
+            canRequest = false
+            return
+        }
+        watchAreas()
         val area = area ?: return
-        val isAvailable = status == WindowAreaCapability.Status.WINDOW_AREA_STATUS_AVAILABLE
-        if (session == null && canRequest && isAvailable && state.isAtLeast(Lifecycle.State.RESUMED)) {
-            request(area)
+        if (status == WindowAreaCapability.Status.WINDOW_AREA_STATUS_AVAILABLE) {
+            request(area, mode)
         }
     }
 
-    private fun request(area: WindowAreaInfo) {
+    private fun request(area: WindowAreaInfo, mode: Int) {
         canRequest = false
-        val mode = readMode()
-        if (mode == MODE_OFF) {
-            log("switched off")
-            return
-        }
         if (!requestLimiter.tryRequest()) {
-            DebugLog.warn(COVER_MASCOT_TAG, "Too many requests, so no more until a new game or a later unfold")
+            DebugLog.warn(COVER_MASCOT_TAG, "Too many requests, so none until a minute without one or a later unfold")
             return
         }
         val newSession = Session(isAnimated = mode != MODE_STILL)
