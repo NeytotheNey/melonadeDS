@@ -39,6 +39,8 @@ constexpr float TITLE_HEIGHT = 42, TITLE_GAP = 12;
 constexpr float WIDE_BUTTONS = 330;
 // a tall window's status, title and PLAY under the list
 constexpr float LIST_INFO = 78, LIST_PLAY = 76;
+// a wide window's button for the game's settings, under PLAY
+constexpr float SETTINGS_ROW = 48;
 // what the hints take: all of them, without the held A, and the few of a narrow window
 constexpr float ALL_HINTS = 615, SOME_HINTS = 485;
 // a second press on the way into a game must not start it twice
@@ -571,7 +573,7 @@ LibraryScreen::Place LibraryScreen::MakePlace(App& app)
     place.CoverLeft = x(std::max(plan.Name, sizes.Margin));
     place.GamesBottom = y(height - foot - strip);
     place.StripBottom = y(height - foot);
-    place.PlayTop = place.Max.y - app.Px(play);
+    place.PlayTop = place.Max.y - app.Px(play + (sizes.IsWide && isArt ? SETTINGS_ROW : 0));
     return place;
 }
 

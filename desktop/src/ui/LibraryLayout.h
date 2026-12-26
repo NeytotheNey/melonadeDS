@@ -22,6 +22,7 @@ bool IsLowWindow(float width, float height);
 struct LibrarySizes
 {
     bool IsWide = false;
+    bool HasLowSide = false; // the panel beside the games has a smaller title and fewer facts
     float Side = 0, Strip = 0, Info = 0, Play = 0, Margin = 0;
 };
 LibrarySizes MakeLibrarySizes(float width, float height);

@@ -17,21 +17,6 @@ constexpr float ART = 56;
 constexpr float ACTION_WIDTH = 48; // FlatRow's
 constexpr float LIST_GAP = 14;
 
-// three sliders in the middle of [min, max]
-void SlidersAt(App& app, ImVec2 min, ImVec2 max, ImU32 color)
-{
-    constexpr float KNOBS[] = {0.65f, 0.2f, 0.5f};
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    float side = Snap(app, app.Px(18)), line = LineWidth(app, 2);
-    ImVec2 at = Snap(app, ImVec2((min.x + max.x - side) / 2, (min.y + max.y - side) / 2));
-    for (int i = 0; i < 3; i++)
-    {
-        float y = Snap(app, at.y + side * (2 * i + 1) / 6), x = Snap(app, at.x + side * KNOBS[i]);
-        FillAt(draw, ImVec2(at.x, y), ImVec2(at.x + side, y + line), color);
-        FillAt(draw, ImVec2(x, y - line), ImVec2(x + 2 * line, y + 2 * line), color);
-    }
-}
-
 std::string RowSummary(const Frontend::LibraryEntry& e)
 {
     if (!e.SaveClash.empty())
@@ -41,6 +26,20 @@ std::string RowSummary(const Frontend::LibraryEntry& e)
     return UpperCase(state) + " \xc2\xb7 " + e.FileName;
 }
 
+}
+
+void SlidersAt(App& app, ImVec2 min, ImVec2 max, float size, ImU32 color)
+{
+    constexpr float KNOBS[] = {0.65f, 0.2f, 0.5f};
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    float side = Snap(app, app.Px(size)), line = LineWidth(app, size / 9);
+    ImVec2 at = Snap(app, ImVec2((min.x + max.x - side) / 2, (min.y + max.y - side) / 2));
+    for (int i = 0; i < 3; i++)
+    {
+        float y = Snap(app, at.y + side * (2 * i + 1) / 6), x = Snap(app, at.x + side * KNOBS[i]);
+        FillAt(draw, ImVec2(at.x, y), ImVec2(at.x + side, y + line), color);
+        FillAt(draw, ImVec2(x, y - line), ImVec2(x + 2 * line, y + 2 * line), color);
+    }
 }
 
 void LibraryScreen::DrawRow(App& app, int index, int shown)
@@ -72,7 +71,7 @@ void LibraryScreen::DrawRow(App& app, int index, int shown)
     float art = app.Px(ART), top = (row.Min.y + row.Max.y - art) / 2;
     GameThumbnail(app, Crests, e, ImVec2(row.Leading.x, top), ImVec2(row.Leading.x + art, top + art), 2);
     bool isLit = row.Active || row.ActionFocused || index == shown;
-    SlidersAt(app, ImVec2(row.Max.x - app.Px(ACTION_WIDTH), row.Min.y), row.Max, isLit ? c.Ink : c.Dim);
+    SlidersAt(app, ImVec2(row.Max.x - app.Px(ACTION_WIDTH), row.Min.y), row.Max, 18, isLit ? c.Ink : c.Dim);
 
     if (hasFocus)
         Focused(app, e, row.ActionFocused ? Part::Settings : Part::Game);

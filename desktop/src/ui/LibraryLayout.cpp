@@ -11,6 +11,7 @@ namespace
 
 constexpr float MIN_WIDE_WIDTH = 480;
 constexpr float LOW_HEIGHT = 560;
+constexpr float LOW_SIDE_HEIGHT = 544;
 // narrower than this, the name's letters no longer read as a name
 constexpr float MIN_NAME_WIDTH = 56;
 // Jersey 10's capitals are 10 of its font pixels tall, and its em 1400 / 75 of them
@@ -40,8 +41,12 @@ bool IsLowWindow(float width, float height)
 LibrarySizes MakeLibrarySizes(float width, float height)
 {
     if (IsWideWindow(width, height))
-        return {true, std::clamp(width * 0.297f, 232.f, 380.f), height >= LOW_HEIGHT ? 102.f : 64.f, 0, std::clamp(height * 0.239f, 80.f, 172.f), 20};
-    return {false, 0, height >= 700 ? 74.f : 56.f, std::clamp(height * 0.257f, 128.f, 235.f), std::clamp(height * 0.122f, 76.f, 112.f), 12};
+    {
+        // a narrow panel limits PLAY's word, so more height would only be empty
+        float side = std::clamp(width * 0.297f, 232.f, 380.f), play = std::min(height * 0.239f, side * 0.5f);
+        return {true, height < LOW_SIDE_HEIGHT, side, height >= LOW_HEIGHT ? 102.f : 64.f, 0, std::clamp(play, 80.f, 172.f), 20};
+    }
+    return {false, false, 0, height >= 700 ? 74.f : 56.f, std::clamp(height * 0.257f, 128.f, 235.f), std::clamp(height * 0.122f, 76.f, 112.f), 12};
 }
 
 float NameColumnWidth(bool isWide, float width, float height)

@@ -11,12 +11,31 @@ TEST(LibraryLayout, theDesignsHaveTheirOwnSizes)
     CHECK(wide.IsWide);
     CHECK_NEAR(380.f, wide.Side, 0.5f);
     CHECK_NEAR(102.f, wide.Strip, 0.f);
-    CHECK_NEAR(172.f, wide.Play, 0.5f);
+    CHECK_NEAR(172.f, wide.Play, 0.f);
+    CHECK(!wide.HasLowSide);
     LibrarySizes tall = MakeLibrarySizes(412, 915);
     CHECK(!tall.IsWide);
     CHECK_NEAR(74.f, tall.Strip, 0.f);
     CHECK_NEAR(235.f, tall.Info, 1.f);
     CHECK_NEAR(112.f, tall.Play, 1.f);
+}
+
+TEST(LibraryLayout, aNarrowPanelInAHighWindowHasALowerPlay)
+{
+    LibrarySizes unfolded = MakeLibrarySizes(852, 808);
+    CHECK_NEAR(126.5f, unfolded.Play, 0.1f);
+    CHECK(!unfolded.HasLowSide);
+}
+
+TEST(LibraryLayout, inALowWindowTheHeightLimitsPlay)
+{
+    for (auto [width, height] : {std::pair(970, 419), std::pair(915, 388), std::pair(1140, 497)})
+    {
+        LibrarySizes sizes = MakeLibrarySizes((float)width, (float)height);
+        CHECK_NEAR(height * 0.239f, sizes.Play, 0.1f);
+        CHECK(sizes.HasLowSide);
+    }
+    CHECK_NEAR(80.f, MakeLibrarySizes(640, 320).Play, 0.f);
 }
 
 TEST(LibraryLayout, aSmallSquareWindowPutsTheDetailsBelow)
