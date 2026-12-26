@@ -1466,7 +1466,7 @@ prints which); on a driver that keeps it per context it's set before each swap i
 ### JIT
 
 The JIT is on by default, as in the app, but without the app's fast memory (`--fastmem` turns that on). On Windows with a
-Ryzen 7 7800X3D it was 14 to 83% faster than the interpreter in six games, with the software renderer and with OpenGL. The
+Ryzen 7 7800X3D it was 13 to 83% faster than the interpreter in six games, with the software renderer and with OpenGL. The
 `enable_jit` setting or `--no-jit` turns it off. The app runs the ARM64 JIT, which the x86-64 one here doesn't test.
 
 ### Drawing, layouts and pacing
