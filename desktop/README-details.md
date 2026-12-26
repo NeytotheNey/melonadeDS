@@ -147,6 +147,11 @@ a crash or a power cut leaves the old save or the new one, never a cut one. A li
 stays and the write is tried again until there is room, or until the game closes. The save is written in place, as on Android, only when
 the folder or its file system refuses the new file or the rename.
 
+A save that can't be written shows a toast, and another one once it's written after all. A game that ends (Exit game, Quit, the window's
+close button, or the core stopping it) has its save written first; when that fails, a dialog names the file and offers another try or to
+stop without it, and Back goes on with the game, unless the core stopped it. A test run (`--hidden`) that is closed from outside,
+or ends by `--frames` or its script, doesn't ask.
+
 ### Firmware
 
 Without a dump of your own the DS starts with a generated firmware (`src/FirmwareProfile.cpp`): Settings > BIOS and firmware > Internal

@@ -754,13 +754,13 @@ int main(int argc, char** argv)
         metadata, *messenger, profileDir, temporaryProfile, emuWindow, emuContext, callbacks, std::move(layoutPicks));
     messenger->OnLuaStateLoadedNow = [&] { session.BackUpAfterStateLoad(*session.Emu); };
     luaSession.Hooks.OnWideCameraChanged = [&](const Frontend::WideCameraRequest& request) { session.Camera.SetScriptRequest(request); };
-    // The command line's game and test runs end the app when the core stops; a game from the menus goes back to the library (main loop).
+    // Test runs end the app when the core stops; otherwise the main loop ends the game.
     Platform::StopReason stopReason = Platform::StopReason::Unknown;
     messenger->OnStop = [&](Platform::StopReason reason)
     {
         session.StopRequested = true;
         stopReason = reason;
-        if (session.CommandLineGame || opts.Hidden || opts.Frames != 0)
+        if (opts.Hidden || opts.Frames != 0)
             running = false;
     };
 
@@ -1988,6 +1988,35 @@ int main(int argc, char** argv)
             ui.Toast("Building shaders (first launch only)");
         isShaderBuildShown = isBuilding;
     };
+    // a toast once a save can't be written, and once it's written after all
+    bool isSaveFailureShown = false;
+    auto showSaveFailure = [&]
+    {
+        bool hasFailed = !session.FailedSavePath().empty();
+        if (session.Emu && hasFailed != isSaveFailureShown)
+            ui.Toast(hasFailed ? "The game's save can't be written, trying again" : "The game's save is written now");
+        isSaveFailureShown = hasFailed;
+    };
+    // UI thread, after the core stopped the game: back to the library, with the app's toast for the reason; the command line's game ends the app
+    auto endStoppedGame = [&]
+    {
+        // (another game may have started since this was posted)
+        if (!session.Emu || !session.StopRequested)
+            return;
+        printf("the core stopped the game (reason %d)\n", (int)stopReason);
+        if (session.CommandLineGame)
+        {
+            running = false;
+            return;
+        }
+        session.Stop();
+        if (ui.TopId() != "library")
+            ui.ShowStart();
+        if (stopReason == Platform::StopReason::GBAModeNotSupported)
+            ui.Toast("GBA mode is not supported");
+        else if (stopReason == Platform::StopReason::BadExceptionRegion)
+            ui.Toast("An error was encountered during the ROM's execution");
+    };
     // the title's renderer, speed and work time, once a second, and --audio-log's line
     auto updateTitle = [&]
     {
@@ -2092,19 +2121,11 @@ int main(int argc, char** argv)
         }
         if (!achievementEvents.empty())
             fflush(stdout);
-        // a game from the menus that the core stopped: back to the library, with the app's toast for the reason
-        if (running && session.Emu && session.StopRequested && emuThread.IsFinished())
-        {
-            printf("the core stopped the game (reason %d)\n", (int)stopReason);
-            session.Stop();
-            if (ui.TopId() != "library")
-                ui.ShowStart();
-            if (stopReason == Platform::StopReason::GBAModeNotSupported)
-                ui.Toast("GBA mode is not supported");
-            else if (stopReason == Platform::StopReason::BadExceptionRegion)
-                ui.Toast("An error was encountered during the ROM's execution");
-        }
-        if (!running || (session.Emu && emuThread.IsFinished()))
+        // a game that the core stopped stays until its save is written or given up
+        bool hasCoreStopped = running && session.Emu && session.StopRequested && emuThread.IsFinished();
+        if (hasCoreStopped && !ui.HasScreen(Ui::SAVE_FAILED_ID))
+            Frontend::LeaveGame(ui, session, [&] { messenger->Post(endStoppedGame); });
+        if (!running || (session.Emu && emuThread.IsFinished() && !hasCoreStopped))
             break;
         sessionCheats.Update();
 
@@ -2174,6 +2195,7 @@ int main(int argc, char** argv)
         scriptRunner.Tick();
 
         showShaderBuild();
+        showSaveFailure();
         updateTitle();
         steps.End("the rest of the pass");
     }

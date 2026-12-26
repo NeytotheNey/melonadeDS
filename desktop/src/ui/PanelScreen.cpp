@@ -160,4 +160,19 @@ std::unique_ptr<Screen> MakeReadOnlyScreen(const std::string& folder)
     });
 }
 
+std::unique_ptr<Screen> MakeSaveFailedScreen(const std::string& file, std::function<void()> tryAgain, std::function<void()> leave)
+{
+    return MakePanelScreen(SAVE_FAILED_ID, "Your save isn't written", "melonadeDS can't write this file:\n" + file
+        + "\n\nThe disk may be full or away, or the file read-only. Fix that and try again. If you stop now, what you saved in the game "
+          "since the last good write is lost.", [tryAgain = std::move(tryAgain), leave = std::move(leave)](App& app)
+    {
+        int pressed = PanelButtons(app, {{"Stop anyway", false, true}, {"Try again", true}});
+        if (pressed < 0)
+            return;
+        // (closed screens are kept until the frame ends)
+        app.Pop();
+        pressed == 0 ? leave() : tryAgain();
+    });
+}
+
 }

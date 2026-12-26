@@ -770,6 +770,34 @@ bool GameSession::AreSavesPending()
     return Emu && (Emu->areSavesPending() || FirmwareChanges.IsPending());
 }
 
+std::string GameSession::FailedSavePath() const
+{
+    return Emu ? Emu->getFailedSavePath() : "";
+}
+
+bool GameSession::WriteSaves()
+{
+    if (!Emu)
+        return true;
+    bool wasRunning = !emuThread.IsPaused();
+    if (wasRunning)
+    {
+        // the frame that runs now ends first, as its save is asked for at its end; the thread may wait for this one meanwhile
+        emuThread.Pause();
+        std::atomic_bool isParked = false;
+        emuThread.Post([&](MelonDSAndroid::MelonInstance&) { isParked = true; });
+        while (!isParked)
+        {
+            messenger.Drain();
+            SDL_Delay(1);
+        }
+    }
+    bool areWritten = Emu->writeSaves();
+    if (!areWritten && wasRunning)
+        emuThread.Resume();
+    return areWritten;
+}
+
 RomConfig::GbaSlot GameSession::GbaSlotOf(const RomConfig& game, bool commandLine) const
 {
     if (!commandLine || opts.GbaRomPath.empty())

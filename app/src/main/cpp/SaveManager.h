@@ -47,6 +47,9 @@ public:
 
     // Any thread: whether something the game saved isn't in the file yet.
     bool IsPending();
+    // Any thread: whether the last try to write the file failed, so what the game saved is still pending.
+    bool HasFailed() const { return Failed; }
+    const std::string& GetPath() const { return Path; }
     // Any thread: while held, the writer thread starts no write; let go, its two seconds start over, for a game that stopped in the middle of a save.
     void SetHeld(bool held);
 
@@ -60,6 +63,7 @@ private:
     std::string Path;
 
     std::atomic_bool Running;
+    std::atomic_bool Failed = false;
     // The writer thread sleeps on WakeCondition; CheckFlush() and the destructor take WakeLock before they notify it.
     std::mutex WakeLock;
     std::condition_variable WakeCondition;

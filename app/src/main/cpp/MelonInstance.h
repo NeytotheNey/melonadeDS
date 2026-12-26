@@ -174,6 +174,10 @@ public:
     bool areSavesPending() const;
     // The same for the DS game's own save, without the GBA slot's and the firmware's
     bool isNdsSavePending() const;
+    // Any thread: the file of a save whose last write failed, empty when there is none
+    std::string getFailedSavePath() const;
+    // Any thread but the emulator's: writes what the game saved until now; false when that failed, and it's tried again later
+    bool writeSaves();
     // Any thread: no save goes to its file while held (SaveManager::SetHeld)
     void setSavesHeld(bool held);
     void finishRewindScreenshot(bool wait) override;
