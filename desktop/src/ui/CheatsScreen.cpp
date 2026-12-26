@@ -482,8 +482,10 @@ public:
 protected:
     const char* EmptyText() const override
     {
-        return IsGba ? "Import a cheat file for this game, or add a folder for your own cheats."
-            : "Could not find cheats for this game. Try importing a different cheat database.";
+        if (IsGba)
+            return Rom ? "Import a cheat file for this game, or add a folder for your own cheats."
+                : "Add a folder for your own cheats, or import a cheat file from the game's pause menu.";
+        return "Could not find cheats for this game. Try importing a different cheat database.";
     }
     int RowCount() const override { return (int)Shown.size(); }
     int64_t RowId(int index) const override { return Shown[index].Id; }
