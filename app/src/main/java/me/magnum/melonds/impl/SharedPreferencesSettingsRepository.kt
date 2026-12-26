@@ -807,13 +807,24 @@ class SharedPreferencesSettingsRepository(
         return preferences.getBoolean("ra_leaderboard_indicators", true)
     }
 
-    override fun isLibretroMetadataEnabled(): Boolean {
-        return preferences.getBoolean("libretro_metadata_enabled", true)
+    override fun getCoverDownloadAnswer(): Boolean? {
+        return when {
+            preferences.contains(PreferenceKeys.DOWNLOAD_COVERS) -> preferences.getBoolean(PreferenceKeys.DOWNLOAD_COVERS, false)
+            // An old "on" is no answer, since opening its settings screen stored it
+            !preferences.getBoolean(PreferenceKeys.LIBRETRO_METADATA_ENABLED, true) -> false
+            else -> null
+        }
     }
 
-    override fun observeLibretroMetadataEnabled(): Flow<Boolean> {
-        return getOrCreatePreferenceSharedFlow("libretro_metadata_enabled") {
-            isLibretroMetadataEnabled()
+    override fun observeCoverDownloadAnswer(): Flow<Boolean?> {
+        return getOrCreatePreferenceSharedFlow(PreferenceKeys.DOWNLOAD_COVERS) {
+            getCoverDownloadAnswer()
+        }
+    }
+
+    override fun setCoverDownloadAnswer(isYes: Boolean) {
+        preferences.edit {
+            putBoolean(PreferenceKeys.DOWNLOAD_COVERS, isYes)
         }
     }
 

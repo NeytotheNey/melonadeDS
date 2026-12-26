@@ -1,6 +1,7 @@
 package me.magnum.melonds.di
 
 import android.content.Context
+import androidx.work.WorkManager
 import android.content.SharedPreferences
 import dagger.Module
 import dagger.Provides
@@ -92,7 +93,7 @@ object RAModule {
 
     @Provides
     @Singleton
-    fun provideRomMetadataSyncScheduler(@ApplicationContext context: Context, keyStore: RAWebApiKeyStore, settingsRepository: SettingsRepository): RomMetadataSyncScheduler {
-        return RomMetadataSyncScheduler(context, keyStore, settingsRepository)
+    fun provideRomMetadataSyncScheduler(@ApplicationContext context: Context, settingsRepository: SettingsRepository): RomMetadataSyncScheduler {
+        return RomMetadataSyncScheduler(settingsRepository) { WorkManager.getInstance(context) }
     }
 }

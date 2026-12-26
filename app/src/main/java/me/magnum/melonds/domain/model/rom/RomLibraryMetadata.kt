@@ -34,6 +34,8 @@ data class RomLibraryMetadata(
     val artFile: File? = null,
     /** The RetroAchievements game icon; a string because URL.equals() can do a DNS lookup. */
     val gameIconUrl: String? = null,
+    /** Whether [gameIconUrl] may be downloaded, which takes the player's Yes to downloading covers; without it only a cached icon shows. */
+    val canDownloadGameIcon: Boolean = false,
     /** True when achievements for this ROM's game are in the local cache. */
     val hasAchievements: Boolean = false,
     /** When [artFile] was written, so that art downloaded again to the same path can be told apart from what failed to load before. */

@@ -10,9 +10,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.magnum.melonds.domain.repositories.RetroAchievementsRepository
 import me.magnum.melonds.domain.repositories.RomMetadataRepository
@@ -39,8 +39,7 @@ class RetroAchievementsSettingsViewModel @Inject constructor(
     private val _hasWebApiKey = MutableStateFlow(webApiKeyStore.getApiKey() != null)
     val hasWebApiKey = _hasWebApiKey.asStateFlow()
 
-    /** Whether there is anywhere to refresh from. */
-    val canRefreshMetadata = combine(_hasWebApiKey, settingsRepository.observeLibretroMetadataEnabled()) { hasKey, isLibretroEnabled -> hasKey || isLibretroEnabled }
+    val canRefreshMetadata = settingsRepository.observeCoverDownloadAnswer().map { it == true }
 
     private val _webApiKeyTestState = MutableStateFlow(RAWebApiKeyTestState.IDLE)
     val webApiKeyTestState = _webApiKeyTestState.asStateFlow()
@@ -63,7 +62,7 @@ class RetroAchievementsSettingsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            settingsRepository.observeLibretroMetadataEnabled().distinctUntilChanged().drop(1).collect {
+            settingsRepository.observeCoverDownloadAnswer().distinctUntilChanged().drop(1).collect {
                 romMetadataSyncScheduler.onSourcesChanged()
             }
         }
@@ -90,7 +89,7 @@ class RetroAchievementsSettingsViewModel @Inject constructor(
         }
     }
 
-    /** Saves [apiKey] and starts a sync; a blank key changes nothing since the dialog field starts empty. */
+    /** Saves [apiKey] and starts a sync if covers may be downloaded; a blank key changes nothing since the dialog field starts empty. */
     fun saveWebApiKey(apiKey: String) {
         val trimmedKey = apiKey.trim()
         if (trimmedKey.isEmpty()) {

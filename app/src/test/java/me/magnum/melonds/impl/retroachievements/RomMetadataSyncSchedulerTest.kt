@@ -3,6 +3,8 @@ package me.magnum.melonds.impl.retroachievements
 import androidx.work.BackoffPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.WorkInfo
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import me.magnum.melonds.common.workers.RomMetadataSyncWorker
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -13,6 +15,40 @@ class RomMetadataSyncSchedulerTest {
 
     private fun policy(state: WorkInfo.State, runAttemptCount: Int) =
         policyForNewGames(listOf(WorkInfo(UUID.randomUUID(), state, emptySet(), runAttemptCount = runAttemptCount)))
+
+    private val workManager = FakeWorkManager()
+
+    private fun scheduler(answer: Boolean?) = RomMetadataSyncScheduler(coverSettings(MutableStateFlow(answer))) { workManager }
+
+    @Test
+    fun withoutAYesNothingIsQueued() = runBlocking {
+        listOf(null, false).forEach { answer ->
+            val scheduler = scheduler(answer)
+            scheduler.onRomScanFinished(hasNewGames = true)
+            scheduler.onKeySavedOrRefreshRequested()
+            scheduler.onManualMatchChanged()
+            scheduler.onSourcesChanged()
+            scheduler.onGameStarted()
+            scheduler.onGameEnded()
+        }
+
+        assertEquals(emptyList<ExistingWorkPolicy>(), workManager.enqueued)
+    }
+
+    @Test
+    fun aYesStartsASyncAndANoCancelsIt() {
+        val answer = MutableStateFlow<Boolean?>(true)
+        val scheduler = RomMetadataSyncScheduler(coverSettings(answer)) { workManager }
+
+        scheduler.onSourcesChanged()
+        assertEquals(listOf(ExistingWorkPolicy.REPLACE), workManager.enqueued)
+        assertEquals(1, workManager.cancelCount)
+
+        answer.value = false
+        scheduler.onSourcesChanged()
+        assertEquals(listOf(ExistingWorkPolicy.REPLACE), workManager.enqueued)
+        assertEquals(2, workManager.cancelCount)
+    }
 
     @Test
     fun aFailedSyncTriesAgainAfterAMinuteAndGivesUpAfterAboutFourHours() {

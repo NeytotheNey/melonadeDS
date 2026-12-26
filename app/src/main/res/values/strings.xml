@@ -3,6 +3,7 @@
 
     <string name="ok">OK</string>
     <string name="no">No</string>
+    <string name="yes">Yes</string>
     <string name="cancel">Cancel</string>
     <string name="not_set">Not set</string>
     <string name="delete">Delete</string>
@@ -98,6 +99,7 @@
     <string name="rom_sheet_note_not_found_file_name">No RetroAchievements entry matched this ROM hash. Showing filename only.</string>
     <string name="rom_sheet_note_not_found_banner">No RetroAchievements entry matched this ROM hash. Showing what the ROM\'s own banner says.</string>
     <string name="rom_sheet_note_hash_missing">This ROM has no hash to look up on RetroAchievements. Showing what the ROM itself says.</string>
+    <string name="rom_sheet_note_downloads_off">Turn on \"Download game covers\" in settings to load this game\'s details.</string>
     <string name="rom_sheet_note_no_key">Add a RetroAchievements Web API key in settings to load this game\'s details.</string>
     <string name="rom_sheet_note_not_downloaded">This game\'s details haven\'t been downloaded yet.</string>
     <string name="rom_sheet_note_fetch_pending">This game\'s details couldn\'t be loaded yet. The next sync tries again.</string>
@@ -777,11 +779,13 @@
     <string name="retroachievements_login_expired_status">Your RetroAchievements login expired. Click to log in again</string>
     <string name="retroachievements_logout">Logout</string>
     <string name="settings_section_game_library">Game library</string>
-    <string name="libretro_metadata">Covers and details from libretro</string>
-    <string name="libretro_metadata_summary">Fills in what RetroAchievements doesn\'t have for DS games. Downloads from GitHub on Wi-Fi, no account needed</string>
+    <string name="download_covers">Download game covers</string>
+    <string name="download_covers_summary">Covers and details from GitHub and RetroAchievements, which see your internet address and which games you have. Downloads on Wi-Fi</string>
+    <string name="download_covers_question">Download game covers?</string>
+    <string name="download_covers_question_message">The app asks GitHub and RetroAchievements, which see your internet address and which games you have.</string>
     <string name="ra_web_api_key">Web API key</string>
-    <string name="ra_web_api_key_summary_unset">Optional. Adds box art, details and achievement counts from RetroAchievements to the game library</string>
-    <string name="ra_web_api_key_summary_set">Key saved. Game details download while on an unmetered network</string>
+    <string name="ra_web_api_key_summary_unset">Optional. Adds covers and details from RetroAchievements when \"Download game covers\" is on</string>
+    <string name="ra_web_api_key_summary_set">Key saved. Used for covers and details when \"Download game covers\" is on</string>
     <string name="ra_web_api_key_dialog_message">Paste the Web API key from the settings page of your RetroAchievements account. The key stays on this device and is only sent to RetroAchievements. Test tries the saved key if the field is empty.</string>
     <string name="ra_web_api_key_remove">Remove Web API key</string>
     <string name="ra_web_api_key_removed">Web API key removed</string>
@@ -795,7 +799,7 @@
     <string name="ra_refresh_metadata_summary">Fetches again games last checked over two weeks ago, including those that weren\'t found, and art that\'s missing</string>
     <string name="ra_refresh_metadata_scheduled">Anything due for a refresh updates in the next sync, which runs on an unmetered network</string>
     <string name="ra_clear_art">Clear downloaded art</string>
-    <string name="ra_clear_art_summary">Frees the space covers and other game art take up. The next sync downloads them again</string>
+    <string name="ra_clear_art_summary">Frees the space covers and other game art take up. The next sync downloads them again when \"Download game covers\" is on</string>
     <string name="ra_clear_art_done">Downloaded art cleared</string>
     <string name="retroachievements_logout_confirmation">Are you sure you want to logout from RetroAchievements? You won\'t be able to unlock achievements while playing.</string>
     <string name="retro_achievements_login_error">There was a problem when trying to login. Make sure that your username and password are correct, and that you are connected to the internet</string>

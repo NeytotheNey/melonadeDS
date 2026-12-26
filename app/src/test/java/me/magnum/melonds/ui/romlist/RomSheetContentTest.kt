@@ -41,7 +41,8 @@ class RomSheetContentTest {
         isHashUnmatched: Boolean = false,
         isHashMissing: Boolean = false,
         hasWebApiKey: Boolean = true,
-    ) = buildRomSheetContent(customName, name, fileName, lastPlayedAt, metadata, isHashUnmatched, isHashMissing, hasWebApiKey, now, Locale.US)
+        downloadsCovers: Boolean = true,
+    ) = buildRomSheetContent(customName, name, fileName, lastPlayedAt, metadata, isHashUnmatched, isHashMissing, downloadsCovers, hasWebApiKey, now, Locale.US)
 
     private fun RomSheetContent.value(label: RomSheetFactLabel) = facts.firstOrNull { it.label == label }?.value
 
@@ -66,6 +67,14 @@ class RomSheetContentTest {
         assertEquals("Comet Courier", sheet.title)
         assertEquals("Starlane · 2008", sheet.subtitle)
         assertNull(sheet.note)
+    }
+
+    @Test
+    fun withoutCoverDownloadsTheNoteSaysHowToTurnThemOn() {
+        assertEquals(RomSheetNote.DOWNLOADS_OFF, content(downloadsCovers = false, hasWebApiKey = false).note)
+        assertEquals(RomSheetNote.DOWNLOADS_OFF, content(downloadsCovers = false, hasWebApiKey = true).note)
+        // What is on the device already is shown all the same
+        assertNull(content(fullMetadata, downloadsCovers = false).note)
     }
 
     @Test

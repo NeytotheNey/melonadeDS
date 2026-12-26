@@ -56,6 +56,7 @@ import me.magnum.melonds.ui.common.terminal.terminalColors
 import me.magnum.melonds.ui.dsiwaremanager.DSiWareManagerActivity
 import me.magnum.melonds.ui.emulator.EmulatorActivity
 import me.magnum.melonds.ui.romdetails.RomDetailsActivity
+import me.magnum.melonds.ui.romlist.ui.CoverDownloadDialog
 import me.magnum.melonds.ui.romlist.ui.DialogAction
 import me.magnum.melonds.ui.romlist.ui.DownloadProgressDialog
 import me.magnum.melonds.ui.romlist.ui.NightlyUpdateDialog
@@ -85,6 +86,9 @@ class RomListActivity : AppCompatActivity() {
 
     @Inject
     lateinit var settingsRepository: SettingsRepository
+
+    @Inject
+    lateinit var coverDownloadQuestion: CoverDownloadQuestion
 
     private val libraryKeys = LibraryKeys()
 
@@ -189,6 +193,7 @@ class RomListActivity : AppCompatActivity() {
 
             // The current style comes first, so the first frame has the player's colors
             val terminalStyle by remember { settingsRepository.observeTerminalStyle() }.collectAsStateWithLifecycle(remember { settingsRepository.getTerminalStyle() })
+            val coverDownloadAnswer by remember { settingsRepository.observeCoverDownloadAnswer() }.collectAsStateWithLifecycle(remember { settingsRepository.getCoverDownloadAnswer() })
             val art = remember { GameArtSource(viewModel::getCachedRomIcon, viewModel::getRomIcon, viewModel::getCachedGameTint, viewModel::getGameTint) }
 
             // A change between the two light themes makes no new activity
@@ -230,6 +235,7 @@ class RomListActivity : AppCompatActivity() {
                     art = art,
                     loadSavedSlots = viewModel::getSavedSlots,
                     romMetadata = viewModel.romMetadata,
+                    downloadsCovers = coverDownloadAnswer == true,
                     hasRetroAchievementsWebApiKey = viewModel::hasRetroAchievementsWebApiKey,
                     onFixMatch = { rom, isChange ->
                         val initialQuery = rom.config.customName ?: rom.name.ifBlank { rom.fileName.substringBeforeLast('.') }
@@ -315,6 +321,12 @@ class RomListActivity : AppCompatActivity() {
                     TerminalDialog(title = null, listOf(DialogAction(ok, close)), close) {
                         TerminalText(stringResource(if (restoreSucceeded) R.string.settings_restore_success else R.string.settings_restore_failed_kept))
                     }
+                }
+
+                val shouldAskAboutCovers by coverDownloadQuestion.shouldAsk.collectAsStateWithLifecycle(initialValue = false)
+                val isOtherDialogOpen = matchTarget != null || currentUpdate != null || downloadProgress != null || showInvalidDirectoryDialog || restoreResultToShow != null
+                if (shouldAskAboutCovers && !isOtherDialogOpen) {
+                    CoverDownloadDialog(onAnswer = coverDownloadQuestion::answer, onDismiss = coverDownloadQuestion::close)
                 }
             }
         }

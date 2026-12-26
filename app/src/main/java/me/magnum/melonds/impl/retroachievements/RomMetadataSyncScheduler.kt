@@ -1,6 +1,5 @@
 package me.magnum.melonds.impl.retroachievements
 
-import android.content.Context
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
@@ -12,7 +11,6 @@ import androidx.work.WorkManager
 import kotlinx.coroutines.flow.first
 import me.magnum.melonds.common.workers.RomMetadataSyncWorker
 import me.magnum.melonds.domain.repositories.SettingsRepository
-import me.magnum.rcheevosapi.RAWebApiKeyStore
 import java.util.concurrent.TimeUnit
 
 // Short, as a new user waits for the first covers
@@ -36,11 +34,11 @@ internal fun syncRequest(): OneTimeWorkRequest {
         .build()
 }
 
-/** Starts RomMetadataSyncWorker when there is something new to do; a running game, or no key and libretro off, schedules nothing. */
+/** Starts RomMetadataSyncWorker when there is something new to do; a running game, or no Yes to downloading covers, schedules nothing. */
 class RomMetadataSyncScheduler(
-    private val context: Context,
-    private val keyStore: RAWebApiKeyStore,
     private val settingsRepository: SettingsRepository,
+    // Looked up on each use, as the first one starts WorkManager
+    private val getWorkManager: () -> WorkManager,
 ) {
 
     private companion object {
@@ -71,7 +69,7 @@ class RomMetadataSyncScheduler(
     /** A scan leaves a waiting or running sync alone, except that [hasNewGames] don't wait for a failed sync's next try. */
     suspend fun onRomScanFinished(hasNewGames: Boolean) {
         // Read before taking the lock, as it can be slow; if the sync has started since, a restart costs it little
-        val syncs = if (hasNewGames) WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(WORK_NAME).first() else emptyList()
+        val syncs = if (hasNewGames) getWorkManager().getWorkInfosForUniqueWorkFlow(WORK_NAME).first() else emptyList()
         schedule(policyForNewGames(syncs))
     }
 
@@ -85,7 +83,7 @@ class RomMetadataSyncScheduler(
         schedule(ExistingWorkPolicy.REPLACE)
     }
 
-    /** Stops the running sync, which may be using the source that was removed or turned off, and starts one with what's left. */
+    /** Stops the running sync, which may be using a key that was removed or no longer be allowed, and starts a new one if it may run. */
     fun onSourcesChanged() {
         synchronized(gate) {
             cancelSync()
@@ -94,10 +92,11 @@ class RomMetadataSyncScheduler(
     }
 
     fun cancelSync() {
-        WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+        getWorkManager().cancelUniqueWork(WORK_NAME)
     }
 
-    private fun hasSource(): Boolean = settingsRepository.isLibretroMetadataEnabled() || keyStore.getApiKey() != null
+    // With a Yes there is always libretro
+    private fun hasSource(): Boolean = settingsRepository.getCoverDownloadAnswer() == true
 
     private fun schedule(policy: ExistingWorkPolicy) {
         synchronized(gate) {
@@ -108,6 +107,6 @@ class RomMetadataSyncScheduler(
     }
 
     private fun enqueue(policy: ExistingWorkPolicy) {
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, policy, syncRequest())
+        getWorkManager().enqueueUniqueWork(WORK_NAME, policy, syncRequest())
     }
 }

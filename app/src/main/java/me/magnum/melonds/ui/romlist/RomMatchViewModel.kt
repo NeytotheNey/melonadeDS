@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -21,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.repositories.RomMetadataRepository
+import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.retroachievements.RAGameListCache
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncScheduler
 import me.magnum.melonds.impl.retroachievements.gamesOfSystem
@@ -37,6 +39,7 @@ class RomMatchViewModel @Inject constructor(
     private val romMetadataRepository: RomMetadataRepository,
     private val syncScheduler: RomMetadataSyncScheduler,
     private val keyStore: RAWebApiKeyStore,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
     private companion object {
@@ -77,7 +80,21 @@ class RomMatchViewModel @Inject constructor(
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 
+    init {
+        viewModelScope.launch {
+            // The list and its pictures are downloads for the game's details too
+            settingsRepository.observeCoverDownloadAnswer().filter { it != true }.collect {
+                loadJob?.cancel()
+                close()
+            }
+        }
+    }
+
+    /** Does nothing unless the player said yes to downloading covers. */
     fun open(romHash: String, system: RomSystem, initialQuery: String, isChange: Boolean) {
+        if (settingsRepository.getCoverDownloadAnswer() != true) {
+            return
+        }
         _target.value = Target(romHash, system, isChange)
         _query.value = initialQuery
         loadGameList()

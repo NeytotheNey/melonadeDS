@@ -66,6 +66,11 @@ object PreferenceKeys {
     // pref_system.xml
     const val SYNC_RTC_TO_DEVICE = "sync_rtc_to_device"
 
+    // pref_retroachievements.xml
+    const val DOWNLOAD_COVERS = "download_covers"
+    // No screen since DOWNLOAD_COVERS replaced it: only read, as an "off" there still means No (SharedPreferencesSettingsRepository)
+    const val LIBRETRO_METADATA_ENABLED = "libretro_metadata_enabled"
+
     // pref_appearance.xml
     const val TERMINAL_ACCENT = "terminal_accent"
     const val APP_ICON = "app_icon"
