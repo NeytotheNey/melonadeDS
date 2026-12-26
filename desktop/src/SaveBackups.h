@@ -57,6 +57,8 @@ public:
 
     // The calls below do file work. Backs up [save], which nothing may write meanwhile; a failure is logged.
     BackupResult BackUp(const std::filesystem::path& save, int keep);
+    // What killed processes left of their writes of [save], which nothing may write meanwhile: deleted, or kept as a backup if it may be newer.
+    void SettleLeftovers(const std::filesystem::path& save);
     // newest first; nothing when they can't be read
     std::optional<std::vector<SaveBackup>> List(const std::filesystem::path& save) const;
     // Backs up the current save, then puts the backup [name] in its place in one step; refused while a game uses [save].

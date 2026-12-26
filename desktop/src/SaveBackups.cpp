@@ -1,9 +1,14 @@
 #include "SaveBackups.h"
 
+#include <unistd.h>
+
 #include <algorithm>
+#include <bit>
+#include <charconv>
 #include <cstdio>
 #include <exception>
 #include <fstream>
+#include <string_view>
 #include <thread>
 
 #include "FileUtil.h"
@@ -19,6 +24,9 @@ namespace
 
 // larger than any cart's save memory
 constexpr uint64_t MAX_SAVE_BYTES = 64 * 1024 * 1024;
+
+// how long a leftover of a save's write lies there first, for a process that can't be seen from here (in a container)
+constexpr std::chrono::minutes LEFTOVER_AGE(10);
 
 enum class ReadResult { Usable, Nothing, Unusable };
 
@@ -81,6 +89,67 @@ void Prune(const fs::path& folder, const std::vector<SaveBackup>& newestFirst, i
     }
 }
 
+// The process that made [name] when it's the new file of a write of [saveName] (SaveFile.cpp: "<save>.<process id>.tmp"), else nothing
+std::optional<int> WriterOf(const std::string& saveName, const std::string& name)
+{
+    constexpr std::string_view END = ".tmp";
+    std::string prefix = saveName + ".";
+    if (name.size() <= prefix.size() + END.size() || !name.starts_with(prefix) || !name.ends_with(END))
+        return std::nullopt;
+    std::string id = name.substr(prefix.size(), name.size() - prefix.size() - END.size());
+    int number = 0;
+    std::from_chars_result result = std::from_chars(id.data(), id.data() + id.size(), number);
+    // (only as std::to_string writes it)
+    if (result.ec != std::errc() || number <= 0 || std::to_string(number) != id)
+        return std::nullopt;
+    return number;
+}
+
+// Whether nobody can still be writing [file], which the process [writer] made; this one's own is from an earlier process with its id
+bool IsLeftover(const fs::directory_entry& file, int writer)
+{
+    std::error_code error;
+    if (file.symlink_status(error).type() != fs::file_type::regular || (writer != getpid() && IsProcessRunning(writer)))
+        return false;
+    fs::file_time_type written = file.last_write_time(error);
+    return !error && fs::file_time_type::clock::now() - written >= LEFTOVER_AGE;
+}
+
+// Deletes [leftover] when it holds nothing that [save] doesn't have, makes it a backup when it's whole, and leaves it when that can't be told.
+void SettleLeftover(const fs::path& save, const fs::path& leftover)
+{
+    std::string name = PathToUtf8(leftover.filename());
+    std::vector<char> data, current;
+    if (ReadWhole(leftover, data) == ReadResult::Unusable || ReadWhole(save, current) == ReadResult::Unusable)
+        return;
+    // a whole one has the save's size, or another size of a save chip, a power of two
+    bool isChipSize = std::has_single_bit(data.size());
+    bool isCut = data.size() < current.size() && !isChipSize;
+    std::error_code error;
+    if (data.empty() || data == current || isCut)
+    {
+        if (fs::remove(leftover, error))
+            printf("save: deleted %s, left by a write that was cut off\n", name.c_str());
+        return;
+    }
+    if (data.size() != current.size() && !(current.empty() && isChipSize))
+        return;
+    auto written = std::chrono::file_clock::to_sys(fs::last_write_time(leftover, error));
+    if (error)
+        return;
+    BackupTime time = BackupTimeOf(std::chrono::system_clock::to_time_t(std::chrono::time_point_cast<std::chrono::system_clock::duration>(written)));
+    fs::path backup = FolderOf(save) / PathFromUtf8(BackupName(PathToUtf8(save.filename()), time));
+    MakeFolders(backup.parent_path(), error);
+    // (a rename would replace a backup of the same second)
+    if (error || !IsMissing(backup))
+        return;
+    fs::rename(leftover, backup, error);
+    if (error)
+        fprintf(stderr, "save: %s can't be made a backup: %s\n", name.c_str(), error.message().c_str());
+    else
+        printf("save: %s, a write that was cut off, is now the backup %s\n", name.c_str(), PathToUtf8(backup.filename()).c_str());
+}
+
 // [save] as text to compare, without file work
 std::string PathText(const fs::path& save)
 {
@@ -128,6 +197,26 @@ void SaveBackups::MarkStopped()
 {
     std::lock_guard guard(Lock);
     Running.clear();
+}
+
+void SaveBackups::SettleLeftovers(const fs::path& save)
+{
+    std::error_code error;
+    fs::path target = WriteTarget(save, error);
+    fs::path folder = target.has_parent_path() ? target.parent_path() : fs::path(".");
+    // (another computer's process ids mean nothing here)
+    if (error || !IsOnLocalDisk(folder))
+        return;
+    std::string saveName = PathToUtf8(target.filename());
+    std::vector<fs::path> leftovers;
+    for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
+    {
+        std::optional<int> writer = WriterOf(saveName, PathToUtf8(it->path().filename()));
+        if (writer && IsLeftover(*it, *writer))
+            leftovers.push_back(it->path());
+    }
+    for (const fs::path& leftover : leftovers)
+        SettleLeftover(save, leftover);
 }
 
 std::optional<std::vector<SaveBackup>> SaveBackups::List(const fs::path& save) const

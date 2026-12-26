@@ -830,6 +830,8 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
     // before the core has the .sav, so nothing writes it: the last game's writer ended with it
     if (settings.GetBool("save_backup_on_game_start", true))
         (void)Backups.BackUp(PathFromUtf8(savePath), SaveBackupsToKeep());
+    // after the backup, whose prune could take a kept one at once
+    Backups.SettleLeftovers(PathFromUtf8(savePath));
     std::vector<u8> sav;
     if (ReadFile(savePath, sav) && !sav.empty())
         printf("save: %s\n", savePath.c_str());
