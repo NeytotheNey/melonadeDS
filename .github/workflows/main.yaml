@@ -4,11 +4,7 @@ name: melonDS Android Nightly Build
 
 # Controls when the action will run.
 on:
-  # Triggers the workflow on push to main only, since the Forgejo mirror pushes every feature branch
-  push:
-    branches: [ main ]
-
-  # Allows you to run this workflow manually from the Actions tab
+  # By hand only, from the Actions tab: a run publishes a pre-release for everybody
   workflow_dispatch:
 
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
