@@ -15,8 +15,8 @@ constexpr size_t PREFIX_SIZE = 8;
 constexpr size_t TABLE_ENTRY_SIZE = 12;
 // A file with more is refused, which bounds the table walk
 constexpr size_t MAX_SECTIONS = 16;
-// The three sections this version writes: the mGBA state, the save memory and the RetroAchievements progress
-constexpr size_t HEADER_SIZE = PREFIX_SIZE + 3 * TABLE_ENTRY_SIZE;
+// The four sections this version writes: the mGBA state, the save memory, the RetroAchievements progress, and an empty one that marks the save as whole
+constexpr size_t HEADER_SIZE = PREFIX_SIZE + 4 * TABLE_ENTRY_SIZE;
 
 /** Bytes a file takes with an mGBA state, a save memory and achievement progress of these lengths. */
 constexpr size_t fileSize(size_t coreLength, size_t saveLength, size_t progressLength) { return HEADER_SIZE + coreLength + saveLength + progressLength; }
@@ -34,6 +34,8 @@ struct Sections
     // Null with length 0 when the file has no achievement progress, as a file from before RetroAchievements
     const uint8_t* progress = nullptr;
     size_t progressLength = 0;
+    // The save has all the game had. Without it (2.0.0 and before) it can be only the part of a chip mGBA didn't know the size of yet
+    bool isSaveWhole = false;
 };
 
 /** Finds the sections of a file; false for a wrong magic or version, a missing state, or a table that points outside the file. */

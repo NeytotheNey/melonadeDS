@@ -24,6 +24,7 @@ class SaveBackupManager(
     private val sramProvider: SramProvider,
     private val settingsRepository: SettingsRepository,
     private val movedRomUris: MovedRomUris,
+    private val saveFileWriter: SaveFileWriter,
 ) {
 
     sealed class BackupResult {
@@ -85,6 +86,23 @@ class SaveBackupManager(
         return movedRomUris.isSameRom(game.romUri.toString(), rom.uri.toString()) || (game.directoryUri == target.directoryUri && game.sramFileName == target.sramFileName)
     }
 
+    /** Ends a write of the save that was cut off ([SaveFileWriter.settle]), before the game reads it; false when the save isn't safe to use. */
+    fun settleSave(location: SramLocation): Boolean {
+        synchronized(lock) {
+            return settleSave(SramTarget(location.directoryUri, location.sramFileName, location.sramUri), protectedName = null)
+        }
+    }
+
+    private fun settleSave(target: SramTarget, protectedName: String?): Boolean {
+        val sramUri = target.sramUri ?: return true
+        return saveFileWriter.settle(sramUri.toString()) { data ->
+            when (addBackup(target, data, protectedName)) {
+                BackupResult.Created, BackupResult.Unchanged -> true
+                BackupResult.NothingToBackUp, BackupResult.Skipped, BackupResult.Failed -> false
+            }
+        }
+    }
+
     /** Backs up the running game's save, at game start or right after a state load. */
     fun backUpSave(location: SramLocation): BackupResult {
         synchronized(lock) {
@@ -111,7 +129,7 @@ class SaveBackupManager(
     fun restoreBackup(rom: Rom, backup: SaveBackup): RestoreResult {
         synchronized(lock) {
             return try {
-                val target = sramProvider.findSramForRom(rom)
+                var target = sramProvider.findSramForRom(rom)
                 if (isRunning(rom, target)) {
                     return RestoreResult.GAME_RUNNING
                 }
@@ -121,6 +139,13 @@ class SaveBackupManager(
                 val data = readFully(backup.uri)
                 if (data == null || SaveBackupNames.checkRead(data, reportedLength) { true } != SaveBackupNames.ReadCheck.USABLE) {
                     DebugLog.warn(DebugLog.TAG, "Not restoring the save backup: read ${data?.size ?: "no"} of $reportedLength bytes")
+                    return RestoreResult.FAILED
+                }
+
+                // Made before the settling, as an unfinished write can belong to a save the player deleted
+                val sramUri = target.sramUri ?: sramProvider.createSram(target)
+                target = target.copy(sramUri = sramUri)
+                if (!settleSave(target, protectedName = backup.fileName)) {
                     return RestoreResult.FAILED
                 }
 
@@ -136,8 +161,7 @@ class SaveBackupManager(
                     BackupResult.Created, BackupResult.Unchanged, BackupResult.NothingToBackUp -> Unit
                 }
 
-                val sramUri = target.sramUri ?: sramProvider.createSram(target)
-                if (writeFully(sramUri, data)) {
+                if (saveFileWriter.write(sramUri.toString(), data)) {
                     DebugLog.event { "Save backup ${backup.fileName} restored (${data.size} bytes)" }
                     RestoreResult.RESTORED
                 } else {
@@ -165,8 +189,16 @@ class SaveBackupManager(
                 }
                 SaveBackupNames.ReadCheck.USABLE -> Unit
             }
-            val data = readData ?: return BackupResult.Failed
+            addBackup(target, readData ?: return BackupResult.Failed, protectedName)
+        } catch (e: Exception) {
+            DebugLog.warn(DebugLog.TAG, "Could not back up the save", e)
+            BackupResult.Failed
+        }
+    }
 
+    /** Makes [data] the newest backup of the [target]'s save unless it is that already, then prunes as [backUpSave] says. */
+    private fun addBackup(target: SramTarget, data: ByteArray, protectedName: String?): BackupResult {
+        return try {
             val folder = getBackupFolder(target.directoryUri, create = true) ?: return BackupResult.Failed
             val children = listBackupFolder(target.directoryUri, folder, create = true) ?: return BackupResult.Failed
             val backups = toBackups(target.sramFileName, children)

@@ -438,7 +438,7 @@ Java_me_magnum_melonds_MelonEmulator_getPerformanceEmulationStateFlags(JNIEnv* e
 JNIEXPORT void JNICALL
 Java_me_magnum_melonds_MelonEmulator_pauseEmulation(JNIEnv* env, jobject thiz)
 {
-    EmulatorThread::pause();
+    EmulatorThread::pause(true);
 }
 
 JNIEXPORT void JNICALL

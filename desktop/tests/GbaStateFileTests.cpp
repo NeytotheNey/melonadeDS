@@ -35,6 +35,20 @@ TEST(GbaStateFile, whatIsWrittenReadsBack)
     CHECK_EQ(0x22, (int) sections.save[299]);
 }
 
+TEST(GbaStateFile, onlyANewFileHasAWholeSave)
+{
+    std::vector<uint8_t> file = MakeFile(64, 8);
+    GbaStateFile::Sections sections;
+
+    CHECK(GbaStateFile::read(file.data(), file.size(), sections));
+    CHECK(sections.isSaveWhole);
+    // 2.0.0 writes no fourth section
+    file[6] = 3;
+    CHECK(GbaStateFile::read(file.data(), file.size(), sections));
+    CHECK(!sections.isSaveWhole);
+    CHECK_EQ(8, (int) sections.saveLength);
+}
+
 TEST(GbaStateFile, threeSectionsReadBack)
 {
     std::vector<uint8_t> file = MakeFile(1000, 300, 50);
@@ -53,10 +67,11 @@ TEST(GbaStateFile, headerBytesAreFixed)
 {
     std::vector<uint8_t> file = MakeFile(0x0102, 0x03, 0x04);
     const uint8_t expected[] = {
-        'M', 'L', 'G', 'B', 1, 0, 3, 0,
-        'C', 'O', 'R', 'E', 44, 0, 0, 0, 0x02, 0x01, 0, 0,
-        'S', 'A', 'V', 'E', 0x2E, 0x01, 0, 0, 0x03, 0, 0, 0,
-        'R', 'C', 'H', 'V', 0x31, 0x01, 0, 0, 0x04, 0, 0, 0,
+        'M', 'L', 'G', 'B', 1, 0, 4, 0,
+        'C', 'O', 'R', 'E', 56, 0, 0, 0, 0x02, 0x01, 0, 0,
+        'S', 'A', 'V', 'E', 0x3A, 0x01, 0, 0, 0x03, 0, 0, 0,
+        'R', 'C', 'H', 'V', 0x3D, 0x01, 0, 0, 0x04, 0, 0, 0,
+        'W', 'H', 'O', 'L', 56, 0, 0, 0, 0, 0, 0, 0,
     };
 
     CHECK_EQ((int) sizeof(expected), (int) GbaStateFile::HEADER_SIZE);

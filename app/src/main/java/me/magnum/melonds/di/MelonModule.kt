@@ -36,7 +36,9 @@ import me.magnum.melonds.impl.cheats.RoomCheatsRepository
 import me.magnum.melonds.impl.diagnostics.DebugLogRecorder
 import me.magnum.melonds.impl.dsi.FileSystemConfigurationDirectoryVerifier
 import me.magnum.melonds.impl.dsi.NusDSiWareMetadataRepository
+import me.magnum.melonds.impl.emulator.ContentSaveFiles
 import me.magnum.melonds.impl.emulator.SaveBackupManager
+import me.magnum.melonds.impl.emulator.SaveFileWriter
 import me.magnum.melonds.impl.emulator.SramProvider
 import me.magnum.melonds.impl.diagnostics.ExitReasonReporter
 import me.magnum.melonds.impl.diagnostics.LogFolder
@@ -315,8 +317,16 @@ object MelonModule {
         sramProvider: SramProvider,
         settingsRepository: SettingsRepository,
         movedRomUris: MovedRomUris,
+        saveFileWriter: SaveFileWriter,
     ): SaveBackupManager {
-        return SaveBackupManager(context, uriHandler, sramProvider, settingsRepository, movedRomUris)
+        return SaveBackupManager(context, uriHandler, sramProvider, settingsRepository, movedRomUris, saveFileWriter)
+    }
+
+    @Provides
+    @Singleton
+    fun provideSaveFileWriter(@ApplicationContext context: Context): SaveFileWriter {
+        // Not in a cloud backup, as a journal is only worth something beside its save
+        return SaveFileWriter(File(context.noBackupFilesDir, "save-journals"), ContentSaveFiles(context))
     }
 
     @Provides
