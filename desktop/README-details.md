@@ -452,6 +452,8 @@ library or the command line. The command line beats them: `--rom-config` for the
 `--open library/settings` opens the first game's, `--open library/settings/mods` its Mods tab with the focus on the script folder.
 PLAY only takes a press that began on this screen, as on the details.
 
+A GBA game has no Mods tab, and Configuration has only its display name (X goes back to the file name), Save backups and Reset to defaults.
+
 ### Launch card
 
 **Launch card** (`src/ui/LaunchCard.cpp`, its times and places in `src/ui/LaunchCardLayout.cpp`), the app's: with Effects on Full, a game
@@ -661,13 +663,14 @@ press opens its settings. The strip and the list can be dragged, and a swipe ove
 ### Scanning
 
 **Scanning** (`src/Library.cpp`) runs on a worker thread when the library is first shown (not for a game started from the command
-line), when the folders change, and on Rescan. It walks the folders and their subfolders for `.nds`, `.dsi`, `.zip` and `.7z` files,
+line), when the folders change, and on Rescan. It walks the folders and their subfolders for `.nds`, `.dsi`, `.gba`, `.zip` and `.7z` files,
 and reads each new or changed one (its size or last write time differs) as the app's ROM processors do (`src/RomFile.cpp`): the
 header's game code, region and DSiWare flag (a header too short or ARM9/ARM7 code over 0x3BFE00 bytes is not a ROM), the banner's
 title in Windows' display language with English to fall back on (the app reads English only; `MELONADE_BANNER_LANGUAGE=0`-`7` picks
 one for a test), its developer line, its icon (the shared `RomIconBuilder`; one of a single color counts as none) and the
-RetroAchievements hash (rcheevos' `rc_hash` Nintendo DS method, the one the app's `RomProcessor` copies). An archive's ROM is the first
-`.nds`, `.dsi` or `.ids` file in it; a zip is only decompressed as far as those reads go, a 7z is decoded whole (the LZMA SDK decodes
+RetroAchievements hash (rcheevos' `rc_hash` Nintendo DS method, the one the app's `RomProcessor` copies). A GBA ROM has a title and a game code
+in its header and no banner, so its name is the file's, and its hash is the MD5 of the whole ROM, none above 32 MiB. An archive's ROM is the first
+`.nds`, `.dsi` or `.ids` file in it, or without one the first `.gba`; a zip is only decompressed as far as those reads go, a 7z is decoded whole (the LZMA SDK decodes
 whole blocks). Unchanged files aren't opened again, files that are gone drop out (unless their folder isn't there at all, a drive
 unplugged), and online-only files (OneDrive's cloud files) are listed with no metadata instead of being downloaded, then read once
 they're on the disk. A file that can't be read (a damaged archive, one too big for memory, a locked file) is listed without details
@@ -680,6 +683,12 @@ share (sshfs) that took a read and never answered it, Linux still lists the ende
 Japanese, Korean and Chinese titles draw with Windows' own fonts, merged into the menus'. On Linux fontconfig picks them (Noto Sans CJK
 first, else the system's choice for each language); without a CJK font installed (`noto-fonts-cjk`,
 `fonts-noto-cjk`, `google-noto-sans-cjk-fonts`), those titles show as boxes.
+
+### GBA games in the library
+
+A GBA game has the tag GBA in the list and a crest, as covers and details come for DS games only: the metadata sync leaves GBA games out.
+A DS and a GBA game with one name in one folder would use one `.sav`, so neither starts. The library says so before that, on both games
+("Same save name as ..."): in the list, beside the shown game, in its details and in its settings (`src/SaveClash.cpp`).
 
 ### library.db
 
@@ -705,6 +714,10 @@ A file that can't be read again keeps its row until a scan can. An older build o
 column.
 
 Schema version 5 adds `play_history.play_time`, in milliseconds.
+
+Schema version 6 adds `roms.system` and removes no row. An archive that an older build stored as "not a DS ROM" is read once more, as it may
+hold a GBA game. An older build uses a version 6 file as it is: it doesn't list the GBA games, forgets the rows of `.gba` files at its next
+scan, and keeps the play times and the games' settings. The next scan of this build lists the GBA games again.
 
 ### Playing
 

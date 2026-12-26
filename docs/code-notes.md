@@ -405,13 +405,16 @@ RGBA8, high byte in R. RGB holds the DS 24-bit depth. Three stages write it, eac
 
 | Table | Since | Holds |
 |---|---|---|
-| `roms` | 1 | one row per ROM file found in the ROM folders (and files that turned out not to be ROMs, so a rescan doesn't read them again): path, the ROM's entry when it is in a zip or 7z, size and last write time (what a rescan compares), what was read from it, banner icon (32x32 RGBA). Version 3 fills `crc32`, `md5` and `sha1` (the whole ROM's, for the libretro DAT), computed once per file by the sync. Version 4 adds `read_checked`: `scanned_at` again, or another value for a row from a build that could store a short read's hash, whose file is read again once. |
+| `roms` | 1 | one row per ROM file found in the ROM folders (and files that turned out not to be ROMs, so a rescan doesn't read them again): path, the ROM's entry when it is in a zip or 7z, size and last write time (what a rescan compares), what was read from it, banner icon (32x32 RGBA). Version 3 fills `crc32`, `md5` and `sha1` (the whole ROM's, for the libretro DAT), computed once per file by the sync. Version 4 adds `read_checked`: `scanned_at` again, or another value for a row from a build that could store a short read's hash, whose file is read again once. Version 6 adds `system`, see below. |
 | `play_history` | 1 | when each file was last played and, since version 5, for how long (`play_time`, ms, only ever added to), by path, apart from `roms` so a rescan, a removed and re-added folder, or a game booted from the command line keeps it |
 | `rom_config` | 2 | each game's own settings (`RomConfig.h`), by the ROM's RetroAchievements hash (its path when it has none), so they survive a move or rename. One row per field that differs from the default, under the app's `RomConfigDto` names. |
 | `ra_hash_library` | 3 | RetroAchievements' hash library for DS (18) and DSi (78): every registered ROM hash to its game id, from the connect API's hashlibrary, replaced at most once a day (the app's `ra_game_hash_library`) |
 | `ra_game_metadata` | 3 | one row per game id: what `API_GetGame` said (the app's `ra_game_metadata`, plus the title), when, and `fetch_status` (0 ok, 1 not found, 2 failed or due for a refresh) |
 | `libretro_art` | 3 | a libretro thumbnail (No-Intro name and kind) that was not there (404), so it isn't asked for again until a refresh |
 | `sync_state` | 3 | when the hash library, the libretro DAT and the last sync were done |
+
+- `roms.system` (version 6): 1 for a GBA game, 0 for anything else, NULL in a row an older build stored. A GBA game is stored with state 1, "not a DS ROM", because an older build uses a newer database as it is and would list it as a DS game, with a DS game's cover found by its game code. `LoadRoms` turns state 1 with system 1 into a read GBA game. State 0 is always a DS game, as an older build's update leaves `system` as it was. For the same reason this build stores no `title_language` with state 1 and an older one always does: such a row is read again once. The migration deletes nothing.
+- A GBA game's key in `rom_config` is the MD5 of the whole ROM, from `rc_hash`. The metadata sync skips every row that isn't a DS game (`LibraryEntry::IsDsGame`), as its hash list and its DAT are for DS games and a game code can be the same on both systems.
 
 ## 2D line format and compositor
 

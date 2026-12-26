@@ -342,7 +342,7 @@ Dear ImGui screens in `src/ui/`, one file each, on a small stack (`ui/Ui.cpp`): 
 | Menu input | Keyboard, mouse and controllers. While a menu is open the game is paused and gets no input. The F-key hotkeys still work in the menus. [more](README-details.md#menu-input) |
 | Library | No game running: see [Game library](#game-library). |
 | Game details | Select or a click on DETAILS in the library: the game's art and title, Play and Game settings, and its facts (codes, size, file, when it was last played and for how long, its game settings that aren't the default). [more](README-details.md#game-details) |
-| Game settings | The game with PLAY, over two tabs (L / R): Configuration (display name, boot system, layout, microphone, GBA slot, save backups) and Mods (widescreen and Lua scripts). They're kept by the ROM's RetroAchievements hash and apply the next time the game starts. [more](README-details.md#game-settings) |
+| Game settings | The game with PLAY, over two tabs (L / R): Configuration (display name, boot system, layout, microphone, GBA slot, save backups) and Mods (widescreen and Lua scripts). A GBA game has fewer rows. They're kept by the ROM's RetroAchievements hash and apply the next time the game starts. [more](README-details.md#game-settings) |
 | Launch card | A starting game's crest on its color, which splits into the two screens (Effects on Full). [more](README-details.md#launch-card) |
 | Pause menu | Esc, Guide, or Select + Start held: Resume and four tabs (L / R), Game, States, Tools and System, beside the frozen game. Start resumes from anywhere in it. [more](README-details.md#pause-menu) |
 | Mods | The Lua scripts on a game's Mods tab: the script folder, each script's switch and options. The pause menu's Mods starts or stops a script for this session only. [more](README-details.md#mods) |
@@ -410,7 +410,7 @@ The home screen (`src/ui/LibraryScreen.cpp`, with its parts in the other `Librar
 |---|---|
 | Views | A big picture of one game over a strip of all of them, or a list; L / R switches. The game's title, facts and PLAY are beside them, or below in a tall window. [more](README-details.md#views) |
 | Buttons | A plays, held for half a second it opens the game's settings. X searches, Y sorts and filters, Select opens the details, Start opens the menu under the last button (settings, ROM folders, rescan, Open ROM, quit). [more](README-details.md#library-buttons) |
-| Scanning | Runs on a worker thread (`src/Library.cpp`) over the ROM folders for `.nds`, `.dsi`, `.zip` and `.7z` files. Unchanged files aren't opened again. [more](README-details.md#scanning) |
+| Scanning | Runs on a worker thread (`src/Library.cpp`) over the ROM folders for `.nds`, `.dsi`, `.gba`, `.zip` and `.7z` files. Unchanged files aren't opened again. [more](README-details.md#scanning) |
 | `library.db` | SQLite in the profile folder: the ROMs, the play history and each game's own settings (`rom_config`). [more](README-details.md#librarydb) |
 | Playing | Records when the game was played and for how long, and applies its game settings. A zip or 7z is unpacked into the profile's `rom-cache` folder first. [more](README-details.md#playing) |
 
@@ -628,6 +628,8 @@ A scripted check, e.g. comparing renderers on the same frame:
 - The JIT runs without fast memory unless `--fastmem` asks for it. [more](README-details.md#jit)
 - The screens are drawn with the app's filters, deband, layouts and backgrounds, but not with its on-screen controls. [more](README-details.md#drawing-layouts-and-pacing)
 - No local multiplayer or camera. The microphone is off by default.
+- GBA games (mGBA) have the in-game save, save backups and the nine savestate slots, and one picture that fills the window. They have no rewind,
+  cheats, Lua scripts, RetroAchievements, covers, GBA screen colors or layouts here yet.
 - The library reads banner titles in Windows' display language (English when the banner has none in it); the app reads English.
 - The game settings are kept by RetroAchievements hash, and a change waits for the game's next start. [more](README-details.md#game-settings-and-camera)
 - A hidden run (`--hidden`) takes no input from real controllers, only `--ui-script`'s and its `--virtual-pad`'s, and never

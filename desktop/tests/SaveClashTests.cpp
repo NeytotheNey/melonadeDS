@@ -185,6 +185,21 @@ TEST(SaveClash, onlyAGbaStartIsRefusedWhenTheOtherSystemIsNotKnown)
     CHECK(folder.Text("file/Game.nds") == "");
 }
 
+#ifndef _WIN32
+TEST(SaveClash, aLinkToARomThatIsAwayCounts)
+{
+    Folder folder("away");
+    folder.Write("Game.gba");
+    std::error_code error;
+    fs::create_symlink(folder.Root / "gone" / "Game.nds", folder.Root / "Game.nds", error);
+    CHECK(!error);
+    CHECK(folder.Clash("Game.gba") == "Game.nds");
+    fs::remove(folder.Root / "Game.nds", error);
+    fs::create_symlink(folder.Root / "gone" / "Game.zip", folder.Root / "Game.zip", error);
+    CHECK(folder.Text("Game.gba").find("Game.zip can't be read (") == 0);
+}
+#endif
+
 TEST(SaveClash, aSlotRomIsAGbaRomWhateverItsEnding)
 {
     Folder folder("slot");
@@ -200,7 +215,7 @@ TEST(SaveClash, theTextNamesTheSaveToRename)
     Folder folder("text");
     folder.Write("Game v1.2.gba");
     folder.Write("Game v1.2.nds");
-    CHECK(folder.Text("Game v1.2.gba").find("If Game v1.2.sav is that game's, rename it") != std::string::npos);
+    CHECK(folder.Text("Game v1.2.gba").find("If Game v1.2.sav is that game's, rename it, the game's savestates and its files in save-backups too.") != std::string::npos);
 }
 
 }

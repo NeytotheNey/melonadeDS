@@ -46,7 +46,7 @@ std::string SaveBaseName(const std::string& fileName)
 std::string ClashText(const std::string& clash, const std::string& save)
 {
     return clash + ", a game for the other system, has the same name and would use the same save file. Rename one of the two games. If " + save
-        + " is that game's, rename it and the game's savestates too.";
+        + " is that game's, rename it, the game's savestates and its files in save-backups too.";
 }
 
 std::string UnknownText(const std::string& unread, const std::string& reason, const std::string& save, const std::string& fix)
@@ -119,8 +119,8 @@ std::string FindSaveClashBeside(const fs::path& rom, bool isSlotRom)
     {
         std::string otherName = PathToUtf8(it->path().filename());
         std::error_code typeError;
-        // the name first, so only the archives of that name are opened
-        if (otherName == name || !HasSameSaveName(name, otherName) || !it->is_regular_file(typeError))
+        // the name first, so only the archives of that name are opened; a link to a drive that is away counts too
+        if (otherName == name || !HasSameSaveName(name, otherName) || it->is_directory(typeError))
             continue;
         problem.clear();
         if (std::optional<RomSystem> otherSystem = SystemOf(it->path(), problem))

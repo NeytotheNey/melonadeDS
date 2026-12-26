@@ -135,6 +135,8 @@ public:
         ImVec2 min = Snap(app, ImVec2(win.x + (size.x - width) / 2, win.y + app.Px(12)));
         float top = DrawHeader(app, min, width) + app.Px(SECTION_GAP);
         float bottom = win.y + size.y - (isWide ? FooterHeight(app) : app.Px(12));
+        if (float warning = SaveClashAt(app, Entry, ImVec2(min.x, top), width, bottom - top); warning > 0)
+            top += warning + app.Px(SECTION_GAP);
 
         ImGui::SetCursorScreenPos(ImVec2(min.x, top));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
