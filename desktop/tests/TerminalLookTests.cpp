@@ -163,6 +163,15 @@ TEST(TerminalLook, bigTextShrinksUntilItFits)
     CHECK_EQ(1, FitBigPixels(4, 30, stepped));
 }
 
+TEST(TerminalLook, aLabelTakesTheLargestSizeThatFits)
+{
+    // RETROACHIEVEMENTS in the mono font, whose letters are 0.45 of ImGui's size wide
+    auto width = [](int size) { return 17 * std::round(size * 0.45f); };
+    CHECK_EQ(18, FitTextPixels(18, 136, width));
+    CHECK_EQ(16, FitTextPixels(18, 121, width));
+    CHECK_EQ(1, FitTextPixels(18, -5, width));
+}
+
 TEST(TerminalLook, linesAreAtLeastOnePixel)
 {
     CHECK_EQ(1, WholeLine(0.3f));

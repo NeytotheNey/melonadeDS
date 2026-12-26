@@ -60,6 +60,7 @@ constexpr int MAX_RESOLUTION = 16;
 constexpr int VOLUME_STEPS = 10;
 constexpr float MENU_ITEM_HEIGHT = 44;
 constexpr float MENU_ITEM_SPACING = 0.04f;
+constexpr float MENU_ICON = 22, MENU_ICON_GAP = 12;
 constexpr float HINTS_GAP = 10;
 
 const char* kRaRestart = "Restart the game to apply the new RetroAchievements settings.";
@@ -93,6 +94,8 @@ public:
         int index = SettingsPageIndex(openName);
         IsEntryPage = IsOnPage = index >= 0;
         PageIndex = std::max(index, 0);
+        for (const SettingsPage& page : SETTINGS_PAGES)
+            PageIcons.push_back(MakeLineIcon(page.Icon, page.IconFill));
     }
 
     const char* Id() const override { return "settings"; }
@@ -223,7 +226,9 @@ private:
             if (i == 0 || std::string(page.Group) != SETTINGS_PAGES[i - 1].Group)
                 MenuLabel(app, page.Group);
             bool isDefault = !IsOnPage && i == PageIndex;
-            if (IsTwoSides ? MenuItem(app, page, i == PageIndex, isDefault) : DetailRow(app, page.OpenName, 0, page.Name, page.Summary, isDefault))
+            const LineIcon& icon = PageIcons[i];
+            if (IsTwoSides ? MenuItem(app, page, icon, i == PageIndex, isDefault)
+                           : DetailRow(app, page.OpenName, &icon, page.Name, page.Summary, isDefault))
                 result.Chosen = i;
             if (IsTwoSides && i == PageIndex && MenuShownPage != PageIndex)
             {
@@ -253,7 +258,7 @@ private:
     }
 
     // a line of the menu beside the page: a cut block while its page is open, and a frame for the focus
-    bool MenuItem(App& app, const SettingsPage& page, bool isOpen, bool isDefault)
+    bool MenuItem(App& app, const SettingsPage& page, const LineIcon& icon, bool isOpen, bool isDefault)
     {
         constexpr float kCut = 12;
         const TerminalColors& c = app.Terminal();
@@ -266,9 +271,12 @@ private:
         BoxAt(app, pos, end, {fill, 0, 1, 0, kCut, 0});
         if (isFocused)
             BoxAt(app, pos, end, {0, isOpen ? c.OnAccent : c.Ink, 2, isOpen ? 4.f : 0.f, kCut, 0});
-        float padding = app.Px(16), height = FontPx(app, app.Mono, MONO_14);
-        LabelAt(app, MONO_14, ImVec2(pos.x + padding, pos.y + (size.y - height) / 2), isOpen ? c.OnAccent : isFocused ? c.Ink : c.Text,
-            FitLabel(app, MONO_14, page.Name, size.x - 2 * padding, MENU_ITEM_SPACING), MENU_ITEM_SPACING);
+        ImU32 color = isOpen ? c.OnAccent : isFocused ? c.Ink : c.Text;
+        float padding = app.Px(16), iconRoom = app.Px(MENU_ICON + MENU_ICON_GAP);
+        LineIconAt(app, icon, MENU_ICON, ImVec2(pos.x + padding, pos.y + (size.y - app.Px(MENU_ICON)) / 2), color);
+        LabelFit fit = FitWholeLabel(app, MONO_14, page.Name, size.x - 2 * padding - iconRoom, MENU_ITEM_SPACING);
+        float height = FontPx(app, app.Mono, fit.Size);
+        LabelAt(app, fit.Size, ImVec2(pos.x + padding + iconRoom, pos.y + (size.y - height) / 2), color, page.Name, fit.Spacing);
         return isPressed;
     }
 
@@ -1031,6 +1039,7 @@ private:
     bool ResetScroll = true;
     // the page the menu last scrolled to
     int MenuShownPage = -1;
+    std::vector<LineIcon> PageIcons;
     Motion PageWipe {MotionKind::Wipe};
     SettingsPreview Preview;
     bool First = true;

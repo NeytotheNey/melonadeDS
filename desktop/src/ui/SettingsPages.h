@@ -15,6 +15,8 @@ struct SettingsPage
     const char* Group;       // the menu's label over the pages that share it
     const char* Name;
     const char* Summary;
+    const char* Icon;        // its lines and a filled part, as SVG paths (LineIcon.h)
+    const char* IconFill = nullptr;
 };
 
 constexpr int SETTINGS_PAGE_COUNT = 11;

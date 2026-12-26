@@ -606,10 +606,10 @@ server is gone shows "Reading" while Back, Up one folder and the tabs keep worki
 
 ### Settings screen
 
-**Settings** (`src/ui/SettingsScreen.cpp`, its pages in `src/ui/SettingsPages.cpp`): the app's menu of pages in groups, beside the open
-page from 520 reference pixels wide, else the menu first and then a page. A or Right goes from the menu to the page; Left or B goes back,
-but on a value Left and Right change it (without wrapping around) and A opens the list of all its values. L / R steps through the pages.
-Settings opens on its menu, and `--open settings/NAME` on the page:
+**Settings** (`src/ui/SettingsScreen.cpp`, its pages and their icons in `src/ui/SettingsPages.cpp`): the app's menu of
+pages in groups, beside the open page from 520 reference pixels wide, else the menu first and then a page. A or Right goes from the menu
+to the page; Left or B goes back, but on a value Left and Right change it (without wrapping around) and A opens the list of all its
+values. L / R steps through the pages. Settings opens on its menu, and `--open settings/NAME` on the page:
 
 | NAME | Page | |
 |---|---|---|

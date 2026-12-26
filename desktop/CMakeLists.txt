@@ -395,6 +395,8 @@ add_executable(melonade-desktop
     src/ui/LibrarySide.cpp
     src/ui/LibraryText.cpp
     src/ui/LibraryText.h
+    src/ui/LineIcon.cpp
+    src/ui/LineIcon.h
     src/ui/LuaOptionControls.cpp
     src/ui/LuaOptionControls.h
     src/ui/ModsScreen.cpp
@@ -684,9 +686,12 @@ target_sources(melonade-desktop-tests PRIVATE
     src/ui/PointerDrag.cpp
     src/ui/PointerDrag.h)
 target_link_libraries(melonade-desktop-tests PRIVATE imgui-core)
-# the settings' pages and their places (src/ui/SettingsPages)
+# the settings' pages, their places and their icons (src/ui/SettingsPages, LineIcon)
 target_sources(melonade-desktop-tests PRIVATE
+    tests/LineIconTests.cpp
     tests/SettingsPagesTests.cpp
+    src/ui/LineIcon.cpp
+    src/ui/LineIcon.h
     src/ui/SettingsPages.cpp
     src/ui/SettingsPages.h)
 # the menus' plain parts (src/ui): the launch card's way, the pause menu's places and which screens are in sight, the same way

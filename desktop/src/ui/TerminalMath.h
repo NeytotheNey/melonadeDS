@@ -23,6 +23,9 @@ int BigBoxPixels(const std::string& text);
 // [wanted] device pixels per font pixel, or the most (at least 1) at which the line, [widthAt] that many, is no wider than [room]
 int FitBigPixels(int wanted, float room, const std::function<float(int pixels)>& widthAt);
 
+// the most whole pixels up to [size] at which a text, [widthAt] that size, is no wider than [room], at least 1
+int FitTextPixels(int size, float room, const std::function<float(int size)>& widthAt);
+
 // a line [px] wide in whole device pixels, at least one
 int WholeLine(float px);
 // [text] with ASCII and the Latin letters with accents in capitals
