@@ -305,7 +305,7 @@ private:
             buttons.push_back({"##save", "Save state", [](PauseScreen& menu, App&) { menu.OpenStates(true, 0); }});
         if (hasStates && !IsHardcore(app))
             buttons.push_back({"##load", "Load state", [](PauseScreen& menu, App&) { menu.OpenStates(false, menu.Slots.Newest()); }});
-        if (hasStates && !IsGba(app) && !IsHardcore(app) && app.GetHost().Settings->GetBool("enable_rewind", false))
+        if (hasStates && !IsHardcore(app) && app.GetHost().Settings->GetBool("enable_rewind", false))
             buttons.push_back({"##rewind", "Rewind", [](PauseScreen&, App& app)
             {
                 // in the menu's place, as leaving it goes back to the game

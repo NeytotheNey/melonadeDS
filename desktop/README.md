@@ -628,7 +628,7 @@ A scripted check, e.g. comparing renderers on the same frame:
 - The JIT runs without fast memory unless `--fastmem` asks for it. [more](README-details.md#jit)
 - The screens are drawn with the app's filters, deband, layouts and backgrounds, but not with its on-screen controls. [more](README-details.md#drawing-layouts-and-pacing)
 - No local multiplayer or camera. The microphone is off by default.
-- GBA games (mGBA) have the in-game save, save backups and the nine savestate slots, and one picture that fills the window. They have no rewind,
+- GBA games (mGBA) have the in-game save, save backups and the nine savestate slots, and one picture that fills the window. They have no
   cheats, Lua scripts, RetroAchievements, covers, GBA screen colors or layouts here yet.
 - The library reads banner titles in Windows' display language (English when the banner has none in it); the app reads English.
 - The game settings are kept by RetroAchievements hash, and a change waits for the game's next start. [more](README-details.md#game-settings-and-camera)

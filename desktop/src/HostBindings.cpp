@@ -255,28 +255,28 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     };
     host.ListRewind = [&](std::function<void(Ui::RewindList)> done)
     {
-        if (!session.Ds)
+        if (!session.Emu)
         {
             done({});
             return;
         }
-        session.PostDs([&, done = std::move(done)](MelonDSAndroid::MelonInstance& instance)
+        emuThread.Post([&, done = std::move(done)](MelonDSAndroid::EmulatorCore& core)
         {
-            messenger->Post([done, list = ListRewindStates(instance)]() mutable { done(std::move(list)); });
+            messenger->Post([done, list = ListRewindStates(core)]() mutable { done(std::move(list)); });
         });
     };
     host.LoadRewind = [&](int frame, std::function<void(bool)> done)
     {
         // the menus and the hotkey don't offer it in hardcore; this is the last stop
-        if (!session.Ds || session.HardcoreNow())
+        if (!session.Emu || session.HardcoreNow())
         {
-            fprintf(stderr, "rewind: not without a DS game or in hardcore mode\n");
+            fprintf(stderr, "rewind: not without a game or in hardcore mode\n");
             done(false);
             return;
         }
-        session.PostDs([&, frame, done = std::move(done)](MelonDSAndroid::MelonInstance& instance)
+        emuThread.Post([&, frame, done = std::move(done)](MelonDSAndroid::EmulatorCore& core)
         {
-            bool ok = LoadRewindState(opts, instance, frame);
+            bool ok = session.LoadRewind(core, frame);
             // (the state brought its achievements' progress: the list shows it)
             messenger->Post([&, done, ok]
             {
@@ -575,11 +575,7 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         }
         if (key == "enable_rewind" || key == "rewind_period" || key == "rewind_window")
         {
-            RewindSettings rewind = ReadRewindSettings(settings);
-            if (session.Ds)
-                session.PostDs([&, rewind](MelonDSAndroid::MelonInstance& instance) { opts.Rewind = rewind; session.UpdateConfiguration(instance); });
-            else
-                opts.Rewind = rewind;
+            session.SetRewind(ReadRewindSettings(settings));
             return true;
         }
         if (key.starts_with("perf_overlay_"))

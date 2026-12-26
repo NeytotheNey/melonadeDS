@@ -551,14 +551,14 @@ first, and Y, X, Delete or holding a used slot for half a second deletes it, onc
 
 **Rewind** (`src/ui/RewindScreen.cpp`, the app's `RewindWindowUi`; from the pause menu's Game tab or the Rewind hotkey, which has no
 default binding): the states the core kept while the game ran, oldest first with the newest in focus, each with both screens and how long
-ago it was. A goes back to one and the game goes on from there, without the states after it; B or a click beside the window goes back to
+ago it was (a GBA game's have its one screen). A goes back to one and the game goes on from there, without the states after it; B or a click beside the window goes back to
 the game as it was. The states are the app's (`RewindManager`: one every `rewind_period` seconds, the oldest making room), and they're
 the emulator thread's, so the window gets copies of the pictures and asks for a state by its frame (`src/RewindStates.cpp`). Going back is a
-savestate load, but without a [save backup](#save-backups), as in the app: scripts get `on_state_loaded`, the achievements' progress goes back too, and the `.sav` stays as it is until the game
+savestate load, but in a DS game without a [save backup](#save-backups), as in the app; a GBA game's save gets one, as after a state load: scripts get `on_state_loaded`, the achievements' progress goes back too, and the `.sav` stays as it is until the game
 saves. A reset drops the states.
 
 The states get at most a quarter of the computer's memory (`RewindStateCount`): about 9 MB each in DS games (17 MB with the GBA slot's Memory expansion) and 21 MB in DSi games, on Windows
-21 MB in both, as it sets a state's whole buffer aside. A longer choice stays stored, and the settings page says how far back it really
+21 MB in both, as it sets a state's whole buffer aside; a GBA game's take about 1 MB, on Windows 5 MB. A longer choice stays stored, and the settings page says how far back it really
 goes. At least one state is kept, also with a save period longer than the length. When memory runs out earlier (a new state
 has to leave 128 MB for the rest of the app), the window stays at the size it has. Nothing is kept or offered in [hardcore](#hardcore-rules).
 

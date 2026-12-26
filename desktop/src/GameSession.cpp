@@ -34,6 +34,7 @@
 #include "Presenter.h"
 #include "RomConfig.h"
 #include "RomFile.h"
+#include "RewindStates.h"
 #include "RunConfig.h"
 #include "RunOptions.h"
 #include "SaveClash.h"
@@ -105,6 +106,12 @@ std::shared_ptr<MelonDSAndroid::EmulatorConfiguration> MakeSessionConfiguration(
     if (isWithoutRewind)
         config->rewindEnabled = 0;
     return config;
+}
+
+// how far back a GBA game's states go, as MakeConfiguration has it for a DS game
+int GbaRewindSeconds(const RewindSettings& rewind)
+{
+    return RewindStateCount(rewind, {.IsGba = true}, ComputerRewindMemory()) * rewind.PeriodSeconds;
 }
 
 }
@@ -292,6 +299,28 @@ void GameSession::PostDs(std::function<void(MelonDSAndroid::MelonInstance&)> com
 {
     if (Ds)
         emuThread.Post([ds = Ds, command = std::move(command)](MelonDSAndroid::EmulatorCore&) { command(*ds); });
+}
+
+void GameSession::SetRewind(const RewindSettings& rewind)
+{
+    if (Ds)
+    {
+        PostDs([this, rewind](MelonDSAndroid::MelonInstance& instance) { opts.Rewind = rewind; UpdateConfiguration(instance); });
+        return;
+    }
+    opts.Rewind = rewind;
+    if (Gba)
+        Gba->setRewindSettings(rewind.IsEnabled, GbaRewindSeconds(rewind), rewind.PeriodSeconds);
+}
+
+bool GameSession::LoadRewind(MelonDSAndroid::EmulatorCore& core, int frame)
+{
+    if (!LoadRewindState(opts, core, Ds, frame))
+        return false;
+    // (a DS game's rewind makes none, as in the app)
+    if (!Ds)
+        BackUpAfterStateLoad(core);
+    return true;
 }
 
 void GameSession::StartRewindAfterHardcore()
@@ -500,6 +529,7 @@ void GameSession::Stop()
     emuThread.Stop();
     Emu = nullptr;
     Ds = nullptr;
+    Gba = nullptr;
     FirmwareChanges.Close();
     messenger.Mic->EndGame();
     HasMotionPak = false;
@@ -691,7 +721,7 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     // MicInput's sources are RomConfig's after its Default, which gives -1
     messenger.Mic->SetGameSource((int)game.Mic - (int)RomConfig::MicSource::None);
     MelonDSAndroid::MelonInstance* ds = instance.get();
-    StartSession(std::move(instance), ds, path, romFile, commandLine, identity.RaHash);
+    StartSession(std::move(instance), ds, nullptr, path, romFile, commandLine, identity.RaHash);
     return true;
 }
 
@@ -704,12 +734,13 @@ bool GameSession::BootGba(const std::string& path, const std::string& romFile, b
     std::optional<std::string> savePath = PrepareSave(path, RomSystem::Gba, commandLine);
     if (!savePath)
         return FailBoot();
-    // no rewind yet
-    auto core = std::make_unique<MelonDSAndroid::GbaCore>(ScreenshotBuffer.data(), false, 0, 0, MelonDSAndroid::frontendContext.eventMessenger);
+    auto core = std::make_unique<MelonDSAndroid::GbaCore>(ScreenshotBuffer.data(), opts.Rewind.IsEnabled, GbaRewindSeconds(opts.Rewind),
+        opts.Rewind.PeriodSeconds, MelonDSAndroid::frontendContext.eventMessenger);
     // an empty save for a new game, as in the app; loadRom itself takes a read-only one
     if (EnsureFile(PathFromUtf8(*savePath)) && Platform::CheckFileWritable(*savePath) && core->loadRom(romFile, *savePath))
     {
-        StartSession(std::move(core), nullptr, path, romFile, commandLine, "");
+        MelonDSAndroid::GbaCore* gba = core.get();
+        StartSession(std::move(core), nullptr, gba, path, romFile, commandLine, "");
         return true;
     }
     BootError = SaveProblem(*savePath);
@@ -998,7 +1029,7 @@ void GameSession::LoadGbaSlot(MelonDSAndroid::MelonInstance& instance, const Rom
     }
 }
 
-void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::EmulatorCore> instance, MelonDSAndroid::MelonInstance* ds, const std::string& path,
+void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::EmulatorCore> instance, MelonDSAndroid::MelonInstance* ds, MelonDSAndroid::GbaCore* gba, const std::string& path,
     const std::string& romFile, bool commandLine, const std::string& raHash)
 {
     if (BootHardcore && commandLine && !opts.LuaScriptPaths.empty())
@@ -1008,6 +1039,7 @@ void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::EmulatorCore> ins
         luaSession.Start(*ds, BootHardcore ? Frontend::LuaLaunch() : MakeLuaLaunch(commandLine, *ds), windows.IsSwapped());
     Emu = instance.get();
     Ds = ds;
+    Gba = gba;
     RomPath = path;
     CommandLineGame = commandLine;
     // no sync while a game runs (one running stops), as the app's EmulatorViewModel

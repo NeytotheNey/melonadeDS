@@ -29,7 +29,7 @@
 #include "camera/WidescreenLaunch.h"
 
 struct Frame;
-namespace MelonDSAndroid { class EmulatorCore; class MelonInstance; }
+namespace MelonDSAndroid { class EmulatorCore; class GbaCore; class MelonInstance; }
 namespace melonDS { class Net; struct NDSArgs; }
 
 namespace Frontend
@@ -115,6 +115,10 @@ public:
     void UpdateConfiguration(MelonDSAndroid::MelonInstance& instance);
     // UI thread: [command] on the emulator thread between frames in a DS game; dropped without one, so nothing may wait for it
     void PostDs(std::function<void(MelonDSAndroid::MelonInstance&)> command);
+    // UI thread: the rewind settings for the running game and the next ones
+    void SetRewind(const RewindSettings& rewind);
+    // Emulator thread: back to the rewind state of [frame]; a GBA game's save gets a backup, as after a state load
+    bool LoadRewind(MelonDSAndroid::EmulatorCore& core, int frame);
     // each pass: a game that booted in hardcore and fell back to softcore keeps rewind states from then on
     void StartRewindAfterHardcore();
     // Emulator thread: a savestate file into the running game, and its save's backup if that's on
@@ -149,6 +153,8 @@ public:
     MelonDSAndroid::EmulatorCore* Emu = nullptr;
     // Emu in a DS game, null for a GBA game's core; it changes only while no emulator thread runs, so that thread may read it too
     MelonDSAndroid::MelonInstance* Ds = nullptr;
+    // the same for a GBA game, null in a DS game
+    MelonDSAndroid::GbaCore* Gba = nullptr;
     std::string RomPath;
     bool CommandLineGame = false;
     // set before the emulator thread starts: BootFirmware's runs now, so Emu has no game
@@ -245,8 +251,8 @@ private:
     void LoadGbaSlot(MelonDSAndroid::MelonInstance& instance, const RomConfig& game, bool commandLine);
     // where the game's savestate slots are; Ds is set by now in a DS game
     void SetSlots(const std::string& path, bool commandLine);
-    // [instance] becomes the game running now, on the emulator thread; [ds] is the same one in a DS game, null in a GBA game
-    void StartSession(std::unique_ptr<MelonDSAndroid::EmulatorCore> instance, MelonDSAndroid::MelonInstance* ds, const std::string& path,
+    // [instance] becomes the game running now, on the emulator thread; [ds] or [gba] is the same one, the other is null
+    void StartSession(std::unique_ptr<MelonDSAndroid::EmulatorCore> instance, MelonDSAndroid::MelonInstance* ds, MelonDSAndroid::GbaCore* gba, const std::string& path,
         const std::string& romFile, bool commandLine, const std::string& raHash);
 
     // the game booted in hardcore, which keeps rewind off

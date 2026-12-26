@@ -1480,10 +1480,8 @@ int main(int argc, char** argv)
         }
         if (host.IsGba())
         {
-            if (!ui.IsOpen() && action == Action::Rewind)
-                ui.Toast("Rewind doesn't work in GBA games yet");
             // what a second screen, a lid or a microphone is needed for
-            if (action == Action::Rewind || action == Action::SwapScreens || action == Action::DetachScreens
+            if (action == Action::SwapScreens || action == Action::DetachScreens
                 || action == Action::ToggleLid || action == Action::ToggleMicrophone)
                 return;
         }
@@ -2303,6 +2301,7 @@ int main(int argc, char** argv)
     emuThread.Stop();
     session.Emu = nullptr;
     session.Ds = nullptr;
+    session.Gba = nullptr;
     session.CloseFirmware();
     achievements.EndSession();
     // the scripts' last storage, which the instance's stop put in the outbox

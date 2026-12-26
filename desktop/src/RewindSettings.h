@@ -37,6 +37,8 @@ struct RewindGame
     bool IsDsi = false;
     // the GBA slot's Memory expansion, whose memory is in every state
     bool HasMemoryExpansion = false;
+    // a GBA game, not a DS game with something in its slot
+    bool IsGba = false;
 };
 // The states kept: as many as the settings ask for in a quarter of the memory, and at least one, also when the length is under the period.
 int RewindStateCount(const RewindSettings& settings, const RewindGame& game, const RewindMemory& memory);
