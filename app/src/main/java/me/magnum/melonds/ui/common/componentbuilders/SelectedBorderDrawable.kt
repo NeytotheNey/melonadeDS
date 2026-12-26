@@ -35,8 +35,16 @@ class SelectedBorderDrawable(context: Context) : Drawable() {
         val inset = paint.strokeWidth / 2f
         val width = max(bounds.width() - 2 * inset, 0f)
         val height = max(bounds.height() - 2 * inset, 0f)
+        val left = bounds.left + inset
+        val top = bounds.top + inset
         path.reset()
-        path.addRect(bounds.left + inset, bounds.top + inset, bounds.left + inset + width, bounds.top + inset + height, Path.Direction.CW)
+        // Clockwise from the middle of the top edge, since a dash that crosses the start is cut there, which would show in a corner
+        path.moveTo(left + width / 2f, top)
+        path.lineTo(left + width, top)
+        path.lineTo(left + width, top + height)
+        path.lineTo(left, top + height)
+        path.lineTo(left, top)
+        path.close()
         val length = 2 * (width + height)
         fittedSpacing = if (length > 0f) length / max((length / dashSpacing).roundToInt(), 1) else dashSpacing
     }
