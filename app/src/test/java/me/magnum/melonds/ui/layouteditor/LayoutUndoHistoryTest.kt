@@ -70,6 +70,15 @@ class LayoutUndoHistoryTest {
     }
 
     @Test
+    fun replacingWithTheLayoutBeforeTheStepDropsTheStep() {
+        history.record(layout(1))
+        history.record(layout(2))
+        history.replaceCurrent(layout(1))
+
+        assertFalse(history.canUndo.value)
+    }
+
+    @Test
     fun startingAgainForgetsTheSteps() {
         history.record(layout(1))
         history.record(layout(2))

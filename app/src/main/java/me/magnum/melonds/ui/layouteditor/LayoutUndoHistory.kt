@@ -24,6 +24,11 @@ internal class LayoutUndoHistory {
     /** Goes on from [configuration] without a step for it, for a change that isn't the user's. */
     fun replaceCurrent(configuration: LayoutConfiguration) {
         current = configuration
+        // The change led back to the layout before it, so its step would do nothing
+        if (steps.lastOrNull() == configuration) {
+            steps.removeLast()
+            _canUndo.value = steps.isNotEmpty()
+        }
     }
 
     /** Goes on from [configuration], with a step back to the layout before it if they differ. */

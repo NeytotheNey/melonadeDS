@@ -584,8 +584,8 @@ the geometry and snapping, `src/layout/LayoutEditSession.cpp` for the layout bei
 | Which variant | The one made for the window's drawable size; the first change makes one. Detached, the focused window's one-screen layout. [more](README-details.md#which-variant-it-edits) |
 | The screen's panel | Size, aspect ratio, widescreen ratio, scale, opacity, order, centering, swap and remove. [more](README-details.md#the-screens-panel) |
 | The menu | Properties, Background, Snap to grid, Add a screen, Undo, Revert, Reset, Save and Exit. [more](README-details.md#the-editor-menu) |
-| Snapping | Off by default: edges go to the grid, the window's edges and middle, and the other screen's edges. [more](README-details.md#snapping) |
-| Differences | Undo, a delete that asks, swap places and the detached editor are the desktop's own. No on-screen buttons. [more](README-details.md#where-it-differs-from-the-app) |
+| Snapping | On by default, with the small grid: edges go to the grid, the window's edges and middle, and the other screen's edges. [more](README-details.md#snapping) |
+| Differences | A delete that asks, swap places and the detached editor are the desktop's own. No on-screen buttons. [more](README-details.md#where-it-differs-from-the-app) |
 
 **Controls.**
 

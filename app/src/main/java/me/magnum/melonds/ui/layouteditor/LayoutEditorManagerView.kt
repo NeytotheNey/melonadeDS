@@ -95,7 +95,8 @@ class LayoutEditorManagerView(
     private val globalLayoutListener = ViewTreeObserver.OnGlobalLayoutListener { itemControls.onLayout() }
     private var viewModelJob: Job? = null
     // While a finger or a key is down, its changes wait to become one undo step together
-    private var isInputHeld = false
+    private var isTouchHeld = false
+    private var isKeyHeld = false
     private val layoutChangedRunnable = Runnable { listener?.onLayoutChanged() }
 
     private var showLayoutPropertiesDialog by mutableStateOf(initialEditorState?.isPropertiesDialogShown ?: false)
@@ -252,11 +253,7 @@ class LayoutEditorManagerView(
         binding.buttonUndo.imageTintList = ContextCompat.getColorStateList(context, R.color.textLayoutEditor)
         binding.buttonUndo.setOnClickListener { listener?.onUndo() }
         setUndoEnabled(false)
-        binding.viewLayoutEditor.setOnModifiedListener {
-            if (!isInputHeld) {
-                postLayoutChanged()
-            }
-        }
+        binding.viewLayoutEditor.setOnModifiedListener { postLayoutChangedUnlessHeld() }
         binding.viewLayoutEditor.setLayoutComponentViewBuilderFactory(EditorLayoutComponentViewBuilderFactory(system))
         binding.viewLayoutEditor.setOnViewSelectedListener { view ->
             itemControls.show(view)
@@ -296,25 +293,27 @@ class LayoutEditorManagerView(
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        isInputHeld = event.actionMasked != MotionEvent.ACTION_UP && event.actionMasked != MotionEvent.ACTION_CANCEL
-        val isHandled = super.dispatchTouchEvent(event)
-        if (!isInputHeld) {
-            // Posted after the click that lifting the finger may have posted
-            postLayoutChanged()
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            // In case the key's release went to another window, which would stop all recording
+            isKeyHeld = false
         }
+        isTouchHeld = event.actionMasked != MotionEvent.ACTION_UP && event.actionMasked != MotionEvent.ACTION_CANCEL
+        val isHandled = super.dispatchTouchEvent(event)
+        // Posted after the click that lifting the finger may have posted
+        postLayoutChangedUnlessHeld()
         return isHandled
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        isInputHeld = event.action == KeyEvent.ACTION_DOWN
+        isKeyHeld = event.action == KeyEvent.ACTION_DOWN
         val isHandled = super.dispatchKeyEvent(event)
-        if (!isInputHeld) {
-            postLayoutChanged()
-        }
+        postLayoutChangedUnlessHeld()
         return isHandled
     }
 
-    private fun postLayoutChanged() {
+    private fun postLayoutChangedUnlessHeld() {
+        if (isTouchHeld || isKeyHeld) return
+
         removeCallbacks(layoutChangedRunnable)
         post(layoutChangedRunnable)
     }
