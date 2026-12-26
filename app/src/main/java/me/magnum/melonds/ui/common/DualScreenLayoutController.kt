@@ -10,7 +10,6 @@ import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.PowerManager
 import android.os.SystemClock
 import android.view.Display
 import android.view.ViewTreeObserver
@@ -23,6 +22,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import me.magnum.melonds.domain.model.AppIcon
 import me.magnum.melonds.domain.repositories.SettingsRepository
+import me.magnum.melonds.extensions.isDeviceInUse
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
 import me.magnum.melonds.impl.layout.GbaScreenPlacement
@@ -341,8 +341,8 @@ class DualScreenLayoutController @Inject constructor(
                 // Now, since Home can send both screens to the launcher
                 val wasMascotCovered = gbaGame.isMascotCovered()
                 // A panel can still read as on more than 700 ms after sleep paused its activities (seen on the Duo)
-                val wasInteractive = activity.getSystemService<PowerManager>()?.isInteractive == true
-                handler.postDelayed({ reportGameLeft(gbaGame, wasInteractive, wasMascotCovered) }, LEAVE_CHECK_DELAY_MS)
+                val wasDeviceInUse = activity.isDeviceInUse()
+                handler.postDelayed({ reportGameLeft(gbaGame, wasDeviceInUse, wasMascotCovered) }, LEAVE_CHECK_DELAY_MS)
             }
             return
         }
@@ -360,13 +360,13 @@ class DualScreenLayoutController @Inject constructor(
     }
 
     /** Tells [emulator] when the player left its GBA game for the launcher or another app. */
-    private fun reportGameLeft(emulator: EmulatorActivity, wasInteractive: Boolean, wasMascotCovered: Boolean) {
+    private fun reportGameLeft(emulator: EmulatorActivity, wasDeviceInUse: Boolean, wasMascotCovered: Boolean) {
         if (emulator !in createdActivities || emulator.isFinishing) {
             return
         }
         val isLeft = GbaScreenPlacement.isGameLeft(
             isTaskResumed = isTaskResumed(emulator.taskId),
-            wasInteractive = wasInteractive,
+            wasDeviceInUse = wasDeviceInUse,
             isPanelOn = emulator.getSystemService<DisplayManager>()?.getDisplay(emulator.currentDisplayId)?.state == Display.STATE_ON,
             isOtherAppOpened = otherAppOpened || hasOtherAppOnTop(emulator, emulator.taskId),
         )

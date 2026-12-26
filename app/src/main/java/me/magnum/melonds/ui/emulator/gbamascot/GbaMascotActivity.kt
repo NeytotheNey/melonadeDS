@@ -3,7 +3,6 @@ package me.magnum.melonds.ui.emulator.gbamascot
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
-import android.os.PowerManager
 import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
@@ -12,7 +11,6 @@ import android.widget.FrameLayout
 import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.core.content.getSystemService
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -26,6 +24,7 @@ import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.EMULATOR_TARGET_FPS
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.extensions.find60HzMode
+import me.magnum.melonds.extensions.isDeviceInUse
 import me.magnum.melonds.extensions.setupGameSystemBars
 import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.ui.emulator.mascot.RindView
@@ -129,8 +128,7 @@ class GbaMascotActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
-        val isInteractive = getSystemService<PowerManager>()?.isInteractive == true
-        isCovered = GbaScreenPlacement.isMascotCovered(isInteractive, ContextCompat.getDisplayOrDefault(this).state == Display.STATE_ON)
+        isCovered = GbaScreenPlacement.isMascotCovered(isDeviceInUse(), ContextCompat.getDisplayOrDefault(this).state == Display.STATE_ON)
     }
 
     // A start that brings him to the front or to the other screen

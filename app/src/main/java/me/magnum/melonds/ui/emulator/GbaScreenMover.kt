@@ -56,6 +56,8 @@ internal class GbaScreenMover(
         }
         moveNewGbaSessionToItsScreen()
         updateMascot()
+        // Each resume of the game passes here, and the player may have touched him while it wasn't resumed
+        mascotFocus.check()
     }
     // The target of the move that runs, or null; a further move waits until it is over
     private var moveDisplayId: Int? = null

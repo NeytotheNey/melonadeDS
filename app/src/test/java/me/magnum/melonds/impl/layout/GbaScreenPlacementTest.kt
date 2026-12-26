@@ -121,24 +121,31 @@ class GbaScreenPlacementTest {
 
     @Test
     fun theMascotIsCoveredByAnotherAppAndNotBySleep() {
-        assertTrue(GbaScreenPlacement.isMascotCovered(isInteractive = true, isPanelOn = true))
-        // The device goes to sleep while its panels still read as on
-        assertFalse(GbaScreenPlacement.isMascotCovered(isInteractive = false, isPanelOn = true))
+        assertTrue(GbaScreenPlacement.isMascotCovered(isDeviceInUse = true, isPanelOn = true))
+        // The device goes to sleep while its panels still read as on, or wakes behind the lock screen
+        assertFalse(GbaScreenPlacement.isMascotCovered(isDeviceInUse = false, isPanelOn = true))
         // His panel sleeps on its own
-        assertFalse(GbaScreenPlacement.isMascotCovered(isInteractive = true, isPanelOn = false))
+        assertFalse(GbaScreenPlacement.isMascotCovered(isDeviceInUse = true, isPanelOn = false))
+    }
+
+    @Test
+    fun aLockedDeviceIsNotInUseAlsoWhenItIsAwake() {
+        assertTrue(GbaScreenPlacement.isDeviceInUse(isInteractive = true, isLocked = false))
+        assertFalse(GbaScreenPlacement.isDeviceInUse(isInteractive = true, isLocked = true))
+        assertFalse(GbaScreenPlacement.isDeviceInUse(isInteractive = false, isLocked = false))
     }
 
     @Test
     fun aGameIsLeftOnlyForTheLauncherOrAnotherApp() {
-        fun isLeft(isTaskResumed: Boolean = false, wasInteractive: Boolean = true, isPanelOn: Boolean = true, isOtherAppOpened: Boolean = false): Boolean {
-            return GbaScreenPlacement.isGameLeft(isTaskResumed, wasInteractive, isPanelOn, isOtherAppOpened)
+        fun isLeft(isTaskResumed: Boolean = false, wasDeviceInUse: Boolean = true, isPanelOn: Boolean = true, isOtherAppOpened: Boolean = false): Boolean {
+            return GbaScreenPlacement.isGameLeft(isTaskResumed, wasDeviceInUse, isPanelOn, isOtherAppOpened)
         }
 
         assertTrue(isLeft())
         // Settings opened from the game, or the game is back after a display move
         assertFalse(isLeft(isTaskResumed = true))
-        // The device goes to sleep while the panel still reads as on
-        assertFalse(isLeft(wasInteractive = false))
+        // The device goes to sleep while the panel still reads as on, or wakes behind the lock screen
+        assertFalse(isLeft(wasDeviceInUse = false))
         // The game's panel sleeps on its own
         assertFalse(isLeft(isPanelOn = false))
         // A file picker opened from Settings
