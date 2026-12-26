@@ -115,11 +115,13 @@ class ExternalPresentation(
 
     fun updateRendererScreenAreas() {
         val touchScreenArea = layoutView.applyScreenAreasTo(emulatorRenderer)
-        layoutView.systemGestureExclusionRects = touchScreenArea
+        // On the window, since the layout view sets its own for the controls
+        window?.systemGestureExclusionRects = touchScreenArea
     }
 
     fun setPauseOverlayVisibility(visible: Boolean) {
         pauseOverlay.isVisible = visible
+        layoutView.areControlsKeptFromBackGesture = !visible
     }
 
     /** Shows [content] full screen over this display's screens, or nothing when null; the window stays non-focusable, so the caller forwards keys. */

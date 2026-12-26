@@ -1,8 +1,10 @@
 package me.magnum.melonds.ui.common
 
 import android.content.Context
+import android.graphics.Rect
 import android.util.AttributeSet
 import android.widget.FrameLayout
+import androidx.core.view.isVisible
 import me.magnum.melonds.domain.model.input.ControllerStyle
 import me.magnum.melonds.domain.model.layout.LayoutComponent
 import me.magnum.melonds.domain.model.layout.PositionedLayoutComponent
@@ -15,6 +17,14 @@ open class LayoutView(context: Context, attrs: AttributeSet?) : FrameLayout(cont
     protected val views = mutableMapOf<LayoutComponent, LayoutComponentView>()
 
     var controllerStyle = ControllerStyle.CLASSIC
+
+    /** Whether a swipe from the screen edge that starts on a control stays with the control, instead of being the back gesture. */
+    var areControlsKeptFromBackGesture = true
+        set(value) {
+            if (value == field) return
+            field = value
+            updateGestureExclusion()
+        }
 
     init {
         layoutDirection = LAYOUT_DIRECTION_LTR
@@ -92,5 +102,20 @@ open class LayoutView(context: Context, attrs: AttributeSet?) : FrameLayout(cont
     }
 
     protected open fun onLayoutComponentViewAdded(layoutComponentView: LayoutComponentView) {
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        updateGestureExclusion()
+    }
+
+    // Set here for all controls: with a rect on each control's own view, Android misses the move of one that was at the window's top left
+    private fun updateGestureExclusion() {
+        systemGestureExclusionRects = if (areControlsKeptFromBackGesture) {
+            // Not the screens: they can cover a whole edge, which would leave no place for the back gesture
+            views.values.filter { !it.component.isScreen() && it.view.isVisible }.map { Rect(it.view.left, it.view.top, it.view.right, it.view.bottom) }
+        } else {
+            emptyList()
+        }
     }
 }
