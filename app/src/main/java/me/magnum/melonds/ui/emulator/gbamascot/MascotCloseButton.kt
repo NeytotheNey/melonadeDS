@@ -10,14 +10,13 @@ import android.widget.Button
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.getSystemService
 import androidx.core.view.isInvisible
-import me.magnum.melonds.domain.model.TerminalAccent
+import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.ui.common.terminal.terminalColors
 import me.magnum.melonds.ui.common.terminal.terminalLinePx
 
 /** The X that closes the mascot, in the Terminal look on his black; [show] brings it up for a few seconds. */
 @SuppressLint("ViewConstructor") // Only made in code
-internal class MascotCloseButton(context: Context, accent: TerminalAccent) : View(context) {
-    private val colors = terminalColors(dark = true, accent)
+internal class MascotCloseButton(context: Context, private val settingsRepository: SettingsRepository) : View(context) {
     private val density = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -56,6 +55,8 @@ internal class MascotCloseButton(context: Context, accent: TerminalAccent) : Vie
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        // Read here, as a change of the accent makes no new button; the fade doesn't draw again
+        val colors = terminalColors(dark = true, settingsRepository.getTerminalStyle().accent)
         val line = terminalLinePx(1f, density)
         val boxStart = BOX_INSET_DP * density + line / 2
         val crossStart = CROSS_INSET_DP * density

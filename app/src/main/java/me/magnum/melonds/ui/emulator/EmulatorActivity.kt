@@ -785,7 +785,7 @@ class EmulatorActivity : AppCompatActivity() {
             requestLimiter = coverRequestLimiter,
             gameRunning = viewModel.emulatorState.map { it.isRunning() },
             moods = moods,
-            isEnabled = settingsRepository::isCoverMascotEnabled,
+            settingsRepository = settingsRepository,
             onDisplaysChanged = ::updateDisplays,
         )
     }

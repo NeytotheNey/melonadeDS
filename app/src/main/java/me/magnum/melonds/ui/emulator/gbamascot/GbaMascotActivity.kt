@@ -70,12 +70,12 @@ class GbaMascotActivity : AppCompatActivity() {
         showMoods(rindView)
     }
 
-    private fun createRindView(isAnimated: Boolean) = RindView(this, isAnimated).apply {
+    private fun createRindView(isAnimated: Boolean) = RindView(this, settingsRepository, isAnimated).apply {
         contentDescription = getString(R.string.rind)
         setOnClickListener { closeButton?.show() }
     }
 
-    private fun createCloseButton() = MascotCloseButton(this, settingsRepository.getTerminalStyle().accent).apply {
+    private fun createCloseButton() = MascotCloseButton(this, settingsRepository).apply {
         contentDescription = getString(R.string.close_rind)
         setOnClickListener { stage.game.value?.onClosed?.invoke() }
     }

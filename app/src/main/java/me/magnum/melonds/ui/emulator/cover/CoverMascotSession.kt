@@ -21,9 +21,11 @@ import androidx.window.area.WindowAreaSessionPresenter
 import androidx.window.core.ExperimentalWindowApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.diagnostics.DebugSwitches
 import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
@@ -41,7 +43,7 @@ internal class CoverMascotSession(
     private val requestLimiter: CoverRequestLimiter,
     private val gameRunning: Flow<Boolean>,
     private val moods: Flow<RindMood>,
-    private val isEnabled: () -> Boolean,
+    private val settingsRepository: SettingsRepository,
     private val onDisplaysChanged: () -> Unit,
 ) : DefaultLifecycleObserver {
 
@@ -56,6 +58,9 @@ internal class CoverMascotSession(
     // Set by a resume, a game start or an unfold, not by the area's status: a session the system ends makes the area available again, which would loop
     private var canRequest = false
     private var session: Session? = null
+    private var retryJob: Job? = null
+    // One retry per resume, so a start that always fails can't loop
+    private var hasRetried = false
 
     // The library runs its callbacks here, and it throws in them when the vendor's side has no presentation
     private val executor = Executor { command ->
@@ -65,6 +70,9 @@ internal class CoverMascotSession(
             } catch (e: RuntimeException) {
                 DebugLog.warn(COVER_MASCOT_TAG, "A session callback failed", e)
                 closeSession("a failed callback")
+                if (e is WindowManager.InvalidDisplayException) {
+                    retryLater()
+                }
             }
         }
     }
@@ -80,6 +88,8 @@ internal class CoverMascotSession(
     }
 
     override fun onResume(owner: LifecycleOwner) {
+        retryJob?.cancel()
+        hasRetried = false
         // Not with a session open, or it would come straight back when the system ends it later
         if (session == null) {
             canRequest = true
@@ -93,14 +103,32 @@ internal class CoverMascotSession(
 
     /** Call before the activity finishes: the system only lets the app on top close the session, which it no longer is in onStop(). */
     fun onFinishing() {
+        retryJob?.cancel()
         canRequest = false
         closeSession("the game closes")
     }
 
     override fun onStop(owner: LifecycleOwner) {
         // After Home the close fails and the system ends the session itself; no callback comes while the app is still on top
+        retryJob?.cancel()
         update()
         stopWatchingAreas()
+    }
+
+    /** For a return soon after Home, when the last session's display is still going away and takes the new session's window with it. */
+    private fun retryLater() {
+        if (hasRetried) {
+            return
+        }
+        hasRetried = true
+        retryJob = activity.lifecycleScope.launch {
+            delay(RETRY_DELAY_MS)
+            if (session == null) {
+                log("trying once more")
+                canRequest = true
+                update()
+            }
+        }
     }
 
     private fun onConfigurationChanged(configuration: Configuration) {
@@ -179,9 +207,13 @@ internal class CoverMascotSession(
 
     private fun request(area: WindowAreaInfo, mode: Int) {
         canRequest = false
-        if (!requestLimiter.tryRequest()) {
-            DebugLog.warn(COVER_MASCOT_TAG, "Too many requests, so none until a minute without one or a later unfold")
-            return
+        when (requestLimiter.tryRequest()) {
+            CoverRequestLimiter.Result.ALLOWED -> Unit
+            CoverRequestLimiter.Result.NEWLY_BLOCKED -> {
+                DebugLog.warn(COVER_MASCOT_TAG, "Too many requests, so none until a minute without one or a later unfold")
+                return
+            }
+            CoverRequestLimiter.Result.STILL_BLOCKED -> return
         }
         val newSession = Session(isAnimated = mode != MODE_STILL)
         session = newSession
@@ -202,7 +234,7 @@ internal class CoverMascotSession(
     }
 
     // The setting alone in a release build, where the switch isn't read
-    private fun readMode() = DebugSwitches.readInt("covermascot", if (isEnabled()) MODE_ANIMATED else MODE_OFF)
+    private fun readMode() = DebugSwitches.readInt("covermascot", if (settingsRepository.isCoverMascotEnabled()) MODE_ANIMATED else MODE_OFF)
 
     private fun describeDisplays(): String {
         val displays = activity.getSystemService<DisplayManager>()?.displays.orEmpty()
@@ -252,7 +284,7 @@ internal class CoverMascotSession(
                 addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
                 attributes = attributes.apply { preferredRefreshRate = RindView.MAX_FPS }
             } ?: DebugLog.warn(COVER_MASCOT_TAG, "The session has no window, so it may take the focus")
-            val newView = RindView(session.context, isAnimated)
+            val newView = RindView(session.context, settingsRepository, isAnimated)
             view = newView
             session.setContentView(newView)
             moodJob = activity.lifecycleScope.launch { moods.collect { newView.setMood(it) } }
@@ -295,6 +327,7 @@ internal class CoverMascotSession(
         const val MODE_OFF = 0
         const val MODE_ANIMATED = 1
         const val MODE_STILL = 2
+        const val RETRY_DELAY_MS = 2000L
         const val INNER_SCREEN_MIN_WIDTH_DP = 600
 
         // Not from FoldingFeature, which could go missing in the dual-screen state itself and restart the session forever
