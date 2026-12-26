@@ -608,11 +608,11 @@ void HashClose(void* handle)
     delete (HashFile*)handle;
 }
 
-std::string RaHash(RomData& data)
+std::string RaHash(RomData& data, RomSystem system)
 {
     rc_hash_iterator_t iterator;
     memset(&iterator, 0, sizeof(iterator));
-    iterator.path = "rom.nds";
+    iterator.path = system == RomSystem::Gba ? "rom.gba" : "rom.nds";
     iterator.callbacks.filereader.open = HashOpen;
     iterator.callbacks.filereader.seek = HashSeek;
     iterator.callbacks.filereader.tell = HashTell;
@@ -620,9 +620,37 @@ std::string RaHash(RomData& data)
     iterator.callbacks.filereader.close = HashClose;
     tHashSource = &data;
     char hash[33] = {};
-    int ok = rc_hash_generate(hash, RC_CONSOLE_NINTENDO_DS, &iterator);
+    int ok = rc_hash_generate(hash, system == RomSystem::Gba ? RC_CONSOLE_GAMEBOY_ADVANCE : RC_CONSOLE_NINTENDO_DS, &iterator);
     tHashSource = nullptr;
     return ok ? std::string(hash) : std::string();
+}
+
+// the largest GBA cartridge, as the app's GbaRomHash
+constexpr uint64_t MAX_GBA_ROM = 32ull << 20;
+
+// the printable letters of a GBA header's text up to its first zero, as the app's GbaRomHeader
+std::string GbaText(const uint8_t* text, size_t size)
+{
+    std::string out;
+    for (size_t i = 0; i < size && text[i]; i++)
+    {
+        if (text[i] >= 0x20 && text[i] < 0x7F)
+            out.push_back((char)text[i]);
+    }
+    return Trim(out);
+}
+
+bool ReadGbaRomInfo(RomData& data, RomInfo& out)
+{
+    uint8_t header[0xC0] = {};
+    // the two bytes mGBA checks (GBAIsROM)
+    if (data.Read(0, header, sizeof(header)) < sizeof(header) || header[0x03] != 0xEA || header[0xB2] != 0x96)
+        return false;
+    out.HeaderTitle = GbaText(header + 0xA0, 12);
+    out.GameCode = GbaText(header + 0xAC, 4);
+    if (data.Size() <= MAX_GBA_ROM)
+        out.RaHash = RaHash(data, RomSystem::Gba);
+    return !data.Failed();
 }
 
 }
@@ -650,9 +678,11 @@ std::unique_ptr<RomData> OpenRomFile(const fs::path& path)
 #endif
 }
 
-bool ReadRomInfo(RomData& data, int language, RomInfo& out)
+bool ReadRomInfo(RomData& data, RomSystem system, int language, RomInfo& out)
 {
     out = RomInfo();
+    if (system == RomSystem::Gba)
+        return ReadGbaRomInfo(data, out);
     // the DSi header is 0x1000; a DS one is 0x200, of which the app reads 0x160
     uint8_t header[0x1000] = {};
     size_t got = data.Read(0, header, sizeof(header));
@@ -733,7 +763,7 @@ bool ReadRomInfo(RomData& data, int language, RomInfo& out)
         }
     }
 
-    out.RaHash = RaHash(data);
+    out.RaHash = RaHash(data, RomSystem::Ds);
     // rc_hash hashes what a short read left in its buffer, so its hash counts only if every read worked
     return !data.Failed();
 }
@@ -809,7 +839,7 @@ std::optional<RomSystem> SystemOfRomName(const std::string& name)
 bool IsRomFileName(const fs::path& path)
 {
     std::string ext = LowerExtension(path);
-    return ext == ".nds" || ext == ".dsi";
+    return ext == ".nds" || ext == ".dsi" || ext == ".gba";
 }
 
 bool IsArchiveName(const fs::path& path)

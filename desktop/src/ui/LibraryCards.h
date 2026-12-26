@@ -47,6 +47,9 @@ struct TitleSize
 };
 std::vector<BigLine> FitTitle(App& app, const std::string& title, const std::vector<TitleSize>& sizes, float width);
 
+// the game's SaveClash in the warning color, on up to four lines in [height]; returns their height, 0 without a clash
+float SaveClashAt(App& app, const Frontend::LibraryEntry& entry, ImVec2 pos, float width, float height);
+
 // the date and time it was played, "Nov 18, 2026, 9:41 PM" ("Never" when never)
 std::string PlayedDate(int64_t lastPlayedMs);
 // "128 MB", "512 KB"
@@ -54,7 +57,7 @@ std::string SizeText(uint64_t bytes);
 // "today", "yesterday", "3 days ago" for a time in ms since 1970
 std::string DaysAgo(int64_t ms);
 
-// Where the game's details came from: cached, not found, no hash, no key, not downloaded.
+// Where the game's details came from: cached, not found, no hash, no key, not downloaded; empty for a GBA game, whose details come from nowhere.
 std::string MetadataCredit(const Frontend::LibraryEntry& entry, bool hasKey);
 // where its art came from (RetroAchievements or the libretro thumbnails, with its No-Intro name), or why there's none
 std::string ArtCredit(const Frontend::LibraryEntry& entry, bool libretro);

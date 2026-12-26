@@ -50,13 +50,13 @@ PlayRow RowOf(const fs::path& profile, const std::string& path)
 TEST(PlayHistory, anOlderDatabaseKeepsItsRowsAndGetsPlayTimes)
 {
     fs::path profile = MakeProfile("melonade-tests-play-migration");
-    // schema version 4 as far as this table goes
+    // schema version 4 as far as this table goes, and one for the later change to roms
     CHECK(RunSql(profile / "library.db", "CREATE TABLE play_history (path TEXT NOT NULL PRIMARY KEY COLLATE NOCASE, last_played INTEGER NOT NULL);"
-        "INSERT INTO play_history VALUES ('/roms/a.nds', 123); PRAGMA user_version = 4"));
+        "INSERT INTO play_history VALUES ('/roms/a.nds', 123); CREATE TABLE roms (id INTEGER PRIMARY KEY); PRAGMA user_version = 4"));
     {
         LibraryDb db;
         CHECK(db.Open(profile / "library.db"));
-        CHECK_EQ(5, db.SchemaVersion());
+        CHECK_EQ(6, db.SchemaVersion());
         std::map<std::string, PlayRow> plays;
         CHECK(db.LoadPlays(plays));
         CHECK(plays.size() == 1 && plays["/roms/a.nds"].LastPlayed == 123 && plays["/roms/a.nds"].PlayTime == 0);

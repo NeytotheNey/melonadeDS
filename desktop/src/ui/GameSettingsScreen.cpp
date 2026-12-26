@@ -71,8 +71,8 @@ class GameSettingsScreen : public Screen
 {
 public:
     GameSettingsScreen(const LibraryEntry& entry, bool atMods)
-        : Entry(entry), TabIndex(atMods ? MODS_TAB : CONFIG_TAB),
-          Start(atMods ? FocusStart::ScriptFolder : FocusStart::Play)
+        : Entry(entry), IsGba(entry.System == Frontend::RomSystem::Gba), TabIndex(atMods && !IsGba ? MODS_TAB : CONFIG_TAB),
+          Start(TabIndex == MODS_TAB ? FocusStart::ScriptFolder : FocusStart::Play)
     {
     }
 
@@ -92,7 +92,7 @@ public:
         {
             c.CustomName.clear();
             Store(app, c);
-            app.Toast("The banner's title again");
+            app.Toast(IsGba ? "The file name again" : "The banner's title again");
         }
         else if (FocusedRow == "gbarom" && !c.GbaRomPath.empty())
         {
@@ -120,10 +120,16 @@ public:
         shown.Config = config;
         float y = DrawHeader(app, shown, ImVec2(x, win.y + app.Px(16)), width, gap) + gap;
         bool isWide = size.x >= app.Px(WIDE_MIN_WIDTH);
-        int clicked = TabRow(app, ImVec2(x, y), width, {{isWide ? "Configuration" : "Config", ""}, {"Mods", ""}}, TabIndex);
-        if (clicked >= 0)
-            SelectTab(clicked);
-        y += app.Px(44) + gap;
+        if (float warning = SaveClashAt(app, Entry, ImVec2(x, y), width, app.Px(LOW_MAX_HEIGHT)); warning > 0)
+            y += warning + gap;
+        // a GBA game has no mods
+        if (!IsGba)
+        {
+            int clicked = TabRow(app, ImVec2(x, y), width, {{isWide ? "Configuration" : "Config", ""}, {"Mods", ""}}, TabIndex);
+            if (clicked >= 0)
+                SelectTab(clicked);
+            y += app.Px(44) + gap;
+        }
 
         ImGui::SetCursorScreenPos(ImVec2(x, y));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
@@ -150,7 +156,7 @@ private:
 
     void SelectTab(int tab)
     {
-        if (tab < 0 || tab >= TAB_COUNT || tab == TabIndex || IsStarting)
+        if (IsGba || tab < 0 || tab >= TAB_COUNT || tab == TabIndex || IsStarting)
             return;
         TabIndex = tab;
         FocusFrom(FocusStart::FirstRow);
@@ -262,15 +268,15 @@ private:
     {
         ImU32 ground = app.Terminal().Ground;
         if (isWide)
-            FooterHints(app, {{"X|Del", "Clear", canClear}, {"\xe2\x80\xb9 \xe2\x80\xba", "Adjust", IsAdjustFocused}, {"L/R|Q/W", "Tab"},
+            FooterHints(app, {{"X|Del", "Clear", canClear}, {"\xe2\x80\xb9 \xe2\x80\xba", "Adjust", IsAdjustFocused}, {"L/R|Q/W", "Tab", !IsGba},
                 {"START|M", "Play"}, {"A|Enter", "Select"}, {"B|Esc", "Back"}}, ground);
         else
-            FooterHints(app, {{"X|Del", "Clear", canClear}, {"L/R|Q/W", "Tab"}, {"A|Enter", "Select"}, {"B|Esc", "Back"}}, ground);
+            FooterHints(app, {{"X|Del", "Clear", canClear}, {"L/R|Q/W", "Tab", !IsGba}, {"A|Enter", "Select"}, {"B|Esc", "Back"}}, ground);
     }
 
     void DrawConfig(App& app, RomConfig config)
     {
-        std::string name = config.CustomName.empty() ? BannerName() + "  (from the banner)" : config.CustomName;
+        std::string name = config.CustomName.empty() ? BannerName() + (IsGba ? "  (from the file name)" : "  (from the banner)") : config.CustomName;
         if (DetailRow(app, "##name", 0, "Display name", name.c_str(), Start == FocusStart::FirstRow))
         {
             NameBuffer = config.CustomName.empty() ? BannerName() : config.CustomName;
@@ -278,15 +284,18 @@ private:
             app.OpenKeyboard(&NameBuffer, "Display name", 60);
         }
         Track("name");
-        DrawConsole(app, config);
-        DrawLayout(app, config);
-        DrawMicSource(app, config);
-        DrawGbaSlot(app, config);
+        if (!IsGba)
+        {
+            DrawConsole(app, config);
+            DrawLayout(app, config);
+            DrawMicSource(app, config);
+            DrawGbaSlot(app, config);
+        }
         if (DetailRow(app, "##savebackups", 0, "Save backups", "Your save is copied when a game starts and when you load a save state, if those are "
                 "on in Settings > Saves and rewind. Unchanged saves aren't copied again."))
             app.Push(MakeSaveBackupsScreen(Entry.Path));
         Track("savebackups");
-        if (DangerRow(app, "##reset", "Reset to defaults", config.IsDefault() ? "Nothing changed" : "This game's configuration and mods", "Reset",
+        if (DangerRow(app, "##reset", "Reset to defaults", config.IsDefault() ? "Nothing changed" : IsGba ? "This game's display name" : "This game's configuration and mods", "Reset",
                 false, !config.IsDefault()))
         {
             Store(app, RomConfig());
@@ -730,6 +739,7 @@ private:
     }
 
     LibraryEntry Entry;
+    const bool IsGba;
     CrestCache Crests;
     int TabIndex;
     // what takes the focus next; the script folder with --open library/settings/mods

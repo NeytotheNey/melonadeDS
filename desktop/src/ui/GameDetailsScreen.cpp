@@ -91,7 +91,7 @@ std::vector<Fact> FactsOf(const LibraryEntry& e)
         facts.push_back({"Size", SizeText(e.FileSize)});
     facts.push_back({"File", FileText(e), true});
     facts.push_back({"Folder", Frontend::PathToUtf8(Frontend::PathFromUtf8(e.Path).parent_path()), true});
-    if (e.State == LibraryEntry::kRead)
+    if (e.IsDsGame())
         facts.push_back({"RetroAchievements hash", e.RaHash.empty() ? "None (rc_hash refused the ROM)" : e.RaHash});
     std::string own = OwnSettings(e);
     if (!own.empty())
@@ -231,7 +231,7 @@ private:
 
         FlatRowSpec spec;
         spec.Title = "Game settings";
-        spec.Summary = "Layout and mods for this game";
+        spec.Summary = Entry.System == Frontend::RomSystem::Gba ? "Name and save backups of this game" : "Layout and mods for this game";
         spec.Height = 68;
         spec.Divider = false;
         ImVec2 at(pos.x, pos.y + app.Px(PLAY_HEIGHT + SECTION_GAP));

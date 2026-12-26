@@ -111,7 +111,7 @@ private:
 
 }
 
-// Computes each ROM's CRC32, MD5 and SHA1 once; skips online-only files; stops between blocks.
+// Computes each DS ROM's CRC32, MD5 and SHA1 once; skips online-only files; stops between blocks.
 void MetadataSync::HashRoms()
 {
     std::shared_ptr<const std::vector<LibraryEntry>> entries = Lib->Entries();
@@ -121,7 +121,7 @@ void MetadataSync::HashRoms()
         std::set<int64_t> seen;
         for (const LibraryEntry& e : *entries)
         {
-            if (e.State != LibraryEntry::kRead || e.Id <= 0 || !seen.insert(e.Id).second)
+            if (!e.IsDsGame() || e.Id <= 0 || !seen.insert(e.Id).second)
                 continue;
             auto h = Hashes.find(e.Id);
             if (h == Hashes.end() || h->second.FileSize != e.FileSize || h->second.FileTime != e.FileTime)

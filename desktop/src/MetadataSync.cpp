@@ -94,7 +94,8 @@ void ApplyMetadata(const MetadataIndex& index, bool libretro, LibraryEntry& e)
     e.LibretroName.clear();
     e.Crc32.clear();
     e.RaHashState = kRaHashUnknown;
-    if (e.State != LibraryEntry::kRead)
+    // (what the index holds is of DS games)
+    if (!e.IsDsGame())
         return;
     auto hashes = index.Hashes.find(e.Id);
     if (hashes != index.Hashes.end() && hashes->second.FileSize == e.FileSize && hashes->second.FileTime == e.FileTime)
@@ -686,7 +687,7 @@ void MetadataSync::Publish(bool now)
         index->Hashes.insert(Hashes.begin(), Hashes.end());
         for (const LibraryEntry& e : *entries)
         {
-            if (e.State != LibraryEntry::kRead)
+            if (!e.IsDsGame())
                 continue;
             if (!e.RaHash.empty())
             {

@@ -10,6 +10,8 @@
 namespace Frontend
 {
 
+struct LibraryEntry;
+
 // Whether two ROM file names (UTF-8) get the same .sav name; without case, as the ROMs' folder may be.
 bool HasSameSaveName(const std::string& fileName, const std::string& otherFileName);
 
@@ -24,5 +26,8 @@ const SaveFileUser* FindSaveClash(const SaveFileUser& game, const std::vector<Sa
 
 // Why [rom] can't have its .sav beside the other files of its folder, for the player; empty when it can. [isSlotRom]: a GBA ROM whatever its ending, for a DS game's slot.
 std::string FindSaveClashBeside(const std::filesystem::path& rom, bool isSlotRom = false);
+
+// Fills SaveClash of the read games in [games] by the same rule, whose DS and GBA games may be thousands.
+void MarkSaveClashes(std::vector<LibraryEntry>& games);
 
 }

@@ -23,6 +23,9 @@ std::string LastPlayedText(int64_t lastPlayedMs);
 // "12 h 5 min", "5 min" or "Under 1 min"
 std::string PlayTimeText(int64_t ms);
 
+// why neither the game nor [otherFile], for the other system, starts
+std::string SaveClashText(const std::string& otherFile);
+
 // [text] on lines that [fits], broken at spaces and between Chinese, Japanese or Korean letters.
 struct WrappedTitle
 {

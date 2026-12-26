@@ -34,6 +34,8 @@ void SlidersAt(App& app, ImVec2 min, ImVec2 max, ImU32 color)
 
 std::string RowSummary(const Frontend::LibraryEntry& e)
 {
+    if (!e.SaveClash.empty())
+        return SaveClashText(e.SaveClash);
     std::string state = e.State == Frontend::LibraryEntry::kNotRead ? "Online only" : e.State == Frontend::LibraryEntry::kFailed
         ? "Couldn't be read" : LastPlayedText(e.LastPlayed);
     return UpperCase(state) + " \xc2\xb7 " + e.FileName;
@@ -53,9 +55,11 @@ void LibraryScreen::DrawRow(App& app, int index, int shown)
     FlatRowSpec spec;
     spec.Title = e.Name();
     spec.Summary = RowSummary(e);
+    spec.HasWarning = !e.SaveClash.empty();
     spec.End = RowEnd::Value;
-    spec.Value = e.DsiWare ? "DSiWare" : "DS";
-    spec.ValueColor = c.DsTag;
+    bool isGba = e.System == Frontend::RomSystem::Gba;
+    spec.Value = isGba ? "GBA" : e.DsiWare ? "DSiWare" : "DS";
+    spec.ValueColor = isGba ? c.GbaTag : c.DsTag;
     spec.Height = ROW_HEIGHT;
     spec.LeadingWidth = ART;
     spec.Action = " ";

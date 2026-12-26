@@ -1,8 +1,11 @@
 #include "SaveClash.h"
 
 #include <cstdio>
+#include <map>
+#include <utility>
 
 #include "FileUtil.h"
+#include "Library.h"
 #include "Settings.h"
 #include "lua/LuaText.h"
 
@@ -66,6 +69,36 @@ const SaveFileUser* FindSaveClash(const SaveFileUser& game, const std::vector<Sa
             return &other;
     }
     return nullptr;
+}
+
+void MarkSaveClashes(std::vector<LibraryEntry>& games)
+{
+    // a save's folder and its name, compared as HasSameSaveName does
+    using Save = std::pair<std::string, std::u16string>;
+    auto saveOf = [](const LibraryEntry& e) { return Save(e.Path.substr(0, e.Path.size() - e.FileName.size()), LuaText::ToUtf16(SaveBaseName(e.FileName))); };
+    auto isBefore = [](const Save& a, const Save& b)
+    {
+        return a.first != b.first ? a.first < b.first : LuaText::CompareIgnoringCase(a.second, b.second) < 0;
+    };
+    std::map<Save, std::vector<LibraryEntry*>, decltype(isBefore)> gbaGames(isBefore);
+    for (LibraryEntry& e : games)
+    {
+        if (e.State == LibraryEntry::kRead && e.System == RomSystem::Gba)
+            gbaGames[saveOf(e)].push_back(&e);
+    }
+    if (gbaGames.empty())
+        return;
+    for (LibraryEntry& e : games)
+    {
+        if (!e.IsDsGame())
+            continue;
+        auto found = gbaGames.find(saveOf(e));
+        if (found == gbaGames.end())
+            continue;
+        e.SaveClash = found->second[0]->FileName;
+        for (LibraryEntry* gba : found->second)
+            gba->SaveClash = e.FileName;
+    }
 }
 
 std::string FindSaveClashBeside(const fs::path& rom, bool isSlotRom)

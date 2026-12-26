@@ -119,6 +119,7 @@ struct FlatRowSpec
     float EndWidth = 0;      // RowEnd::Space
     bool Enabled = true, Danger = false, Divider = true;
     bool Capitals = true;    // off for file names
+    bool HasWarning = false; // the summary in the danger color
     float Height = 60;       // 76 in the library, 68 or 56 in a panel
     float LeadingWidth = 0;  // room for art at the start
     const char* Action = nullptr; // a second button at the end with its own focus (OPTIONS, CLEAR)

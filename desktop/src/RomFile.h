@@ -30,6 +30,8 @@ public:
 // a plain ROM file (UTF-8 path); null when it can't be opened
 std::unique_ptr<RomData> OpenRomFile(const std::filesystem::path& path);
 
+enum class RomSystem { Ds, Gba };
+
 struct RomInfo
 {
     std::string GameCode;     // the header's four letters ("IRDO")
@@ -38,12 +40,12 @@ struct RomInfo
     std::string Developer;    // the banner title's last line, when it has more than one
     int TitleLanguage = -1;   // which banner language Title is in (0 Japanese, 1 English, ... 7 Korean), -1 with no title
     bool DsiWare = false;
-    std::string RaHash;       // 32 lowercase hex digits; empty when rc_hash refused the ROM
+    std::string RaHash;       // 32 lowercase hex digits; empty when rc_hash refused the ROM, or for a GBA ROM above 32 MiB
     std::vector<uint8_t> Icon; // 32 x 32 RGBA, empty when the banner has none (or one of a single color, as the app treats it)
 };
 
-// Reads header, banner and RA hash; false if not a DS ROM or unreadable (RomData::Failed says which); any thread, several at once.
-bool ReadRomInfo(RomData& data, int language, RomInfo& out);
+// Reads header, banner (a GBA ROM has none) and RA hash; false if not a ROM of [system] or unreadable (RomData::Failed says which); any thread, several at once.
+bool ReadRomInfo(RomData& data, RomSystem system, int language, RomInfo& out);
 
 // Banner language from the Windows display language (0-7, English default); env var overrides for tests.
 int BannerLanguage();
@@ -51,10 +53,9 @@ int BannerLanguage();
 // the region a game code's last letter stands for ("USA", "Europe", "Japan", ...), or "Region X" for one it doesn't know
 std::string RegionName(const std::string& gameCode);
 
-enum class RomSystem { Ds, Gba };
 // the system of the ROM file or archive entry [name] (UTF-8) by its ending, none for anything else
 std::optional<RomSystem> SystemOfRomName(const std::string& name);
-// .nds and .dsi files, and the archives the app reads them from
+// .nds, .dsi and .gba files, and the archives the app reads them from
 bool IsRomFileName(const std::filesystem::path& path);
 bool IsArchiveName(const std::filesystem::path& path);
 

@@ -135,6 +135,18 @@ std::vector<BigLine> FitTitle(App& app, const std::string& title, const std::vec
     return lines;
 }
 
+float SaveClashAt(App& app, const Frontend::LibraryEntry& entry, ImVec2 pos, float width, float height)
+{
+    if (entry.SaveClash.empty())
+        return 0;
+    float line = FontPx(app, app.Mono, MONO_12);
+    int most = std::clamp((int)(height / line), 1, 4);
+    std::vector<std::string> lines = WrapLines(app, app.Mono, MONO_12, SaveClashText(entry.SaveClash) + ". Rename one of the two games.", width, most);
+    for (size_t i = 0; i < lines.size(); i++)
+        TextAt(app, app.Mono, MONO_12, ImVec2(pos.x, pos.y + i * line), app.Terminal().Danger, lines[i].c_str());
+    return lines.size() * line;
+}
+
 std::string PlayedDate(int64_t lastPlayedMs)
 {
     if (lastPlayedMs <= 0)
@@ -157,7 +169,7 @@ std::string DaysAgo(int64_t ms)
 std::string MetadataCredit(const Frontend::LibraryEntry& e, bool hasKey)
 {
     using Frontend::RaGameRow;
-    if (e.State != Frontend::LibraryEntry::kRead)
+    if (!e.IsDsGame())
         return "";
     const char* dot = "  \xc2\xb7  ";
     if (const RaGameRow* g = e.RaGame.get())
@@ -188,7 +200,7 @@ std::string MetadataCredit(const Frontend::LibraryEntry& e, bool hasKey)
 
 std::string ArtCredit(const Frontend::LibraryEntry& e, bool libretro)
 {
-    if (e.State != Frontend::LibraryEntry::kRead)
+    if (!e.IsDsGame())
         return "";
     if (e.ArtSource == Frontend::kArtRetroAchievements)
         return "Art from RetroAchievements (retroachievements.org)";

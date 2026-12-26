@@ -690,8 +690,8 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
 
 bool GameSession::BootGba(const std::string& path, const std::string& romFile, bool commandLine)
 {
+    GameConfigKey = Library::ConfigKey(library.IdentityFor(path, romFile).RaHash, path);
     // what Stop leaves of a DS game
-    GameConfigKey.clear();
     IsRewindHeld = false;
     GameNet = nullptr;
     std::optional<std::string> savePath = PrepareSave(path, RomSystem::Gba, commandLine);

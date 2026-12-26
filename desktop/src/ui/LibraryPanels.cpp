@@ -245,13 +245,13 @@ void LibraryScreen::DrawEmpty(App& app, const Place& place, const Progress& prog
     else if (Folders(app).empty())
     {
         word = "No folder";
-        reason = "The library shows the games in the folders you add and their subfolders: .nds and .dsi files, and .zip and .7z archives "
-                 "with one in them.";
+        reason = "The library shows the games in the folders you add and their subfolders: .nds, .dsi and .gba files, and .zip and .7z "
+                 "archives with one in them.";
         buttons = {{Action::AddFolder, "##addfolder", "Add a ROM folder"}, {Action::OpenRom, "##openrom", "Open ROM"}};
     }
     else
     {
-        reason = "No .nds or .dsi files, or .zip or .7z archives with one in them, are in your ROM folders.";
+        reason = "No .nds, .dsi or .gba files, or .zip or .7z archives with one in them, are in your ROM folders.";
         buttons = {{Action::AddFolder, "##addfolder", "Add a ROM folder"}, {Action::Rescan, "##rescan", "Rescan the library"},
             {Action::OpenRom, "##openrom", "Open ROM"}};
     }
