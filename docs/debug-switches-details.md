@@ -289,7 +289,7 @@ Read by the Kotlin renderer at each game start, so it's not in the perf log's ac
 
 Core and frontend, default 1. With two displays, the bottom screen's surface was drawn 60 times a second though its picture rarely changes.
 
-The compositor (`GLCompositor::PictureId`, OpenGL and Compute) gives each screen of a frame a picture id. The same id means the same pixels, 0 means unknown. A screen keeps its id only when it has no 3D, hi-res capture, held wings or GPU 2D shadow lines, and its lines, control words and every setting that shapes the output equal those of a kept copy. A screen that changes on every frame is copied on every 8th frame only, so a skip can start up to 8 frames after it stops changing. Software, GBA and one-screen frames have no ids.
+The compositor (`GLCompositor::PictureId`, OpenGL, Compute and Vulkan) gives each screen of a frame a picture id. The same id means the same pixels, 0 means unknown. A screen keeps its id only when it has no 3D, hi-res capture, held wings or GPU 2D shadow lines, and its lines, control words and every setting that shapes the output equal those of a kept copy. A screen that changes on every frame is copied on every 8th frame only, so a skip can start up to 8 frames after it stops changing. Software, GBA and one-screen frames have no ids.
 
 `DSRenderer` (`DrawnPictures`) skips a new frame when all screens the surface shows have the ids of its last draw. The frame's size, its `comp1x` fields and the background must be the same too. Lua drawings on a shown screen or any Lua effect, now or in the last draw, force a draw, and so does everything `skiprepeat` lists. A moving WideMelon camera window forces a draw of every surface.
 
