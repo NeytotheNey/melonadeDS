@@ -14,10 +14,10 @@ interface EmulatorRenderer {
     fun setSharedPrePassOutput(shared: SharedPrePassOutput) {}
     fun onSurfaceCreated()
     fun onSurfaceChanged(width: Int, height: Int)
-    /** Draws the frame, or skips it as a repeat when [mayKeepLastDraw] and skiprepeat allow; returns true if skipped. */
+    /** Draws the frame, or skips it when [mayKeepLastDraw] and it would draw what the last draw did (skiprepeat, skipscreen); returns true if skipped. */
     fun drawFrame(presentFrameWrapper: PresentFrameWrapper, mayKeepLastDraw: Boolean): Boolean
 
-    /** Whether [drawFrame] would skip this frame as a repeat with nothing to update, read without GL; render thread only. */
+    /** Whether [drawFrame] would skip this frame with nothing to update, read without GL; render thread only. */
     fun isUnchangedRepeat(presentFrameWrapper: PresentFrameWrapper): Boolean = false
 
     /** Whether coming frames may have screens drawn at 1x; a renderer must still draw them correctly when false; render thread only. */

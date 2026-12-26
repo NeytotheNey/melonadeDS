@@ -25,6 +25,8 @@ fun interface FrameRenderCallback {
         isDepthCameraValid: Boolean,
         depthFocus: Float,
         frameSequence: Long,
+        topPictureId: Long,
+        bottomPictureId: Long,
     ): Int
 
     companion object {

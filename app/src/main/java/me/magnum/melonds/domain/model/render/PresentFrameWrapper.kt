@@ -48,6 +48,9 @@ data class PresentFrameWrapper(
     var depthFocus: Float = NO_DEPTH_FOCUS,
     // Emulator frame sequence number, 0 when the frame is invalid
     var frameSequence: Long = 0,
+    // GPU::SkipScreen: each screen's picture; the same id means the same pixels in the frame texture, 0 means unknown
+    var topPictureId: Long = 0,
+    var bottomPictureId: Long = 0,
     // The WideMelon camera's window of the top-slot screen for this presentation, or null to draw it without one
     var wideWindow: WideWindow? = null,
 ) {
