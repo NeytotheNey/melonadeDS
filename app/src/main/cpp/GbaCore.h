@@ -143,8 +143,8 @@ private:
     // The 16 bytes of clock data mGBA appends to the save of a game with a real-time clock
     using ClockData = std::array<melonDS::u8, 16>;
     std::optional<ClockData> readClockData();
-    // Makes the live save memory the state's bytes and nothing else, keeping the file's clock data
-    void restoreStateSave(const melonDS::u8* save, size_t length, const std::optional<ClockData>& clock);
+    // Makes the live save memory the state's bytes, keeping the file's clock data; what a state of 2.0.0 can lack of a small chip's save stays ([isWhole] is false)
+    void restoreStateSave(const melonDS::u8* save, size_t length, bool isWhole, const std::optional<ClockData>& clock);
     // Puts the file's clock data back after a state's save memory of [length] bytes, where mGBA reads it
     void putClockData(const ClockData& clock, size_t length);
     void writeAudioRing(const melonDS::s16* frames, int count);

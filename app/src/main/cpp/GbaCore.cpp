@@ -103,6 +103,14 @@ static struct GBASavedata& liveSavedata(struct mCore* core)
     return static_cast<struct GBA*>(core->board)->memory.savedata;
 }
 
+// mGBA takes an EEPROM for 512 bytes and a Flash for 64 KiB until the game goes past that: the size such a chip then gets, or 0 for a type that stays
+static size_t grownSaveSize(enum GBASavedataType type)
+{
+    if (type == GBA_SAVEDATA_EEPROM512)
+        return GBA_SIZE_EEPROM;
+    return type == GBA_SAVEDATA_FLASH512 ? GBA_SIZE_FLASH1M : 0;
+}
+
 static bool readSave(const std::string& path, long maxBytes, std::vector<u8>& data)
 {
     Platform::FileHandle* file = Platform::OpenFile(path, Platform::FileMode::Read);
@@ -684,17 +692,40 @@ std::optional<GbaCore::ClockData> GbaCore::readClockData()
     return clock;
 }
 
-void GbaCore::restoreStateSave(const u8* save, size_t length, const std::optional<ClockData>& clock)
+void GbaCore::restoreStateSave(const u8* save, size_t length, bool isWhole, const std::optional<ClockData>& clock)
 {
     // Never mGBA's mask, which frees saveFile or writes the .sav by itself (code-notes.md, "GBA core")
     struct GBASavedata& savedata = liveSavedata(core);
-    // A typed save is the type's size (deserializeState checked the length); left longer, mGBA's next growth would skip its 0xFF fill
-    size_t keep = savedata.data ? GBASavedataSize(&savedata) : length;
-    // A memory file keeps its buffer when it shrinks, so mGBA's mapped pointer stays valid
-    if ((ssize_t) keep < saveFile->size(saveFile))
-        saveFile->truncate(saveFile, keep);
-    if (!core->savedataRestore(core, save, length, true))
-        LOG_ERROR(LOG_TAG_CORE, "GBA: the state's save memory was not taken whole");
+    size_t fileSize = (size_t) saveFile->size(saveFile);
+    size_t grownSize = savedata.data ? grownSaveSize(savedata.type) : 0;
+    if (savedata.data && length > GBASavedataSize(&savedata))
+    {
+        // The whole save of a chip mGBA still takes for a small one: its next growth keeps what a file of that size has
+        if (length > fileSize)
+        {
+            // Growing can move the file's buffer
+            size_t mappedSize = GBASavedataSize(&savedata);
+            saveFile->unmap(saveFile, savedata.data, mappedSize);
+            saveFile->truncate(saveFile, length);
+            savedata.data = static_cast<u8*>(saveFile->map(saveFile, mappedSize, savedata.mapMode));
+            savedata.currentBank = savedata.data;
+        }
+        saveFile->seek(saveFile, 0, SEEK_SET);
+        if (saveFile->write(saveFile, save, length) != (ssize_t) length)
+            LOG_ERROR(LOG_TAG_CORE, "GBA: the state's save memory was not taken whole");
+        saveFile->truncate(saveFile, length);
+    }
+    else
+    {
+        // An old state can lack the rest of a save that had one, so what the file has past the state's part stays.
+        // Else the file gets the state's size (deserializeState checked it): left longer, mGBA's next growth would skip its 0xFF fill.
+        // A memory file keeps its buffer when it shrinks, so mGBA's mapped pointer stays valid.
+        bool keepsRest = !isWhole && grownSize > 0 && fileSize >= grownSize;
+        if (!keepsRest && length < fileSize)
+            saveFile->truncate(saveFile, length);
+        if (!core->savedataRestore(core, save, length, true))
+            LOG_ERROR(LOG_TAG_CORE, "GBA: the state's save memory was not taken whole");
+    }
     // After a load the clock data stays the file's, typed or not: a load restores the clock registers but not lastLatch
     if (clock)
         putClockData(*clock, length);
@@ -732,6 +763,14 @@ size_t GbaCore::serializeState(u8* buffer, size_t size)
     // mGBA's own state leaves out the save memory, so a copy goes after it; mGBA mallocs the copy
     void* save = nullptr;
     size_t saveLength = core->savedataClone(core, &save);
+    const void* saveData = save;
+    // The file can have more than the chip mGBA takes it for so far; mGBA writes to the same memory
+    size_t grownSize = grownSaveSize(liveSavedata(core).type);
+    if (grownSize > 0 && saveFile->size(saveFile) >= (ssize_t) grownSize)
+    {
+        saveData = saveFile->map(saveFile, grownSize, MAP_READ);
+        saveLength = grownSize;
+    }
 
     // mGBA leaves the fields it does not use unwritten and reads one of them back (hw.unlCartFlags)
     if (size >= GbaStateFile::HEADER_SIZE + coreLength)
@@ -742,7 +781,7 @@ size_t GbaCore::serializeState(u8* buffer, size_t size)
         && core->saveState(core, buffer + GbaStateFile::HEADER_SIZE))
     {
         if (saveLength > 0)
-            memcpy(buffer + GbaStateFile::HEADER_SIZE + coreLength, save, saveLength);
+            memcpy(buffer + GbaStateFile::HEADER_SIZE + coreLength, saveData, saveLength);
         length = writeAchievementsProgress(buffer, size, coreLength, saveLength);
     }
     else
@@ -802,11 +841,13 @@ bool GbaCore::loadStateFile(const u8* data, size_t size)
     if (!saveWriter->FlushSecondaryBuffer())
         LOG_ERROR(LOG_TAG_CORE, "GBA: the pending save was not written before the state load, the save writer retries it");
 
-    // A typed state's save memory is its type's size, as serializeState writes it; checked before mGBA changes anything
+    // A typed state's save memory is its type's size, or the size a small chip grows to, as serializeState writes it; checked before mGBA changes anything
     struct GBASavedata stateSavedata = {};
     // The state stores the type as a byte, so "not known yet" (-1) reads back as 255
     stateSavedata.type = static_cast<enum GBASavedataType>(static_cast<int8_t>(reinterpret_cast<const struct GBASerializedState*>(alignedState.data())->savedata.type));
-    if (stateSavedata.type != GBA_SAVEDATA_AUTODETECT && sections.saveLength != GBASavedataSize(&stateSavedata))
+    size_t grownSize = grownSaveSize(stateSavedata.type);
+    bool isGrownSave = grownSize > 0 && sections.saveLength == grownSize;
+    if (stateSavedata.type != GBA_SAVEDATA_AUTODETECT && !isGrownSave && sections.saveLength != GBASavedataSize(&stateSavedata))
     {
         LOG_ERROR(LOG_TAG_CORE, "GBA: the state's save memory has %zu bytes, not its type's %zu", sections.saveLength, GBASavedataSize(&stateSavedata));
         return false;
@@ -822,7 +863,7 @@ bool GbaCore::loadStateFile(const u8* data, size_t size)
 
     // An empty section keeps the current save memory
     if (sections.saveLength > 0)
-        restoreStateSave(sections.save, sections.saveLength, clock);
+        restoreStateSave(sections.save, sections.saveLength, sections.isSaveWhole, clock);
 
     // mGBA has changed the game by now, so a missing, too big or refused progress resets the achievements and the load goes on
     const u8* progress = sections.progressLength <= MAX_PROGRESS_BYTES ? sections.progress : nullptr;
