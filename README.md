@@ -39,6 +39,17 @@ A fork of the [melonDS Android port](https://github.com/rafaelvcaetano/melonDS-a
 
 No local multiplayer or DSi SD cards. Slow on 32 bit devices.
 
+# Renderers
+|Renderer|Resolution|What it is|
+|---|---|---|
+|Software (default)|1x|Runs on the CPU. Most accurate to DS hardware, no upscaling or widescreen|
+|OpenGL|up to 16x|Runs on the GPU. Less accurate to DS hardware, all Lua screen effects work|
+|Compute|up to 8x|Runs on the GPU. Accurate to DS hardware, heavier than OpenGL|
+|SporkGL (experimental)|up to 8x|Hybrid of OpenGL and Compute: OpenGL's rasterizer with Compute's pixel code. Same picture as Compute, usually faster, half the GPU memory compared to Compute|
+|Vulkan (experimental)|up to 16x|3D only, OpenGL does the 2D and the final frame. Same look as OpenGL. Not finished|
+
+Not sure which to use? Try OpenGL 2x first.
+
 # Third-party frontends
 ROMs must already be scanned by melonadeDS. Then point the frontend at:
 *  Package: `io.github.neytotheney.melonadeds` (`io.github.neytotheney.melonadeds.nightly` for nightly). This is a different package from upstream melonDS (`me.magnum.melonds`), so it installs beside it.
