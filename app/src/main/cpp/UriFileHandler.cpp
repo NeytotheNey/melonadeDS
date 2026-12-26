@@ -38,6 +38,32 @@ FILE* UriFileHandler::open(const char* path, FileMode mode)
     }
 }
 
+bool UriFileHandler::writeSave(const char* path, const melonDS::u8* data, melonDS::u32 length)
+{
+    JNIEnv* env = this->jniEnvHandler->getCurrentThreadEnv();
+
+    jbyteArray dataArray = env->NewByteArray((jsize) length);
+    jboolean isWritten = JNI_FALSE;
+    if (dataArray) {
+        env->SetByteArrayRegion(dataArray, 0, (jsize) length, reinterpret_cast<const jbyte*>(data));
+        jstring pathString = env->NewStringUTF(path);
+        jclass handlerClass = env->GetObjectClass(this->uriFileHandler);
+        jmethodID writeMethod = env->GetMethodID(handlerClass, "writeSave", "(Ljava/lang/String;[B)Z");
+        isWritten = env->CallBooleanMethod(this->uriFileHandler, writeMethod, pathString, dataArray);
+        env->DeleteLocalRef(pathString);
+        env->DeleteLocalRef(dataArray);
+        env->DeleteLocalRef(handlerClass);
+    }
+
+    // As in open(); without memory for the array too
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+        return false;
+    }
+    return isWritten == JNI_TRUE;
+}
+
 std::string UriFileHandler::getNativeAccessMode(FileMode mode, bool fileExists)
 {
     std::string modeString;

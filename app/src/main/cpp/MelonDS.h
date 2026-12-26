@@ -115,6 +115,8 @@ namespace MelonDSAndroid {
     extern int getGameScene();
     extern void pause();
     extern void resume();
+    extern bool isSaving();
+    extern void setSavesHurriedByPause(bool hurried);
     extern void syncDateTimeToDevice();
     extern void reset();
     extern bool saveState(const char* path);

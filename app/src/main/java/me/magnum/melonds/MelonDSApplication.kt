@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.magnum.melonds.impl.emulator.SaveFileWriter
 import me.magnum.melonds.impl.uridelegates.UriFileHandler
 import me.magnum.melonds.impl.uridelegates.UriHandler
 import me.magnum.melonds.domain.model.Theme
@@ -51,6 +52,7 @@ class MelonDSApplication : Application(), Configuration.Provider {
     @Inject lateinit var settingsRepository: SettingsRepository
     @Inject lateinit var migrator: Migrator
     @Inject lateinit var uriHandler: UriHandler
+    @Inject lateinit var saveFileWriter: SaveFileWriter
     @Inject lateinit var debugLogRecorder: DebugLogRecorder
     @Inject lateinit var luaScriptStorage: LuaScriptStorage
     @Inject lateinit var dualScreenLayoutController: DualScreenLayoutController
@@ -77,7 +79,7 @@ class MelonDSApplication : Application(), Configuration.Provider {
         applyAppIcon()
         performMigrations()
         deleteOldLuaScriptCopies()
-        MelonDSAndroidInterface.setup(UriFileHandler(this, uriHandler))
+        MelonDSAndroidInterface.setup(UriFileHandler(this, uriHandler, saveFileWriter))
     }
 
     private fun createNotificationChannels() {

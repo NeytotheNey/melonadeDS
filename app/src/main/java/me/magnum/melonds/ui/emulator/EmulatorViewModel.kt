@@ -803,6 +803,7 @@ class EmulatorViewModel @Inject constructor(
                         performanceLogger.onVulkanFailed(it.wasRunning, it.fallback)
                         _toastEvent.tryEmit(if (it.fallback == VideoRenderer.OPENGL) ToastEvent.VulkanFailed else ToastEvent.VulkanAndOpenGlFailed)
                     }
+                    EmulatorEvent.SaveWriteFailed -> _toastEvent.tryEmit(ToastEvent.SaveWriteFailed)
                     is EmulatorEvent.LuaScriptStopped -> luaSessionRequests.send(LuaUiEvent.ScriptStopped(it.scriptId, it.scriptName, it.error))
                     is EmulatorEvent.LuaSwapScreens -> luaSessionRequests.send(LuaUiEvent.Request(LuaUiSetting.SWAP_SCREENS, it.scriptId, it.swapped))
                     is EmulatorEvent.LuaShowControls -> luaSessionRequests.send(LuaUiEvent.Request(LuaUiSetting.SHOW_CONTROLS, it.scriptId, it.visible))

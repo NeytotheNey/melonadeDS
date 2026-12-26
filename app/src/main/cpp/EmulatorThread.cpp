@@ -43,6 +43,11 @@ static std::atomic_bool started = false;
 static bool stop;
 static std::atomic_bool paused = false;
 static std::atomic_bool isThreadReallyPaused = false;
+// While a pause waits for the end of the game's save, until finishSaveDeadline; both under emuThreadMutex.
+static bool isFinishingSave = false;
+static std::chrono::steady_clock::time_point finishSaveDeadline;
+// The game's longest saves take several seconds, and Android freezes an app about 10 s after the player left it
+static constexpr std::chrono::seconds MAX_SAVE_FINISH_TIME(8);
 static int observedFrames = 0;
 static float fps = 0;
 static std::atomic_int targetFps = 0;
@@ -101,6 +106,7 @@ void EmulatorThread::start()
     pthread_mutex_lock(&emuThreadMutex);
     stop = false;
     isThreadReallyPaused = false;
+    isFinishingSave = false;
     pthread_mutex_unlock(&emuThreadMutex);
     limitFps = true;
     coreTargetFps = MelonDSAndroid::getTargetFps();
@@ -149,13 +155,22 @@ float EmulatorThread::getFps()
     return fps;
 }
 
-void EmulatorThread::pause()
+void EmulatorThread::pause(bool finishSave)
 {
     pthread_mutex_lock(&emuThreadMutex);
     if (!stop) {
+        // A second pause doesn't start the time over
+        if (!paused) {
+            isFinishingSave = finishSave;
+            finishSaveDeadline = std::chrono::steady_clock::now() + MAX_SAVE_FINISH_TIME;
+        }
         paused = true;
     }
     pthread_mutex_unlock(&emuThreadMutex);
+
+    // Not while a game loads, which makes the save writers
+    if (finishSave && started)
+        MelonDSAndroid::setSavesHurriedByPause(true);
 
     MelonDSAndroid::pause();
 }
@@ -174,6 +189,8 @@ void EmulatorThread::resume()
     }
     pthread_mutex_unlock(&emuThreadMutex);
 
+    if (started)
+        MelonDSAndroid::setSavesHurriedByPause(false);
     MelonDSAndroid::resume();
 }
 
@@ -188,10 +205,12 @@ bool EmulatorThread::pauseAndWait(bool& wasPaused)
         return false;
     }
     wasPaused = paused;
+    // The caller waits for the park
+    isFinishingSave = false;
     pthread_mutex_unlock(&emuThreadMutex);
 
     if (!wasPaused)
-        pause();
+        pause(false);
 
     // A stop or a resume ends the wait with no park; a park holds until the caller resumes, since all callers run on EmulatorControl
     pthread_mutex_lock(&emuThreadMutex);
@@ -206,6 +225,7 @@ bool EmulatorThread::pauseAndWait(bool& wasPaused)
 void EmulatorThread::waitForPark()
 {
     pthread_mutex_lock(&emuThreadMutex);
+    isFinishingSave = false;
     while (started && paused && !isThreadReallyPaused)
         pthread_cond_wait(&emuThreadCond, &emuThreadMutex);
     pthread_mutex_unlock(&emuThreadMutex);
@@ -471,10 +491,22 @@ static void logCaptureStats(MelonDSAndroid::CaptureStats& captureStatsSum, int& 
 }
 #endif
 
+/** Under emuThreadMutex: whether a pause still waits, as the game is in the middle of a save that would stay a half one in its file; ends the wait otherwise. */
+static bool isSaveUnfinished()
+{
+    if (isFinishingSave && (!MelonDSAndroid::isSaving() || std::chrono::steady_clock::now() >= finishSaveDeadline))
+        isFinishingSave = false;
+    return isFinishingSave;
+}
+
 /** Parks the thread between frames while it is paused; false when it stops. */
 static bool parkWhilePaused(FramePacingState& pacing, double& frameLimitError, double& lastTick, bool& isFirstFrameAfterPause)
 {
     pthread_mutex_lock(&emuThreadMutex);
+    if (paused && !stop && isSaveUnfinished()) {
+        pthread_mutex_unlock(&emuThreadMutex);
+        return true;
+    }
     if (paused && !stop) {
         // Snapshot Lua storage and copy the screenshot outside the mutex so a resume does not wait.
         pthread_mutex_unlock(&emuThreadMutex);

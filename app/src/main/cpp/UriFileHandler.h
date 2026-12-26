@@ -14,6 +14,7 @@ private:
 public:
     UriFileHandler(JniEnvHandler* jniEnvHandler, jobject uriFileHandler);
     FILE* open(const char* path, melonDS::Platform::FileMode mode);
+    bool writeSave(const char* path, const melonDS::u8* data, melonDS::u32 length) override;
     virtual ~UriFileHandler();
 
 private:

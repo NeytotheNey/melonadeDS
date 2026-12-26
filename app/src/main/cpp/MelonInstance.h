@@ -177,6 +177,8 @@ public:
     bool writeSaves() override;
     void setSavesHeld(bool held) override;
     void hurrySaves() override;
+    bool isSaving() override;
+    void setSavesHurriedByPause(bool hurried) override;
     void finishRewindScreenshot(bool wait) override;
     void savePipelineCache();
     void updateLuaSticks(float leftX, float leftY, float rightX, float rightY) { luaEngine.updateSticks(leftX, leftY, rightX, rightY); }
