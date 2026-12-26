@@ -288,6 +288,11 @@ std::map<std::string, std::string> ResolveValues(const std::vector<LuaScriptOpti
     return values;
 }
 
+void DropLayoutOptions(std::vector<LuaScriptOption>& options)
+{
+    std::erase_if(options, [](const LuaScriptOption& option) { return option.OptionKind == LuaScriptOption::Kind::Layout; });
+}
+
 std::optional<std::string> SectionHeadingBefore(const std::vector<LuaScriptOption>& options, int index)
 {
     if (index < 0 || index >= (int)options.size() || !options[index].Section)

@@ -456,7 +456,8 @@ library or the command line. The command line beats them: `--rom-config` for the
 `--open library/settings` opens the first game's, `--open library/settings/mods` its Mods tab with the focus on the script folder.
 PLAY only takes a press that began on this screen, as on the details.
 
-A GBA game has no Mods tab, and Configuration has only its display name (X goes back to the file name), Save backups and Reset to defaults.
+A GBA game's Mods tab has only the Lua scripts, and its Configuration only the display name (X goes back to the file name), Save backups and Reset to
+defaults. Its settings are kept by the MD5 of the whole ROM.
 
 ### Launch card
 
@@ -1247,7 +1248,7 @@ A Lua script's `melon.draw` drawings (the frame's overlay texture, `FrameQueue::
 then its drawings, so a screen drawn over the other covers the other's drawings too. They're never filtered: the app's `OverlayShader`, nearest
 and premultiplied (`GL_ONE, GL_ONE_MINUS_SRC_ALPHA`), at the screen's opacity, over the native 256 x 192 of that screen (`ScreenDrawing.overlay`):
 with the WideMelon camera that rect in the window, cut to the picture, and for the desktop's own placements and a detached window's fit the
-native screen in the middle of the shown one. Each window draws its own screen's. `--screenshot`, the `screenshot` step, F12 and the slots'
+native screen in the middle of the shown one. Over a GBA game's picture go their first 240 x 160 pixels. Each window draws its own screen's. `--screenshot`, the `screenshot` step, F12 and the slots'
 pictures blend them over the frame only with `video_lua_drawings_in_state_pictures` on, as the app's save state pictures
 (`ScreenshotRenderer`): nearest from the 2x drawings, averaged 2 x 2 at 1x.
 

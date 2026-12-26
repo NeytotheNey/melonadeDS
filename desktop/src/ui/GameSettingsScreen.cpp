@@ -71,7 +71,7 @@ class GameSettingsScreen : public Screen
 {
 public:
     GameSettingsScreen(const LibraryEntry& entry, bool atMods)
-        : Entry(entry), IsGba(entry.System == Frontend::RomSystem::Gba), TabIndex(atMods && !IsGba ? MODS_TAB : CONFIG_TAB),
+        : Entry(entry), IsGba(entry.System == Frontend::RomSystem::Gba), TabIndex(atMods ? MODS_TAB : CONFIG_TAB),
           Start(TabIndex == MODS_TAB ? FocusStart::ScriptFolder : FocusStart::Play)
     {
     }
@@ -122,14 +122,10 @@ public:
         bool isWide = size.x >= app.Px(WIDE_MIN_WIDTH);
         if (float warning = SaveClashAt(app, Entry, ImVec2(x, y), width, app.Px(LOW_MAX_HEIGHT)); warning > 0)
             y += warning + gap;
-        // a GBA game has no mods
-        if (!IsGba)
-        {
-            int clicked = TabRow(app, ImVec2(x, y), width, {{isWide ? "Configuration" : "Config", ""}, {"Mods", ""}}, TabIndex);
-            if (clicked >= 0)
-                SelectTab(clicked);
-            y += app.Px(44) + gap;
-        }
+        int clicked = TabRow(app, ImVec2(x, y), width, {{isWide ? "Configuration" : "Config", ""}, {"Mods", ""}}, TabIndex);
+        if (clicked >= 0)
+            SelectTab(clicked);
+        y += app.Px(44) + gap;
 
         ImGui::SetCursorScreenPos(ImVec2(x, y));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
@@ -142,7 +138,9 @@ public:
             DrawConfig(app, config);
         else
         {
-            DrawWidescreen(app, config);
+            // WideMelon is for DS games
+            if (!IsGba)
+                DrawWidescreen(app, config);
             DrawLuaScripts(app);
         }
         ImGui::Dummy(ImVec2(1, app.Px(12)));
@@ -156,7 +154,7 @@ private:
 
     void SelectTab(int tab)
     {
-        if (IsGba || tab < 0 || tab >= TAB_COUNT || tab == TabIndex || IsStarting)
+        if (tab < 0 || tab >= TAB_COUNT || tab == TabIndex || IsStarting)
             return;
         TabIndex = tab;
         FocusFrom(FocusStart::FirstRow);
@@ -268,10 +266,10 @@ private:
     {
         ImU32 ground = app.Terminal().Ground;
         if (isWide)
-            FooterHints(app, {{"X|Del", "Clear", canClear}, {"\xe2\x80\xb9 \xe2\x80\xba", "Adjust", IsAdjustFocused}, {"L/R|Q/W", "Tab", !IsGba},
+            FooterHints(app, {{"X|Del", "Clear", canClear}, {"\xe2\x80\xb9 \xe2\x80\xba", "Adjust", IsAdjustFocused}, {"L/R|Q/W", "Tab"},
                 {"START|M", "Play"}, {"A|Enter", "Select"}, {"B|Esc", "Back"}}, ground);
         else
-            FooterHints(app, {{"X|Del", "Clear", canClear}, {"L/R|Q/W", "Tab", !IsGba}, {"A|Enter", "Select"}, {"B|Esc", "Back"}}, ground);
+            FooterHints(app, {{"X|Del", "Clear", canClear}, {"L/R|Q/W", "Tab"}, {"A|Enter", "Select"}, {"B|Esc", "Back"}}, ground);
     }
 
     void DrawConfig(App& app, RomConfig config)
@@ -295,7 +293,7 @@ private:
                 "on in Settings > Saves and rewind. Unchanged saves aren't copied again."))
             app.Push(MakeSaveBackupsScreen(Entry.Path));
         Track("savebackups");
-        if (DangerRow(app, "##reset", "Reset to defaults", config.IsDefault() ? "Nothing changed" : IsGba ? "This game's display name" : "This game's configuration and mods", "Reset",
+        if (DangerRow(app, "##reset", "Reset to defaults", config.IsDefault() ? "Nothing changed" : IsGba ? "This game's display name and mods" : "This game's configuration and mods", "Reset",
                 false, !config.IsDefault()))
         {
             Store(app, RomConfig());
@@ -493,13 +491,14 @@ private:
             SyncLuaScripts(app);
         RomConfig config = Current(app);
         Host& host = app.GetHost();
-        LuaLocked = host.HardcoreAtNextStart && host.HardcoreAtNextStart();
+        // (no GBA game is hardcore: it has no achievements here)
+        LuaLocked = !IsGba && host.HardcoreAtNextStart && host.HardcoreAtNextStart();
         bool on = !LuaLocked;
         SectionLabel(app, "Lua scripts");
         if (LuaLocked)
             NoteText(app, "Lua scripts are off while hardcore mode is on.");
         std::string folder = config.LuaScriptFolder.empty() ? "None" : config.LuaScriptFolder;
-        if (DetailRow(app, "##luafolder", 0, "Script folder", folder.c_str(), Start == FocusStart::ScriptFolder && on, on))
+        if (DetailRow(app, "##luafolder", 0, "Script folder", folder.c_str(), (Start == FocusStart::ScriptFolder || (IsGba && Start == FocusStart::FirstRow)) && on, on))
             PickLuaFolder(app);
         Track("luafolder");
         if (!config.LuaScriptFolder.empty() && DangerRow(app, "##luaremove", "Remove folder", "The files stay", "Remove", false, on))
@@ -590,7 +589,11 @@ private:
                 {
                     names->push_back(file.Name);
                     if (std::optional<Frontend::LuaScriptHeader> header = Frontend::LuaScriptStorage::ReadHeader(file.Path))
+                    {
+                        if (IsGba)
+                            Frontend::DropLayoutOptions(header->Options);
                         headers[file.Name] = *header;
+                    }
                 }
                 // an empty listing while scripts are known is taken as a hidden folder (see LuaScriptFolderSync::Sync)
                 if (Frontend::LuaScriptFolderSync::IsSuspiciouslyEmpty(config.LuaScripts.size(), *names))
@@ -655,10 +658,10 @@ private:
         }
     }
 
-    // the key the scripts' data is kept under, as a boot makes it; none without a game code (nothing is shown then, as in the app)
+    // the key the scripts' data is kept under, as a boot makes it; none for a DS game without a game code (homebrew for the GBA can have an empty one)
     std::optional<std::string> LuaDataGameKey() const
     {
-        if (Entry.GameCode.empty())
+        if (Entry.GameCode.empty() && !IsGba)
             return std::nullopt;
         return Frontend::LuaScriptDataStore::GetGameKey(Entry.GameCode, Frontend::Library::ConfigKey(Entry));
     }

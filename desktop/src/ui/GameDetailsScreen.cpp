@@ -233,7 +233,7 @@ private:
 
         FlatRowSpec spec;
         spec.Title = "Game settings";
-        spec.Summary = Entry.System == Frontend::RomSystem::Gba ? "Name and save backups of this game" : "Layout and mods for this game";
+        spec.Summary = Entry.System == Frontend::RomSystem::Gba ? "Name, save backups and mods for this game" : "Layout and mods for this game";
         spec.Height = 68;
         spec.Divider = false;
         ImVec2 at(pos.x, pos.y + app.Px(PLAY_HEIGHT + SECTION_GAP));

@@ -751,11 +751,8 @@ int main(int argc, char** argv)
     Frontend::EmulatorThread::Callbacks callbacks;
     Frontend::GameSession session(opts, settings, layouts, library, windows, presenter, audio, input, emuThread, achievements, luaSession,
         metadata, *messenger, profileDir, temporaryProfile, emuWindow, emuContext, callbacks, std::move(layoutPicks));
-    messenger->OnLuaStateLoadedNow = [&]
-    {
-        if (session.Ds)
-            session.BackUpAfterStateLoad(*session.Ds);
-    };
+    // on the emulator thread, which only runs while Emu is set
+    messenger->OnLuaStateLoadedNow = [&] { session.BackUpAfterStateLoad(*session.Emu); };
     luaSession.Hooks.OnWideCameraChanged = [&](const Frontend::WideCameraRequest& request) { session.Camera.SetScriptRequest(request); };
     // Test runs end the app when the core stops; otherwise the main loop ends the game.
     Platform::StopReason stopReason = Platform::StopReason::Unknown;
@@ -1142,7 +1139,7 @@ int main(int argc, char** argv)
         session.ApplyLayout();
         redraw = true;
     };
-    luaSession.Hooks.LayoutExists = [&](const std::string& id) { return layouts.Find(id) != nullptr; };
+    luaSession.Hooks.LayoutExists = [&](const std::string& id) { return session.Ds && layouts.Find(id); };
     // the swap and the fast forward toggle (not the held one), as getLuaUiSetting reads them; show_controls has no desktop equivalent
     luaSession.Hooks.GetUiSetting = [&](Frontend::LuaUiSetting setting)
     {
@@ -1855,11 +1852,11 @@ int main(int argc, char** argv)
         // combos held long enough, the touch cursor's move; then the DS buttons for the next frame (none under a menu)
         input.Tick();
         session.KeyMask = session.Emu && !ui.IsOpen() ? input.GameMask() : 0;
-        if (session.Ds && !ui.IsOpen())
+        if (session.Emu && !ui.IsOpen())
         {
             // for the Lua scripts
             std::array<float, 4> sticks = input.RawSticks();
-            session.Ds->updateLuaSticks(sticks[0], sticks[1], sticks[2], sticks[3]);
+            session.Emu->getLuaEngine().updateSticks(sticks[0], sticks[1], sticks[2], sticks[3]);
         }
         if (auto sample = motion.Update(session.Ds && session.HasMotionPak && !ui.IsOpen() && !emuThread.IsPaused()))
         {

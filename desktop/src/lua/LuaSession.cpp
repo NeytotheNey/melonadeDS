@@ -5,7 +5,6 @@
 #include <memory>
 
 #include "ImageFile.h"
-#include "MelonInstance.h"
 #include "lua/LuaScriptHeaderParser.h"
 #include "scripting/LuaDraw.h"
 #include "scripting/LuaEngine.h"
@@ -176,12 +175,13 @@ void LuaSession::SaveData()
         printf("lua: storage saved for %zu script(s)\n", snapshots.size());
 }
 
-void LuaSession::Start(MelonDSAndroid::MelonInstance& instance, const LuaLaunch& launch, bool screensSwapped)
+void LuaSession::Start(MelonDSAndroid::LuaEngine& engine, const LuaLaunch& launch, bool screensSwapped)
 {
     // Before the scripts run, so the player's swap is their first requests' baseline (the app's LuaUiEvent.SessionStarted)
     UiOverrides.OnSessionStarted({{LuaUiSetting::SwapScreens, screensSwapped}});
-    Instance = &instance;
+    Engine = &engine;
     SavesOptions = launch.SavesOptions;
+    HasLayouts = launch.HasLayouts;
     State = {};
     if (launch.Scripts.empty())
     {
@@ -242,7 +242,7 @@ void LuaSession::Start(MelonDSAndroid::MelonInstance& instance, const LuaLaunch&
             source.options = NativeOptions(State.Headers[id]->Options, State.OptionValues[id]);
             sources.push_back(std::move(source));
         }
-        instance.setLuaScripts(std::move(sources), std::move(content), launch.AreStateLoadsAllowed);
+        engine.setScripts(std::move(sources), std::move(content), launch.AreStateLoadsAllowed);
     }
     // told like a script that fails to load, so the player sees why it isn't running
     for (size_t i = 0; i < failed.size(); i++)
@@ -260,7 +260,7 @@ void LuaSession::End()
     SaveData();
     State = {};
     Store.SetSessionGameKey(std::nullopt);
-    Instance = nullptr;
+    Engine = nullptr;
     SavesOptions = false;
 }
 
@@ -354,6 +354,8 @@ LuaScriptStatus LuaSession::StatusOf(int scriptId) const
     {
         status.Description = header->Description;
         status.Options = header->Options;
+        if (!HasLayouts)
+            DropLayoutOptions(status.Options);
     }
     status.IsRunning = State.RunningIds.contains(scriptId);
     status.WasRead = scriptId < State.LoadedCount;
@@ -381,11 +383,11 @@ std::optional<LuaScriptStatus> LuaSession::Script(int scriptId) const
 
 void LuaSession::Disable(int scriptId)
 {
-    if (!State.RunningIds.contains(scriptId) || !Instance)
+    if (!State.RunningIds.contains(scriptId) || !Engine)
         return;
     State.RunningIds.erase(scriptId);
     printf("lua: %s switched off by the player\n", State.Names[scriptId].c_str());
-    Instance->disableLuaScript(scriptId);
+    Engine->disableScript(scriptId);
     // native sends no stop event for this one, so what the script changed is undone here
     ScriptStoppedForRequests(scriptId);
 }
@@ -393,13 +395,13 @@ void LuaSession::Disable(int scriptId)
 bool LuaSession::Enable(int scriptId)
 {
     // a script that couldn't be read at launch has nothing to run
-    if (scriptId < 0 || scriptId >= State.LoadedCount || State.RunningIds.contains(scriptId) || !Instance)
+    if (scriptId < 0 || scriptId >= State.LoadedCount || State.RunningIds.contains(scriptId) || !Engine)
         return false;
     // if loading it fails, the stop event switches it off again with the new error
     State.RunningIds.insert(scriptId);
     State.Errors.erase(scriptId);
     printf("lua: %s switched on by the player\n", State.Names[scriptId].c_str());
-    Instance->enableLuaScript(scriptId);
+    Engine->enableScript(scriptId);
     // before anything it asks for in on_load, which only runs once the emulator thread gets to it
     ScriptStartedForRequests(scriptId);
     return true;
@@ -407,7 +409,7 @@ bool LuaSession::Enable(int scriptId)
 
 bool LuaSession::SetOptions(int scriptId, const std::map<std::string, std::string>& values)
 {
-    if (scriptId < 0 || scriptId >= State.LoadedCount || !Instance)
+    if (scriptId < 0 || scriptId >= State.LoadedCount || !Engine)
         return false;
     bool wasRunning = State.RunningIds.contains(scriptId);
     const std::vector<LuaScriptOption>& options = State.Headers[scriptId]->Options;
@@ -415,7 +417,7 @@ bool LuaSession::SetOptions(int scriptId, const std::map<std::string, std::strin
     State.RunningIds.insert(scriptId);
     State.Errors.erase(scriptId);
     printf("lua: %s restarted with new options by the player\n", State.Names[scriptId].c_str());
-    Instance->restartLuaScript(scriptId, NativeOptions(options, State.OptionValues[scriptId]));
+    Engine->restartScript(scriptId, NativeOptions(options, State.OptionValues[scriptId]));
     // native sends no stop event for a restart, so what the script changed is undone here, as if it was switched off and on again
     if (wasRunning)
         ScriptStoppedForRequests(scriptId);

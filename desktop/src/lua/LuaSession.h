@@ -22,12 +22,12 @@
 #include "lua/requests/LuaLayoutRequests.h"
 #include "lua/requests/LuaUiOverrides.h"
 
-namespace MelonDSAndroid { class MelonInstance; }
+namespace MelonDSAndroid { class LuaEngine; }
 
 namespace Frontend
 {
 
-// [Id] is native's id for the scripts sent to the instance, in launch order, and the unread ones come after them
+// [Id] is native's id for the scripts sent to the engine, in launch order, and the unread ones come after them
 struct LuaScriptStatus
 {
     int Id = 0;
@@ -63,6 +63,8 @@ struct LuaLaunch
     std::optional<std::string> DataGameKey;
     bool AreStateLoadsAllowed = true;
     bool SavesOptions = true;
+    // false for a GBA game, which has no layouts here: its scripts' layout options aren't shown
+    bool HasLayouts = true;
 };
 
 class LuaSession
@@ -100,9 +102,9 @@ public:
 
     LuaScriptDataStore& DataStore() { return Store; }
 
-    // Before the instance's emulator thread starts; no scripts clears what an earlier session left
-    void Start(MelonDSAndroid::MelonInstance& instance, const LuaLaunch& launch, bool screensSwapped);
-    // After the instance stopped, so its scripts' last storage is already in the outbox
+    // [engine] is the core's, before its emulator thread starts; no scripts clears what an earlier session left
+    void Start(MelonDSAndroid::LuaEngine& engine, const LuaLaunch& launch, bool screensSwapped);
+    // After the core stopped, so its scripts' last storage is already in the outbox
     void End();
 
     // the messenger's events
@@ -176,8 +178,9 @@ private:
     LuaScriptDataStore Store;
     ScriptsState State;
     bool SavesOptions = false;
-    // native's instance while a session runs, for switching its scripts
-    MelonDSAndroid::MelonInstance* Instance = nullptr;
+    bool HasLayouts = true;
+    // the running core's while a session runs, for switching its scripts
+    MelonDSAndroid::LuaEngine* Engine = nullptr;
 
     LuaUiOverrides UiOverrides;
     LuaLayoutRequests LayoutRequests;

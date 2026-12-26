@@ -76,15 +76,15 @@ bool ReadDrawings(GLuint readFramebuffer, GLuint texture, std::vector<u8>& drawi
     return true;
 }
 
-// Blends [drawings] over a native [screen], whose first pixel is [out] in rows [width] pixels long, as ScreenshotRenderer::renderOverlay.
-void BlendDrawings(const std::vector<u8>& drawings, int screen, int scale, u8* out, int width)
+// Blends [drawings] over a native [screen] of [columns] x [rows], whose first pixel is [out] in rows [width] pixels long, as ScreenshotRenderer::renderOverlay.
+void BlendDrawings(const std::vector<u8>& drawings, int screen, int scale, u8* out, int width, int columns = 256, int rows = 192)
 {
     using MelonDSAndroid::LuaOverlay;
     int drawingsTop = screen == 0 ? 0 : LuaOverlay::kBottomScreenRow;
-    for (int y = 0; y < 192 * scale; y++)
+    for (int y = 0; y < rows * scale; y++)
     {
         u8* row = out + (size_t)y * width * 4;
-        for (int x = 0; x < 256 * scale; x++)
+        for (int x = 0; x < columns * scale; x++)
         {
             int source[4] = {};
             if (scale == 1)
@@ -409,13 +409,16 @@ bool Presenter::ReadFrame(const FrameView& frame, std::vector<u8>& pixels, int& 
         // the native screens' place at the frame's scale, which a frame of an unexpected size can't give
         int drawingsScale = height / frame.FrameHeight();
         std::vector<u8> drawings;
+        bool isOneScreen = frame.OneScreenHeight > 0;
         bool fits = drawingsScale >= 1 && drawingsScale * frame.FrameHeight() == height
-            && (frame.NativeLeft() + 256) * drawingsScale <= width;
+            && (isOneScreen ? frame.TopWidth : frame.NativeLeft() + 256) * drawingsScale <= width;
         if (!fits)
             fprintf(stderr, "frame readback: no Lua drawings on a %dx%d frame\n", width, height);
         else if (ReadDrawings(ReadFB, frame.OverlayTexture, drawings))
         {
-            for (int screen = 0; screen < 2; screen++)
+            if (isOneScreen)
+                BlendDrawings(drawings, 0, drawingsScale, pixels.data(), width, frame.TopWidth, frame.OneScreenHeight);
+            for (int screen = 0; !isOneScreen && screen < 2; screen++)
             {
                 if (frame.OverlayScreens & (1 << screen))
                 {
@@ -437,7 +440,7 @@ bool Presenter::ReadScreens(const FrameView& frame, int maxScale, std::vector<u8
         return false;
     // a one-screen frame is that picture, and always at 1x (GbaCore::pushFrame)
     if (frame.OneScreenHeight > 0)
-        return ReadFrame(frame, pixels, width, height);
+        return ReadFrame(frame, pixels, width, height, withDrawings);
     // errors the core left behind aren't the readback's
     while (glGetError() != GL_NO_ERROR) {}
     int frameWidth = 0, frameHeight = 0;

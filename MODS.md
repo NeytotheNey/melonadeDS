@@ -105,7 +105,7 @@ A GBA game runs scripts with the same engine, limits, options, storage and state
 | `melon.game` | `system()` is `"gba"`. `state()` is always nil. |
 | `melon.mem` | One bus. Save memory, ROM and DMA register writes raise an error, see [melon.mem](#melonmem). |
 | `melon.draw` | One 240×160 screen, `"top"`. `"bottom"` raises an error. |
-| `melon.storage` | Keyed by the game code, so a ROM hack shares data with its base game: Pokemon Unbound and FireRed are both `BPRE`. |
+| `melon.storage` | Keyed by the game code, so a ROM hack shares data with its base game: Pokemon Unbound and FireRed are both `BPRE`. A DS and a GBA game with the same code share it too. |
 
 [more](docs/mods-details.md#gba-games)
 
@@ -307,7 +307,7 @@ g++ -std=c++17 -O1 -Isrc/main/cpp/lua -Isrc/main/cpp src/test/cpp/LuaStorageTest
 ./lua-storage-test
 ```
 
-The desktop tests run the engine against a fake core (`desktop/tests/LuaEngineTests.cpp`) and test the drawings' picture blend (`LuaDrawTests.cpp`). The Android emulator has no GLES 3.2, so there it can only check the Mods tab and layout UI of a DS game. WideMelon output needs the desktop build (`--wide W`, `--wide-margin M`) or a phone. GBA scripts don't run on the desktop. Not phone-tested yet: the wings' window handling, and script drawings in savestate pictures.
+The desktop tests run the engine against a fake core (`desktop/tests/LuaEngineTests.cpp`) and test the drawings' picture blend (`LuaDrawTests.cpp`). The Android emulator has no GLES 3.2, so there it can only check the Mods tab and layout UI of a DS game. WideMelon output needs the desktop build (`--wide W`, `--wide-margin M`) or a phone. Not phone-tested yet: the wings' window handling, and script drawings in savestate pictures.
 
 ## Remaining
 
