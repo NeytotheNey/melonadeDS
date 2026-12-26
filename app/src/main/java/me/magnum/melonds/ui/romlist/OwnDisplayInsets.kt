@@ -65,7 +65,7 @@ internal class OwnDisplayInsets(private val activity: Activity, private val cont
     private fun withOwnBars(insets: WindowInsets): WindowInsets {
         val own = ownInsets ?: return insets
         val builder = WindowInsets.Builder(insets)
-        for (bar in intArrayOf(WindowInsets.Type.navigationBars(), WindowInsets.Type.displayCutout())) {
+        for (bar in intArrayOf(WindowInsets.Type.navigationBars(), WindowInsets.Type.tappableElement(), WindowInsets.Type.displayCutout())) {
             builder.setInsets(bar, own.getInsets(bar))
         }
         val statusBar = WindowInsets.Type.statusBars()
