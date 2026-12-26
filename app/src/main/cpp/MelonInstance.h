@@ -180,6 +180,8 @@ public:
     bool writeSaves();
     // Any thread: no save goes to its file while held (SaveManager::SetHeld)
     void setSavesHeld(bool held);
+    // Any thread: a save goes to its file sooner, until setSavesHeld(false) (SaveManager::SetHurried)
+    void hurrySaves();
     void finishRewindScreenshot(bool wait) override;
     void savePipelineCache();
     void updateLuaSticks(float leftX, float leftY, float rightX, float rightY) { luaEngine.updateSticks(leftX, leftY, rightX, rightY); }

@@ -1111,9 +1111,10 @@ it has played silence for the longest buffer of the cards that are open (`/proc/
 sound server. That's about 0.8 s with a game running, next to nothing with a paused one or none, and never more than 2 s. The log says
 `sleep: the computer may sleep after 785 ms`.
 
-A game that's saving runs on, muted, until its save is in the file, which the writer thread writes once the game has been done with it
-for up to 2 s. A save that takes longer than 1.9 s stays out of the file until after the wake, so a game that runs never leaves a half one there. A game paused in the middle of a save
-still gets that much written, as without a sleep.
+A game that's saving runs on, muted, until its save is in the file, which the writer thread then writes 1 s after the game's last change
+(it's 1 to 2 s otherwise, too long for some saves made just before a sleep). A save the game still changes 0.9 s into the sleep stays out of
+the file until after the wake, so a game that runs never leaves a half one there: the old save is whole, and the new one is only lost if the
+computer never wakes. A game paused in the middle of a save still gets that much written, as without a sleep.
 
 On wake the game goes on, unless it was paused or has a menu over it, once the window shows pictures without a wait again, or after 5 s:
 the desktop can take a few seconds until it shows anything. logind or the bus going away during the sleep counts as the wake. Without a

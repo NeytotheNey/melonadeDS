@@ -82,6 +82,13 @@ bool WriteSave(const fs::path& file, const std::vector<u8>& data)
     return manager.FlushSecondaryBuffer();
 }
 
+// A save made now waits the longest, as the writer counts whole seconds.
+void WaitForNewSecond()
+{
+    auto now = std::chrono::system_clock::now();
+    std::this_thread::sleep_until(std::chrono::floor<std::chrono::seconds>(now) + std::chrono::milliseconds(1010));
+}
+
 size_t FileCount(const fs::path& folder)
 {
     return (size_t)std::distance(fs::directory_iterator(folder), fs::directory_iterator());
@@ -193,6 +200,60 @@ TEST(SaveManager, aHeldSaveWaits)
     manager.SetHeld(false);
     std::this_thread::sleep_for(std::chrono::milliseconds(3200));
     CHECK(!manager.IsPending());
+    CHECK(ReadAll(file) == Save(2));
+}
+
+TEST(SaveManager, aHurriedSaveIsWrittenBeforeTheSleep)
+{
+    TestFolder folder("hurried");
+    fs::path file = folder.Root / "a.sav";
+    WriteAll(file, Save(1));
+    SaveManager manager(PathToUtf8(file));
+    WaitForNewSecond();
+    Request(manager, Save(2));
+    manager.SetHurried();
+    // the game still writes: what it has until now may be half a save
+    std::this_thread::sleep_for(std::chrono::milliseconds(600));
+    Request(manager, Save(3));
+    std::this_thread::sleep_for(std::chrono::milliseconds(650));
+    CHECK(ReadAll(file) == Save(1));
+    std::this_thread::sleep_for(std::chrono::milliseconds(600));
+    CHECK(!manager.IsPending());
+    CHECK(ReadAll(file) == Save(3));
+}
+
+TEST(SaveManager, aSaveLetGoIsNoLongerHurried)
+{
+    TestFolder folder("hurried-held");
+    fs::path file = folder.Root / "a.sav";
+    WriteAll(file, Save(1));
+    SaveManager manager(PathToUtf8(file));
+    manager.SetHurried();
+    manager.SetHeld(true);
+    Request(manager, Save(2));
+    WaitForNewSecond();
+    manager.SetHeld(false);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+    CHECK(ReadAll(file) == Save(1));
+    std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+    CHECK(ReadAll(file) == Save(2));
+}
+
+TEST(SaveManager, aSecondSleepWaitsForTheRestOfTheSaveToo)
+{
+    TestFolder folder("hurried-again");
+    fs::path file = folder.Root / "a.sav";
+    WriteAll(file, Save(1));
+    SaveManager manager(PathToUtf8(file));
+    manager.SetHeld(true);
+    Request(manager, Save(2));
+    std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+    // awake, and the game goes on with its save
+    manager.SetHeld(false);
+    manager.SetHurried();
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    CHECK(ReadAll(file) == Save(1));
+    std::this_thread::sleep_for(std::chrono::milliseconds(900));
     CHECK(ReadAll(file) == Save(2));
 }
 

@@ -28,6 +28,8 @@
 // Retry backoff after a failed flush, in ticks of RETRY_TICK: 1, 2, 4, ... up to the cap.
 static const u32 MAX_RETRY_DELAY_TICKS = 32;
 static constexpr std::chrono::milliseconds RETRY_TICK(100);
+// How long a hurried save waits for more of it: the shortest wait of a normal one, so it is no likelier to be a half one.
+static constexpr std::chrono::seconds HURRIED_WAIT(1);
 // A flush that keeps failing is logged on the first attempt and then every this many attempts.
 static const u32 FLUSH_FAILURE_LOG_INTERVAL = 10;
 
@@ -134,6 +136,7 @@ void SaveManager::CheckFlush()
     FlushRequested = false;
     FlushVersion++;
     TimeAtLastFlushRequest = time(nullptr);
+    LastFlushRequest = std::chrono::steady_clock::now();
 
     Platform::Mutex_Unlock(SecondaryBufferLock);
 
@@ -161,9 +164,21 @@ void SaveManager::SetHeld(bool held)
             Platform::Mutex_Lock(SecondaryBufferLock);
             if (TimeAtLastFlushRequest != 0)
                 TimeAtLastFlushRequest = time(nullptr);
+            LastFlushRequest = std::chrono::steady_clock::now();
             Platform::Mutex_Unlock(SecondaryBufferLock);
         }
         IsHeld = held;
+        if (!held)
+            IsHurried = false;
+    }
+    WakeCondition.notify_one();
+}
+
+void SaveManager::SetHurried()
+{
+    {
+        std::lock_guard<std::mutex> lock(WakeLock);
+        IsHurried = true;
     }
     WakeCondition.notify_one();
 }
@@ -212,6 +227,7 @@ void SaveManager::run()
         // CheckFlush() (on the emulator thread) and FlushSecondaryBuffer() change it under the lock.
         Platform::Mutex_Lock(SecondaryBufferLock);
         time_t timeAtLastFlushRequest = TimeAtLastFlushRequest;
+        auto hurriedTime = LastFlushRequest + HURRIED_WAIT;
         Platform::Mutex_Unlock(SecondaryBufferLock);
 
         // Nothing pending, or held: sleep until CheckFlush(), SetHeld() or the destructor wakes the thread.
@@ -222,7 +238,16 @@ void SaveManager::run()
         }
 
         // Two seconds after the last flush request, so the game's write has ended; a request during the wait moves the time and the next pass waits on.
-        if (difftime(time(nullptr), timeAtLastFlushRequest) < 2)
+        // Whole seconds are counted, so that is 1 to 2 s; a hurried save always takes the 1 s.
+        if (IsHurried)
+        {
+            if (std::chrono::steady_clock::now() < hurriedTime)
+            {
+                WakeCondition.wait_until(wakeLock, hurriedTime);
+                continue;
+            }
+        }
+        else if (difftime(time(nullptr), timeAtLastFlushRequest) < 2)
         {
             WakeCondition.wait_until(wakeLock, std::chrono::system_clock::from_time_t(timeAtLastFlushRequest + 2));
             continue;
