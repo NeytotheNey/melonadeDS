@@ -185,6 +185,41 @@ TEST(SaveManager, aNameWithNoRoomForTheTempFilesIsWritten)
     CHECK(ReadAll(file) == Save(2));
 }
 
+TEST(SaveManager, aSaveThatCannotBeReadIsNoEmptySave)
+{
+    TestFolder folder("read");
+    std::unique_ptr<u8[]> data;
+    u32 length = 1;
+    fs::path file = folder.Root / "a.sav";
+    CHECK(!SaveManager::Read(PathToUtf8(file), data, length));
+    WriteAll(file, {});
+    CHECK(SaveManager::Read(PathToUtf8(file), data, length));
+    CHECK(length == 0);
+    WriteAll(file, Save(1));
+    CHECK(SaveManager::Read(PathToUtf8(file), data, length));
+    CHECK(std::vector<u8>(data.get(), data.get() + length) == Save(1));
+    CHECK(!SaveManager::Read(PathToUtf8(folder.Root), data, length));
+#ifdef _WIN32
+    // a program that has a part of the save locked, which only a read of that part notices
+    HANDLE locker = CreateFileW(file.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    CHECK(LockFile(locker, 4096, 0, 16, 0));
+    // (Wine reads over the lock)
+    bool isLockIgnored = ReadAll(file).size() == SAVE_SIZE;
+    bool wasRead = SaveManager::Read(PathToUtf8(file), data, length);
+    CloseHandle(locker);
+    if (isLockIgnored)
+        printf("skipped a test: this Windows reads over a lock\n");
+    CHECK(wasRead == isLockIgnored);
+    // and no handle is left behind that keeps the save from being replaced
+    fs::remove(file);
+    CHECK(!fs::exists(file));
+#else
+    // a kernel file that says it has 4096 bytes and gives fewer
+    if (fs::exists("/sys/devices/system/cpu/online"))
+        CHECK(!SaveManager::Read("/sys/devices/system/cpu/online", data, length));
+#endif
+}
+
 TEST(SaveManager, aHeldSaveWaits)
 {
     TestFolder folder("held");

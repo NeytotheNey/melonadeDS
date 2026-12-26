@@ -1247,6 +1247,9 @@ int main(int argc, char** argv)
         // the card for a game another program starts too, as the app has
         ui.StartLaunch(opts.RomPath);
         ui.LaunchBooted(true);
+        // its GBA slot stayed empty
+        if (!session.BootError.empty())
+            ui.Toast(session.BootError);
     }
     else
         ui.ShowStart(opts.OpenScreen == "library/details" ? Ui::LibraryOpen::Details

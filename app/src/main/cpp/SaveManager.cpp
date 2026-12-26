@@ -25,6 +25,8 @@
 #include "Platform.h"
 #include "PlatformAndroid.h"
 
+// Larger than any cart's save memory.
+static constexpr u64 MAX_SAVE_BYTES = 0x40000000;
 // Retry backoff after a failed flush, in ticks of RETRY_TICK: 1, 2, 4, ... up to the cap.
 static const u32 MAX_RETRY_DELAY_TICKS = 32;
 static constexpr std::chrono::milliseconds RETRY_TICK(100);
@@ -32,6 +34,28 @@ static constexpr std::chrono::milliseconds RETRY_TICK(100);
 static constexpr std::chrono::seconds HURRIED_WAIT(1);
 // A flush that keeps failing is logged on the first attempt and then every this many attempts.
 static const u32 FLUSH_FAILURE_LOG_INTERVAL = 10;
+
+bool SaveManager::Read(const std::string& path, std::unique_ptr<u8[]>& savedata, u32& savelen)
+{
+    Platform::FileHandle* file = Platform::OpenFile(path, Platform::FileMode::Read);
+    if (!file)
+        return false;
+
+    // also what a file without a length gives
+    u64 length = Platform::FileLength(file);
+    bool isRead = length <= MAX_SAVE_BYTES;
+    savelen = isRead ? (u32) length : 0;
+    savedata = savelen ? std::make_unique<u8[]>(savelen) : nullptr;
+    if (savelen)
+    {
+        Platform::FileRewind(file);
+        isRead = Platform::FileRead(savedata.get(), savelen, 1, file) == 1;
+    }
+    Platform::CloseFile(file);
+    if (!isRead)
+        Log(LogLevel::Error, "SaveManager: %s can't be read\n", path.c_str());
+    return isRead;
+}
 
 SaveManager::SaveManager(std::string path)
 {

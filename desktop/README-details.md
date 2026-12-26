@@ -152,6 +152,9 @@ minutes old and no process has its id: it's deleted when it's empty, cut or the 
 of its time when it's whole and different, as it may be newer. The save itself stays as it is. A leftover on a network drive, one that
 can't be judged, or one of the GBA slot's save stays too.
 
+A save that is there but can't be read stops the start with a message, or leaves the GBA slot empty with one: the game would take it for an
+empty save and write over it.
+
 A save that can't be written shows a toast, and another one once it's written after all. A game that ends (Exit game, Quit, the window's
 close button, or the core stopping it) has its save written first; when that fails, a dialog names the file and offers another try or to
 stop without it, and Back goes on with the game, unless the core stopped it. A test run (`--hidden`) that is closed from outside,

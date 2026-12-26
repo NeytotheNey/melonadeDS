@@ -40,6 +40,9 @@ public:
     SaveManager(std::string path);
     ~SaveManager();
 
+    // Reads the whole save at [path], null when it's empty; false when it can't be read, as the game would write over what looks like an empty save.
+    static bool Read(const std::string& path, std::unique_ptr<u8[]>& savedata, u32& savelen);
+
     void RequestFlush(const u8* savedata, u32 savelen, u32 writeoffset, u32 writelen);
     void CheckFlush();
 

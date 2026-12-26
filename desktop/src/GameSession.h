@@ -195,7 +195,7 @@ public:
     std::function<void(const std::string& romFile)> OnGameReady = [](const std::string&) {};
     // the session's game got its answer (loaded, none, failed), which --open pause/achievements waits for
     bool RaLoadSettled = false;
-    // Why the last boot failed, in words for a toast.
+    // Why the last boot failed, or why the started game's GBA slot stayed empty, in words for a toast.
     std::string BootError;
     SaveBackups Backups;
 
