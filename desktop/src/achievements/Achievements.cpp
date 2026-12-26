@@ -166,6 +166,12 @@ void Achievements::LoginWithPassword(const std::string& userName, const std::str
 {
     if (!Client_)
         return;
+    {
+        // A second login that fails would end our hardcore, while rc_client goes on sending hardcore unlocks
+        std::lock_guard guard(UserLock);
+        if (UserInfo.State == LoginState::LoggedIn || UserInfo.State == LoginState::LoggingIn)
+            return;
+    }
     DropHardcoreIfSignedOut();
     {
         std::lock_guard guard(UserLock);

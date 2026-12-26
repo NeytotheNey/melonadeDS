@@ -88,6 +88,7 @@ public:
     void Close();
     bool IsEnabled() const { return Client_ != nullptr; }
 
+    // nothing while logged in or logging in (the settings offer Log out then)
     void LoginWithPassword(const std::string& userName, const std::string& password);
     void Logout();
     User GetUser() const;
