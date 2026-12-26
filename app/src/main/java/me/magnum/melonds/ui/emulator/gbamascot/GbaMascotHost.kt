@@ -77,10 +77,10 @@ internal class GbaMascotHost(
         close()
     }
 
-    /** Whether another app or the launcher is over him. */
+    /** Whether another app or the launcher is over him on a panel that is on; one that sleeps alone may have stopped him before it read as off. */
     fun isCovered(): Boolean {
         val displayId = viewModel.mascotPlace?.displayId ?: return false
-        return GbaScreenPlacement.isMascotCovered(stage.isStopped, builtInPanels.isOn(displayId))
+        return stage.isCovered && builtInPanels.isOn(displayId)
     }
 
     /** Closes him as the player left the game; one who [wasCovered] keeps his place, so the return does not open him over that app. */
@@ -88,7 +88,7 @@ internal class GbaMascotHost(
         if (game == null) {
             return
         }
-        if (wasCovered) {
+        if (wasCovered && isCovered()) {
             DebugLog.info(TAG, "closes under another app")
             leaveStage()
         } else {

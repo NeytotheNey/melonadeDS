@@ -1,13 +1,18 @@
 package me.magnum.melonds.ui.emulator.gbamascot
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
+import android.os.PowerManager
+import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.content.getSystemService
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -18,8 +23,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import me.magnum.melonds.R
+import me.magnum.melonds.domain.model.EMULATOR_TARGET_FPS
 import me.magnum.melonds.domain.repositories.SettingsRepository
+import me.magnum.melonds.extensions.find60HzMode
 import me.magnum.melonds.extensions.setupGameSystemBars
+import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.ui.emulator.mascot.RindView
 import javax.inject.Inject
 
@@ -37,6 +45,10 @@ class GbaMascotActivity : AppCompatActivity() {
 
     /** Whether this is the app in use, which its window can't tell. */
     var isTopResumed = false
+        private set
+
+    /** Whether another app or the launcher came over him; kept through a later sleep, until he shows again. */
+    var isCovered = false
         private set
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -90,9 +102,35 @@ class GbaMascotActivity : AppCompatActivity() {
         }
     }
 
+    /** Asks for the game's 60 Hz: Android picks both panels' rates from what is drawn on either, and drawing with no rate of its own can count as a wish for the highest. */
+    private fun askFor60Hz() {
+        val modeId = ContextCompat.getDisplayOrDefault(this).find60HzMode()?.modeId ?: 0
+        if (window.attributes.preferredDisplayModeId != modeId || window.attributes.preferredRefreshRate == 0f) {
+            window.attributes = window.attributes.apply {
+                preferredDisplayModeId = modeId
+                // Counts while the mode is not one of the display's, as right after a move
+                preferredRefreshRate = EMULATOR_TARGET_FPS.toFloat()
+            }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // After a display move the app still reports the old display, whose modes have other IDs; one frame of delay fixes it
+        window.decorView.post { askFor60Hz() }
+    }
+
     override fun onStart() {
         super.onStart()
+        isCovered = false
+        askFor60Hz()
         closeButton?.show()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        val isInteractive = getSystemService<PowerManager>()?.isInteractive == true
+        isCovered = GbaScreenPlacement.isMascotCovered(isInteractive, ContextCompat.getDisplayOrDefault(this).state == Display.STATE_ON)
     }
 
     // A start that brings him to the front or to the other screen

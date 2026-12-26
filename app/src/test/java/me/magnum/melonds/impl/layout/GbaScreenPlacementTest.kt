@@ -121,20 +121,28 @@ class GbaScreenPlacementTest {
 
     @Test
     fun theMascotIsCoveredByAnotherAppAndNotBySleep() {
-        assertTrue(GbaScreenPlacement.isMascotCovered(isStopped = true, isPanelOn = true))
-        assertFalse(GbaScreenPlacement.isMascotCovered(isStopped = true, isPanelOn = false))
-        assertFalse(GbaScreenPlacement.isMascotCovered(isStopped = false, isPanelOn = true))
+        assertTrue(GbaScreenPlacement.isMascotCovered(isInteractive = true, isPanelOn = true))
+        // The device goes to sleep while its panels still read as on
+        assertFalse(GbaScreenPlacement.isMascotCovered(isInteractive = false, isPanelOn = true))
+        // His panel sleeps on its own
+        assertFalse(GbaScreenPlacement.isMascotCovered(isInteractive = true, isPanelOn = false))
     }
 
     @Test
     fun aGameIsLeftOnlyForTheLauncherOrAnotherApp() {
-        assertTrue(GbaScreenPlacement.isGameLeft(isTaskResumed = false, isPanelOn = true, isOtherAppOpened = false))
+        fun isLeft(isTaskResumed: Boolean = false, wasInteractive: Boolean = true, isPanelOn: Boolean = true, isOtherAppOpened: Boolean = false): Boolean {
+            return GbaScreenPlacement.isGameLeft(isTaskResumed, wasInteractive, isPanelOn, isOtherAppOpened)
+        }
+
+        assertTrue(isLeft())
         // Settings opened from the game, or the game is back after a display move
-        assertFalse(GbaScreenPlacement.isGameLeft(isTaskResumed = true, isPanelOn = true, isOtherAppOpened = false))
-        // The screen sleeps
-        assertFalse(GbaScreenPlacement.isGameLeft(isTaskResumed = false, isPanelOn = false, isOtherAppOpened = false))
+        assertFalse(isLeft(isTaskResumed = true))
+        // The device goes to sleep while the panel still reads as on
+        assertFalse(isLeft(wasInteractive = false))
+        // The game's panel sleeps on its own
+        assertFalse(isLeft(isPanelOn = false))
         // A file picker opened from Settings
-        assertFalse(GbaScreenPlacement.isGameLeft(isTaskResumed = false, isPanelOn = true, isOtherAppOpened = true))
+        assertFalse(isLeft(isOtherAppOpened = true))
     }
 
     @Test

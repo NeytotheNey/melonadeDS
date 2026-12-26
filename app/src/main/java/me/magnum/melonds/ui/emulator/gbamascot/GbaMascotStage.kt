@@ -33,6 +33,9 @@ class GbaMascotStage @Inject constructor() {
             return openActivities.isNotEmpty() && openActivities.none { it.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
         }
 
+    /** Whether he is open with another app or the launcher over him. */
+    internal val isCovered get() = activities.any { !it.isFinishing && it.isCovered }
+
     /** Whether what was under him may still come up and take the keys. */
     internal val hasJustClosed get() = closeTime?.let { SystemClock.uptimeMillis() - it < CLOSE_MS } == true
 

@@ -10,6 +10,7 @@ import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.view.Display
 import android.view.ViewTreeObserver
@@ -339,7 +340,9 @@ class DualScreenLayoutController @Inject constructor(
             if (activity.taskId == gbaGame.taskId) {
                 // Now, since Home can send both screens to the launcher
                 val wasMascotCovered = gbaGame.isMascotCovered()
-                handler.postDelayed({ reportGameLeft(gbaGame, wasMascotCovered) }, LEAVE_CHECK_DELAY_MS)
+                // A panel can still read as on more than 700 ms after sleep paused its activities (seen on the Duo)
+                val wasInteractive = activity.getSystemService<PowerManager>()?.isInteractive == true
+                handler.postDelayed({ reportGameLeft(gbaGame, wasInteractive, wasMascotCovered) }, LEAVE_CHECK_DELAY_MS)
             }
             return
         }
@@ -357,12 +360,13 @@ class DualScreenLayoutController @Inject constructor(
     }
 
     /** Tells [emulator] when the player left its GBA game for the launcher or another app. */
-    private fun reportGameLeft(emulator: EmulatorActivity, wasMascotCovered: Boolean) {
+    private fun reportGameLeft(emulator: EmulatorActivity, wasInteractive: Boolean, wasMascotCovered: Boolean) {
         if (emulator !in createdActivities || emulator.isFinishing) {
             return
         }
         val isLeft = GbaScreenPlacement.isGameLeft(
             isTaskResumed = isTaskResumed(emulator.taskId),
+            wasInteractive = wasInteractive,
             isPanelOn = emulator.getSystemService<DisplayManager>()?.getDisplay(emulator.currentDisplayId)?.state == Display.STATE_ON,
             isOtherAppOpened = otherAppOpened || hasOtherAppOnTop(emulator, emulator.taskId),
         )
