@@ -207,8 +207,8 @@ in_container() {
     podman run --rm --init "${tty[@]}" --volume "$PWD:$PWD" --workdir "$PWD" "$IMAGE" "$@"
 }
 
-# the submodules the desktop's CMake project uses: the core and the app's enet
-SUBMODULES=(melonDS-android-lib app/src/main/cpp/enet)
+# the submodules the desktop's CMake project uses: the core and the app's enet and mGBA
+SUBMODULES=(melonDS-android-lib app/src/main/cpp/enet app/src/main/cpp/mgba)
 init_submodules() {
     local path need=()
     for path in "${SUBMODULES[@]}"; do

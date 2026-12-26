@@ -46,8 +46,8 @@ art, an animated one's first frame), `libsystemd` (sd-bus, for the [desktop port
 headers `SDL_syswm.h` includes) and `libdrm` (the display's vblanks, see
 [The vsync source on Linux](#the-vsync-source-on-linux)). The C++ compiler must be GCC 13 or newer: the code is C++20 and parses and prints doubles with `std::from_chars` and `std::to_chars` (libstdc++ 11), and
 `app/src/main/cpp/RewindManager.h` uses `size_t` without `<cstddef>`, which only libstdc++ 13's headers bring in. The script compiles
-the same code once to check. It fetches the two submodules the build uses (`melonDS-android-lib` and
-`app/src/main/cpp/enet`) when they're missing. `--windows` needs the `x86_64-w64-mingw32-` gcc, g++ and windres, and downloads SDL2's
+the same code once to check. It fetches the three submodules the build uses (`melonDS-android-lib`,
+`app/src/main/cpp/enet` and `app/src/main/cpp/mgba`) when they're missing. `--windows` needs the `x86_64-w64-mingw32-` gcc, g++ and windres, and downloads SDL2's
 MinGW release into `~/.cache/melonadeDS-deps/`, checked by its SHA-256. It builds but doesn't run the Windows tests. On Debian and
 Ubuntu it uses the `-posix` compilers (the win32 thread model's have no `std::condition_variable`). Ubuntu 24.04's MinGW-w64 11.0.1
 has no `libonecore.a`, which the core links for the JIT's memory mapping, so there the link fails.

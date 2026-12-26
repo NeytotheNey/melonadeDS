@@ -11,7 +11,7 @@ REPO="${MELONADE_REPO:-https://github.com/NeytotheNey/melonadeDS.git}"
 BRANCH="${MELONADE_BRANCH:-main}"
 SOURCE="$HOME/.local/src/melonadeDS"
 # as in build-linux.sh, which has no source to update yet
-SUBMODULES=(melonDS-android-lib app/src/main/cpp/enet)
+SUBMODULES=(melonDS-android-lib app/src/main/cpp/enet app/src/main/cpp/mgba)
 # in the main repo and each submodule: the commit this script checked out last
 REF=refs/melonade/installed
 

@@ -554,6 +554,10 @@ if (MINGW)
             $<TARGET_FILE_DIR:melonade-desktop>)
 endif()
 
+# GBA games, after every other library, as in app/CMakeLists.txt
+include("${APP_CPP}/GbaCore.cmake")
+add_gba_core(melonade-desktop PRIVATE)
+
 # melonade-desktop-tests: the desktop's pure logic (the WideMelon camera and the layout geometry) with the app's Kotlin tests ported, built
 # from those sources alone (no SDL, GL or core); desktop/build.sh builds and runs it (README.md, Tests)
 add_executable(melonade-desktop-tests

@@ -25,7 +25,7 @@ struct mCheatDevice;
 namespace MelonDSAndroid
 {
 
-/** A Game Boy Advance game run by mGBA, one 240x160 screen; Android only. */
+/** A Game Boy Advance game run by mGBA, one 240x160 screen. */
 class GbaCore : public EmulatorCore, public LuaHost
 {
 public:
