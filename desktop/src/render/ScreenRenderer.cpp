@@ -487,22 +487,30 @@ int ScreenRenderer::PutShadow(int offset, const Rect& rect, float alpha)
     return offset;
 }
 
+ScreenColors ScreenRenderer::WantedColors() const
+{
+    if (FrameOneScreenHeight > 0)
+        return Config.GbaScreenColors ? ScreenColors::Gba : ScreenColors::None;
+    return Config.DsScreenColors ? ScreenColors::Ds : ScreenColors::None;
+}
+
 void ScreenRenderer::UpdateShader()
 {
-    // Deband smooths the DS's 6-bit 3D colors; on a GBA game's pixel art it erases close-colored tile detail. The DS's screen colors aren't its own.
+    // Deband smooths the DS's 6-bit 3D colors; on a GBA game's pixel art it erases close-colored tile detail.
     bool isOneScreen = FrameOneScreenHeight > 0;
-    bool dsScreenColors = Config.DsScreenColors && !isOneScreen, deband = Config.Deband && !isOneScreen;
+    bool deband = Config.Deband && !isOneScreen;
+    ScreenColors colors = WantedColors();
     // Building the filter compiles its shaders, so it's only done when the filter changes
-    if (!MustRebuildScreenFilter && Config.Filtering == ScreenFilterFiltering && dsScreenColors == ScreenFilterDsScreenColors
+    if (!MustRebuildScreenFilter && Config.Filtering == ScreenFilterFiltering && colors == ScreenFilterColors
         && deband == ScreenFilterDeband)
         return;
 
     ScreenFilter.reset();
     const ShaderLibrary* library = ShaderLibrary::Get();
     if (library)
-        ScreenFilter = std::make_unique<VideoFilterPipeline>(library->GetFilter(Config.Filtering, deband), dsScreenColors);
+        ScreenFilter = std::make_unique<VideoFilterPipeline>(library->GetFilter(Config.Filtering, deband), colors);
     ScreenFilterFiltering = Config.Filtering;
-    ScreenFilterDsScreenColors = dsScreenColors;
+    ScreenFilterColors = colors;
     ScreenFilterDeband = deband;
     MustRebuildScreenFilter = false;
 }
@@ -513,7 +521,7 @@ bool ScreenRenderer::CanDrawHalvesAt1x(bool isLuaEffectOn) const
         return false;
     // before the filter is built for the configuration (the first frame of a game, or a change, asks before the next draw), what it will be
     bool isFilterCurrent = ScreenFilter && Config.Filtering == ScreenFilterFiltering && Config.Deband == ScreenFilterDeband
-        && Config.DsScreenColors == ScreenFilterDsScreenColors;
+        && WantedColors() == ScreenFilterColors;
     if (!isFilterCurrent)
         return Config.Filtering == VideoFiltering::None && !Config.Deband;
     return ScreenFilter->CanDrawHalvesAt1x();

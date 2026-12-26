@@ -162,7 +162,7 @@ std::unique_ptr<SunEffect::SunPasses> SunEffect::BuildSunPasses()
 
 std::unique_ptr<PrePass> SunEffect::BuildSunLightsApplyPass()
 {
-    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("SunApplyPrePassShader"), false, {LIGHTS_DEFINE});
+    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("SunApplyPrePassShader"), ScreenColors::None, {LIGHTS_DEFINE});
     if (!shader)
     {
         // The lights are shadowed like the rest rather than the shadows being left out

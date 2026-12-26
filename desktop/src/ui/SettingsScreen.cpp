@@ -510,6 +510,7 @@ private:
         DrawFilter(app);
         Toggle(app, "video_deband", "Smooth gradients", "Smooths banding in gradients and backgrounds", false);
         Toggle(app, "video_ds_screen_colors", "DS screen colors", "The colors of the DS's own screen", false);
+        Toggle(app, "video_gba_screen_colors", "GBA screen colors", "Softer colors for GBA games, like the GBA games on Switch Online", false);
         Toggle(app, "video_screen_shadow", "Screen shadow", "Draws a soft outer shadow around the screens", false);
         // Frame pacing section as the app has it; Triple buffering needs VSync, Frame interpolation needs GPU renderers.
         SectionLabel(app, "Frame pacing");

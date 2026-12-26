@@ -13,13 +13,13 @@ const char* DEBAND_DEFINE = "DEBAND";
 
 }
 
-VideoFilterPipeline::VideoFilterPipeline(const VideoFilter& filter, bool colorCorrection)
-    : Filter(filter), ColorCorrection(colorCorrection),
+VideoFilterPipeline::VideoFilterPipeline(const VideoFilter& filter, ScreenColors screenColors)
+    : Filter(filter), Colors(screenColors),
       DebandScreenShader([this] { return BuildDebandScreenShader(); }),
-      Comp1x(colorCorrection)
+      Comp1x(screenColors)
 {
     // A pre-pass that fails to build is left out, so the screen shader gets its input instead
-    ScreenShaderProgram = CreateScreenShaderProgram(filter.ScreenShader, colorCorrection, IsScreenShaderFallback);
+    ScreenShaderProgram = CreateScreenShaderProgram(filter.ScreenShader, screenColors, IsScreenShaderFallback);
     if (filter.Deband)
     {
         if (std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("DebandPrePassShader")))
@@ -44,7 +44,7 @@ bool VideoFilterPipeline::CanFoldDeband() const
 
 std::unique_ptr<Shader> VideoFilterPipeline::BuildDebandScreenShader()
 {
-    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(Filter.ScreenShader, ColorCorrection, {DEBAND_DEFINE});
+    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(Filter.ScreenShader, Colors, {DEBAND_DEFINE});
     if (!shader)
         fprintf(stderr, "the deband screen shader failed to build, so deband stays a pre-pass\n");
     return shader;

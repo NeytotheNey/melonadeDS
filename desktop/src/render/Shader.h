@@ -98,14 +98,17 @@ private:
     bool IsBuilt = false;
 };
 
-// The fragment shader as compiled: COLOR_CORRECTION and [extraDefines] after #version.
-std::string FragmentShaderSource(const ShaderProgramSource& source, bool colorCorrection, const std::vector<std::string>& extraDefines = {});
+// ScreenColors.kt: the color profile the screen shader gives the picture
+enum class ScreenColors { None, Ds, Gba };
+
+// The fragment shader as compiled: the define of [screenColors] and [extraDefines] after #version.
+std::string FragmentShaderSource(const ShaderProgramSource& source, ScreenColors screenColors, const std::vector<std::string>& extraDefines = {});
 
 // ShaderFactory.createShaderProgramOrNull: [source] compiled and linked, null (logged, nothing left behind) if it doesn't build
-std::unique_ptr<Shader> CreateShaderProgramOrNull(const ShaderProgramSource* source, bool colorCorrection = false,
+std::unique_ptr<Shader> CreateShaderProgramOrNull(const ShaderProgramSource* source, ScreenColors screenColors = ScreenColors::None,
     const std::vector<std::string>& extraDefines = {});
 
 // The screen shader, or the no-filter one if it does not build ([fallback] set); null if neither builds.
-std::unique_ptr<Shader> CreateScreenShaderProgram(const ShaderProgramSource* source, bool colorCorrection, bool& fallback);
+std::unique_ptr<Shader> CreateScreenShaderProgram(const ShaderProgramSource* source, ScreenColors screenColors, bool& fallback);
 
 }

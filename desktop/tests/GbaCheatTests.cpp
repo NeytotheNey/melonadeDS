@@ -150,14 +150,15 @@ TEST(GbaCheats, noCheatReachesAGameOfTheOtherSystem)
     CHECK(db.Open(folder.Dir / "cheats.db"));
     CheatRom ds = GBA_ROM;
     ds.IsGba = false;
-    CHECK(db.AddFolder(GBA_ROM, ParsedFolder {"Mine", {{"Walk", "", "02000000:01"}}}));
+    CHECK(db.AddFolder(GBA_ROM, ParsedFolder {"Mine", {ParsedCheat {"Walk", "", "02000000:01"}}}));
     int64_t cheat = db.CheatsIn(db.Folders(db.FindGame(GBA_ROM))[0].Id)[0].Id;
     CHECK(db.SetEnabled(cheat, true));
     auto own = db.EnabledCodes(GBA_ROM), others = db.EnabledCodes(ds);
     CHECK(own && own->size() == 1 && others && others->empty() && db.FindGame(ds) == 0);
     // a DS game of the same code and checksum gets none, and an imported one is left out, not the whole file
     CHECK(!db.AddFolder(ds, "Theirs"));
-    CHECK(db.BeginImport() && db.ImportGame({ds, {{"Theirs", {{"Lives", "", "02000000 00000001"}}}}}) && db.CommitImport("test"));
+    ParsedGame theirs = {ds, {ParsedFolder {"Theirs", {ParsedCheat {"Lives", "", "02000000 00000001"}}}}};
+    CHECK(db.BeginImport() && db.ImportGame(theirs) && db.CommitImport("test"));
     CHECK(db.Folders(db.FindGame(GBA_ROM)).size() == 1 && db.Games().size() == 1 && db.Games()[0].IsGba);
 
     CheatRom other = {"DS game", "ASME", "1234ABCD"};

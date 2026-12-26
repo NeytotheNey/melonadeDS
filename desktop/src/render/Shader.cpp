@@ -284,21 +284,21 @@ void Shader::SetHalvesAt1x(int halvesAt1x, int scale, int halfScale) const
         glUniform3i(UniformHalvesAt1x, halvesAt1x, scale, halfScale);
 }
 
-std::string FragmentShaderSource(const ShaderProgramSource& source, bool colorCorrection, const std::vector<std::string>& extraDefines)
+std::string FragmentShaderSource(const ShaderProgramSource& source, ScreenColors screenColors, const std::vector<std::string>& extraDefines)
 {
     std::vector<std::string> names;
-    if (colorCorrection)
-        names.push_back("COLOR_CORRECTION");
+    if (screenColors != ScreenColors::None)
+        names.push_back(screenColors == ScreenColors::Ds ? "COLOR_CORRECTION" : "GBA_COLOR_CORRECTION");
     names.insert(names.end(), extraDefines.begin(), extraDefines.end());
     return AddDefines(source.FragmentShaderSource, names);
 }
 
-std::unique_ptr<Shader> CreateShaderProgramOrNull(const ShaderProgramSource* source, bool colorCorrection, const std::vector<std::string>& extraDefines)
+std::unique_ptr<Shader> CreateShaderProgramOrNull(const ShaderProgramSource* source, ScreenColors screenColors, const std::vector<std::string>& extraDefines)
 {
     if (!source)
         return nullptr;
     GLuint vertex = CompileShader(GL_VERTEX_SHADER, source->VertexShaderSource, source->Name);
-    GLuint fragment = vertex ? CompileShader(GL_FRAGMENT_SHADER, ForDesktop(FragmentShaderSource(*source, colorCorrection, extraDefines), source->Name),
+    GLuint fragment = vertex ? CompileShader(GL_FRAGMENT_SHADER, ForDesktop(FragmentShaderSource(*source, screenColors, extraDefines), source->Name),
         source->Name) : 0;
     GLuint program = vertex && fragment ? LinkProgram(vertex, fragment, source->Name) : 0;
     // deleting 0 does nothing; a linked program keeps its own
@@ -309,19 +309,19 @@ std::unique_ptr<Shader> CreateShaderProgramOrNull(const ShaderProgramSource* sou
     return std::make_unique<Shader>(program, source->Filtering == TextureFiltering::Linear ? GL_LINEAR : GL_NEAREST);
 }
 
-std::unique_ptr<Shader> CreateScreenShaderProgram(const ShaderProgramSource* source, bool colorCorrection, bool& fallback)
+std::unique_ptr<Shader> CreateScreenShaderProgram(const ShaderProgramSource* source, ScreenColors screenColors, bool& fallback)
 {
     fallback = false;
     const ShaderLibrary* library = ShaderLibrary::Get();
     const ShaderProgramSource* noFilter = library ? library->Find("NoFilterShader") : nullptr;
     if (source == noFilter)
-        return CreateShaderProgramOrNull(source, colorCorrection);
+        return CreateShaderProgramOrNull(source, screenColors);
 
-    if (std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(source, colorCorrection))
+    if (std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(source, screenColors))
         return shader;
     fprintf(stderr, "screen shader %s failed to build, falling back to no filter\n", source ? source->Name.c_str() : "(none)");
     fallback = true;
-    return CreateShaderProgramOrNull(noFilter, colorCorrection);
+    return CreateShaderProgramOrNull(noFilter, screenColors);
 }
 
 }

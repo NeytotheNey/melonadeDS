@@ -149,7 +149,7 @@ std::unique_ptr<PrePass> BloomEffect::BuildDepthBrightPass(int variant)
         defines.push_back(ONLY_3D_DEFINE);
     if (variant & BRIGHT_LIGHTS)
         defines.push_back(LIGHTS_DEFINE);
-    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("BloomBrightPrePassShader"), false, defines);
+    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("BloomBrightPrePassShader"), ScreenColors::None, defines);
     if (!shader)
     {
         fprintf(stderr, "bloom bright shader (3D only %d, lights %d) failed to build, so what it adds is left out\n",
@@ -180,7 +180,7 @@ std::unique_ptr<PrePass> BloomEffect::BuildCombinePass(int variant)
         defines.push_back(NO_GLOW_DEFINE);
     if (variant & COMBINE_HAZE)
         defines.push_back(HAZE_DEFINE);
-    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("BloomCombinePrePassShader"), false, defines);
+    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("BloomCombinePrePassShader"), ScreenColors::None, defines);
     if (!shader)
     {
         // The frame is drawn without what this variant adds rather than not at all

@@ -274,6 +274,7 @@ F10 = fit of the focused detached window.
 | `video_filtering` | `none`, `linear`, `xbr2`, `hq2x`, `hq4x`, `quilez`, `lcd`, `scanlines`, `scale2x`, `fxaa`, `sharp`, `mmpx` | the [screen filter](#screen-filters); F8 turns linear on and off |
 | `video_deband` | `true`, `false` | smooth gradients (default off, as in the app); on Compute it also turns on the color dithering, as in the app |
 | `video_ds_screen_colors` | `true`, `false` | the DS screen colors (default off; the app took its switch out and reads it as off whatever is stored) |
+| `video_gba_screen_colors` | `true`, `false` | softer colors for GBA games (default off, the app's key) |
 | `video_screen_shadow` | `true`, `false` | a soft shadow around the screens (default off, as in the app) |
 | `widescreen_default` | `off`, `16:10`, `16:9`, `20:9`, `21:9` | widescreen for games without a choice of their own, from their next start (default `off`) |
 | `video_hires_capture`, `video_filter_2d`, `video_sharper_rotated_2d`, `video_edge_marking`, `video_precise_depth`, `video_gl_seams` | `true`, `false` | the renderer settings, applied to a running game at once (desktop defaults: edge marking on, the rest off) |
@@ -629,7 +630,7 @@ A scripted check, e.g. comparing renderers on the same frame:
 - The screens are drawn with the app's filters, deband, layouts and backgrounds, but not with its on-screen controls. [more](README-details.md#drawing-layouts-and-pacing)
 - No local multiplayer or camera. The microphone is off by default.
 - GBA games (mGBA) have the in-game save, save backups and the nine savestate slots, and one picture that fills the window. They have no
-  Lua scripts, RetroAchievements, covers, GBA screen colors or layouts here yet.
+  Lua scripts, RetroAchievements, covers or layouts here yet.
 - The library reads banner titles in Windows' display language (English when the banner has none in it); the app reads English.
 - The game settings are kept by RetroAchievements hash, and a change waits for the game's next start. [more](README-details.md#game-settings-and-camera)
 - A hidden run (`--hidden`) takes no input from real controllers, only `--ui-script`'s and its `--virtual-pad`'s, and never

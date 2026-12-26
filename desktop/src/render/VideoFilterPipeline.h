@@ -37,7 +37,7 @@ struct FilterOutput
 class VideoFilterPipeline
 {
 public:
-    VideoFilterPipeline(const VideoFilter& filter, bool colorCorrection);
+    VideoFilterPipeline(const VideoFilter& filter, ScreenColors screenColors);
     ~VideoFilterPipeline();
     VideoFilterPipeline(const VideoFilterPipeline&) = delete;
     VideoFilterPipeline& operator=(const VideoFilterPipeline&) = delete;
@@ -66,7 +66,7 @@ private:
     std::unique_ptr<Shader> BuildDebandScreenShader();
 
     VideoFilter Filter;
-    bool ColorCorrection;
+    ScreenColors Colors;
 
     bool IsScreenShaderFallback = false;
     std::unique_ptr<Shader> ScreenShaderProgram;
