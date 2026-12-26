@@ -209,7 +209,8 @@ private fun SettingsBlock(size: Dp, onSettings: () -> Unit) {
 private fun SettingsRow(margin: Dp, onSettings: () -> Unit) {
     val style = TerminalTheme.typography.mono16
     Row(
-        Modifier.settingsButton(onSettings, border = Color.Transparent).fillMaxWidth().height(SETTINGS_ROW_HEIGHT).padding(horizontal = margin),
+        // Its ground hides the panel's own line
+        Modifier.settingsButton(onSettings, border = Color.Transparent).startLine(TerminalTheme.colors.line).fillMaxWidth().height(SETTINGS_ROW_HEIGHT).padding(horizontal = margin),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

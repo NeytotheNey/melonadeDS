@@ -369,7 +369,8 @@ internal fun FocusRow(upFocusRequester: FocusRequester? = null, downFocusRequest
 /** A line along the top edge, over the backgrounds before it and under the content. */
 internal fun Modifier.topLine(color: Color): Modifier = drawBehind { drawRect(color, size = Size(size.width, linePx())) }
 
-private fun Modifier.startLine(color: Color): Modifier = drawBehind {
+/** A line along the start edge, like [topLine]. */
+internal fun Modifier.startLine(color: Color): Modifier = drawBehind {
     val line = linePx()
     drawRect(color, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - line else 0f, 0f), Size(line, size.height))
 }

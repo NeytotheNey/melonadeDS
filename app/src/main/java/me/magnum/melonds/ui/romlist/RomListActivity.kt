@@ -223,6 +223,8 @@ class RomListActivity : AppCompatActivity() {
                     onRomConfigClick = { rom ->
                         val intent = Intent(this@RomListActivity, RomDetailsActivity::class.java).apply {
                             putExtra(RomDetailsActivity.KEY_ROM, RomParcelable(rom))
+                            // A quick second tap must not open them twice
+                            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
                         }
                         startActivity(intent)
                     },
