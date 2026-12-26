@@ -771,7 +771,7 @@ class EmulatorActivity : AppCompatActivity() {
             requestLimiter = coverRequestLimiter,
             gameRunning = viewModel.emulatorState.map { it.isRunning() },
             moods = rindMoodFlow(applicationContext, isPaused, viewModel.stateSavedEvent, isFastForwarding),
-            isEnabled = settingsRepository::isCoverMascotEnabled,
+            settingsRepository = settingsRepository,
             onDisplaysChanged = ::updateDisplays,
         )
     }

@@ -10,17 +10,25 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.View
 import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.core.graphics.withSave
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import me.magnum.melonds.BuildConfig
+import me.magnum.melonds.domain.model.TerminalStyle
+import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.diagnostics.DebugLog
+import me.magnum.melonds.ui.common.terminal.terminalAccentColor
 import java.util.Locale
 import kotlin.math.min
 import kotlin.math.sin
 
-/** Rind on black at 30 fps at most, or a picture that never moves when [isAnimated] is false. */
+/** Rind on black at 30 fps at most, or a picture that never moves when [isAnimated] is false; his ears follow the app's accent while he shows. */
 @SuppressLint("ViewConstructor") // Only made in code
-internal class RindView(context: Context, private val isAnimated: Boolean) : View(context) {
+internal class RindView(context: Context, private val settingsRepository: SettingsRepository, private val isAnimated: Boolean) : View(context) {
 
     /** For a host that knows its screen can't be seen; the view goes by its own window otherwise. */
     var isHostVisible = true
@@ -35,6 +43,8 @@ internal class RindView(context: Context, private val isAnimated: Boolean) : Vie
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
+    private var earColor = earColorOf(settingsRepository.getTerminalStyle())
+    private var scope: CoroutineScope? = null
     private var isShownOnWindow = false
     private var isTicking = false
     private var lastTickTime = 0L
@@ -75,8 +85,17 @@ internal class RindView(context: Context, private val isAnimated: Boolean) : Vie
         updateTicking()
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        scope = MainScope().also {
+            it.launch { settingsRepository.observeTerminalStyle().collect(::updateEarColor) }
+        }
+    }
+
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        scope?.cancel()
+        scope = null
         isShownOnWindow = false
         updateTicking()
         if (BuildConfig.DEBUG) {
@@ -88,6 +107,15 @@ internal class RindView(context: Context, private val isAnimated: Boolean) : Vie
         super.onSizeChanged(width, height, oldWidth, oldHeight)
         placement.fit(width, height, MAX_DRIFT_DP * resources.displayMetrics.density)
         animator.animations.bottomEdge = placement.bottomEdge
+    }
+
+    private fun updateEarColor(style: TerminalStyle) {
+        val newColor = earColorOf(style)
+        if (newColor != earColor) {
+            earColor = newColor
+            // The paused pose isn't redrawn by itself
+            invalidate()
+        }
     }
 
     private fun updateTicking() {
@@ -179,7 +207,7 @@ internal class RindView(context: Context, private val isAnimated: Boolean) : Vie
             translate(0f, -199f - gap.toFloat())
             rotate(turn.toFloat())
             drawBox(this, -60f, -236f, 120f, 236f, 60f, Color.BLACK)
-            drawBox(this, -42f, -218f, 84f, 200f, 42f, EAR_COLOR)
+            drawBox(this, -42f, -218f, 84f, 200f, 42f, earColor)
         }
     }
 
@@ -191,7 +219,7 @@ internal class RindView(context: Context, private val isAnimated: Boolean) : Vie
             canvas.withSave {
                 translate(70f + 130f * way + 16f * sin(6f * way), -215f - 330f * way)
                 scale(0.6f + 0.9f * way, 0.6f + 0.9f * way)
-                paint.color = EAR_COLOR
+                paint.color = earColor
                 paint.alpha = (alpha * 255).toInt()
                 drawStroke(this, SLEEP_Z, 13f, Paint.Style.STROKE)
             }
@@ -236,12 +264,14 @@ internal class RindView(context: Context, private val isAnimated: Boolean) : Vie
 
         private const val HEAD_COLOR = 0xFFF6F6F1.toInt()
         private const val PUCK_COLOR = 0xFFA9A9A2.toInt()
-        private const val EAR_COLOR = 0xFFC8FF2E.toInt()
 
         private val FAST_EYES = parsePath("M-102,-52L-16,0L-102,52ZM30,-52L116,0L30,52Z")
         private val HAPPY_EYES = parsePath("M-114,24C-106,-44 -34,-44 -26,24M26,24C34,-44 106,-44 114,24")
         private val HALF_EYES = parsePath("M-120,0L-20,0A50,50 0 0 1 -120,0ZM20,0L120,0A50,50 0 0 1 20,0Z")
         private val SLEEP_Z = parsePath("M-20,-20L20,-20L-20,20L20,20")
+
+        // The same in every theme, as his ground is always black
+        private fun earColorOf(style: TerminalStyle) = terminalAccentColor(style.accent).toArgb()
 
         private fun parsePath(data: String) = PathParser().parsePathString(data).toPath().asAndroidPath()
     }

@@ -25,6 +25,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.diagnostics.DebugSwitches
 import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
@@ -42,7 +43,7 @@ internal class CoverMascotSession(
     private val requestLimiter: CoverRequestLimiter,
     private val gameRunning: Flow<Boolean>,
     private val moods: Flow<RindMood>,
-    private val isEnabled: () -> Boolean,
+    private val settingsRepository: SettingsRepository,
     private val onDisplaysChanged: () -> Unit,
 ) : DefaultLifecycleObserver {
 
@@ -233,7 +234,7 @@ internal class CoverMascotSession(
     }
 
     // The setting alone in a release build, where the switch isn't read
-    private fun readMode() = DebugSwitches.readInt("covermascot", if (isEnabled()) MODE_ANIMATED else MODE_OFF)
+    private fun readMode() = DebugSwitches.readInt("covermascot", if (settingsRepository.isCoverMascotEnabled()) MODE_ANIMATED else MODE_OFF)
 
     private fun describeDisplays(): String {
         val displays = activity.getSystemService<DisplayManager>()?.displays.orEmpty()
@@ -283,7 +284,7 @@ internal class CoverMascotSession(
                 addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
                 attributes = attributes.apply { preferredRefreshRate = RindView.MAX_FPS }
             } ?: DebugLog.warn(COVER_MASCOT_TAG, "The session has no window, so it may take the focus")
-            val newView = RindView(session.context, isAnimated)
+            val newView = RindView(session.context, settingsRepository, isAnimated)
             view = newView
             session.setContentView(newView)
             moodJob = activity.lifecycleScope.launch { moods.collect { newView.setMood(it) } }
