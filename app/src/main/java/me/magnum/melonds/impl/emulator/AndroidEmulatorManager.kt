@@ -10,6 +10,8 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runBlocking
@@ -56,6 +58,7 @@ class AndroidEmulatorManager(
     private val settingsRepository: SettingsRepository,
     private val sramProvider: SramProvider,
     private val saveBackupManager: SaveBackupManager,
+    private val saveFileWriter: SaveFileWriter,
     private val screenshotFrameBufferProvider: ScreenshotFrameBufferProvider,
     private val romFileProcessorFactory: RomFileProcessorFactory,
     private val permissionHandler: PermissionHandler,
@@ -71,7 +74,7 @@ class AndroidEmulatorManager(
     }
 
     private val _emulatorEvents = MutableSharedFlow<EmulatorEvent>(extraBufferCapacity = Int.MAX_VALUE)
-    override val emulatorEvents: Flow<EmulatorEvent> = _emulatorEvents.asSharedFlow()
+    override val emulatorEvents: Flow<EmulatorEvent> = merge(_emulatorEvents, saveFileWriter.writeFailures.map { EmulatorEvent.SaveWriteFailed })
 
     private val achievementsSharedFlow = MutableSharedFlow<RAEvent>(replay = 0, extraBufferCapacity = Int.MAX_VALUE)
 
@@ -170,6 +173,12 @@ class AndroidEmulatorManager(
                 // Set before the game reads its .sav, so a restore from the ROM details screen waits for it or is refused
                 currentSram = SramSession(sram, saveBackupManager.markGameRunning(rom, sram))
 
+                // Before the backup, which would take a cut save for a good one
+                if (!saveBackupManager.settleSave(sram)) {
+                    endSramSession()
+                    return@withContext RomLaunchResult.LaunchFailedSramProblem(SramLoadException("The last write of ${sram.sramUri} can't be settled"))
+                }
+
                 // Before the core reads the .sav, so nothing is writing it: the last game's SaveManager already flushed.
                 backUpSram("at game start") { settingsRepository.isSaveBackupOnGameStartEnabled() }
                 LaunchStepLog.mark("save backed up")
@@ -184,12 +193,15 @@ class AndroidEmulatorManager(
                     RomGbaSlotConfig.MotionPakRetail -> MelonEmulator.GbaSlotType.MOTION_PAK_RETAIL
                 }
 
+                // Only the DS game's own save has a folder for backups. Without its save the slot stays empty, with a message.
+                val gbaSramUri = (gbaSlotRomConfig as? RomGbaSlotConfig.GbaRom)?.savePath?.takeIf { uri -> saveFileWriter.settle(uri.toString()) { false } }
+
                 val loadResult = MelonEmulator.loadRom(
                     romUri = romUri,
                     sramUri = sram.sramUri,
                     gbaSlotType = gbaSlotType,
                     gbaRomUri = (gbaSlotRomConfig as? RomGbaSlotConfig.GbaRom)?.romPath,
-                    gbaSramUri = (gbaSlotRomConfig as? RomGbaSlotConfig.GbaRom)?.savePath
+                    gbaSramUri = gbaSramUri,
                 )
                 LaunchStepLog.mark("ROM loaded")
                 DebugLog.event { "ROM load result: ${loadResult.name}" }
@@ -246,6 +258,11 @@ class AndroidEmulatorManager(
             }
             LaunchStepLog.mark("save file found")
             currentSram = SramSession(sram, saveBackupManager.markGameRunning(rom, sram))
+            // As in loadRom
+            if (!saveBackupManager.settleSave(sram)) {
+                endSramSession()
+                return RomLaunchResult.LaunchFailedSramProblem(SramLoadException("The last write of ${sram.sramUri} can't be settled"))
+            }
             backUpSram("at game start") { settingsRepository.isSaveBackupOnGameStartEnabled() }
             LaunchStepLog.mark("save backed up")
 
@@ -509,6 +526,9 @@ class AndroidEmulatorManager(
     }
 
     private fun setupEmulator(emulatorConfiguration: EmulatorConfiguration) {
+        val firmwareUri = if (emulatorConfiguration.consoleType == ConsoleType.DSi) emulatorConfiguration.dsiFirmwareUri else emulatorConfiguration.dsFirmwareUri
+        // A firmware that can't be settled is used as it is: the core checks it, and it holds no game's save
+        firmwareUri?.let { uri -> saveFileWriter.settle(uri.toString()) { false } }
         MelonEmulator.setupEmulator(
             emulatorConfiguration = emulatorConfiguration,
             dsiCameraSource = cameraManager,

@@ -26,7 +26,8 @@ namespace EmulatorThread
     bool isFastForwarding();
     float getFps();
 
-    void pause();
+    /** With [finishSave] the thread first runs on until a save the game is in the middle of is whole; the saves then go to their files at once. */
+    void pause(bool finishSave);
     /** Also syncs the DS clock to the device when the thread is parked. */
     void resume();
     /** Pauses and waits for the emulator thread to park between frames; false if not running, stopping, or resumed by another thread meanwhile. */

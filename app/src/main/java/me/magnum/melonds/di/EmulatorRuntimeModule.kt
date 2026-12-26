@@ -27,6 +27,7 @@ import me.magnum.melonds.impl.emulator.AndroidEmulatorManager
 import me.magnum.melonds.impl.emulator.EmulatorSession
 import me.magnum.melonds.impl.emulator.LifecycleOwnerProvider
 import me.magnum.melonds.impl.emulator.SaveBackupManager
+import me.magnum.melonds.impl.emulator.SaveFileWriter
 import me.magnum.melonds.impl.emulator.SramProvider
 import me.magnum.melonds.impl.image.BitmapLoader
 import me.magnum.melonds.impl.image.ImageDecoderBitmapLoader
@@ -105,6 +106,7 @@ object EmulatorRuntimeModule {
         settingsRepository: SettingsRepository,
         sramProvider: SramProvider,
         saveBackupManager: SaveBackupManager,
+        saveFileWriter: SaveFileWriter,
         screenshotFrameBufferProvider: ScreenshotFrameBufferProvider,
         romFileProcessorFactory: RomFileProcessorFactory,
         permissionHandler: PermissionHandler,
@@ -118,6 +120,7 @@ object EmulatorRuntimeModule {
             settingsRepository,
             sramProvider,
             saveBackupManager,
+            saveFileWriter,
             screenshotFrameBufferProvider,
             romFileProcessorFactory,
             permissionHandler,

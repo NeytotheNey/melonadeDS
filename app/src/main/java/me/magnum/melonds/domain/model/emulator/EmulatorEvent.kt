@@ -13,6 +13,8 @@ sealed class EmulatorEvent {
     data object RumbleStop : EmulatorEvent()
     // Vulkan didn't start, or failed after it drew (wasRunning); fallback draws the game now, software only if OpenGL failed too
     data class VulkanFailed(val wasRunning: Boolean, val fallback: VideoRenderer) : EmulatorEvent()
+    // A save's file can't be written, and the save writer tries again
+    data object SaveWriteFailed : EmulatorEvent()
     // scriptId is the script's position in the list sent at launch
     data class LuaScriptStopped(val scriptId: Int, val scriptName: String, val error: String) : EmulatorEvent()
     data class LuaSwapScreens(val scriptId: Int, val swapped: Boolean) : EmulatorEvent()

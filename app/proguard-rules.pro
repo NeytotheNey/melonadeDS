@@ -47,6 +47,7 @@
 -keep class me.magnum.melonds.ui.settings.fragments.**
 -keep class me.magnum.melonds.impl.uridelegates.UriFileHandler {
     public int open(java.lang.String, java.lang.String);
+    public boolean writeSave(java.lang.String, byte[]);
 }
 -keep interface me.magnum.melonds.common.camera.DSiCameraSource { *; }
 

@@ -116,6 +116,27 @@ void MelonInstance::hurrySaves()
     }
 }
 
+bool MelonInstance::isSaving()
+{
+    for (SaveManager* save : {ndsSave.get(), gbaSave.get(), firmwareSave.get()})
+    {
+        if (save && save->IsChanging())
+            return true;
+    }
+    return false;
+}
+
+void MelonInstance::setSavesHurriedByPause(bool hurried)
+{
+    for (SaveManager* save : {ndsSave.get(), gbaSave.get(), firmwareSave.get()})
+    {
+        if (save && hurried)
+            save->SetHurriedByPause();
+        else if (save)
+            save->SetHeld(false);
+    }
+}
+
 bool MelonInstance::saveState(Savestate* state)
 {
     if (!retroAchievementsManager->DoSavestate(state))
