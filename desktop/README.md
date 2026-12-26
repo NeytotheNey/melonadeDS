@@ -27,6 +27,20 @@ The exe is a GUI program (no console window). The fonts, the icon, the version i
 `gl/pc_gl_loader.h/.cpp` are generated from `gl/khronos/GLES3/gl32.h` by `gl/gen_gl_loader.py`;
 run it again only if that header changes.
 
+### Install on Windows
+
+One command in PowerShell gets the tools and the source, builds the app and installs it:
+
+    irm https://raw.githubusercontent.com/NeytotheNey/melonadeDS/main/desktop/install.ps1 | iex
+
+It says what it downloads and asks before it does. It needs no administrator rights and 2 GB of free disk. The tools (its own MSYS2; one you already have isn't used) and the source go into `%LOCALAPPDATA%\melonadeDS-build`, the app into `%LOCALAPPDATA%\Programs\melonadeDS`, with a Start menu shortcut. Run the command again to update; it stops if you changed the source there. The app is portable, so its [settings and library](#settings) are in its folder; an update keeps them.
+
+If your user name has letters like é, set another folder for the tools and the source first: `$env:MELONADE_DIR = 'C:\melonadeDS-build'`.
+
+To remove it all, with the app's settings and any games or saves you put in its folder:
+
+    Remove-Item -Recurse -Force "$env:LOCALAPPDATA\melonadeDS-build", "$env:LOCALAPPDATA\Programs\melonadeDS", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\melonadeDS.lnk"
+
 ### Install on Linux
 
 One command gets the source, builds it and installs the app:
