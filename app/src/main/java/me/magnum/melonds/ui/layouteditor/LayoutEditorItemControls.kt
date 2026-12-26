@@ -43,7 +43,7 @@ private const val REPEAT_INTERVAL_MS = 50L
 // Menu id of the Wide chip's Off item, since the ratios use their ordinal
 private const val WIDE_ASPECT_MENU_OFF = -1
 
-/** Controls for the selected item: a pill beside it or an expandable panel, remembering the last mode. */
+/** Controls for the selected item: a pill beside it or an expandable panel, remembering the last mode; a group only has the pill. */
 class LayoutEditorItemControls(
     private val binding: ViewLayoutEditorManagerBinding,
     // A GBA layout's screen offers 3:2 and Free only, with GBA scale steps
@@ -69,7 +69,11 @@ class LayoutEditorItemControls(
     private var fillingControls = false
     private val scaleButtons = mapOf(1 to binding.buttonScale1x, 2 to binding.buttonScale2x, 3 to binding.buttonScale3x)
 
-    val isShown get() = selectedView != null
+    // The pill's buttons for one item, which a group doesn't have
+    private val singleItemPillButtons = listOf(binding.buttonPillCenterHorizontal, binding.buttonPillDelete, binding.buttonPillExpand)
+    private var isGroupShown = false
+
+    val isShown get() = selectedView != null || isGroupShown
     val selectedComponent get() = selectedView?.component
 
     init {
@@ -94,8 +98,19 @@ class LayoutEditorItemControls(
         selectedView?.let { show(it) }
     }
 
+    /** Shows the pill for a group of [size] controls. */
+    fun showGroup(size: Int) {
+        isGroupShown = true
+        singleItemPillButtons.forEach { it.isVisible = false }
+        binding.textPillSelectedCount.isVisible = true
+        binding.textPillSelectedCount.text = context.resources.getQuantityString(R.plurals.layout_editor_selected_count, size, size)
+        binding.layoutItemPanel.isVisible = false
+        binding.layoutItemPill.isVisible = true
+    }
+
     fun hide() {
         selectedView = null
+        isGroupShown = false
         binding.layoutItemPill.isVisible = false
         binding.layoutItemPanel.isVisible = false
     }
@@ -108,6 +123,7 @@ class LayoutEditorItemControls(
 
     /** Repositions and refills the controls after a layout pass. */
     fun onLayout() {
+        repositionForGroup()
         val view = selectedView ?: return
         reposition(view)
 
@@ -122,14 +138,21 @@ class LayoutEditorItemControls(
 
     /** Moving the floating menu button causes no layout pass, so it must tell the controls to move aside. */
     fun onMenuButtonMoved() {
+        repositionForGroup()
         selectedView?.let { reposition(it) }
+    }
+
+    private fun repositionForGroup() {
+        if (isGroupShown) {
+            editor.getGroupBounds()?.let { positionPill(it) }
+        }
     }
 
     private fun reposition(view: LayoutComponentView) {
         if (isExpanded) {
             keepPanelClearOfMenuButton()
         } else {
-            positionPill(view)
+            positionPill(view.getRect())
         }
     }
 
@@ -180,6 +203,8 @@ class LayoutEditorItemControls(
 
     private fun updateMode() {
         val view = selectedView ?: return
+        singleItemPillButtons.forEach { it.isVisible = true }
+        binding.textPillSelectedCount.isVisible = false
         binding.layoutItemPill.isVisible = !isExpanded
         binding.layoutItemPanel.isVisible = isExpanded
         if (isExpanded) {
@@ -465,8 +490,8 @@ class LayoutEditorItemControls(
         }?.first ?: ScreenAspectRatio.UNRESTRICTED
     }
 
-    /** Places the pill above, below or inside the item, moved aside to avoid the floating menu button. */
-    private fun positionPill(view: LayoutComponentView) {
+    /** Places the pill above, below or inside [item], the item's or the group's area, moved aside to avoid the floating menu button. */
+    private fun positionPill(item: Rect) {
         val pill = binding.layoutItemPill
         val root = binding.root
         if (pill.width == 0 || root.width == 0) return
@@ -475,10 +500,10 @@ class LayoutEditorItemControls(
         val maxX = max(minX, (root.width - controlInsets.right - pill.width).toFloat())
         val minY = controlInsets.top.toFloat()
         val maxY = max(minY, (root.height - controlInsets.bottom - pill.height).toFloat())
-        val itemLeft = editor.left + view.view.x
-        val itemTop = editor.top + view.view.y
-        val itemRight = itemLeft + view.view.width
-        val itemBottom = itemTop + view.view.height
+        val itemLeft = (editor.left + item.x).toFloat()
+        val itemTop = (editor.top + item.y).toFloat()
+        val itemRight = itemLeft + item.width
+        val itemBottom = itemTop + item.height
 
         val above = itemTop - marginPx - pill.height
         val below = itemBottom + marginPx
@@ -499,17 +524,14 @@ class LayoutEditorItemControls(
             it < itemRight && it + pill.width > itemLeft
         }
 
-        for (x in candidateXs) {
-            for (y in candidateYs) {
-                if (!menuButton.overlaps(x, y, x + pill.width, y + pill.height)) {
-                    pill.x = x
-                    pill.y = y
-                    return
-                }
-            }
-        }
-        pill.x = centeredX
-        pill.y = candidateYs.first()
+        // Last, for a group as big as a narrow editor: under or over the menu button
+        val menuButtonYs = listOf(menuButton.y + menuButton.height + marginPx, menuButton.y - marginPx - pill.height).filter { it in minY..maxY }
+        val candidates = candidateXs.flatMap { x -> candidateYs.map { y -> x to y } } + menuButtonYs.map { centeredX to it }
+        val (pillX, pillY) = candidates.firstOrNull { (x, y) ->
+            !menuButton.overlaps(x, y, x + pill.width, y + pill.height)
+        } ?: (centeredX to candidateYs.first())
+        pill.x = pillX
+        pill.y = pillY
     }
 
     /** Docks the panel on the half of the editor away from the selected item. */

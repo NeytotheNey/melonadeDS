@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.util.AttributeSet
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -77,8 +78,22 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
     /** Baseline rect and spacing the slider works from, retaken if the view moved or resized since [lastRect]. */
     private class SpacingBaseline(val view: LayoutComponentView, val rect: Rect, val spacing: Float, var lastRect: Rect)
 
+    /** A touch on an item while a group is selected; [isTap] while lifting it would add or remove [view]. */
+    private class GroupTouch(val view: LayoutComponentView, val downX: Float, val downY: Float, var isTap: Boolean) {
+        /** Where the group's controls were when the drag started */
+        var startRects = emptyMap<LayoutComponentView, Rect>()
+        var modifiedBeforeDrag = false
+    }
+
+    /** The rects the group's scale works from, so rounding doesn't add up; retaken if a control changed since [lastRects]. */
+    private class GroupScaleBaseline(val rects: Map<LayoutComponentView, Rect>) {
+        var scale = 1f
+        var lastRects = rects
+    }
+
     private var onViewSelectedListener: ((LayoutComponentView) -> Unit)? = null
     private var onViewDeselectedListener: ((LayoutComponentView) -> Unit)? = null
+    private var onGroupChangedListener: ((Int) -> Unit)? = null
     private var otherClickListener: OnClickListener? = null
     private val defaultComponentWidth = context.dpToPixels(100f).toInt()
     private val minComponentSize = context.dpToPixels(30f).toInt()
@@ -87,6 +102,11 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
     private var componentToReselect: LayoutComponent? = null
     // The item deselected by the last reshow, until anything is selected or deselected
     private var componentDeselectedByLayout: LayoutComponent? = null
+    // The controls selected together after a hold; never while there is a selectedView
+    private val group = linkedSetOf<LayoutComponentView>()
+    // The touch dragging the group; until it ends, nothing else can change the group
+    private var groupDragTouch: GroupTouch? = null
+    private var groupScaleBaseline: GroupScaleBaseline? = null
     private var selectedViewAnchor = Anchor.TOP_LEFT
     private var modifiedByUser = false
     private var resizeGesture: ResizeGesture? = null
@@ -113,7 +133,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
 
     init {
         super.setOnClickListener {
-            if (selectedView != null) {
+            if (selectedView != null || group.isNotEmpty()) {
                 deselectSelectedView()
             } else {
                 otherClickListener?.onClick(it)
@@ -188,6 +208,16 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         onViewDeselectedListener = listener
     }
 
+    /** Sets what is told the number of controls in the group when it changes, 0 once there is no group. */
+    fun setOnGroupChangedListener(listener: (Int) -> Unit) {
+        onGroupChangedListener = listener
+    }
+
+    /** Returns the area the group covers, or null without a group. */
+    fun getGroupBounds(): Rect? {
+        return if (group.isEmpty()) null else LayoutEditorGroupMath.boundsOf(group.map { it.getRect() })
+    }
+
     fun addLayoutComponent(component: LayoutComponent) {
         val componentBuilder = viewBuilderFactory.getLayoutComponentViewBuilder(component)
         val componentHeight = defaultComponentWidth / componentBuilder.getAspectRatio()
@@ -208,7 +238,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
     }
 
     fun handleKeyDown(event: KeyEvent): Boolean {
-        if (selectedView == null) return false
+        if (selectedView == null && group.isEmpty()) return false
 
         // moveSelectedView also updates the anchor once the view has moved
         when (event.keyCode) {
@@ -472,9 +502,35 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
             private var startRect: Rect? = null
             private var modifiedBeforeDown = false
 
+            // Set while the touch is for the group: from the start if there is one, or from the hold that adds this control
+            private var groupTouch: GroupTouch? = null
+            private val holdRunnable = Runnable {
+                groupTouch = GroupTouch(layoutComponentView, downX, downY, isTap = false)
+                addToGroup(layoutComponentView)
+                layoutComponentView.view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            }
+
             override fun onTouch(view: View?, motionEvent: MotionEvent?): Boolean {
                 if (view == null || motionEvent == null)
                     return false
+
+                val touchX = view.x + motionEvent.x
+                val touchY = view.y + motionEvent.y
+                if (motionEvent.actionMasked == MotionEvent.ACTION_DOWN) {
+                    groupTouch = if (group.isEmpty()) null else GroupTouch(layoutComponentView, touchX, touchY, isTap = true)
+                }
+                groupTouch?.let {
+                    onGroupTouch(it, motionEvent.actionMasked, touchX, touchY)
+                    return true
+                }
+                if (group.isNotEmpty()) {
+                    // This finger was down before another one's hold started the group, so it does nothing more until it is lifted
+                    groupTouch = GroupTouch(layoutComponentView, touchX, touchY, isTap = false)
+                    view.removeCallbacks(holdRunnable)
+                    view.alpha = UNSELECTED_ALPHA
+                    layoutComponentView.setHighlighted(false)
+                    return true
+                }
 
                 if (motionEvent.actionMasked == MotionEvent.ACTION_DOWN && isLeftToSystemGesture(layoutComponentView, view, motionEvent)) {
                     return false
@@ -487,22 +543,26 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
                 return when (motionEvent.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         dragging = false
-                        downX = view.x + motionEvent.x
-                        downY = view.y + motionEvent.y
+                        downX = touchX
+                        downY = touchY
                         startRect = layoutComponentView.getRect()
                         modifiedBeforeDown = modifiedByUser
                         view.alpha = 1f
                         layoutComponentView.setHighlighted(true)
+                        if (!layoutComponentView.component.isScreen()) {
+                            view.postDelayed(holdRunnable, ViewConfiguration.getLongPressTimeout().toLong())
+                        }
                         true
                     }
                     MotionEvent.ACTION_MOVE -> {
                         // The event is relative to the view, which moves during the drag, so work in editor coordinates instead
-                        val offsetX = view.x + motionEvent.x - downX
-                        val offsetY = view.y + motionEvent.y - downY
+                        val offsetX = touchX - downX
+                        val offsetY = touchY - downY
                         val start = startRect
                         if (!dragging) {
                             if (isPastTouchSlop(offsetX, offsetY)) {
                                 dragging = true
+                                view.removeCallbacks(holdRunnable)
                             }
                         } else if (start != null) {
                             dragView(layoutComponentView, start, offsetX, offsetY)
@@ -510,6 +570,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
                         true
                     }
                     MotionEvent.ACTION_UP -> {
+                        view.removeCallbacks(holdRunnable)
                         if (!dragging) {
                             selectView(layoutComponentView)
                         } else {
@@ -520,6 +581,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
                         true
                     }
                     MotionEvent.ACTION_CANCEL -> {
+                        view.removeCallbacks(holdRunnable)
                         // The gesture was taken away (usually by the system back gesture), so undo the drag and don't select the view
                         if (dragging) {
                             startRect?.let { applyRect(layoutComponentView, it) }
@@ -534,6 +596,118 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
                 }
             }
         })
+    }
+
+    /** Handles a touch while there is a group: a tap adds or removes a control, a drag on one of the group moves them all. */
+    private fun onGroupTouch(touch: GroupTouch, action: Int, x: Float, y: Float) {
+        val isDragging = groupDragTouch === touch
+        when (action) {
+            MotionEvent.ACTION_MOVE -> {
+                val offsetX = x - touch.downX
+                val offsetY = y - touch.downY
+                if (isDragging) {
+                    dragGroup(touch, offsetX, offsetY)
+                } else if (isPastTouchSlop(offsetX, offsetY)) {
+                    touch.isTap = false
+                    if (touch.view in group && groupDragTouch == null) {
+                        touch.startRects = getGroupRects()
+                        touch.modifiedBeforeDrag = modifiedByUser
+                        groupDragTouch = touch
+                    }
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                if (isDragging) {
+                    groupDragTouch = null
+                } else if (touch.isTap && group.isNotEmpty() && groupDragTouch == null && !touch.view.component.isScreen()) {
+                    if (touch.view in group) removeFromGroup(touch.view) else addToGroup(touch.view)
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                if (isDragging) {
+                    touch.startRects.forEach { (view, rect) -> applyRect(view, rect) }
+                    modifiedByUser = touch.modifiedBeforeDrag
+                    groupDragTouch = null
+                }
+            }
+        }
+    }
+
+    /** Adds a control to the group, or starts one with it. */
+    private fun addToGroup(view: LayoutComponentView) {
+        if (selectedView != null) {
+            deselectSelectedView()
+        }
+        group.add(view)
+        view.view.alpha = 1f
+        view.setHighlighted(true)
+        onGroupChangedListener?.invoke(group.size)
+    }
+
+    private fun removeFromGroup(view: LayoutComponentView) {
+        group.remove(view)
+        groupScaleBaseline = null
+        view.view.alpha = UNSELECTED_ALPHA
+        view.setHighlighted(false)
+        onGroupChangedListener?.invoke(group.size)
+    }
+
+    private fun endGroup() {
+        if (group.isEmpty()) return
+
+        group.forEach {
+            it.view.alpha = UNSELECTED_ALPHA
+            it.setHighlighted(false)
+        }
+        group.clear()
+        groupDragTouch = null
+        groupScaleBaseline = null
+        onGroupChangedListener?.invoke(0)
+    }
+
+    private fun getGroupRects(): Map<LayoutComponentView, Rect> {
+        return group.associateWith { getParamsRect(it) }
+    }
+
+    /** Moves the group by the finger's total offset; with the grid on, the control under the finger snaps and the others follow it. */
+    private fun dragGroup(touch: GroupTouch, offsetX: Float, offsetY: Float) {
+        if (!snapGrid.isEnabled) {
+            moveGroup(touch.startRects, offsetX.toInt(), offsetY.toInt())
+            return
+        }
+        val start = touch.startRects.getValue(touch.view)
+        val snapped = snapPosition(touch.view, clampInside(start.copy(x = (start.x + offsetX).toInt(), y = (start.y + offsetY).toInt())))
+        moveGroup(touch.startRects, snapped.x - start.x, snapped.y - start.y, snapGrid.cellSize)
+    }
+
+    /** Moves the controls of [startRects] by one offset, limited so that all of them stay inside the editor. */
+    private fun moveGroup(startRects: Map<LayoutComponentView, Rect>, offsetX: Int, offsetY: Int, step: Int = 1) {
+        val bounds = LayoutEditorGroupMath.boundsOf(startRects.values)
+        val x = LayoutEditorGroupMath.clampOffset(offsetX, bounds.x, bounds.width, width, step)
+        val y = LayoutEditorGroupMath.clampOffset(offsetY, bounds.y, bounds.height, height, step)
+        startRects.forEach { (view, rect) -> applyRect(view, rect.copy(x = rect.x + x, y = rect.y + y)) }
+    }
+
+    /** Scales the group's controls by the same percentage, the widest one by [widthOffset], each keeping its nearest editor corner. */
+    private fun resizeGroupBy(widthOffset: Int) {
+        val currentRects = getGroupRects()
+        val baseline = groupScaleBaseline?.takeIf { it.lastRects == currentRects } ?: GroupScaleBaseline(currentRects)
+        val controls = baseline.rects.map { (view, rect) ->
+            ScalableWidth(max(rect.width, 1), getMinWidth(view.aspectRatio), min(width.toFloat(), height * view.aspectRatio))
+        }
+        val scale = LayoutEditorGroupMath.stepScale(baseline.scale, widthOffset / controls.maxOf { it.width }.toFloat(), controls)
+        if (scale == baseline.scale) return
+
+        baseline.rects.forEach { (view, rect) ->
+            val (newWidth, newHeight) = constrainSize(view.aspectRatio, rect.width * scale, 0f, width, height)
+            val anchor = getNearestAnchor(rect, width, height)
+            val newRect = clampInside(anchor.place(anchor.xOf(rect), anchor.yOf(rect), newWidth, newHeight))
+            // Snapped one by one like a single control, which moves them but keeps their sizes
+            applyRect(view, if (snapGrid.isEnabled) snapPosition(view, newRect) else newRect)
+        }
+        baseline.scale = scale
+        baseline.lastRects = getGroupRects()
+        groupScaleBaseline = baseline
     }
 
     /** Whether a touch on [component] is for the system's back gesture; controls, often at an edge, keep all of theirs. */
@@ -555,6 +729,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
     }
 
     private fun selectView(view: LayoutComponentView) {
+        endGroup()
         selectedView = view
         componentDeselectedByLayout = null
         spacingBaseline = null
@@ -591,7 +766,9 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         post(updateAnchorRunnable)
     }
 
+    /** Deselects the selected item, or the whole group. */
     fun deselectSelectedView() {
+        endGroup()
         selectedView?.let {
             it.view.alpha = UNSELECTED_ALPHA
             it.setHighlighted(false)
@@ -625,6 +802,12 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
     }
 
     fun moveSelectedView(offsetX: Int, offsetY: Int) {
+        if (group.isNotEmpty()) {
+            if (groupDragTouch == null) {
+                moveGroup(getGroupRects(), offsetX, offsetY)
+            }
+            return
+        }
         val view = selectedView ?: return
         moveView(view, offsetX, offsetY)
         updateSelectedViewAnchorAfterLayout()
@@ -735,8 +918,14 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         applyRect(view, if (snapGrid.isEnabled) snapPosition(view, newRect, editorWidth, editorHeight) else newRect)
     }
 
-    /** Grows or shrinks the selected view by width, scaling height along until a side hits the minimum or the editor bounds. */
+    /** Grows or shrinks the selected view or group by width, scaling height along until a side hits the minimum or the editor bounds. */
     fun resizeSelectedViewBy(widthOffset: Int) {
+        if (group.isNotEmpty()) {
+            if (groupDragTouch == null) {
+                resizeGroupBy(widthOffset)
+            }
+            return
+        }
         val view = selectedView ?: return
         val currentWidth = view.getWidth()
         val currentHeight = view.getHeight()
