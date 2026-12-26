@@ -149,8 +149,9 @@ the folder or its file system refuses the new file or the rename.
 
 An app that is killed during a write leaves that new file behind. The game's next start on this computer settles it, once the file is ten
 minutes old and no process has its id: it's deleted when it's empty, cut or the same as the save, and becomes a [save backup](#save-backups)
-of its time when it's whole and different, as it may be newer. The save itself stays as it is. A leftover on a network drive, one that
-can't be judged, or one of the GBA slot's save stays too.
+of its time when it's whole and different, as it may be newer. The save itself stays as it is. A leftover on a network drive or one that
+can't be judged stays too. The same goes for the GBA slot's save, and for the new file of a backup's write (`<backup>.tmp` in
+`save-backups`, judged by its age alone), which becomes the backup it was to be.
 
 A save that is there but can't be read stops the start with a message, or leaves the GBA slot empty with one: the game would take it for an
 empty save and write over it.

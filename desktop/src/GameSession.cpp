@@ -885,6 +885,7 @@ void GameSession::LoadGbaSlot(MelonDSAndroid::MelonInstance& instance, const Rom
     {
         // its save next to it, as --gba has always done
         std::string gbaSave = Frontend::PathToUtf8(Frontend::PathFromUtf8(gbaRom).replace_extension(".sav"));
+        Backups.SettleLeftovers(PathFromUtf8(gbaSave));
         if (!EnsureFile(PathFromUtf8(gbaSave)))
             fprintf(stderr, "GBA slot: empty, as the save %s can't be made or is a link that leads to no file\n", gbaSave.c_str());
         else if (!instance.loadGbaRom(gbaRom, gbaSave))
