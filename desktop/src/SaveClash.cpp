@@ -74,11 +74,20 @@ const SaveFileUser* FindSaveClash(const SaveFileUser& game, const std::vector<Sa
 void MarkSaveClashes(std::vector<LibraryEntry>& games)
 {
     // a save's folder and its name, compared as HasSameSaveName does
-    using Save = std::pair<std::string, std::u16string>;
-    auto saveOf = [](const LibraryEntry& e) { return Save(e.Path.substr(0, e.Path.size() - e.FileName.size()), LuaText::ToUtf16(SaveBaseName(e.FileName))); };
+    using Save = std::pair<std::u16string, std::u16string>;
+    auto saveOf = [](const LibraryEntry& e)
+    {
+        return Save(LuaText::ToUtf16(e.Path.substr(0, e.Path.size() - e.FileName.size())), LuaText::ToUtf16(SaveBaseName(e.FileName)));
+    };
     auto isBefore = [](const Save& a, const Save& b)
     {
-        return a.first != b.first ? a.first < b.first : LuaText::CompareIgnoringCase(a.second, b.second) < 0;
+#ifdef _WIN32
+        // a row keeps the folder as it was written when the file was read
+        int folders = LuaText::CompareIgnoringCase(a.first, b.first);
+#else
+        int folders = a.first.compare(b.first);
+#endif
+        return folders != 0 ? folders < 0 : LuaText::CompareIgnoringCase(a.second, b.second) < 0;
     };
     // (an archive's system is known once it was read, a plain file's by its ending)
     auto isKnown = [](const LibraryEntry& e) { return e.State == LibraryEntry::kRead || !e.IsArchive(); };

@@ -237,6 +237,16 @@ TEST(SaveClash, aFileNotReadYetIsMarkedByItsEnding)
     const char* const clashes[] = {"A.gba", "A.nds", "B.gba", "B.nds", "", ""};
     for (size_t i = 0; i < games.size(); i++)
         CHECK(games[i].SaveClash == clashes[i]);
+    // a folder in other letters is the same one on Windows only
+    games = {entry("d/A.nds", LibraryEntry::kRead, RomSystem::Ds), entry("D/A.gba", LibraryEntry::kRead, RomSystem::Gba)};
+    for (LibraryEntry& e : games)
+        e.FileName = e.FileName.substr(2);
+    MarkSaveClashes(games);
+#ifdef _WIN32
+    CHECK(games[0].SaveClash == "A.gba" && games[1].SaveClash == "A.nds");
+#else
+    CHECK(games[0].SaveClash.empty() && games[1].SaveClash.empty());
+#endif
 }
 
 }

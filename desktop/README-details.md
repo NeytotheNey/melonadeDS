@@ -716,7 +716,7 @@ column.
 Schema version 5 adds `play_history.play_time`, in milliseconds.
 
 Schema version 6 adds `roms.system` and removes no row. An archive that an older build stored as "not a DS ROM" is read once more, as it may
-hold a GBA game. An older build uses a version 6 file as it is: it doesn't list the GBA games, forgets the rows of `.gba` files at its next
+hold a GBA game. An older build uses a version 6 file as it is: it doesn't list the GBA games it could read, forgets the rows of all `.gba` files at its next
 scan, and keeps the play times and the games' settings. The next scan of this build lists the GBA games again.
 
 ### Playing
