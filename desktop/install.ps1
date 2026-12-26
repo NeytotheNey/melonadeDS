@@ -1,5 +1,5 @@
-# Installs melonadeDS on Windows from nothing: gets the source from GitHub, asks before it downloads the tools the build needs (its own copy
-# of MSYS2), then builds with build.sh and installs the portable app and a Start menu shortcut. Run it again to update. It works alone and piped:
+# Installs melonadeDS on Windows from nothing: asks before it downloads the tools the build needs (its own copy of MSYS2), gets the source
+# from GitHub, then builds with build.sh and installs the portable app and a Start menu shortcut. Run it again to update. It works alone and piped:
 #
 #   irm https://raw.githubusercontent.com/NeytotheNey/melonadeDS/main/desktop/install.ps1 | iex
 #
@@ -12,7 +12,7 @@ function Invoke-Msys([string]$script, [string[]]$values) {
     $info.EnvironmentVariables['MSYSTEM'] = 'MINGW64'
     $info.EnvironmentVariables['CHERE_INVOKING'] = '1'
     # settings of the person's own MSYS2 or Git Bash, and build.sh's
-    foreach ($name in 'HOME', 'MSYS2_PATH_TYPE', 'BUILD_DIR', 'BUILD_TYPE') { $info.EnvironmentVariables.Remove($name) }
+    foreach ($name in 'HOME', 'MSYS2_PATH_TYPE', 'MSYS2_ARG_CONV_EXCL', 'BUILD_DIR', 'BUILD_TYPE') { $info.EnvironmentVariables.Remove($name) }
     $quoted = @($script.Replace("`r", ''), 'bash') + $values |
         ForEach-Object { '"' + ($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"' }
     $info.Arguments = "-l -c $quoted"
@@ -69,8 +69,8 @@ The app goes into $App.
         $process = Start-Process $setup -ArgumentList "-y -o`"$unpack`"" -NoNewWindow -PassThru -Wait
         if ($process.ExitCode -ne 0) { throw "MSYS2 couldn't be unpacked into $unpack." }
         [IO.File]::WriteAllText("$unpack\msys64\melonade-installer", '')
-        Move-Item -LiteralPath "$unpack\msys64" $Msys
         [IO.File]::Delete($setup)
+        Move-Item -LiteralPath "$unpack\msys64" $Msys
         [IO.Directory]::Delete($unpack)
     }
 
@@ -83,20 +83,24 @@ The app goes into $App.
 }
 
 function Install-MelonadeApp {
-    $isUpdate = Test-Path -LiteralPath $App
+    $release = "$Source\build-desktop\release\melonadeDS"
     [void](New-Item -ItemType Directory -Force $App)
     [IO.File]::WriteAllText("$App\$AppMarker", "desktop/install.ps1 made this folder and updates the program in it.`r`n")
-    # an update doesn't bring a removed portable.txt back: without it the settings are in %APPDATA%
-    Get-ChildItem -LiteralPath "$Source\build-desktop\release\melonadeDS" |
-        Where-Object { -not ($isUpdate -and $_.Name -eq 'portable.txt') } |
+    # before the exe, and not in an update: once the person removes portable.txt, the settings are in %APPDATA%
+    if (-not (Test-Path -LiteralPath "$App\melonade-desktop.exe")) { Copy-Item -LiteralPath "$release\portable.txt" $App }
+    Get-ChildItem -LiteralPath $release | Where-Object { $_.Name -ne 'portable.txt' } |
         ForEach-Object { Copy-Item -LiteralPath $_.FullName $App -Recurse -Force }
 
     $shortcut = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\melonadeDS.lnk"
-    if (-not (Test-Path -LiteralPath $shortcut)) {
+    if (Test-Path -LiteralPath $shortcut) { return }
+    try {
         $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
         $link.TargetPath = "$App\melonade-desktop.exe"
         $link.WorkingDirectory = $App
         $link.Save()
+    } catch {
+        # it can't take letters outside Windows' ANSI code page
+        Write-Host "The Start menu shortcut couldn't be made. Start the app with $App\melonade-desktop.exe"
     }
 }
 
@@ -120,14 +124,17 @@ function Install-Melonade {
     $UpdateScript = @'
 set -euo pipefail
 exec </dev/null
+# the key agent would keep the folder in use
+trap 'gpgconf --homedir /etc/pacman.d/gnupg --kill all' EXIT
+# MSYS2's first start does this too, but not again after an interruption
+pacman-key --init
+pacman-key --populate msys2
 rm -f /var/lib/pacman/db.lck
 pacman -Syuu --noconfirm --overwrite '*' --ignore mingw-w64-x86_64-SDL2
 '@
     $PackagesScript = @'
 pacman -S --needed --noconfirm --overwrite '*' $2
 pacman -U --needed --noconfirm --overwrite '*' "$1"
-# the key agent would keep the folder in use
-gpgconf --homedir /etc/pacman.d/gnupg --kill all
 '@
     # the same rules as in install.sh
     $SourceScript = @'
@@ -165,6 +172,8 @@ if [ -e "$SOURCE" ]; then
 else
     git init -q "$SOURCE"
     git -C "$SOURCE" config melonade.installer true
+    # over the person's own setting: git's recursion would move the submodules before their commits are there
+    git -C "$SOURCE" config submodule.recurse false
 fi
 echo "getting the source ($BRANCH of $REPO) into $3"
 # a repo that isn't there is an error, not a question for a login
@@ -206,7 +215,7 @@ MINGW=/mingw64 sh desktop/build.sh 2>&1 </dev/null | tee build-desktop/install.l
         if ((Invoke-Msys $SourceScript @($Repo, $Branch, $Source)) -ne 0) { throw "melonadeDS wasn't installed." }
         if ((Invoke-Msys $BuildScript @($Source)) -ne 0) { throw "The build failed. Its log is $Source\build-desktop\install.log" }
         Install-MelonadeApp
-        Write-Host "installed melonadeDS into $App and the Start menu. Its settings are in that folder too; updates keep them."
+        Write-Host "installed melonadeDS into $App. Run this script again to update it; that keeps its settings."
     } catch {
         Write-Host $_ -ForegroundColor Red
         # typed as the one-liner, "exit" would close the person's window
