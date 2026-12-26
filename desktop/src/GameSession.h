@@ -144,6 +144,8 @@ public:
     bool AreSavesPending();
     // UI thread: the file of a save whose last write failed (UTF-8), empty when there is none
     std::string FailedSavePath() const;
+    // Any thread: whether what the game saved in the firmware reached its file
+    FirmwareStore::Result FirmwareResult() { return FirmwareChanges.LastResult(); }
     // UI thread: calls [then] there once the game has finished a save it's in the middle of; a later call takes the place of one that waits, and the game's stop drops it.
     void AfterSave(std::function<void()> then);
     // UI thread, before the game ends: pauses it at once and writes what it saved; false when that failed, and the game goes on

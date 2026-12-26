@@ -182,6 +182,7 @@ TEST(FirmwareStore, aFileThatCannotBeReadIsNotReplaced)
     SetNickname(running, u'X');
     store.OnWrite(running);
     CHECK(!store.IsPending());
+    CHECK(store.LastResult() == FirmwareStore::Result::Failed);
     store.Close();
     fs::permissions(file, fs::perms::owner_read | fs::perms::owner_write);
     CHECK(ReadAll(file) == settings);
@@ -216,9 +217,35 @@ TEST(FirmwareStore, aFileThatCannotBeWrittenHoldsUpNothing)
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     // under the 1.9 s a sleep waits at most
     CHECK(Clock::now() - start < std::chrono::milliseconds(1900));
+    CHECK(store.LastResult() == FirmwareStore::Result::Failed);
     start = Clock::now();
     store.Close();
     CHECK(Clock::now() - start < std::chrono::milliseconds(500));
+    CHECK(store.LastResult() == FirmwareStore::Result::Failed);
+}
+
+TEST(FirmwareStore, aWriteThatWorksAfterAFailedOneIsTold)
+{
+    Folder folder("melonade-tests-firmware-recovered");
+    WriteAll(folder.Path / "profile", {1});
+    Firmware dump = MakeDump(), running = dump;
+    fs::path file = DumpFirmwareFile(folder.Path / "profile", dump);
+    FirmwareStore store;
+    store.Open(file, running);
+    CHECK(store.LastResult() == FirmwareStore::Result::Fine);
+    SetNickname(running, u'X');
+    store.OnWrite(running);
+    while (store.IsPending())
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    CHECK(store.LastResult() == FirmwareStore::Result::Failed);
+    fs::remove(folder.Path / "profile");
+    fs::create_directory(folder.Path / "profile");
+    // the game's end tries again
+    store.Close();
+    CHECK(store.LastResult() == FirmwareStore::Result::Recovered);
+    CHECK(fs::exists(file));
+    store.Open(file, running);
+    CHECK(store.LastResult() == FirmwareStore::Result::Fine);
 }
 
 TEST(FirmwareStore, theGeneratedFirmwareKeepsItsWifiSettingsOnly)

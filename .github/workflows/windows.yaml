@@ -1,0 +1,55 @@
+# Builds the portable Windows zip with desktop/build.sh, its unit tests included, and keeps it as the run's artifact. No release, no tag.
+name: melonadeDS Windows Build
+
+on:
+  # By hand only, on the branch or tag picked for the run. There is no input for another ref, so the run's commit is always the one built
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      # as in MSYS2's own git: the files as they are in the repo
+      - name: Keep line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      # an MSYS2 of its own, not the runner's, and nothing from an earlier run
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: MINGW64
+          update: true
+          cache: false
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
+
+      # SDL2 itself, not sdl2-compat (desktop/README.md, Building), the same package as in desktop/install.ps1. After the packages above:
+      # an upgrade would replace it
+      - name: Install SDL2
+        run: pacman -U --needed --noconfirm https://mirror.msys2.org/mingw/mingw64/mingw-w64-x86_64-SDL2-2.32.10-1-any.pkg.tar.zst
+
+      - name: Build and test
+        run: MINGW=/mingw64 sh desktop/build.sh
+
+      # what the build used
+      - name: List the packages
+        run: pacman -Q
+
+      # the zip as it is, not in another zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: build-desktop/release/melonadeDS-*-windows-x64.zip
+          archive: false
+          if-no-files-found: error

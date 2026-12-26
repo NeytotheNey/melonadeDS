@@ -42,7 +42,7 @@ built-in backgrounds ([Layouts and backgrounds](README.md#layouts-and-background
 `desktop/build-linux.sh` reads the distro from `/etc/os-release` and checks cmake, ninja, pkg-config, the C and C++ compilers and,
 through `pkg-config`, `sdl2` (on new distros from sdl2-compat), `libcrypto`, `egl`, `glesv2`, and the libraries for what Windows has
 built in: `libcurl` (HTTP), `libsecret-1` (the saved login and key), `fontconfig` (the CJK fonts), `libwebp` with `libwebpdemux` (WebP
-art, an animated one's first frame), `libsystemd` (sd-bus, for the [desktop portal](#the-desktop-portal-on-linux) and [the computer's sleep](#going-to-sleep-on-linux)), `x11` (the
+art, an animated one's first frame), `libsystemd` (sd-bus, for the [desktop portal](#the-desktop-portal-on-linux) and [the computer's sleep](#going-to-sleep)), `x11` (the
 headers `SDL_syswm.h` includes) and `libdrm` (the display's vblanks, see
 [The vsync source on Linux](#the-vsync-source-on-linux)). The C++ compiler must be GCC 13 or newer: the code is C++20 and parses and prints doubles with `std::from_chars` and `std::to_chars` (libstdc++ 11), and
 `app/src/main/cpp/RewindManager.h` uses `size_t` without `<cstddef>`, which only libstdc++ 13's headers bring in. The script compiles
@@ -176,7 +176,7 @@ What a game writes into the firmware is kept in the profile folder (`src/Firmwar
 game's end: the generated firmware's Wi-Fi settings in `wfcsettings.bin`, the app's file, and for a dump its Wi-Fi settings and user data
 in `firmware-ds-XXXXXXXX.bin` or `firmware-dsi-XXXXXXXX.bin`, named by the dump's CRC-32. They're laid over the dump at each start, and
 `firmware.bin` itself is only read. A damaged file is left out (`wfcsettings.bin` keeps its intact access points, and the damaged one stays as `.bad`), and one that can't be written is
-given up on, so neither holds up a start or the computer's sleep. The DSi's `nand.bin` is the console's storage, which a DSi game writes to.
+given up on until the next change or the game's end, with a toast, so neither holds up a start or the computer's sleep. The DSi's `nand.bin` is the console's storage, which a DSi game writes to.
 
 **Boot DS firmware** and **Boot DSi firmware** in the library's More menu start your own firmware without a game. They need the BIOS folders
 of the settings, whether Use custom BIOS and firmware is on or not. No save, backup, state, rewind, cheat, script or play time goes with it.
@@ -1129,9 +1129,9 @@ on the timer, see [Frame pacing](README.md#frame-pacing)), so the ratio's base i
 the speed for fast forward, and the drift control takes up the rest, such as a 59.94 Hz monitor's. `--audio-log` prints the fill, the
 filtered fill, the ratio, underruns and overflows once a second.
 
-### Going to sleep on Linux
+### Going to sleep
 
-systemd freezes the user's processes some seconds before the machine is really off, and the sound card meanwhile plays its ring buffer
+On Linux systemd freezes the user's processes some seconds before the machine is really off, and the sound card meanwhile plays its ring buffer
 (0.7 s with PipeWire's defaults) over and over. So the app (`src/SleepWatch.cpp`) holds a `delay` inhibitor lock from logind on the
 system bus and listens for its `PrepareForSleep`. When a sleep is announced it silences the game, pauses it, and lets go of the lock once
 it has played silence for the longest buffer of the cards that are open (`/proc/asound/card*/pcm*p/sub*/hw_params`) plus 0.1 s for the
@@ -1146,6 +1146,12 @@ computer never wakes. The hold itself doesn't wait for the end of a save, as a p
 On wake the game goes on, unless it was paused or has a menu over it, once the window shows pictures without a wait again, or after 5 s:
 the desktop can take a few seconds until it shows anything. logind or the bus going away during the sleep counts as the wake. Without a
 system bus or logind nothing changes, and when logind refuses the lock the game still pauses, but the sleep doesn't wait for it.
+
+On Windows the same happens at `WM_POWERBROADCAST` with `PBT_APMSUSPEND`, which comes before sleep and hibernation. A hidden window on a
+thread of its own gets it, and doesn't answer until the game is held and its save is in the file, 1.95 s at most, as Windows waits about
+2 s. That window is also registered with `RegisterSuspendResumeNotification`, as modern standby only tells programs that ask. The game goes
+on at `PBT_APMRESUMEAUTOMATIC` or `PBT_APMRESUMESUSPEND`, or 30 s after the hold when neither came, since a timer that runs means that the
+computer is awake. Windows' shutdown and sign-out send other messages, which the watch doesn't handle.
 
 ### Microphone
 

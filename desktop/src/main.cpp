@@ -2032,6 +2032,18 @@ int main(int argc, char** argv)
             ui.Toast(hasFailed ? "The game's save can't be written, trying again" : "The game's save is written now");
         isSaveFailureShown = hasFailed;
     };
+    // the same for what a game changes in the firmware, also when its end writes it
+    auto shownFirmwareResult = Frontend::FirmwareStore::Result::Fine;
+    auto showFirmwareFailure = [&]
+    {
+        using Result = Frontend::FirmwareStore::Result;
+        Result result = session.FirmwareResult();
+        if (result == Result::Failed && shownFirmwareResult != Result::Failed)
+            ui.Toast("The firmware's settings can't be written, the changes hold for this game only");
+        else if (result == Result::Recovered && shownFirmwareResult == Result::Failed)
+            ui.Toast("The firmware's settings are written now");
+        shownFirmwareResult = result;
+    };
     // UI thread, after the core stopped the game: back to the library, with the app's toast for the reason; the command line's game ends the app
     auto endStoppedGame = [&]
     {
@@ -2234,6 +2246,7 @@ int main(int argc, char** argv)
 
         showShaderBuild();
         showSaveFailure();
+        showFirmwareFailure();
         updateTitle();
         steps.End("the rest of the pass");
     }
