@@ -35,10 +35,12 @@ import me.magnum.melonds.domain.model.TerminalStyle
 import me.magnum.melonds.domain.model.layout.LayoutConfiguration
 import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import me.magnum.melonds.domain.model.rom.RomSystem
+import me.magnum.melonds.impl.backup.SettingsBackupFormat
 import me.magnum.melonds.impl.input.ControllerConfigurationFactory
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -103,6 +105,51 @@ class SharedPreferencesSettingsRepositoryTest {
         assertEquals(AppIcon.MELON, repository(FakeSharedPreferences(emptyMap())).getAppIcon())
         assertEquals(AppIcon.BLACK, repository(FakeSharedPreferences(mapOf(PreferenceKeys.APP_ICON to "black"))).getAppIcon())
         assertEquals(AppIcon.MELON, repository(FakeSharedPreferences(mapOf(PreferenceKeys.APP_ICON to "green"))).getAppIcon())
+    }
+
+    private fun coverDownloadAnswer(vararg stored: Pair<String, Any>) = repository(FakeSharedPreferences(mapOf(*stored))).getCoverDownloadAnswer()
+
+    @Test
+    fun onlyAStoredAnswerAllowsCoverDownloads() {
+        assertNull(coverDownloadAnswer())
+        assertEquals(true, coverDownloadAnswer(PreferenceKeys.DOWNLOAD_COVERS to true))
+        assertEquals(false, coverDownloadAnswer(PreferenceKeys.DOWNLOAD_COVERS to false))
+    }
+
+    // Opening the old settings screen stored its "on" by itself, so only an "off" was the player's choice
+    @Test
+    fun theOldLibretroSettingCountsOnlyWhenItIsOff() {
+        assertNull(coverDownloadAnswer(PreferenceKeys.LIBRETRO_METADATA_ENABLED to true))
+        assertEquals(false, coverDownloadAnswer(PreferenceKeys.LIBRETRO_METADATA_ENABLED to false))
+    }
+
+    @Test
+    fun theNewCoverDownloadAnswerWinsOverTheOldSetting() {
+        assertEquals(true, coverDownloadAnswer(PreferenceKeys.LIBRETRO_METADATA_ENABLED to false, PreferenceKeys.DOWNLOAD_COVERS to true))
+        assertEquals(false, coverDownloadAnswer(PreferenceKeys.LIBRETRO_METADATA_ENABLED to true, PreferenceKeys.DOWNLOAD_COVERS to false))
+    }
+
+    @Test
+    fun theCoverDownloadAnswerIsObservedFromTheStart() {
+        val preferences = FakeSharedPreferences(mapOf(PreferenceKeys.LIBRETRO_METADATA_ENABLED to false))
+        val repository = repository(preferences)
+        val seen = mutableListOf<Boolean?>()
+        val collection = scope.launch { repository.observeCoverDownloadAnswer().collect(seen::add) }
+
+        repository.setCoverDownloadAnswer(true)
+        repository.onSharedPreferenceChanged(preferences, PreferenceKeys.DOWNLOAD_COVERS)
+        collection.cancel()
+
+        assertEquals(listOf(false, true), seen)
+        // Only read, so an older version of the app still finds it
+        assertEquals(false, preferences.all[PreferenceKeys.LIBRETRO_METADATA_ENABLED])
+    }
+
+    // PendingSettingsRestoreTest checks that a restore puts back what is not in this list
+    @Test
+    fun aBackupCarriesTheCoverDownloadAnswer() {
+        assertFalse(PreferenceKeys.DOWNLOAD_COVERS in SettingsBackupFormat.KEPT_PREF_KEYS)
+        assertFalse(PreferenceKeys.LIBRETRO_METADATA_ENABLED in SettingsBackupFormat.KEPT_PREF_KEYS)
     }
 
     @Test

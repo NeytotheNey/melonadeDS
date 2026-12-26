@@ -224,6 +224,8 @@ void Usage()
         "                              (the art already downloaded still shows, and ROM hashes are still computed)\n"
         "  --sync-now                  scan the library and sync its metadata at the start, without opening the\n"
         "                              library, with RetroAchievements' hash library fetched whatever its age\n"
+        "                              (it asks for nothing unless Download game covers is on:\n"
+        "                              --setting download_covers=true)\n"
         "  --ra-web-api-key KEY        a RetroAchievements Web API key for this run only, never stored\n"
         "  --no-ra                     no RetroAchievements this run: no login, no requests, no achievements\n"
         "  --ra-hardcore on|off        RetroAchievements hardcore for this run's games, over ra_hardcore_enabled\n"

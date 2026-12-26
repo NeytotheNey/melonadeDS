@@ -49,6 +49,7 @@ enum class RomSheetNote {
     NOT_FOUND_SHOWING_FILE_NAME,
     NOT_FOUND_SHOWING_BANNER,
     HASH_MISSING,
+    DOWNLOADS_OFF,
     NO_WEB_API_KEY,
     NOT_DOWNLOADED_YET,
     FETCH_PENDING,
@@ -89,6 +90,7 @@ fun buildRomSheetContent(
     metadata: RomLibraryMetadata,
     isHashUnmatched: Boolean,
     isHashMissing: Boolean,
+    downloadsCovers: Boolean,
     hasWebApiKey: Boolean,
     now: Long,
     locale: Locale = Locale.getDefault(),
@@ -115,7 +117,7 @@ fun buildRomSheetContent(
         title = if (style == RomTileStyle.NO_METADATA) romFileStem(fileName) else metadata.displayTitle(customName, name, fileName),
         subtitle = metadata.caption() ?: fileName,
         facts = facts,
-        note = if (metadata.hasRetroAchievementsData || metadata.hasLibretroData) null else sheetNote(metadata, style, isNotFound, isHashMissing, hasWebApiKey),
+        note = if (metadata.hasRetroAchievementsData || metadata.hasLibretroData) null else sheetNote(metadata, style, isNotFound, isHashMissing, downloadsCovers, hasWebApiKey),
         credit = sheetCredit(metadata, isNotFound, isHashMissing, hasWebApiKey, now),
         description = metadata.description,
         creditsLibretro = metadata.hasLibretroData,
@@ -139,12 +141,13 @@ fun achievementsValue(metadata: RomLibraryMetadata, isHashUnmatched: Boolean): R
     }
 }
 
-private fun sheetNote(metadata: RomLibraryMetadata, style: RomTileStyle, isHashUnmatched: Boolean, isHashMissing: Boolean, hasWebApiKey: Boolean): RomSheetNote {
+private fun sheetNote(metadata: RomLibraryMetadata, style: RomTileStyle, isHashUnmatched: Boolean, isHashMissing: Boolean, downloadsCovers: Boolean, hasWebApiKey: Boolean): RomSheetNote {
     return when {
         isHashMissing -> RomSheetNote.HASH_MISSING
         metadata.fetchStatus == RomMetadataFetchStatus.NOT_FOUND || isHashUnmatched -> {
             if (style == RomTileStyle.NO_METADATA) RomSheetNote.NOT_FOUND_SHOWING_FILE_NAME else RomSheetNote.NOT_FOUND_SHOWING_BANNER
         }
+        !downloadsCovers -> RomSheetNote.DOWNLOADS_OFF
         // With no key there's no next sync to try again
         !hasWebApiKey -> RomSheetNote.NO_WEB_API_KEY
         metadata.fetchStatus == RomMetadataFetchStatus.FAILED -> RomSheetNote.FETCH_PENDING

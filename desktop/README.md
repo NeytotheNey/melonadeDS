@@ -203,8 +203,8 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | Flag | What it does |
 |---|---|
 | `--rom-folder DIR` | a folder for the game library, repeated for more; for the run only, in place of the saved `rom_search_dirs`, never written |
-| `--no-sync` | no network at all for the run, the DS's [Wi-Fi](README-details.md#wi-fi) included: the [metadata sync](#metadata-and-art) makes no requests (the art on disk still shows, and the ROMs' hashes are still computed) |
-| `--sync-now` | scan the library and sync at the start, without the library screen (with `--open settings/achievements`, say), with RetroAchievements' hash library fetched whatever its age |
+| `--no-sync` | no network at all for the run, the DS's [Wi-Fi](README-details.md#wi-fi) included: the [metadata sync](#metadata-and-art) makes no requests and the library doesn't ask about covers (the art on disk still shows, and the ROMs' hashes are still computed) |
+| `--sync-now` | scan the library and sync at the start, without the library screen (with `--open settings/achievements`, say), with RetroAchievements' hash library fetched whatever its age. It makes no requests while Download game covers is off (`--setting download_covers=true` turns it on for the run) |
 | `--ra-web-api-key KEY` | a RetroAchievements Web API key for this run only, never stored |
 | `--metadata-base-url URL`, `--thumbnails-base-url URL`, `--dat-url URL` | the sync's hosts for this run (a local test server), in place of retroachievements.org, the DS games' libretro thumbnails and their DAT's address. [more](README-details.md#--metadata-base-url---thumbnails-base-url-and---dat-url) |
 | `--gba-thumbnails-base-url URL`, `--gba-dat-url URL` | the same two for GBA games |
@@ -418,7 +418,7 @@ The home screen (`src/ui/LibraryScreen.cpp`, with its parts in the other `Librar
 
 ### Metadata and art
 
-The library's details and art (`src/MetadataSync.cpp`) come from RetroAchievements as the app gets them, with the libretro thumbnails as the fallback that needs no account. A sync runs on a worker thread, never while a game runs. [more](README-details.md#when-a-sync-runs)
+The library's details and art (`src/MetadataSync.cpp`) come from RetroAchievements as the app gets them, with the libretro thumbnails as the fallback that needs no account. A sync runs on a worker thread, never while a game runs, and makes no requests before the player said yes to "Download game covers?". [more](README-details.md#when-a-sync-runs)
 
 | Step | What it does |
 |---|---|
@@ -429,7 +429,7 @@ The library's details and art (`src/MetadataSync.cpp`) come from RetroAchievemen
 
 - Art goes in the profile's `media` folder and stays until Clear downloaded art. [more](README-details.md#art-files)
 - The details screen lists RetroAchievements' publisher, developer, genre and release date, and where the details and art came from. [more](README-details.md#details-screen)
-- Settings > RetroAchievements has the Web API key (stored encrypted with Windows' DPAPI, on Linux in the desktop's keyring), Test the key, Refresh metadata and Clear downloaded art. [more](README-details.md#game-library-settings)
+- Settings > RetroAchievements has the Web API key (stored encrypted with Windows' DPAPI, on Linux in the desktop's keyring), Test the key, Download game covers, Refresh metadata and Clear downloaded art. [more](README-details.md#game-library-settings)
 
 ### RetroAchievements
 

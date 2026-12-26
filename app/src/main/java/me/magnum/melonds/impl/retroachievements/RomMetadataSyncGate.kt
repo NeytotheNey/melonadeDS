@@ -1,6 +1,6 @@
 package me.magnum.melonds.impl.retroachievements
 
-/** Decides when the metadata sync may run: only with a source, a RetroAchievements key or libretro, and never during a game; games are counted, not flagged. */
+/** Decides when the metadata sync may run: only with a source, which takes the player's Yes to downloading covers, and never during a game; games are counted, not flagged. */
 class RomMetadataSyncGate {
 
     private var runningGames = 0

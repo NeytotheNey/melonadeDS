@@ -1,6 +1,7 @@
 package me.magnum.melonds.common
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
@@ -24,6 +25,7 @@ class PreferenceKeysTest {
         PreferenceKeys.LAYOUT_EDITOR_MENU_BUTTON_PREFIX,
         PreferenceKeys.VIDEO_COLOR_DITHERING,
         PreferenceKeys.FPS_COUNTER_POSITION,
+        PreferenceKeys.LIBRETRO_METADATA_ENABLED,
     )
 
     // Constant name to key
@@ -52,6 +54,13 @@ class PreferenceKeysTest {
         assertEquals(emptyMap<String, String>(), missing)
     }
 
+    // Opening the settings stores a default, which would count as the player's answer
+    @Test
+    fun theCoverDownloadSwitchHasNoDefault() {
+        assertTrue(PreferenceKeys.DOWNLOAD_COVERS in xmlPreferences)
+        assertNull(xmlPreferences[PreferenceKeys.DOWNLOAD_COVERS])
+    }
+
     @Test
     fun xmlDefaultsMatchTheRepositoryDefaults() {
         val repositorySource = File(moduleDir, "src/main/java/me/magnum/melonds/impl/SharedPreferencesSettingsRepository.kt").readText()
@@ -65,8 +74,8 @@ class PreferenceKeysTest {
         repositoryDefaults.forEach { (constant, defaults) ->
             val key = preferenceKeys.getValue(constant)
             assertEquals("Defaults of $key in the repository", 1, defaults.size)
-            // A key with no screen has no XML default to disagree with
-            if (key !in keysWithoutAScreen) {
+            // A key with no screen has no XML default to disagree with, and the covers' switch must have none
+            if (key !in keysWithoutAScreen && key != PreferenceKeys.DOWNLOAD_COVERS) {
                 assertEquals("Default of $key", defaults.single(), xmlPreferences[key])
             }
         }

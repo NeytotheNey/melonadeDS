@@ -51,11 +51,11 @@
 
     <PreferenceCategory android:title="@string/settings_section_game_library">
 
+        <!-- No defaultValue: opening this screen would store it, and the player would never be asked -->
         <SwitchPreference
-            android:key="libretro_metadata_enabled"
-            android:title="@string/libretro_metadata"
-            android:summary="@string/libretro_metadata_summary"
-            android:defaultValue="true" />
+            android:key="download_covers"
+            android:title="@string/download_covers"
+            android:summary="@string/download_covers_summary" />
 
         <Preference
             android:key="ra_web_api_key"

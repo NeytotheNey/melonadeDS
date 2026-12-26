@@ -500,12 +500,11 @@ bool Library::MoveConfig(const std::string& from, const std::string& to)
     return true;
 }
 
-void Library::SetMetadata(std::shared_ptr<const MetadataIndex> index, bool libretro)
+void Library::SetMetadata(std::shared_ptr<const MetadataIndex> index)
 {
     {
         std::lock_guard guard(Lock);
         Meta = std::move(index);
-        MetaLibretro = libretro;
     }
     Publish();
 }
@@ -567,7 +566,7 @@ void Library::Publish()
         auto config = Configs.find(CurrentKey(ConfigKey(row)));
         list->back().Config = config != Configs.end() ? config->second : RomConfig();
         if (Meta)
-            ApplyMetadata(*Meta, MetaLibretro, list->back());
+            ApplyMetadata(*Meta, list->back());
     }
     MarkSaveClashes(*list);
     Snapshot = list;

@@ -79,6 +79,7 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     host.Settings = &settings;
     host.Library = &library;
     host.Metadata = &metadata;
+    host.MayAskForCovers = !opts.Hidden && !opts.NoSync;
     host.Lua = &luaSession;
     host.Achievements = &achievements;
     host.Badges = achievements.IsEnabled() ? &badges : nullptr;
@@ -545,9 +546,9 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             library.Rescan();
             return true;
         }
-        if (key == "desktop_libretro_thumbnails")
+        if (key == "download_covers")
         {
-            metadata.SetLibretro(settings.GetBool(key, true));
+            metadata.SetCovers(settings.GetBool(key, false));
             return true;
         }
         if (key == "video_renderer")

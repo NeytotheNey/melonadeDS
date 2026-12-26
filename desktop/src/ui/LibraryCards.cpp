@@ -198,7 +198,7 @@ std::string MetadataCredit(const Frontend::LibraryEntry& e, bool hasKey)
     return hasKey ? "RetroAchievements metadata not downloaded yet" : "No RetroAchievements Web API key set";
 }
 
-std::string ArtCredit(const Frontend::LibraryEntry& e, bool libretro)
+std::string ArtCredit(const Frontend::LibraryEntry& e, bool covers)
 {
     if (e.State != Frontend::LibraryEntry::kRead)
         return "";
@@ -206,8 +206,8 @@ std::string ArtCredit(const Frontend::LibraryEntry& e, bool libretro)
         return "Art from RetroAchievements (retroachievements.org)";
     if (e.ArtSource == Frontend::kArtLibretro)
         return "Art from the libretro thumbnails (No-Intro: " + e.LibretroName + ")";
-    if (!libretro)
-        return "No art downloaded (libretro thumbnails are off)";
+    if (!covers)
+        return "No art: \"Download game covers\" is off in the settings";
     if (!e.LibretroName.empty())
         return "No art downloaded yet (No-Intro: " + e.LibretroName + ")";
     return "No art downloaded";

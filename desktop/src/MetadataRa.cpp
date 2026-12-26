@@ -85,11 +85,6 @@ bool MetadataSync::UpdateHashLibrary(bool force)
     std::array<bool, 2> hasGames {};
     for (const LibraryEntry& e : *entries)
         hasGames[(size_t)e.System] |= e.State == LibraryEntry::kRead && !e.RaHash.empty();
-    {
-        // (the DS lists are fetched with both sources of covers off too)
-        std::lock_guard guard(Lock);
-        hasGames[(size_t)RomSystem::Gba] &= !Key.empty() || LibretroOn;
-    }
     if (!hasGames[0] && !hasGames[1])
         return false;
     int64_t now = NowMs();

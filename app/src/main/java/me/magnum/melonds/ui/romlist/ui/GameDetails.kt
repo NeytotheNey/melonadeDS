@@ -73,8 +73,8 @@ private val SectionGap = 16.dp
 private val PlayHeight = 84.dp
 private val TwoPanesMinWidth = 560.dp
 
-/** The match actions of the details; [onRemove] is null unless the user picked the game. */
-class RomMatchActions(val isChange: Boolean, val onFixOrChange: () -> Unit, val onRemove: (() -> Unit)?)
+/** The match actions of the details; [onFixOrChange] is null unless covers may be downloaded, and [onRemove] unless the user picked the game. */
+class RomMatchActions(val isChange: Boolean, val onFixOrChange: (() -> Unit)?, val onRemove: (() -> Unit)?)
 
 /** What the library knows about a ROM, with buttons to play it or change settings; nothing reaches past [metadata]. */
 @Composable
@@ -82,6 +82,7 @@ fun GameDetails(
     rom: Rom,
     metadata: RomLibraryMetadata,
     isHashUnmatched: Boolean,
+    downloadsCovers: Boolean,
     hasWebApiKey: Boolean,
     onClose: () -> Unit,
     onPlay: () -> Unit,
@@ -89,7 +90,7 @@ fun GameDetails(
     matchActions: RomMatchActions?,
     art: GameArtSource,
 ) {
-    val content = rememberSheetContent(rom, metadata, isHashUnmatched, hasWebApiKey)
+    val content = rememberSheetContent(rom, metadata, isHashUnmatched, downloadsCovers, hasWebApiKey)
     // Play first, then settings, the match and its removal
     val playFocusRequester = rememberKeyFocusRequester()
     val rowFocusRequesters = remember { List(3) { FocusRequester() } }
@@ -108,7 +109,7 @@ fun GameDetails(
         tag = "library_details",
         onClose = onClose,
         modifier = Modifier.onPreviewKeyEvent(keys::onPreviewKey),
-        header = { DetailsHeader(it, rom, content, metadata, art) },
+        header = { DetailsHeader(it, rom, content, metadata, downloadsCovers, art) },
     ) { modifier ->
         val actionList = @Composable { listModifier: Modifier ->
             Column(listModifier, verticalArrangement = Arrangement.spacedBy(SectionGap)) {
@@ -136,7 +137,7 @@ fun GameDetails(
     }
 }
 
-private fun RomMatchActions?.count() = if (this == null) 0 else if (onRemove == null) 1 else 2
+private fun RomMatchActions?.count() = if (this == null) 0 else listOfNotNull(onFixOrChange, onRemove).size
 
 /** Up and down go through the actions, then scroll the text below them, which has nothing to focus. */
 private class DetailsKeys(private val scrollState: ScrollState, private val scrollStep: Float, private val coroutineScope: CoroutineScope) {
@@ -195,12 +196,12 @@ private fun rememberDetailsKeys(scrollState: ScrollState, actions: List<FocusReq
 }
 
 @Composable
-private fun DetailsHeader(modifier: Modifier, rom: Rom, content: RomSheetContent, metadata: RomLibraryMetadata, art: GameArtSource) {
+private fun DetailsHeader(modifier: Modifier, rom: Rom, content: RomSheetContent, metadata: RomLibraryMetadata, downloadsCovers: Boolean, art: GameArtSource) {
     val colors = TerminalTheme.colors
     val tint = rememberTint(rom, art, if (colors.dark) colors.dim else colors.ground)
     val ink = if (colors.dark) tint.value else colors.ink
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SectionGap)) {
-        RomArtThumbnail(metadata, ink, Modifier.size(ArtWidth, ArtHeight)) { artModifier ->
+        RomArtThumbnail(metadata, downloadsCovers, ink, Modifier.size(ArtWidth, ArtHeight)) { artModifier ->
             Box(artModifier.drawBehind { if (!colors.dark) drawRect(tint.value) }.padding(6.dp)) {
                 GameEmblem(rom, content.title, art, ink, Modifier.fillMaxSize())
             }
@@ -232,18 +233,20 @@ private fun DetailsRows(onSettings: () -> Unit, matchActions: RomMatchActions?, 
         onClick = onSettings,
         modifier = rowModifier(0),
         summary = stringResource(R.string.pause_menu_game_settings_summary),
-        divider = matchActions != null,
+        divider = matchActions.count() > 0,
     )
     if (matchActions == null) return
-    PanelRow(
-        tag = "library_match_change",
-        title = stringResource(if (matchActions.isChange) R.string.rom_match_change else R.string.rom_match_fix),
-        onClick = matchActions.onFixOrChange,
-        modifier = rowModifier(1),
-        divider = matchActions.onRemove != null,
-    )
+    matchActions.onFixOrChange?.let {
+        PanelRow(
+            tag = "library_match_change",
+            title = stringResource(if (matchActions.isChange) R.string.rom_match_change else R.string.rom_match_fix),
+            onClick = it,
+            modifier = rowModifier(1),
+            divider = matchActions.onRemove != null,
+        )
+    }
     matchActions.onRemove?.let {
-        PanelRow("library_match_remove", stringResource(R.string.rom_match_remove), onClick = it, modifier = rowModifier(2), divider = false)
+        PanelRow("library_match_remove", stringResource(R.string.rom_match_remove), onClick = it, modifier = rowModifier(matchActions.count()), divider = false)
     }
 }
 
@@ -286,8 +289,8 @@ private fun DetailsFact(label: String, value: String, modifier: Modifier, maxLin
 }
 
 @Composable
-private fun rememberSheetContent(rom: Rom, metadata: RomLibraryMetadata, isHashUnmatched: Boolean, hasWebApiKey: Boolean): RomSheetContent {
-    return remember(rom, metadata, isHashUnmatched, hasWebApiKey) {
+private fun rememberSheetContent(rom: Rom, metadata: RomLibraryMetadata, isHashUnmatched: Boolean, downloadsCovers: Boolean, hasWebApiKey: Boolean): RomSheetContent {
+    return remember(rom, metadata, isHashUnmatched, downloadsCovers, hasWebApiKey) {
         buildRomSheetContent(
             customName = rom.config.customName,
             name = rom.name,
@@ -296,6 +299,7 @@ private fun rememberSheetContent(rom: Rom, metadata: RomLibraryMetadata, isHashU
             metadata = metadata,
             isHashUnmatched = isHashUnmatched,
             isHashMissing = rom.retroAchievementsHash.isBlank(),
+            downloadsCovers = downloadsCovers,
             hasWebApiKey = hasWebApiKey,
             now = System.currentTimeMillis(),
         )
@@ -334,6 +338,7 @@ private fun sheetNoteText(note: RomSheetNote): String {
             RomSheetNote.NOT_FOUND_SHOWING_FILE_NAME -> R.string.rom_sheet_note_not_found_file_name
             RomSheetNote.NOT_FOUND_SHOWING_BANNER -> R.string.rom_sheet_note_not_found_banner
             RomSheetNote.HASH_MISSING -> R.string.rom_sheet_note_hash_missing
+            RomSheetNote.DOWNLOADS_OFF -> R.string.rom_sheet_note_downloads_off
             RomSheetNote.NO_WEB_API_KEY -> R.string.rom_sheet_note_no_key
             RomSheetNote.NOT_DOWNLOADED_YET -> R.string.rom_sheet_note_not_downloaded
             RomSheetNote.FETCH_PENDING -> R.string.rom_sheet_note_fetch_pending
@@ -377,6 +382,7 @@ private fun PreviewDetails(rom: Rom, isHashUnmatched: Boolean = false, hasWebApi
             rom = rom,
             metadata = metadata,
             isHashUnmatched = isHashUnmatched,
+            downloadsCovers = true,
             hasWebApiKey = hasWebApiKey,
             onClose = { },
             onPlay = { },

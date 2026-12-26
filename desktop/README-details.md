@@ -751,7 +751,14 @@ The library's details and art (`src/MetadataSync.cpp`) come from RetroAchievemen
 account. A sync runs on a worker thread after each library scan, when a Web API key is saved, on Refresh metadata and with `--sync-now`,
 never while a game runs: a game starting stops it (its requests are cancelled, a key test's too) and the library coming back asks for it
 again. A scan that finishes while a sync runs leaves it as it is; one that waits to try again starts over at once, as in the app. Removing the key
-stops only the RetroAchievements part of a running sync, and turning the libretro thumbnails off only theirs.
+stops only the RetroAchievements part of a running sync.
+
+A sync makes no requests until the player said yes to them (`download_covers` in `settings.json`); it only computes the ROMs' hashes. The
+library asks "Download game covers?" once its scan is done and has found a game, at most once a run, and not in hidden or `--no-sync`
+runs. Closed without an answer (B, Esc), it asks again at the next start. Settings > RetroAchievements > Download game covers changes the
+answer: on starts a sync at once, and off stops the running one and cancels its requests. Covers on disk show either way. The setting before
+it, `desktop_libretro_thumbnails`, is only read: turned off it counts as a no, and anything else as no answer. Test the key makes its one
+request whatever the answer is, as the player asks for it.
 
 ### ROM hashes
 
@@ -778,7 +785,7 @@ image failures in a row (or a 429) stop the art for the run, so a blocked or bro
 
 ### libretro thumbnails
 
-**libretro thumbnails** (Settings > RetroAchievements, on by default), for games RetroAchievements has no box art or title screen for: the
+**libretro thumbnails**, for games RetroAchievements has no box art or title screen for: the
 No-Intro DAT of the game's system from libretro-database (downloaded the first sync with a DS or a GBA game, kept in the profile's `libretro` folder, again after Refresh
 metadata once it's two weeks old), each ROM's name by its CRC32, else by its game code (a trimmed ROM's CRC32 never matches the
 full-size dump) with its region's and the retail release preferred, then `Named_Boxarts/<name>.png` and `Named_Titles/<name>.png` with
@@ -818,8 +825,8 @@ RetroAchievements Web API key set", "RetroAchievements metadata not downloaded y
 
 The Game library section of **Settings > RetroAchievements** (where the app has it too) has the RetroAchievements Web API key (from retroachievements.org, under Settings; typed on the on-screen keyboard
 as dots, or pasted with Ctrl+V; X removes it), stored in `settings.json`'s `desktop_ra_web_api_key` encrypted with Windows' DPAPI for
-the Windows user, so the file alone gives it to no one (on Linux it's in the desktop's keyring, see [Login](#login)); Test the key (one `API_GetGame` call for game 1); Use libretro thumbnails
-(`desktop_libretro_thumbnails`); Refresh metadata (rows fetched over two weeks ago, or whose image failed, fetched again, and libretro
+the Windows user, so the file alone gives it to no one (on Linux it's in the desktop's keyring, see [Login](#login)); Test the key (one `API_GetGame` call for game 1); Download game covers
+(`download_covers`, see [When a sync runs](#when-a-sync-runs)); Refresh metadata (rows fetched over two weeks ago, or whose image failed, fetched again, and libretro
 images found missing that long ago asked for again); Clear downloaded art (the sync stops and the media folder is deleted; the next
 sync downloads the art again with no API calls); and a status line ("Art: 5 of 7 games, last synced Nov 21, 01:01 AM", and what it's
 doing). Requests carry the User-Agent `melonadeDS-desktop/<version>` and nothing about the user; the key is never logged.

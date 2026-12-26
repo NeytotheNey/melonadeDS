@@ -572,7 +572,7 @@ int main(int argc, char** argv)
             if (!stored.empty() && !Frontend::UnprotectSecret(profileDir, "desktop_ra_web_api_key", stored, key))
                 fprintf(stderr, "metadata: the saved Web API key can't be read (another account's, or no keyring?); it's ignored\n");
         }
-        metadata.Open(library, config, key, settings.GetBool("desktop_libretro_thumbnails", true));
+        metadata.Open(library, config, key, Frontend::CoversAnswer(settings).value_or(false));
         // --sync-now: the scan now (its end asks for the sync), whatever screen opens
         if (opts.SyncNow)
             library.EnsureScanned();

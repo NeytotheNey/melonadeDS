@@ -25,7 +25,6 @@ import me.magnum.melonds.database.entities.retroachievements.RAManualMatchEntity
 import me.magnum.melonds.domain.model.rom.RomMetadataSnapshot
 import me.magnum.melonds.domain.repositories.RomMetadataRepository
 import me.magnum.melonds.domain.repositories.RomsRepository
-import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.libretro.LibretroArtStore
 import me.magnum.rcheevosapi.model.RAGameListEntry
 
@@ -35,7 +34,6 @@ class RoomRomMetadataRepository(
     private val artStore: RetroAchievementsArtStore,
     private val libretroArtStore: LibretroArtStore,
     private val romsRepository: RomsRepository,
-    settingsRepository: SettingsRepository,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : RomMetadataRepository {
 
@@ -58,14 +56,10 @@ class RoomRomMetadataRepository(
         libretroArtStore.version,
     ) { _, _, _, _ -> }
 
-    override val romMetadata: StateFlow<RomMetadataSnapshot> = combine(
-        storageChanges,
-        romHashes,
-        settingsRepository.observeLibretroMetadataEnabled(),
-    ) { _, hashes, isLibretroEnabled -> hashes to isLibretroEnabled }
-        .mapThrottled(MIN_MS_BETWEEN_REBUILDS) { (hashes, isLibretroEnabled) ->
+    override val romMetadata: StateFlow<RomMetadataSnapshot> = combine(storageChanges, romHashes) { _, hashes -> hashes }
+        .mapThrottled(MIN_MS_BETWEEN_REBUILDS) { hashes ->
             // Tiles can always fall back on the banner, so a database problem isn't worth more than keeping what's there
-            suspendRunCatching { loadSnapshot(hashes, isLibretroEnabled) }.getOrNull()
+            suspendRunCatching { loadSnapshot(hashes) }.getOrNull()
         }
         .filterNotNull()
         .catch { }
@@ -106,10 +100,10 @@ class RoomRomMetadataRepository(
         return RomMetadataSyncPlanner.gameLeftUnshown(romHash, newGameId, romHashes, libraryGameIds, manualGameIds)
     }
 
-    private suspend fun loadSnapshot(romHashes: Set<String>, isLibretroEnabled: Boolean): RomMetadataSnapshot {
+    private suspend fun loadSnapshot(romHashes: Set<String>): RomMetadataSnapshot {
         val gameHashes = gameMetadataDao.getHashesOfKnownGames()
         val manualMatches = gameMetadataDao.getManualMatches()
-        val libretroGames = if (isLibretroEnabled) libretroGameDao.getAll() else emptyList()
+        val libretroGames = libretroGameDao.getAll()
         val gameIds = gameHashes.map { it.gameId } + manualMatches.map { it.gameId }
         return buildRomMetadataSnapshot(
             gameHashes = gameHashes,

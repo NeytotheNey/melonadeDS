@@ -90,6 +90,7 @@ private:
     void SettleSavedFocus(App& app, const Progress& progress);
     void FollowContent(App& app, const Progress& progress);
     void OpenFirstGame(App& app, const Progress& progress);
+    void AskForCovers(App& app, const Progress& progress);
     void Focused(App& app, const LibraryEntry& e, Part part = Part::Game);
     void RefocusGame();
     void FocusControls();

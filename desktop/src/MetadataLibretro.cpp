@@ -236,16 +236,11 @@ std::string MetadataSync::LibretroNameFor(const LibraryEntry& e) const
 
 MetadataSync::Outcome MetadataSync::LibretroPhase()
 {
-    {
-        std::lock_guard guard(Lock);
-        if (!LibretroOn)
-            return Outcome::Done;
-    }
     bool retry = false, slowDown = false;
     for (SystemLists& lists : Lists)
     {
         // (both systems' art comes from one host)
-        if (slowDown || LibretroAborted())
+        if (slowDown || Aborted())
             break;
         retry |= DownloadLibretroArt(lists, slowDown) == Outcome::RetryLater;
     }
@@ -288,7 +283,7 @@ MetadataSync::Outcome MetadataSync::DownloadLibretroArt(SystemLists& lists, bool
     bool due = Db->GetState(lists.DatState + "_due") == "1";
     if (!haveDat || due)
         DownloadDat(lists);
-    if (LibretroAborted())
+    if (Aborted())
         return Outcome::Aborted;
     {
         std::lock_guard guard(Data);
@@ -344,7 +339,7 @@ MetadataSync::Outcome MetadataSync::DownloadLibretroArt(SystemLists& lists, bool
     {
         {
             std::lock_guard g(m);
-            if (stopped || LibretroAborted())
+            if (stopped || Aborted())
                 return;
         }
         // (on disk only under media\libretro, whatever the DAT's name is)

@@ -69,6 +69,10 @@ class RomMetadataSyncWorker @AssistedInject constructor(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val syncedHashes = mutableSetOf<String>()
         while (true) {
+            // The scheduler checks this too, but a sync that version 2.0.0 queued can still run after the update
+            if (settingsRepository.getCoverDownloadAnswer() != true) {
+                return@withContext Result.success()
+            }
             // Looked at again after each round, since a scan that ends during one schedules nothing
             val newRoms = getScannedRoms().filter { it.retroAchievementsHash.isNotBlank() && it.retroAchievementsHash !in syncedHashes }
             if (newRoms.isEmpty()) {
@@ -80,7 +84,7 @@ class RomMetadataSyncWorker @AssistedInject constructor(
                 syncRetroAchievements(newHashes)
             }
             // Second, since it only fills the gaps, but whatever became of the first
-            if (settingsRepository.isLibretroMetadataEnabled() && libretroSync.sync(libretroRomReader.matchableRoms(newRoms), libretroArtTracker)) {
+            if (libretroSync.sync(libretroRomReader.matchableRoms(newRoms), libretroArtTracker)) {
                 shouldRetry = true
             }
             syncedHashes += newHashes

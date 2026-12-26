@@ -13,10 +13,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
@@ -25,11 +28,11 @@ import me.magnum.melonds.ui.common.terminal.terminalFrameOver
 import me.magnum.melonds.ui.romlist.RelativeAge
 import me.magnum.melonds.ui.romlist.relativeAge
 
-/** The picture on the details: the downloaded art, cropped, else [emblem]; a cover has a border in [frameColor], and a game icon none. */
+/** The picture on the details: the downloaded art, cropped, else [emblem]; a cover has a border in [frameColor], and a game icon none. Without [downloadsCovers], the player's answer now, an icon only comes from the cache. */
 @Composable
-internal fun RomArtThumbnail(metadata: RomLibraryMetadata, frameColor: Color, modifier: Modifier, emblem: @Composable (Modifier) -> Unit) {
-    // Art written again to the same path is an equal model, which AsyncImage alone would not load again
-    key(metadata.artModifiedAt) {
+internal fun RomArtThumbnail(metadata: RomLibraryMetadata, downloadsCovers: Boolean, frameColor: Color, modifier: Modifier, emblem: @Composable (Modifier) -> Unit) {
+    // Art written again to the same path is an equal model, which AsyncImage alone would not load again; an icon that wasn't cached is tried again once it may be downloaded
+    key(metadata.artModifiedAt, downloadsCovers) {
         val image = metadata.tileImage
         var failedImage by remember { mutableStateOf<Any?>(null) }
         var loadedImage by remember { mutableStateOf<Any?>(null) }
@@ -42,7 +45,10 @@ internal fun RomArtThumbnail(metadata: RomLibraryMetadata, frameColor: Color, mo
             }
             else -> AsyncImage(
                 modifier = if (loadedImage == image) modifier.then(frame) else modifier,
-                model = image,
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(image)
+                    .networkCachePolicy(if (downloadsCovers) CachePolicy.ENABLED else CachePolicy.DISABLED)
+                    .build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 onSuccess = { loadedImage = image },

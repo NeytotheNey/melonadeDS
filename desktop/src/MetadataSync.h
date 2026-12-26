@@ -11,6 +11,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <thread>
@@ -26,6 +27,11 @@ namespace Frontend
 class Library;
 class LibraryDb;
 enum class RomSystem;
+class Settings;
+
+// Whether the player lets the app download covers and game details, nothing until they've said (download_covers). The setting before it,
+// desktop_libretro_thumbnails, counts only when it was turned off.
+std::optional<bool> CoversAnswer(const Settings& settings);
 
 class MetadataSync
 {
@@ -50,7 +56,7 @@ public:
     ~MetadataSync();
 
     // loads what library.db and the media folder hold, publishes it to [library], and starts the worker (which waits to be asked)
-    void Open(Library& library, const Config& config, const std::string& apiKey, bool libretro);
+    void Open(Library& library, const Config& config, const std::string& apiKey, bool covers);
     // Tells the worker to stop and cancels its requests; doesn't wait. Close does it too.
     void Stop();
     // Stops the worker, requests cancelled; false when it's still stuck after [limit] (as Library::Close). A running art clear isn't limited.
@@ -59,12 +65,12 @@ public:
     // The Web API key in use ("" for none); a new one starts the sync over (the app's REPLACE) and none stops it
     void SetApiKey(const std::string& key);
     bool HasApiKey() const;
-    // the libretro thumbnails on or off: off, their art isn't shown or downloaded
-    void SetLibretro(bool on);
+    // The player's answer: only on, a sync makes requests. Off stops the one running, and on starts one.
+    void SetCovers(bool on);
 
     // a sync, unless one is waiting or running (after a scan: the app's KEEP)
     void Request();
-    // a sync from the start: one running now stops and starts over (a new key, Refresh metadata: the app's REPLACE)
+    // a sync from the start: one running now stops and starts over (a new key, Refresh metadata, SetCovers: the app's REPLACE)
     void Restart();
     // A game start stops the sync; it restarts when every game has ended (counted).
     void GameStarted();
@@ -85,6 +91,7 @@ public:
     struct Status
     {
         bool Off = false;        // --no-sync
+        bool CoversOn = false;   // the player said yes to the requests
         bool Running = false;
         bool Waiting = false;    // asked for, but a game is running
         bool RetryLater = false; // stopped early; it tries again later in the run
@@ -100,7 +107,7 @@ public:
     std::string RequestCounts() const;
 
 private:
-    enum class Outcome { Done, RetryLater, Aborted };
+    enum class Outcome { Done, NoRequests, RetryLater, Aborted };
     struct ArtTracker;
     struct NotFoundHoldBack;
     struct GameResult;
@@ -135,9 +142,8 @@ private:
     // what the library is shown from: built from the caches below and published (at most once a second while a sync runs, unless [now])
     void Publish(bool now);
     bool Aborted() const { return Abort.load() || (Net && Net->Cancelled()); }
-    // the RetroAchievements part stopped (the key removed) or the libretro part (turned off), the rest of the run going on
+    // the RetroAchievements part stopped (the key removed), the rest of the run going on
     bool RaAborted() const { return Aborted() || RaStop.load(); }
-    bool LibretroAborted() const { return Aborted() || LibretroStop.load(); }
     // What a libretro name's art and missing marks go by: the name for the DS, and never a DS one for the GBA.
     static std::string LibretroArtKey(RomSystem system, const std::string& name);
     // Folder name for an art key's art, made safe for Windows; empty if none.
@@ -163,11 +169,11 @@ private:
     int RetryAttempts = 0;
     std::chrono::steady_clock::time_point RetryAt {};
     bool RetryPending = false;
-    std::atomic<bool> Abort = false, RaStop = false, LibretroStop = false;
+    std::atomic<bool> Abort = false, RaStop = false;
     std::atomic<uint64_t> StampCounter = 0;
     std::atomic<int> ClearCount = 0;
     std::string Key;
-    bool LibretroOn = true;
+    bool CoversOn = false;
     std::string Activity, LastStop;
     int64_t LastSync = 0;
     KeyTest Test = KeyTest::Idle;

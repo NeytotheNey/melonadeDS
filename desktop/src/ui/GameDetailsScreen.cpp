@@ -277,8 +277,7 @@ private:
             pos.y += height + app.Px(12);
         }
         Host& host = app.GetHost();
-        bool libretro = !host.Settings || host.Settings->GetBool("desktop_libretro_thumbnails", true);
-        for (const std::string& credit : {MetadataCredit(Entry, host.Metadata && host.Metadata->HasApiKey()), ArtCredit(Entry, libretro),
+        for (const std::string& credit : {MetadataCredit(Entry, host.Metadata && host.Metadata->HasApiKey()), ArtCredit(Entry, host.Metadata && host.Metadata->GetStatus().CoversOn),
                  std::string("Game data: RetroAchievements.org; art belongs to its publishers")})
         {
             if (MetadataCredit(Entry, false).empty())

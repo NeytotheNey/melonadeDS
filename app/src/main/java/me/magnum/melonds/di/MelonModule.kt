@@ -158,9 +158,8 @@ object MelonModule {
         artStore: RetroAchievementsArtStore,
         libretroArtStore: LibretroArtStore,
         romsRepository: RomsRepository,
-        settingsRepository: SettingsRepository,
     ): RomMetadataRepository {
-        return RoomRomMetadataRepository(gameMetadataDao, libretroGameDao, artStore, libretroArtStore, romsRepository, settingsRepository)
+        return RoomRomMetadataRepository(gameMetadataDao, libretroGameDao, artStore, libretroArtStore, romsRepository)
     }
 
     @Provides

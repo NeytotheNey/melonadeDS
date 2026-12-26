@@ -107,8 +107,10 @@ interface SettingsRepository {
     fun areRetroAchievementsActiveChallengeIndicatorsEnabled(): Boolean
     fun areRetroAchievementsProgressIndicatorsEnabled(): Boolean
     fun areRetroAchievementsLeaderboardIndicatorsEnabled(): Boolean
-    fun isLibretroMetadataEnabled(): Boolean
-    fun observeLibretroMetadataEnabled(): Flow<Boolean>
+    /** Whether covers and game details may be downloaded; null until the player answered, and only true allows a request. */
+    fun getCoverDownloadAnswer(): Boolean?
+    fun observeCoverDownloadAnswer(): Flow<Boolean?>
+    fun setCoverDownloadAnswer(isYes: Boolean)
 
     fun areCheatsEnabled(): Boolean
 

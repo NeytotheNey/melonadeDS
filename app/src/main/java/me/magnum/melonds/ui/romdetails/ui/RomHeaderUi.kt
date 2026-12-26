@@ -78,6 +78,7 @@ fun RomHeaderUi(
     modifier: Modifier,
     rom: Rom,
     metadata: RomLibraryMetadata?,
+    downloadsCovers: Boolean,
     art: GameArtSource,
     pagerState: PagerState,
     initialFocusRequester: FocusRequester,
@@ -101,7 +102,7 @@ fun RomHeaderUi(
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             BackBox(onNavigateBack)
-            HeaderArt(rom, metadata, art)
+            HeaderArt(rom, metadata, downloadsCovers, art)
             HeaderTexts(rom, metadata, detailsMaxLines = if (isWide) 1 else 2, Modifier.weight(1f))
             if (isWide) playButton(Modifier.width(PLAY_WIDTH))
         }
@@ -141,12 +142,12 @@ private fun BackBox(onNavigateBack: () -> Unit) {
 }
 
 @Composable
-private fun HeaderArt(rom: Rom, metadata: RomLibraryMetadata?, art: GameArtSource) {
+private fun HeaderArt(rom: Rom, metadata: RomLibraryMetadata?, downloadsCovers: Boolean, art: GameArtSource) {
     val colors = TerminalTheme.colors
     val modifier = Modifier.size(ART_WIDTH, ART_HEIGHT)
     val tint = rememberTint(rom, art, if (colors.dark) colors.dim else colors.ground)
     val ink = if (colors.dark) tint.value else colors.ink
-    RomArtThumbnail(metadata ?: RomLibraryMetadata(), ink, modifier) { artModifier ->
+    RomArtThumbnail(metadata ?: RomLibraryMetadata(), downloadsCovers, ink, modifier) { artModifier ->
         Box(artModifier.drawBehind { if (!colors.dark) drawRect(tint.value) }.padding(4.dp)) {
             GameEmblem(rom, titleOf(rom, metadata), art, ink, Modifier.fillMaxSize())
         }
@@ -229,6 +230,7 @@ private fun PreviewRomHeaderUi() {
                 retroAchievementsHash = "",
             ),
             metadata = RomLibraryMetadata(publisher = "Nontendo", developer = "Level 6", genre = "Puzzle", releaseYear = 2008),
+            downloadsCovers = true,
             art = GameArtSource.Preview,
             pagerState = pagerState,
             initialFocusRequester = remember { FocusRequester() },

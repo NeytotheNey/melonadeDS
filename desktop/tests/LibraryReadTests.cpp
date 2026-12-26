@@ -1,6 +1,11 @@
 // ROM reads that fail or are cancelled partway, and the rows an older build stored from them
 #ifndef _WIN32
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
 #include <unistd.h>
+#else
+#include <winsock2.h>
 #endif
 
 #include <algorithm>
@@ -11,6 +16,7 @@
 #include <fstream>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -887,14 +893,14 @@ std::string CrcOf(const std::string& rom)
 }
 
 // a sync of [library] to its end, by default without the network; the requests it made
-std::string Sync(Library& library, bool isOffline = true, const std::string& key = "key", bool libretro = true)
+std::string Sync(Library& library, bool isOffline = true, const std::string& key = "key", bool covers = true)
 {
     MetadataSync::Config config;
     config.NoSync = isOffline;
     config.RaBase = config.MediaBase = config.ThumbnailsBase = config.DatUrl = config.GbaThumbnailsBase = config.GbaDatUrl = "http://127.0.0.1:9";
     config.ApiDelayMs = 0;
     MetadataSync metadata;
-    metadata.Open(library, config, key, libretro);
+    metadata.Open(library, config, key, covers);
     metadata.Request();
     for (int i = 0; i < 10000 && metadata.Busy(); i++)
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -1016,17 +1022,215 @@ TEST(LibraryRead, onlyTheListsOfTheLibrarysSystemsAreAskedFor)
     Rewrite(roms / "a.gba", MakeGba());
     sync();
     CHECK(both == "2 (dat 1, hashlibrary 1)" && noKey == both);
-    // no source of covers allowed: nothing for a GBA game
+    // without the player's yes, nothing for either system
     CHECK(off == "0");
     Rewrite(roms / "b.nds", MakeRom('b'));
     sync();
     // (the first DAT that doesn't come doesn't hold back the other)
     CHECK(both == "5 (dat 2, hashlibrary 3)" && noKey == both);
-    CHECK(off == "2 (hashlibrary 2)");
+    CHECK(off == "0");
     fs::remove(roms / "a.gba");
     sync();
     CHECK(both == "3 (dat 1, hashlibrary 2)" && noKey == both);
-    CHECK(off == "2 (hashlibrary 2)");
+    CHECK(off == "0");
+}
+
+// ---------- the player's answer about covers
+
+TEST(LibraryRead, onlyAnAnswerCountsForCovers)
+{
+    using Values = std::vector<std::pair<const char*, bool>>;
+    auto answer = [](const Values& stored)
+    {
+        Settings settings;
+        for (const auto& [key, value] : stored)
+            settings.Set(key, picojson::value(value), false);
+        return CoversAnswer(settings);
+    };
+    CHECK(answer({}) == std::nullopt);
+    CHECK(answer({{"download_covers", true}}) == true);
+    CHECK(answer({{"download_covers", false}}) == false);
+    // the setting before it: its default was on, so that's no yes
+    CHECK(answer({{"desktop_libretro_thumbnails", true}}) == std::nullopt);
+    CHECK(answer({{"desktop_libretro_thumbnails", false}}) == false);
+    CHECK(answer({{"desktop_libretro_thumbnails", false}, {"download_covers", true}}) == true);
+    CHECK(answer({{"desktop_libretro_thumbnails", true}, {"download_covers", false}}) == false);
+    // the command line's
+    Settings settings;
+    settings.Set("download_covers", picojson::value(false), false);
+    settings.Override("download_covers", Settings::ParseValue("true"));
+    CHECK(CoversAnswer(settings) == true);
+}
+
+namespace
+{
+
+// a server on this computer that takes connections and never answers, so a request to it lasts until it's cancelled
+class SilentServer
+{
+public:
+    SilentServer()
+    {
+#ifdef _WIN32
+        WSADATA data;
+        (void)WSAStartup(MAKEWORD(2, 2), &data);
+#endif
+        Socket = socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in address {};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        auto* any = (sockaddr*)&address;
+        if (bind(Socket, any, sizeof(address)) != 0 || listen(Socket, 16) != 0)
+            return;
+#ifdef _WIN32
+        int size = sizeof(address);
+#else
+        socklen_t size = sizeof(address);
+#endif
+        if (getsockname(Socket, any, &size) == 0)
+            Url = "http://127.0.0.1:" + std::to_string(ntohs(address.sin_port));
+    }
+    ~SilentServer()
+    {
+#ifdef _WIN32
+        closesocket(Socket);
+        WSACleanup();
+#else
+        close(Socket);
+#endif
+    }
+    SilentServer(const SilentServer&) = delete;
+
+    std::string Url; // empty when it couldn't start
+
+private:
+#ifdef _WIN32
+    SOCKET Socket;
+#else
+    int Socket;
+#endif
+};
+
+MetadataSync::Config SyncWith(const std::string& url)
+{
+    MetadataSync::Config config;
+    config.RaBase = config.MediaBase = config.ThumbnailsBase = config.DatUrl = config.GbaThumbnailsBase = config.GbaDatUrl = url;
+    config.ApiDelayMs = 0;
+    return config;
+}
+
+bool WaitUntil(const std::function<bool()>& isTrue)
+{
+    // well under a request's 20 s timeout, so a lost cancel is seen; Wine's WinHTTP ends a cancelled request only with it
+#ifdef _WIN32
+    constexpr int LIMIT_MS = 60000;
+#else
+    constexpr int LIMIT_MS = 5000;
+#endif
+    for (int i = 0; i < LIMIT_MS && !isTrue(); i++)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    return isTrue();
+}
+
+// a DS game that RetroAchievements' hash library has, looked up today, and its box art
+void MakeSyncedGame(const Folders& folders)
+{
+    Rewrite(folders.Root / "roms" / "b.nds", MakeRom('b'));
+    CHECK(folders.Scan().size() == 1);
+    std::string now = std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+    CHECK(folders.Sql("INSERT INTO ra_hash_library VALUES ('" + HashOf(folders.Root / "roms" / "b.nds") + "', 7, 18);"
+        "INSERT INTO sync_state VALUES ('hash_library_18', '" + now + "'), ('hash_library_78', '" + now + "')"));
+    fs::path box = folders.Root / "profile" / "media" / "ra" / "7" / "box.png";
+    fs::create_directories(box.parent_path());
+    Rewrite(box, "image");
+}
+
+}
+
+TEST(LibraryRead, noRequestLeavesBeforeTheYes)
+{
+    Folders folders("covers-off");
+    MakeSyncedGame(folders);
+    Rewrite(folders.Root / "roms" / "a.gba", MakeGba());
+    folders.Scan({}, [&](Library& library)
+    {
+        MetadataSync metadata;
+        MetadataSync::Config config = SyncWith("http://127.0.0.1:9");
+        config.SyncNow = true;
+        metadata.Open(library, config, "key", false);
+        auto isIdle = [&] { return !metadata.Busy(); };
+        metadata.Request();
+        CHECK(WaitUntil(isIdle));
+        CHECK(metadata.RequestCounts() == "0");
+        metadata.SetApiKey("another key");
+        CHECK(WaitUntil(isIdle));
+        metadata.RefreshMetadata();
+        CHECK(WaitUntil(isIdle));
+        CHECK(metadata.RequestCounts() == "0");
+        CHECK(!metadata.GetStatus().RetryLater && metadata.GetStatus().LastSync == 0);
+        CHECK(library.Database().GetState("last_sync").empty());
+        // the art on disk shows, and the ROM is hashed
+        LibraryEntry game = EntryOf(*library.Entries(), "b.nds");
+        CHECK(game.ArtSource == kArtRetroAchievements && !game.ArtFile.empty() && !game.Crc32.empty());
+
+        // the yes starts a sync, with the hash library --sync-now asked for (the one stored is of today)
+        metadata.SetCovers(true);
+        CHECK(WaitUntil(isIdle));
+        std::string counts = metadata.RequestCounts();
+        CHECK(counts.find("hashlibrary 3") != std::string::npos);
+        CHECK(counts.find("API_GetGame 1") != std::string::npos);
+        CHECK(counts.find("dat 2") != std::string::npos);
+        CHECK(metadata.GetStatus().RetryLater);
+
+        // the no takes back the try that waits
+        metadata.SetCovers(false);
+        CHECK(WaitUntil(isIdle));
+        CHECK(!metadata.GetStatus().RetryLater);
+        CHECK(metadata.RequestCounts() == counts);
+        CHECK(metadata.Close());
+    });
+}
+
+TEST(LibraryRead, aNoStopsTheRunningSync)
+{
+    Folders folders("covers-stop");
+    MakeSyncedGame(folders);
+    SilentServer server;
+    CHECK(!server.Url.empty());
+    folders.Scan({}, [&](Library& library)
+    {
+        MetadataSync metadata;
+        metadata.Open(library, SyncWith(server.Url), "key", true);
+        for (int round = 1; round <= 3; round++)
+        {
+            // the request that gets no answer: API_GetGame's, one a round
+            std::string counts = std::to_string(round) + " (API_GetGame " + std::to_string(round) + ")";
+            metadata.SetCovers(true);
+            if (round == 1)
+                metadata.Request();
+            CHECK(WaitUntil([&] { return metadata.RequestCounts() == counts; }));
+            CHECK(metadata.Busy());
+            metadata.SetCovers(false);
+            CHECK(WaitUntil([&] { return !metadata.Busy(); }));
+            metadata.Request();
+            CHECK(WaitUntil([&] { return !metadata.Busy(); }));
+            CHECK(metadata.RequestCounts() == counts);
+        }
+        // answers in a row, with the last one a no, wherever the worker is meanwhile
+        for (int i = 0; i < 200; i++)
+        {
+            metadata.SetCovers(true);
+            std::this_thread::sleep_for(std::chrono::microseconds(i * 5));
+            metadata.SetCovers(false);
+        }
+        CHECK(WaitUntil([&] { return !metadata.Busy(); }));
+        std::string counts = metadata.RequestCounts();
+        metadata.Request();
+        CHECK(WaitUntil([&] { return !metadata.Busy(); }));
+        CHECK(metadata.RequestCounts() == counts);
+        CHECK(!metadata.GetStatus().RetryLater);
+        CHECK(metadata.Close());
+    });
 }
 
 // ---------- one .sav for two listed games

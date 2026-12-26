@@ -60,6 +60,6 @@ std::string DaysAgo(int64_t ms);
 // Where the game's details came from: cached, not found, no hash, no key, not downloaded; empty for a GBA game, whose details come from nowhere.
 std::string MetadataCredit(const Frontend::LibraryEntry& entry, bool hasKey);
 // where its art came from (RetroAchievements or the libretro thumbnails, with its No-Intro name), or why there's none
-std::string ArtCredit(const Frontend::LibraryEntry& entry, bool libretro);
+std::string ArtCredit(const Frontend::LibraryEntry& entry, bool covers);
 
 }

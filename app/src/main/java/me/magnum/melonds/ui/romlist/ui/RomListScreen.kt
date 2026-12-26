@@ -64,7 +64,7 @@ private const val FocusSettleTimeMs = 500L
 // A second tap on the way into a game must not start it twice
 private const val StartPauseMs = 1000L
 
-/** The game library in the Terminal look; it takes its colors from the theme around it and its controller buttons from [keys]. */
+/** The game library in the Terminal look, with what is open in [state]; it takes its colors from the theme around it and its controller buttons from [keys]. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun RomListScreen(
@@ -87,6 +87,7 @@ internal fun RomListScreen(
     art: GameArtSource,
     loadSavedSlots: suspend (Rom) -> SavedSlots?,
     romMetadata: StateFlow<RomMetadataSnapshot>,
+    downloadsCovers: Boolean,
     hasRetroAchievementsWebApiKey: () -> Boolean,
     onFixMatch: (rom: Rom, isChange: Boolean) -> Unit,
     onRemoveMatch: (Rom) -> Unit,
@@ -94,8 +95,8 @@ internal fun RomListScreen(
     onLowWindowChange: (Boolean) -> Unit = { },
     endedGame: String? = null,
     onEndedGameTaken: () -> Unit = { },
+    state: LibraryScreenState = rememberLibraryScreenState(),
 ) {
-    val state = rememberLibraryScreenState()
     val shownView = viewMode.shown()
     val playRom = rememberGameStart { rom ->
         state.goToPlayedGame(rom.focusKey)
@@ -214,6 +215,7 @@ internal fun RomListScreen(
             LibraryDetails(
                 rom = detailsRom,
                 metadataSnapshot = metadataSnapshot,
+                downloadsCovers = downloadsCovers,
                 hasRetroAchievementsWebApiKey = hasRetroAchievementsWebApiKey,
                 onClose = state::closeDetails,
                 onPlay = {
@@ -376,6 +378,7 @@ private fun LibraryFocusEffects(state: LibraryScreenState, viewMode: RomListView
 private fun LibraryDetails(
     rom: Rom,
     metadataSnapshot: RomMetadataSnapshot,
+    downloadsCovers: Boolean,
     hasRetroAchievementsWebApiKey: () -> Boolean,
     onClose: () -> Unit,
     onPlay: () -> Unit,
@@ -390,6 +393,7 @@ private fun LibraryDetails(
         rom = rom,
         metadata = metadata,
         isHashUnmatched = metadataSnapshot.isUnmatched(rom),
+        downloadsCovers = downloadsCovers,
         hasWebApiKey = remember(rom.uri) { hasRetroAchievementsWebApiKey() },
         onClose = onClose,
         onPlay = onPlay,
@@ -397,7 +401,7 @@ private fun LibraryDetails(
         // A ROM with no hash has nothing to store a match under
         matchActions = if (rom.retroAchievementsHash.isBlank()) null else RomMatchActions(
             isChange = isChange,
-            onFixOrChange = { onFixMatch(rom, isChange) },
+            onFixOrChange = if (downloadsCovers) ({ onFixMatch(rom, isChange) }) else null,
             onRemove = if (metadata.isManualMatch) ({ onRemoveMatch(rom) }) else null,
         ),
         art = art,
@@ -427,6 +431,7 @@ private fun PreviewScreen(viewMode: RomListViewMode) {
             art = GameArtSource.Preview,
             loadSavedSlots = { null },
             romMetadata = PreviewRomLibrary.metadataSnapshot,
+            downloadsCovers = true,
             hasRetroAchievementsWebApiKey = { true },
             onFixMatch = { _, _ -> },
             onRemoveMatch = { },
