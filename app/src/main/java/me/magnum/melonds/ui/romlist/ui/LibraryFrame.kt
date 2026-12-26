@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -40,6 +41,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -160,7 +162,8 @@ internal fun LibraryFrame(
                     val line = TerminalTheme.colors.line
                     Box(Modifier.fillMaxHeight().width(sizes.side + insets.end)) {
                         if (window != null) SideBackdrop(backdrop, window, Modifier.fillMaxSize())
-                        details(sizes, insets.bottom, Modifier.fillMaxSize().startLine(line).padding(top = insets.top, end = insets.end))
+                        // The settings under a picture's PLAY go down to the edge where a bar takes no taps
+                        details(sizes, if (isArt) insets.tappableBottom else insets.bottom, Modifier.fillMaxSize().startLine(line).padding(top = insets.top, end = insets.end))
                     }
                 }
             } else {
@@ -185,8 +188,8 @@ private fun SideBackdrop(backdrop: @Composable () -> Painter?, window: Size, mod
     Spacer(modifier.backdrop(picture, ground, window, isAtEnd = true).drawBehind { drawRect(ground, alpha = SIDE_GROUND_ALPHA) })
 }
 
-/** What the system's bars and cutouts take from each side, and [barStart] and [statusBar] the bars alone; [keyboard] is the height of the on-screen keyboard, 0 without one. */
-private class LibraryInsets(val barStart: Dp, val statusBar: Dp, val start: Dp, val top: Dp, val end: Dp, val bottom: Dp, val keyboard: Dp) {
+/** What the system's bars and cutouts take from each side, and [barStart] and [statusBar] the bars alone; [tappableBottom] leaves out a bar that takes no taps, as with gesture navigation; [keyboard] is the height of the on-screen keyboard, 0 without one. */
+private class LibraryInsets(val barStart: Dp, val statusBar: Dp, val start: Dp, val top: Dp, val end: Dp, val bottom: Dp, val tappableBottom: Dp, val keyboard: Dp) {
     // In a wide window the details are at the end
     fun endFor(sizes: LibrarySizes) = if (sizes.isWide) 0.dp else end
 }
@@ -204,6 +207,7 @@ private fun libraryInsets(): LibraryInsets {
         top = bars.calculateTopPadding(),
         end = bars.calculateEndPadding(layoutDirection),
         bottom = bars.calculateBottomPadding(),
+        tappableBottom = WindowInsets.tappableElement.union(WindowInsets.displayCutout).asPaddingValues().calculateBottomPadding(),
         keyboard = with(density) { keyboard.toDp() },
     )
 }
@@ -297,7 +301,26 @@ private fun LibraryBar(hasLibrary: Boolean, isMenuOpen: Boolean, status: Library
         val text = if (keysInUse) position.orEmpty() else status.text()
         TerminalText(text, Modifier.padding(end = 16.dp), TerminalTheme.typography.mono12, colors.dim, maxLines = 1)
         val playsGame = position != null && LocalLibraryFocus.current?.playsGame == true
-        TerminalHints(if (isMenuOpen) menuHints() else libraryHints(hasLibrary, playsGame), Modifier.weight(1f), rule = false)
+        if (keysInUse) BarHints(if (isMenuOpen) menuHints() else libraryHints(hasLibrary, playsGame), Modifier.weight(1f))
+    }
+}
+
+private const val HOLD_KEY = "HOLD A"
+
+/** The [hints], without the one for [HOLD_KEY] where it would make them take another line. */
+@Composable
+private fun BarHints(hints: List<TerminalHint>, modifier: Modifier) {
+    Layout(
+        contents = listOf(
+            { TerminalHints(hints, visible = true, rule = false) },
+            { TerminalHints(hints.filter { it.key != HOLD_KEY }, visible = true, rule = false) },
+        ),
+        modifier = modifier,
+    ) { (all, fewer), constraints ->
+        val allHints = all.first().measure(constraints)
+        val fewerHints = fewer.first().measure(constraints)
+        val shown = if (allHints.height <= fewerHints.height) allHints else fewerHints
+        layout(shown.width, shown.height) { shown.place(0, 0) }
     }
 }
 
@@ -313,6 +336,7 @@ private fun libraryHints(hasGames: Boolean, playsGame: Boolean): List<TerminalHi
     if (!hasGames) return listOf(select, more)
     return listOf(
         select,
+        TerminalHint(HOLD_KEY, stringResource(R.string.settings), shown = playsGame),
         TerminalHint("X", stringResource(R.string.rom_library_hint_search)),
         TerminalHint("Y", stringResource(R.string.rom_library_sort)),
         TerminalHint("L R", stringResource(R.string.rom_library_hint_system)),
@@ -345,7 +369,8 @@ internal fun FocusRow(upFocusRequester: FocusRequester? = null, downFocusRequest
 /** A line along the top edge, over the backgrounds before it and under the content. */
 internal fun Modifier.topLine(color: Color): Modifier = drawBehind { drawRect(color, size = Size(size.width, linePx())) }
 
-private fun Modifier.startLine(color: Color): Modifier = drawBehind {
+/** A line along the start edge, like [topLine]. */
+internal fun Modifier.startLine(color: Color): Modifier = drawBehind {
     val line = linePx()
     drawRect(color, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - line else 0f, 0f), Size(line, size.height))
 }

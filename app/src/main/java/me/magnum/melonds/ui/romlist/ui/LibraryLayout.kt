@@ -55,22 +55,31 @@ private fun isWideWindow(width: Dp, height: Dp) = width > height && width >= MIN
 /** Whether a window is as low as that of a phone held sideways, by its whole size, as the room without the system's bars would change with the answer. */
 internal fun isLowWindow(width: Dp, height: Dp): Boolean = isWideWindow(width, height) && height < LOW_HEIGHT
 
-/** The sizes of the library's parts in a window: with the details beside the games when [isWide], else below them. */
-internal data class LibrarySizes(val isWide: Boolean, val side: Dp, val strip: Dp, val info: Dp, val play: Dp, val margin: Dp)
+// A higher button would only have more room around PLAY, whose size the panel's width limits, and a lower one makes it smaller
+private const val PLAY_BY_SIDE = 0.5f
+
+// Less height leaves the details beside the games no room for their full spacing
+private val FULL_DETAILS_HEIGHT = 544.dp
+
+/** The sizes of the library's parts in a window: with the details beside the games when [isWide], else below them; [hasLowSide] is for a window too low for all of those. */
+internal data class LibrarySizes(val isWide: Boolean, val hasLowSide: Boolean, val side: Dp, val strip: Dp, val info: Dp, val play: Dp, val margin: Dp)
 
 /** The shares of the 1280x720 and 412x915 designs, within what stays usable in smaller and larger windows. */
 internal fun librarySizes(width: Dp, height: Dp): LibrarySizes = if (isWideWindow(width, height)) {
+    val side = (width * 0.297f).coerceIn(232.dp, 380.dp)
     LibrarySizes(
         isWide = true,
-        side = (width * 0.297f).coerceIn(232.dp, 380.dp),
+        hasLowSide = height < FULL_DETAILS_HEIGHT,
+        side = side,
         strip = if (height >= LOW_HEIGHT) 102.dp else 64.dp,
         info = 0.dp,
-        play = (height * 0.239f).coerceIn(80.dp, 172.dp),
+        play = minOf(height * 0.239f, side * PLAY_BY_SIDE).coerceIn(80.dp, 172.dp),
         margin = 20.dp,
     )
 } else {
     LibrarySizes(
         isWide = false,
+        hasLowSide = false,
         side = 0.dp,
         strip = if (height >= 700.dp) 74.dp else 56.dp,
         info = (height * 0.257f).coerceIn(128.dp, 235.dp),

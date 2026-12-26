@@ -2,6 +2,8 @@ package me.magnum.melonds.ui.romlist.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -11,6 +13,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -19,16 +24,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -41,12 +49,14 @@ import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
 import me.magnum.melonds.domain.model.rom.RomSystem
+import me.magnum.melonds.ui.common.component.romlist.drawSliders
 import me.magnum.melonds.ui.common.component.romlist.lastPlayedText
 import me.magnum.melonds.ui.common.terminal.CellBar
 import me.magnum.melonds.ui.common.terminal.PlayButton
 import me.magnum.melonds.ui.common.terminal.TERMINAL_ARROW
 import me.magnum.melonds.ui.common.terminal.TerminalText
 import me.magnum.melonds.ui.common.terminal.TerminalTheme
+import me.magnum.melonds.ui.common.terminal.terminalBox
 import me.magnum.melonds.ui.common.terminal.terminalCaps
 import me.magnum.melonds.ui.common.terminal.terminalDashedDivider
 import me.magnum.melonds.ui.romlist.RomSheetFactValue
@@ -88,15 +98,15 @@ internal fun rememberSlotCount(rom: Rom, load: suspend (Rom) -> SavedSlots?): St
     return count
 }
 
-/** The app's name and version, and of the shown game its title, facts and PLAY; it fills the end side of a wide window. */
+/** The app's name and version, and of the shown game its title, facts and PLAY, with its settings under them beside a picture; it fills the end side of a wide window. */
 @Composable
-internal fun GameSide(info: ShownGameInfo?, sizes: LibrarySizes, bottomInset: Dp, onDetails: () -> Unit, onPlay: () -> Unit, modifier: Modifier) {
+internal fun GameSide(info: ShownGameInfo?, sizes: LibrarySizes, isArt: Boolean, bottomInset: Dp, onDetails: () -> Unit, onPlay: () -> Unit, onSettings: () -> Unit, modifier: Modifier) {
     val typography = TerminalTheme.typography
     val colors = TerminalTheme.colors
     val isNarrow = sizes.side < 320.dp
     val margin = if (isNarrow) 16.dp else 26.dp
-    val isLow = sizes.play < 130.dp
-    Column(modifier) {
+    val isLow = sizes.hasLowSide
+    Column(modifier.padding(bottom = bottomInset)) {
         AppTitle(
             style = if (isNarrow || isLow) typography.title else typography.heading,
             modifier = Modifier.fillMaxWidth().padding(start = margin, top = if (isLow) 10.dp else 18.dp, end = margin),
@@ -114,13 +124,14 @@ internal fun GameSide(info: ShownGameInfo?, sizes: LibrarySizes, bottomInset: Dp
             DetailsLabel(Modifier.padding(top = 8.dp))
             GameFacts(info, isFull = !isLow, Modifier.weight(1f).fillMaxWidth())
         }
-        LibraryPlayButton(sizes, onPlay, Modifier.padding(bottom = bottomInset))
+        LibraryPlayButton(sizes, onPlay, Modifier)
+        if (isArt) SettingsRow(margin, onSettings)
     }
 }
 
-/** The shown game under the games of a tall window: its title, facts and PLAY under a picture, or one line and PLAY under a list. */
+/** The shown game under the games of a tall window: its title, facts, settings and PLAY under a picture, or one line and PLAY under a list. */
 @Composable
-internal fun GameFoot(info: ShownGameInfo, status: LibraryStatus, sizes: LibrarySizes, isArt: Boolean, bottomInset: Dp, onDetails: () -> Unit, onPlay: () -> Unit, modifier: Modifier) {
+internal fun GameFoot(info: ShownGameInfo, status: LibraryStatus, sizes: LibrarySizes, isArt: Boolean, bottomInset: Dp, onDetails: () -> Unit, onPlay: () -> Unit, onSettings: () -> Unit, modifier: Modifier) {
     val typography = TerminalTheme.typography
     val colors = TerminalTheme.colors
     Column(modifier.background(colors.ground)) {
@@ -135,7 +146,10 @@ internal fun GameFoot(info: ShownGameInfo, status: LibraryStatus, sizes: Library
             GameTitle(info.game.title, titleSizes.drop(if (isArt) 0 else 1), Modifier.padding(top = 6.dp))
             if (isArt) GameFacts(info, isFull = false, Modifier.weight(1f).fillMaxWidth())
         }
-        LibraryPlayButton(sizes, onPlay, Modifier.padding(bottom = bottomInset), height = if (isArt) sizes.play else LIST_PLAY_HEIGHT)
+        Row(Modifier.padding(bottom = bottomInset)) {
+            if (isArt) SettingsBlock(sizes.play, onSettings)
+            LibraryPlayButton(sizes, onPlay, Modifier.weight(1f), height = if (isArt) sizes.play else LIST_PLAY_HEIGHT)
+        }
     }
 }
 
@@ -172,6 +186,75 @@ private fun LibraryPlayButton(sizes: LibrarySizes, onPlay: () -> Unit, modifier:
         // For touch only, as a controller starts the game with A
         modifier = modifier.testTag("library_play_shown").focusProperties { canFocus = false }.fillMaxWidth().height(height),
         size = height * PLAY_LETTERS,
+    )
+}
+
+private val SETTINGS_ROW_HEIGHT = 48.dp
+
+/** The shown game's settings as a square of [size] beside PLAY. */
+@Composable
+private fun SettingsBlock(size: Dp, onSettings: () -> Unit) {
+    Column(
+        Modifier.settingsButton(onSettings, border = TerminalTheme.colors.segmentLine).size(size).padding(horizontal = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        SlidersIcon(33.dp, lineWidth = 3.5.dp)
+        SettingsLabel(stringResource(R.string.settings), TerminalTheme.typography.mono12, Modifier)
+    }
+}
+
+/** The shown game's settings as a row under PLAY, in line with the texts [margin] in. */
+@Composable
+private fun SettingsRow(margin: Dp, onSettings: () -> Unit) {
+    val style = TerminalTheme.typography.mono16
+    Row(
+        // Its ground hides the panel's own line
+        Modifier.settingsButton(onSettings, border = Color.Transparent).startLine(TerminalTheme.colors.line).fillMaxWidth().height(SETTINGS_ROW_HEIGHT).padding(horizontal = margin),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SlidersIcon(22.dp, lineWidth = 2.5.dp)
+        SettingsLabel(stringResource(R.string.pause_menu_game_settings), style, Modifier.weight(1f))
+        TerminalText(TERMINAL_ARROW, style = style, color = TerminalTheme.colors.dim, maxLines = 1)
+    }
+}
+
+/** For touch only, as a controller opens the settings by holding A on the game. */
+@Composable
+private fun Modifier.settingsButton(onSettings: () -> Unit, border: Color): Modifier {
+    val colors = TerminalTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val label = stringResource(R.string.pause_menu_game_settings)
+    return testTag("library_game_settings_shown")
+        .focusProperties { canFocus = false }
+        .background(colors.ground)
+        .terminalBox(if (pressed) colors.pressed else Color.Transparent, border)
+        .clickable(interactionSource, indication = null, role = Role.Button, onClick = onSettings)
+        .semantics { contentDescription = label }
+}
+
+@Composable
+private fun SlidersIcon(size: Dp, lineWidth: Dp) {
+    val colors = TerminalTheme.colors
+    // The accent is too pale for lines on the light ground
+    val ink = if (colors.dark) colors.accent else colors.ink
+    Spacer(Modifier.size(size).drawBehind { drawSliders(ink, lineWidth) })
+}
+
+// How far a label may shrink before it is cut off
+private const val LEAST_LABEL_SHARE = 0.6f
+
+@Composable
+private fun SettingsLabel(text: String, style: TextStyle, modifier: Modifier) {
+    BasicText(
+        text.terminalCaps(),
+        modifier,
+        style.copy(color = TerminalTheme.colors.ink),
+        overflow = TextOverflow.Ellipsis,
+        maxLines = 1,
+        autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * LEAST_LABEL_SHARE, maxFontSize = style.fontSize),
     )
 }
 

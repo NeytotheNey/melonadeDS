@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -178,8 +179,9 @@ private fun SettingsButton(onClick: () -> Unit, isRowSelected: Boolean, modifier
 // How far along each of the three lines its knob sits
 private val KNOBS = floatArrayOf(0.65f, 0.2f, 0.5f)
 
-private fun DrawScope.drawSliders(color: Color) {
-    val line = linePx(2.dp)
+/** Three sliders with lines [lineWidth] thick, which is meant for a picture nine times as large. */
+internal fun DrawScope.drawSliders(color: Color, lineWidth: Dp = 2.dp) {
+    val line = linePx(lineWidth)
     val knob = 3 * line
     KNOBS.forEachIndexed { index, place ->
         val middle = (size.height * (2 * index + 1) / (2 * KNOBS.size)).toInt().toFloat()

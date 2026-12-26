@@ -167,6 +167,7 @@ internal fun RomListScreen(
     ) {
         val openDetails = { shownRom.value?.let { state.openDetails(it.focusKey) } ?: Unit }
         val playShown = { shownRom.value?.let(playRom) ?: Unit }
+        val openShownSettings = { shownRom.value?.let(actions.onSettings) ?: Unit }
         LibraryFrame(
             state = state,
             hasLibrary = hasSearchDirectories,
@@ -180,10 +181,11 @@ internal fun RomListScreen(
             },
             details = { sizes, bottomInset, modifier ->
                 val shownInfo = shownRom.value?.let { rememberShownInfo(it, metadataSnapshot, art, loadSavedSlots) }
+                val isArt = shownView != RomListViewMode.LIST
                 if (sizes.isWide) {
-                    GameSide(shownInfo, sizes, bottomInset, openDetails, playShown, modifier)
+                    GameSide(shownInfo, sizes, isArt, bottomInset, openDetails, playShown, openShownSettings, modifier)
                 } else if (shownInfo != null) {
-                    GameFoot(shownInfo, status, sizes, isArt = shownView != RomListViewMode.LIST, bottomInset, openDetails, playShown, modifier)
+                    GameFoot(shownInfo, status, sizes, isArt, bottomInset, openDetails, playShown, openShownSettings, modifier)
                 }
             },
         ) { modifier, room ->
