@@ -221,6 +221,8 @@ private:
     // the settings as they are now (the menus may have changed them), with the command line's on top
     void TakeSettings();
     std::unique_ptr<MelonDSAndroid::MelonInstance> MakeInstance(std::unique_ptr<melonDS::NDSArgs> args);
+    // hardcore for the game that boots, as BeginSession will decide it once the thread runs: no rewind, scripts, cheats or state loads then
+    void DecideHardcore();
     // a GBA game's boot from its unpacked ROM, once Boot has stopped the last game; false on failure
     bool BootGba(const std::string& path, const std::string& romFile, bool commandLine);
     // undoes what a boot set before it failed, as a stop does; returns false for it

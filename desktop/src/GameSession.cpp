@@ -310,7 +310,7 @@ void GameSession::SetRewind(const RewindSettings& rewind)
     }
     opts.Rewind = rewind;
     if (Gba)
-        Gba->setRewindSettings(rewind.IsEnabled, GbaRewindSeconds(rewind), rewind.PeriodSeconds);
+        Gba->setRewindSettings(rewind.IsEnabled && !HardcoreNow(), GbaRewindSeconds(rewind), rewind.PeriodSeconds);
 }
 
 bool GameSession::LoadRewind(MelonDSAndroid::EmulatorCore& core, int frame)
@@ -328,7 +328,10 @@ void GameSession::StartRewindAfterHardcore()
     if (!Emu || !IsRewindHeld || achievements.IsHardcoreSession())
         return;
     IsRewindHeld = false;
-    PostDs([this](MelonDSAndroid::MelonInstance& instance) { UpdateConfiguration(instance); });
+    if (Gba)
+        SetRewind(opts.Rewind);
+    else
+        PostDs([this](MelonDSAndroid::MelonInstance& instance) { UpdateConfiguration(instance); });
 }
 
 bool GameSession::LoadState(MelonDSAndroid::EmulatorCore& core, const std::string& file)
@@ -710,9 +713,7 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     if (!args)
         return FailBoot();
 
-    // hardcore is decided here, as BeginSession will decide it once the thread runs: no rewind, scripts or state loads then, as the app
-    BootHardcore = achievements.WouldStartHardcore(settings.GetBool("ra_hardcore_enabled", false));
-    IsRewindHeld = BootHardcore;
+    DecideHardcore();
     opts.HasMemoryExpansion = GbaSlotOf(game, commandLine) == RomConfig::GbaSlot::MemoryExpansion;
     auto instance = MakeInstance(std::move(args));
     if (!LoadCartAndSave(*instance, path, romFile, commandLine))
@@ -725,14 +726,20 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
     return true;
 }
 
+void GameSession::DecideHardcore()
+{
+    BootHardcore = achievements.WouldStartHardcore(settings.GetBool("ra_hardcore_enabled", false));
+    IsRewindHeld = BootHardcore;
+}
+
 bool GameSession::BootGba(const std::string& path, const std::string& romFile, bool commandLine)
 {
     // the whole ROM's MD5, which the library already has for the games it lists
     std::string raHash = library.IdentityFor(path, romFile).RaHash;
     GameConfigKey = Library::ConfigKey(raHash, path);
     // what Stop leaves of a DS game
-    IsRewindHeld = false;
     GameNet = nullptr;
+    DecideHardcore();
     std::optional<std::string> savePath = PrepareSave(path, RomSystem::Gba, commandLine);
     if (!savePath)
         return FailBoot();

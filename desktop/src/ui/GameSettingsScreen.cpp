@@ -491,8 +491,7 @@ private:
             SyncLuaScripts(app);
         RomConfig config = Current(app);
         Host& host = app.GetHost();
-        // (no GBA game is hardcore: it has no achievements here)
-        LuaLocked = !IsGba && host.HardcoreAtNextStart && host.HardcoreAtNextStart();
+        LuaLocked = host.HardcoreAtNextStart && host.HardcoreAtNextStart();
         bool on = !LuaLocked;
         SectionLabel(app, "Lua scripts");
         if (LuaLocked)
