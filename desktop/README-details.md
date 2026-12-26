@@ -651,7 +651,7 @@ the ROM folders one of two ways (`rom_list_view_mode`: `grid`, which is the big 
 A window wider than tall has a panel at the right with the game's title, facts and PLAY, and a line under the games with its place, the
 filter and order, and the buttons' hints. A tall window has them below the games, without the hints. The big picture has a button for the
 game's settings by PLAY: the row GAME SETTINGS under it, or in a tall window the box SETTINGS at its left. A low window (under 560 reference
-pixels) has a smaller strip, and the buttons lie over the name. `terminal_effects` at `low` keeps the wipe and stops the name; `off` stops
+pixels) has a smaller strip, and the four buttons at the top lie over the name. `terminal_effects` at `low` keeps the wipe and stops the name; `off` stops
 both. The moving name is the one thing that keeps an idle menu drawing, and it stands still while the window doesn't have the focus.
 
 Only the rows and chips in sight are drawn and have their art read, so a library of thousands scrolls as one of six. A game without a
