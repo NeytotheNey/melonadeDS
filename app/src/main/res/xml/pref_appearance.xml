@@ -58,7 +58,7 @@
                 android:entryValues="@array/gba_game_screen_values"
                 android:defaultValue="top" />
 
-        <!-- Shown like the one above; the installed apps are added in code -->
+        <!-- Shown like the one above; Rind and the installed apps are added in code -->
         <ListPreference
                 android:key="companion_app"
                 android:title="@string/companion_app"

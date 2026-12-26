@@ -44,9 +44,29 @@ object GbaScreenPlacement {
         return !isSessionChecked && isResumed && !isStopQuestionPending
     }
 
-    /** The app that starts on the screen a GBA game leaves, or null: only for the player's own move, not for a new session's move to its screen. */
-    fun companionAppToStart(isPlayerMove: Boolean, companionApp: String?): String? {
-        return companionApp.takeIf { isPlayerMove }
+    /** The app that starts on the screen a GBA game leaves, or null: only for the player's own move, not for a new session's move to its screen, and not with the mascot, who goes there himself. */
+    fun companionAppToStart(isPlayerMove: Boolean, isMascotChosen: Boolean, companionApp: String?): String? {
+        return companionApp.takeIf { isPlayerMove && !isMascotChosen }
+    }
+
+    /** Whether to look for the mascot's place now: while the game is in use, stays on its screen and does not ask to stop. */
+    fun placesMascot(isMoving: Boolean, isResumed: Boolean, isStopQuestionPending: Boolean): Boolean {
+        return !isMoving && isResumed && !isStopQuestionPending
+    }
+
+    /** The built-in panel beside a GBA game where the mascot belongs, or null when he has none; an external monitor never is one. */
+    fun mascotDisplayId(isChosen: Boolean, isClosedByPlayer: Boolean, gameDisplayId: Int, bottomPanelId: Int?): Int? {
+        return otherPanelId(gameDisplayId, bottomPanelId).takeIf { isChosen && !isClosedByPlayer }
+    }
+
+    /** Whether the mascot starts on [displayId]; [shownDisplayId] is where this session opened him last, since another app may cover him there. */
+    fun opensMascot(shownDisplayId: Int?, displayId: Int, isPanelOn: Boolean): Boolean {
+        return isPanelOn && shownDisplayId != displayId
+    }
+
+    /** Whether the player left a GBA game, some time after an activity in its task paused: for the launcher or another app, not for our own screens, a file picker or sleep. */
+    fun isGameLeft(isTaskResumed: Boolean, isPanelOn: Boolean, isOtherAppOpened: Boolean): Boolean {
+        return !isTaskResumed && isPanelOn && !isOtherAppOpened
     }
 
     /** Whether the game takes the focus back now from the app that started beside it; not when the player left the game or answers a stop question. */

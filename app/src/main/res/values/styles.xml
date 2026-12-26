@@ -64,6 +64,12 @@
         <item name="android:windowFullscreen">true</item>
     </style>
 
+    <!-- GbaMascotActivity: Rind on the screen a GBA game leaves free -->
+    <style name="GbaMascotTheme" parent="Base.AppTheme">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+
     <style name="SplashTheme" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/terminalGround</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_rind</item>

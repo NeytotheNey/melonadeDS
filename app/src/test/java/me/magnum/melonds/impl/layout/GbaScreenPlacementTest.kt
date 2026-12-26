@@ -57,9 +57,58 @@ class GbaScreenPlacementTest {
 
     @Test
     fun theCompanionAppStartsOnlyForThePlayersMove() {
-        assertEquals("com.example.dex", GbaScreenPlacement.companionAppToStart(isPlayerMove = true, companionApp = "com.example.dex"))
-        assertNull(GbaScreenPlacement.companionAppToStart(isPlayerMove = false, companionApp = "com.example.dex"))
-        assertNull(GbaScreenPlacement.companionAppToStart(isPlayerMove = true, companionApp = null))
+        assertEquals("com.example.dex", GbaScreenPlacement.companionAppToStart(isPlayerMove = true, isMascotChosen = false, companionApp = "com.example.dex"))
+        assertNull(GbaScreenPlacement.companionAppToStart(isPlayerMove = false, isMascotChosen = false, companionApp = "com.example.dex"))
+        assertNull(GbaScreenPlacement.companionAppToStart(isPlayerMove = true, isMascotChosen = false, companionApp = null))
+        // The debug switch can choose the mascot over an app
+        assertNull(GbaScreenPlacement.companionAppToStart(isPlayerMove = true, isMascotChosen = true, companionApp = "com.example.dex"))
+    }
+
+    @Test
+    fun theMascotIsPlacedOnlyBesideASettledGameInUse() {
+        assertTrue(GbaScreenPlacement.placesMascot(isMoving = false, isResumed = true, isStopQuestionPending = false))
+        assertFalse(GbaScreenPlacement.placesMascot(isMoving = true, isResumed = true, isStopQuestionPending = false))
+        assertFalse(GbaScreenPlacement.placesMascot(isMoving = false, isResumed = false, isStopQuestionPending = false))
+        assertFalse(GbaScreenPlacement.placesMascot(isMoving = false, isResumed = true, isStopQuestionPending = true))
+    }
+
+    @Test
+    fun theMascotBelongsOnTheBuiltInPanelBesideTheGame() {
+        fun displayId(isChosen: Boolean = true, isClosedByPlayer: Boolean = false, gameDisplayId: Int = 0, bottomPanelId: Int? = 2): Int? {
+            return GbaScreenPlacement.mascotDisplayId(isChosen, isClosedByPlayer, gameDisplayId, bottomPanelId)
+        }
+
+        assertEquals(2, displayId(gameDisplayId = 0))
+        assertEquals(0, displayId(gameDisplayId = 2))
+        assertNull(displayId(isChosen = false))
+        assertNull(displayId(isClosedByPlayer = true))
+        // A move does not bring back one the player closed
+        assertNull(displayId(isClosedByPlayer = true, gameDisplayId = 2))
+        // One screen, or an external monitor beside it
+        assertNull(displayId(bottomPanelId = null))
+        // The game itself is on a monitor
+        assertNull(displayId(gameDisplayId = 5))
+    }
+
+    @Test
+    fun theMascotStartsOnceForEachPlaceAndNotOnAPanelThatIsOff() {
+        assertTrue(GbaScreenPlacement.opensMascot(shownDisplayId = null, displayId = 2, isPanelOn = true))
+        // The game moved
+        assertTrue(GbaScreenPlacement.opensMascot(shownDisplayId = 2, displayId = 0, isPanelOn = true))
+        // Another app may cover him by now
+        assertFalse(GbaScreenPlacement.opensMascot(shownDisplayId = 2, displayId = 2, isPanelOn = true))
+        assertFalse(GbaScreenPlacement.opensMascot(shownDisplayId = null, displayId = 2, isPanelOn = false))
+    }
+
+    @Test
+    fun aGameIsLeftOnlyForTheLauncherOrAnotherApp() {
+        assertTrue(GbaScreenPlacement.isGameLeft(isTaskResumed = false, isPanelOn = true, isOtherAppOpened = false))
+        // Settings opened from the game, or the game is back after a display move
+        assertFalse(GbaScreenPlacement.isGameLeft(isTaskResumed = true, isPanelOn = true, isOtherAppOpened = false))
+        // The screen sleeps
+        assertFalse(GbaScreenPlacement.isGameLeft(isTaskResumed = false, isPanelOn = false, isOtherAppOpened = false))
+        // A file picker opened from Settings
+        assertFalse(GbaScreenPlacement.isGameLeft(isTaskResumed = false, isPanelOn = true, isOtherAppOpened = true))
     }
 
     @Test

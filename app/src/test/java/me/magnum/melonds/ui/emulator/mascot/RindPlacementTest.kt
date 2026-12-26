@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.emulator.mascot
 
+import me.magnum.melonds.ui.emulator.gbamascot.MascotCloseButton
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -81,6 +82,19 @@ class RindPlacementTest {
         assertEquals(490f, x.min(), 0.1f)
         assertEquals(510f, x.max(), 0.1f)
         assertEquals(20f, y.max() - y.min(), 0.1f)
+    }
+
+    @Test
+    fun theTopCornersAreClearForTheCloseButtonOnTwoScreenHandhelds() {
+        // The Retroid Pocket Duo's screens
+        for (screen in listOf(Screen(1280, 960, 2.30625f), Screen(1080, 1920, 2.30625f))) {
+            val placement = RindPlacement().apply { fit(screen) }
+            val buttonSize = MascotCloseButton.SIZE_DP * screen.density
+            val drift = 4 * screen.density
+            val besideHim = screen.width / 2f - drift - RindPlacement.HALF_WIDTH * placement.scale
+            val aboveHim = screen.height - (placement.bottomEdge * placement.scale).toFloat() - drift - RindPlacement.ABOVE_CENTER * placement.scale
+            assertTrue("${screen.width}x${screen.height}: $besideHim beside, $aboveHim above", besideHim >= buttonSize || aboveHim >= buttonSize)
+        }
     }
 
     @Test

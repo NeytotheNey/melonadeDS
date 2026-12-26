@@ -92,6 +92,8 @@ import me.magnum.melonds.ui.emulator.component.EmulatorAudioFocusManager
 import me.magnum.melonds.ui.emulator.component.EmulatorOverlayTracker
 import me.magnum.melonds.ui.emulator.cover.CoverMascotSession
 import me.magnum.melonds.ui.emulator.cover.CoverRequestLimiter
+import me.magnum.melonds.ui.emulator.gbamascot.GbaMascotHost
+import me.magnum.melonds.ui.emulator.gbamascot.GbaMascotStage
 import me.magnum.melonds.ui.emulator.input.ConnectedControllerManager
 import me.magnum.melonds.ui.emulator.input.EmulatorMotionManager
 import me.magnum.melonds.ui.emulator.input.EmulatorRumbleManager
@@ -103,6 +105,7 @@ import me.magnum.melonds.ui.emulator.input.InputProcessor
 import me.magnum.melonds.ui.emulator.launch.GameTaskStarter
 import me.magnum.melonds.ui.emulator.launch.LaunchCardHost
 import me.magnum.melonds.ui.emulator.launch.StopQuestion
+import me.magnum.melonds.ui.emulator.mascot.RindMood
 import me.magnum.melonds.ui.emulator.mascot.rindMoodFlow
 import me.magnum.melonds.ui.emulator.input.MelonTouchHandler
 import me.magnum.melonds.ui.emulator.model.EmulatorOverlay
@@ -183,6 +186,9 @@ class EmulatorActivity : AppCompatActivity() {
 
     @Inject
     lateinit var companionApps: CompanionApps
+
+    @Inject
+    lateinit var gbaMascotStage: GbaMascotStage
 
     @Inject
     lateinit var permissionHandler: PermissionHandler
@@ -303,6 +309,7 @@ class EmulatorActivity : AppCompatActivity() {
     private val isGamePausedByOverlay = MutableStateFlow(false)
     private val isFastForwarding = MutableStateFlow(false)
     private var coverMascotSession: CoverMascotSession? = null
+    private var gbaMascotHost: GbaMascotHost? = null
     private val activeOverlays = EmulatorOverlayTracker(
         onOverlaysCleared = {
             frameRenderCoordinator.setPausedByOverlay(false)
@@ -514,7 +521,10 @@ class EmulatorActivity : AppCompatActivity() {
         pauseMenuHost.restorePauseMenu()
         overlays = EmulatorOverlays(viewModel, activeOverlays, ::returnToSession)
         stopQuestion = StopQuestion(this, viewModel, activeOverlays, pauseMenuHost::coverPauseMenu, ::returnToSession, { gbaScreenMover.scheduleFreeScreenReport() }, ::switchToNewGame)
-        gbaScreenMover = GbaScreenMover(this, handler, viewModel, settingsRepository, builtInPanels, companionApps, dualScreenLayoutController, stopQuestion) { isActivityStarted }
+        val rindMoods = createRindMoodFlow()
+        val mascotHost = GbaMascotHost(this, viewModel, settingsRepository, builtInPanels, gbaMascotStage, rindMoods) { gbaScreenMover.takeFocusFromMascot() }
+        gbaMascotHost = mascotHost
+        gbaScreenMover = GbaScreenMover(this, handler, viewModel, settingsRepository, builtInPanels, companionApps, dualScreenLayoutController, stopQuestion, mascotHost) { isActivityStarted }
         binding.layoutCompose.setContent {
             MelonTheme {
                 val achievementsViewModel = viewModels<EmulatorRetroAchievementsViewModel>().value
@@ -756,24 +766,33 @@ class EmulatorActivity : AppCompatActivity() {
         collectWhile(Lifecycle.State.CREATED, appForegroundStateObserver.onAppMovedToBackgroundEvent) {
             emulatorDisplays.dismissPresentation()
         }
-        coverMascotSession = createCoverMascotSession().also { it.register() }
+        coverMascotSession = createCoverMascotSession(rindMoods).also { it.register() }
         LaunchStepLog.mark("activity onCreate end")
     }
 
-    private fun createCoverMascotSession(): CoverMascotSession {
-        // Not the emulator's own pause, which a save state uses too
+    private fun createRindMoodFlow(): Flow<RindMood> {
+        // Not the emulator's own pause, which a save state uses too; the game stays resumed while the player uses the other screen
         val isPaused = combine(isGamePausedByOverlay, lifecycle.currentStateFlow) { isPausedByOverlay, state ->
             isPausedByOverlay || !state.isAtLeast(Lifecycle.State.RESUMED)
         }
+        return rindMoodFlow(applicationContext, isPaused, viewModel.stateSavedEvent, isFastForwarding)
+    }
+
+    private fun createCoverMascotSession(moods: Flow<RindMood>): CoverMascotSession {
         return CoverMascotSession(
             activity = this,
             secondaryDisplaySelector = secondaryDisplaySelector,
             requestLimiter = coverRequestLimiter,
             gameRunning = viewModel.emulatorState.map { it.isRunning() },
-            moods = rindMoodFlow(applicationContext, isPaused, viewModel.stateSavedEvent, isFastForwarding),
+            moods = moods,
             isEnabled = settingsRepository::isCoverMascotEnabled,
             onDisplaysChanged = ::updateDisplays,
         )
+    }
+
+    /** Called by DualScreenLayoutController when the player left a GBA game for the launcher or another app. */
+    fun onGameLeft() {
+        gbaMascotHost?.close()
     }
 
     /** Collects [flow] in [lifecycleScope] while the screen is at least in [state], from the start again each time it gets there. */
@@ -1223,6 +1242,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun finish() {
         coverMascotSession?.onFinishing()
+        gbaMascotHost?.close()
         super.finish()
     }
 
@@ -1249,6 +1269,9 @@ class EmulatorActivity : AppCompatActivity() {
         pauseMenuHost.release()
         handler.removeCallbacks(refreshAfterResume)
         gbaScreenMover.release()
+        if (!isChangingConfigurations) {
+            gbaMascotHost?.close()
+        }
         audioFocusManager.abandonFocus()
         emulatorMotionManager.stop()
         frameRenderCoordinator.stop()

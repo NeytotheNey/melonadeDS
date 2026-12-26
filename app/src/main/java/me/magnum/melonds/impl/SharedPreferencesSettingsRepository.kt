@@ -73,6 +73,7 @@ import me.magnum.melonds.impl.backup.SettingsBackupFormat.CONTROLLER_FILE
 import me.magnum.melonds.impl.dtos.input.ControllerConfigurationDto
 import me.magnum.melonds.impl.emulator.SaveBackupNames
 import me.magnum.melonds.impl.input.ControllerConfigurationFactory
+import me.magnum.melonds.impl.system.CompanionApps
 import me.magnum.melonds.domain.model.Theme
 import me.magnum.melonds.utils.enumValueOfIgnoreCaseOrNull
 import me.magnum.melonds.utils.supportsJit
@@ -320,7 +321,11 @@ class SharedPreferencesSettingsRepository(
     }
 
     override fun getCompanionApp(): String? {
-        return preferences.getString(PreferenceKeys.COMPANION_APP, "")?.ifEmpty { null }
+        return preferences.getString(PreferenceKeys.COMPANION_APP, "")?.takeUnless { it.isEmpty() || it == CompanionApps.MASCOT }
+    }
+
+    override fun isMascotCompanion(): Boolean {
+        return preferences.getString(PreferenceKeys.COMPANION_APP, "") == CompanionApps.MASCOT
     }
 
     override fun isCoverMascotEnabled(): Boolean {

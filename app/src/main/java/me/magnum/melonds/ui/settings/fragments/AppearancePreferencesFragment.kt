@@ -94,13 +94,15 @@ class AppearancePreferencesFragment : BasePreferenceFragment(), PreferenceFragme
         }
 
     private fun showCompanionApps(preference: ListPreference, apps: List<CompanionApps.App>) {
-        preference.entries = (listOf(getString(R.string.none)) + apps.map { it.name }).toTypedArray()
-        preference.entryValues = (listOf("") + apps.map { it.packageName }).toTypedArray()
+        preference.entries = (listOf(getString(R.string.none), getString(R.string.rind)) + apps.map { it.name }).toTypedArray()
+        preference.entryValues = (listOf("", CompanionApps.MASCOT) + apps.map { it.packageName }).toTypedArray()
         // The chosen app is gone
         if (preference.entry == null) {
             preference.setValueIndex(0)
         }
-        preference.summary = getString(R.string.companion_app_summary)
+        preference.summaryProvider = Preference.SummaryProvider<ListPreference> {
+            getString(if (it.value == CompanionApps.MASCOT) R.string.companion_mascot_summary else R.string.companion_app_summary, it.entry)
+        }
         preference.isEnabled = true
         (requireActivity() as SettingsActivity).onValuesLoaded(preference, this)
     }

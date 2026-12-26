@@ -178,6 +178,16 @@
             android:excludeFromRecents="true"
             android:autoRemoveFromRecents="true"
             android:exported="false" />
+        <!-- Rind on the screen a GBA game leaves free on a dual-screen handheld -->
+        <activity
+            android:name=".ui.emulator.gbamascot.GbaMascotActivity"
+            android:theme="@style/GbaMascotTheme"
+            android:taskAffinity="${applicationId}.gba_mascot"
+            android:launchMode="singleInstance"
+            android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|keyboard|uiMode"
+            android:excludeFromRecents="true"
+            android:autoRemoveFromRecents="true"
+            android:exported="false" />
         <activity
             android:name=".ui.backgrounds.BackgroundsActivity"
             android:label="@string/backgrounds">

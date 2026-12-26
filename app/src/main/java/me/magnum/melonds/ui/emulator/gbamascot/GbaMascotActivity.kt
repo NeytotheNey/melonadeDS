@@ -1,0 +1,101 @@
+package me.magnum.melonds.ui.emulator.gbamascot
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.launch
+import me.magnum.melonds.R
+import me.magnum.melonds.domain.repositories.SettingsRepository
+import me.magnum.melonds.extensions.setupGameSystemBars
+import me.magnum.melonds.ui.emulator.mascot.RindView
+import javax.inject.Inject
+
+/** Rind on the screen a GBA game leaves free, in a task of his own so that any other app can cover him; GbaMascotHost runs it. */
+@AndroidEntryPoint
+class GbaMascotActivity : AppCompatActivity() {
+
+    @Inject
+    lateinit var stage: GbaMascotStage
+
+    @Inject
+    lateinit var settingsRepository: SettingsRepository
+
+    private var closeButton: MascotCloseButton? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // The keys stay with the game, also after a tap here
+        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        val game = stage.game.value
+        if (game == null) {
+            // Restored by Android without a game, or the game closed before he was up
+            finishAndRemoveTask()
+            return
+        }
+        window.setupGameSystemBars(showStatusBar = false)
+        val rindView = createRindView(game.isAnimated)
+        val button = createCloseButton()
+        closeButton = button
+        setContentView(FrameLayout(this).apply {
+            addView(rindView)
+            val size = (MascotCloseButton.SIZE_DP * resources.displayMetrics.density).toInt()
+            addView(button, FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.END))
+        })
+        lifecycleScope.launch {
+            stage.game.first { it == null }
+            finishAndRemoveTask()
+        }
+        showMoods(rindView)
+    }
+
+    private fun createRindView(isAnimated: Boolean) = RindView(this, isAnimated).apply {
+        contentDescription = getString(R.string.rind)
+        setOnClickListener { closeButton?.show() }
+    }
+
+    private fun createCloseButton() = MascotCloseButton(this, settingsRepository.getTerminalStyle().accent).apply {
+        contentDescription = getString(R.string.close_rind)
+        setOnClickListener { stage.game.value?.onClosed?.invoke() }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun showMoods(rindView: RindView) {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // Another game when the emulator's activity is recreated
+                stage.game.flatMapLatest { it?.moods ?: emptyFlow() }.collect { rindView.setMood(it) }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        closeButton?.show()
+    }
+
+    // A start that brings him to the front or to the other screen
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        closeButton?.show()
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        // Any touch, not only a tap, makes this the app in use
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            stage.game.value?.onTouched?.invoke()
+        }
+        return super.dispatchTouchEvent(event)
+    }
+}
