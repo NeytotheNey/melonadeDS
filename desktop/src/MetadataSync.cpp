@@ -85,7 +85,17 @@ std::string FormatReleaseDate(const std::string& released, const std::string& gr
     return year;
 }
 
-void ApplyMetadata(const MetadataIndex& index, bool libretro, LibraryEntry& e)
+std::optional<bool> CoversAnswer(const Settings& settings)
+{
+    if (settings.Find("download_covers"))
+        return settings.GetBool("download_covers", false);
+    // on was its default, which nobody was asked about
+    if (!settings.GetBool("desktop_libretro_thumbnails", true))
+        return false;
+    return std::nullopt;
+}
+
+void ApplyMetadata(const MetadataIndex& index, LibraryEntry& e)
 {
     e.RaGameId = 0;
     e.RaGame = nullptr;
@@ -128,19 +138,16 @@ void ApplyMetadata(const MetadataIndex& index, bool libretro, LibraryEntry& e)
                 e.ArtSource = kArtRetroAchievements;
         }
     }
-    if (libretro)
+    auto name = index.LibretroNames.find(e.Id);
+    if (name != index.LibretroNames.end())
     {
-        auto name = index.LibretroNames.find(e.Id);
-        if (name != index.LibretroNames.end())
+        e.LibretroName = name->second;
+        auto art = index.LibretroArt.find(name->second);
+        if (art != index.LibretroArt.end() && e.ArtFile.empty())
         {
-            e.LibretroName = name->second;
-            auto art = index.LibretroArt.find(name->second);
-            if (art != index.LibretroArt.end() && e.ArtFile.empty())
-            {
-                e.ArtFile = !art->second[0].empty() ? art->second[0] : art->second[1];
-                if (!e.ArtFile.empty())
-                    e.ArtSource = kArtLibretro;
-            }
+            e.ArtFile = !art->second[0].empty() ? art->second[0] : art->second[1];
+            if (!e.ArtFile.empty())
+                e.ArtSource = kArtLibretro;
         }
     }
     if (e.ArtFile.empty() && !raIcon.empty())
@@ -150,13 +157,13 @@ void ApplyMetadata(const MetadataIndex& index, bool libretro, LibraryEntry& e)
     }
 }
 
-void MetadataSync::Open(Library& library, const Config& config, const std::string& apiKey, bool libretro)
+void MetadataSync::Open(Library& library, const Config& config, const std::string& apiKey, bool covers)
 {
     Lib = &library;
     Db = &library.Database();
     Cfg = config;
     Key = apiKey;
-    LibretroOn = libretro;
+    CoversOn = covers;
     ForceHashLibrary = config.SyncNow;
     Net = std::make_unique<Http::Client>(config.UserAgent);
     MediaDir = (library.ProfileDir() / "media").make_preferred();
@@ -203,9 +210,9 @@ void MetadataSync::Open(Library& library, const Config& config, const std::strin
     std::string last = Db->GetState("last_sync");
     LastSync = last.empty() ? 0 : _atoi64(last.c_str());
     printf("metadata: %zu hashes in the hash library, %zu games, %zu RetroAchievements and %zu libretro images on disk, %zu ROM hashes, %s,"
-        " %s, libretro thumbnails %s%s\n", HashLib.size(), Games.size(), RaFiles.size(), LibretroFiles.size(), Hashes.size(),
+        " %s, covers %s%s\n", HashLib.size(), Games.size(), RaFiles.size(), LibretroFiles.size(), Hashes.size(),
         DatGames.empty() ? "no DAT" : (std::to_string(DatGames.size()) + " games in the DAT").c_str(), Key.empty() ? "no Web API key" : "a Web API key",
-        LibretroOn ? "on" : "off", Cfg.NoSync ? ", --no-sync: no requests this run" : "");
+        CoversOn ? "on" : "off", Cfg.NoSync ? ", --no-sync: no requests this run" : "");
     fflush(stdout);
     Publish(true);
     Worker = std::thread([this]
@@ -289,19 +296,16 @@ bool MetadataSync::HasApiKey() const
     return !Key.empty();
 }
 
-void MetadataSync::SetLibretro(bool on)
+void MetadataSync::SetCovers(bool on)
 {
     {
         std::lock_guard guard(Lock);
-        if (LibretroOn == on)
+        if (CoversOn == on)
             return;
-        LibretroOn = on;
-        if (!on)
-            LibretroStop = true;
+        CoversOn = on;
     }
-    Publish(true);
-    if (on)
-        Request();
+    // (off too: the run it starts makes no requests, and takes the place of one that waits to try again)
+    Restart();
 }
 
 void MetadataSync::Request()
@@ -473,6 +477,7 @@ MetadataSync::Status MetadataSync::GetStatus() const
     std::lock_guard guard(Lock);
     Status s;
     s.Off = Cfg.NoSync;
+    s.CoversOn = CoversOn;
     s.Running = Running;
     s.Waiting = (Requested || RetryPending) && RunningGames > 0;
     s.RetryLater = RetryPending;
@@ -570,10 +575,10 @@ void MetadataSync::Run()
         Running = true;
         Abort = false;
         RaStop = false;
-        LibretroStop = !LibretroOn;
         LastStop.clear();
-        lock.unlock();
+        // under the lock, or it could undo the cancel of a stop that comes right after it
         Net->Resume();
+        lock.unlock();
         auto start = std::chrono::steady_clock::now();
         Outcome outcome = Outcome::Aborted;
         try
@@ -586,16 +591,15 @@ void MetadataSync::Run()
             outcome = Outcome::RetryLater;
         }
         Publish(true);
-        // (--no-sync made no requests: that's no sync to show as the last one)
-        if (outcome == Outcome::Done && !Cfg.NoSync)
+        if (outcome == Outcome::Done)
         {
             int64_t now = NowMs();
             Db->SetState("last_sync", std::to_string(now));
             std::lock_guard guard(Lock);
             LastSync = now;
         }
-        printf("metadata: sync %s in %.1f s; requests so far: %s\n", outcome == Outcome::Done ? "done" : outcome == Outcome::RetryLater
-            ? "stopped early (it tries again later)" : "stopped", std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(),
+        printf("metadata: sync %s in %.1f s; requests so far: %s\n", outcome == Outcome::Aborted ? "stopped"
+            : outcome == Outcome::RetryLater ? "stopped early (it tries again later)" : "done", std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(),
             RequestCounts().c_str());
         fflush(stdout);
         lock.lock();
@@ -617,7 +621,7 @@ void MetadataSync::Run()
             fflush(stdout);
             RetryAttempts = 0;
         }
-        else if (outcome == Outcome::Done)
+        else if (outcome != Outcome::Aborted)
             RetryAttempts = 0;
     }
 }
@@ -628,17 +632,20 @@ MetadataSync::Outcome MetadataSync::RunOnce()
     if (Aborted())
         return Outcome::Aborted;
     Publish(true);
-    if (Cfg.NoSync)
-    {
-        printf("metadata: --no-sync: no requests\n");
-        fflush(stdout);
-        return Outcome::Done;
-    }
-    bool force;
+    bool covers, force = false;
     {
         std::lock_guard guard(Lock);
-        force = ForceHashLibrary;
-        ForceHashLibrary = false;
+        covers = CoversOn;
+        // (without the player's yes it's kept for the run after one)
+        if (covers && !Cfg.NoSync)
+            force = std::exchange(ForceHashLibrary, false);
+    }
+    // the one check before any request
+    if (!covers || Cfg.NoSync)
+    {
+        printf("metadata: %s: no requests\n", Cfg.NoSync ? "--no-sync" : "covers are off");
+        fflush(stdout);
+        return Outcome::NoRequests;
     }
     if (!UpdateHashLibrary(force) && force)
     {
@@ -676,11 +683,6 @@ void MetadataSync::Publish(bool now)
     std::lock_guard order(PublishLock);
     std::shared_ptr<const std::vector<LibraryEntry>> entries = Lib->Entries();
     auto index = std::make_shared<MetadataIndex>();
-    bool libretro;
-    {
-        std::lock_guard guard(Lock);
-        libretro = LibretroOn;
-    }
     {
         std::lock_guard guard(Data);
         index->HasHashLibrary = HasHashLib;
@@ -729,7 +731,7 @@ void MetadataSync::Publish(bool now)
             }
         }
     }
-    Lib->SetMetadata(index, libretro);
+    Lib->SetMetadata(index);
 }
 
 }

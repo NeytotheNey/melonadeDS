@@ -7,6 +7,7 @@
 #include "imgui_internal.h"
 #include "LibraryText.h"
 #include "MetadataSync.h"
+#include "PauseMenu.h"
 #include "PosixCompat.h"
 #include "Settings.h"
 #include "Ui.h"
@@ -375,6 +376,27 @@ void LibraryScreen::OpenFirstGame(App& app, const Progress& progress)
         app.Push(MakeGameSettingsScreen(*Visible[0], open == LibraryOpen::SettingsMods));
 }
 
+// Once a run, while the player hasn't said whether to download covers: no request leaves before that
+void LibraryScreen::AskForCovers(App& app, const Progress& progress)
+{
+    Host& host = app.GetHost();
+    if (!host.MayAskForCovers || !progress.Scanned || progress.Scanning || !Source || Source->empty() || app.Top() != this || app.KeyboardOpen()
+        || IsSortOpen || app.Busy || host.GameRunning() || host.IsBooting() || Frontend::CoversAnswer(*host.Settings))
+        return;
+    host.MayAskForCovers = false;
+    QuestionSpec question;
+    question.Id = "library/covers";
+    question.Title = "Download game covers?";
+    question.Body = "The app asks GitHub and RetroAchievements, which see your internet address and which games you have.";
+    question.Yes = "Yes";
+    question.No = "No";
+    question.IsUnasked = true;
+    auto answer = [](bool isYes) { return [isYes](App& ui) { ui.GetHost().ChangeSetting("download_covers", picojson::value(isYes)); }; };
+    question.Accept = answer(true);
+    question.Decline = answer(false);
+    app.Push(MakeQuestionScreen(std::move(question)));
+}
+
 void LibraryScreen::Focused(App& app, const LibraryEntry& e, Part part)
 {
     IsGameFocused = true;
@@ -514,6 +536,8 @@ void LibraryScreen::Draw(App& app)
     }
     else if (!Visible.empty())
         DrawFoot(app, place);
+    // after the presses, one of which can have started a game
+    AskForCovers(app, progress);
 }
 
 LibraryScreen::Place LibraryScreen::MakePlace(App& app)
@@ -661,8 +685,12 @@ std::string LibraryScreen::PositionText(App& app)
 std::string LibraryScreen::OrderText(App& app)
 {
     Host& host = app.GetHost();
-    if (host.Metadata && host.Metadata->GetStatus().Running)
-        return "Getting details and art";
+    if (host.Metadata)
+    {
+        Frontend::MetadataSync::Status status = host.Metadata->GetStatus();
+        if (status.Running && status.CoversOn)
+            return "Getting details and covers";
+    }
     return (Filter ? std::string(FILTERS[Filter]) + " \xc2\xb7 " : "") + SORTS[SortIndex(app)].Name;
 }
 

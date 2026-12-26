@@ -15,6 +15,9 @@ namespace Ui
 namespace
 {
 
+// how long a press can still be meant for what was on the screen before the dialog
+constexpr double KEY_SECONDS = 1;
+
 class PanelScreen : public Screen
 {
 public:
@@ -97,8 +100,6 @@ public:
     }
 
 private:
-    static constexpr double KEY_SECONDS = 1; // until Cancel takes A or Enter
-
     std::string Name;
     std::function<void()> Cancel;
     std::optional<double> OpenedAt;
@@ -119,17 +120,22 @@ public:
         float height = TextSize(app, app.Mono, MONO_14, Spec.Body.c_str(), width).y + app.Px(8);
         Dialog dialog = DrawDialogBox(app, Spec.Title, 560, height, true);
         TextAt(app, app.Mono, MONO_14, ImVec2(dialog.Min.x + padding, dialog.Content.y), app.Terminal().Text, Spec.Body.c_str(), width);
+        if (!OpenedAt)
+            OpenedAt = app.Now();
         int pressed = DialogButtons(app, dialog, {{Spec.Yes, Spec.IsYesDefault, Spec.IsYesDanger}, {Spec.No, !Spec.IsYesDefault}});
-        if (pressed < 0)
+        if (pressed < 0 || (Spec.IsUnasked && app.Now() - *OpenedAt < KEY_SECONDS))
             return;
         // (closed screens are kept until the frame ends)
         app.Pop();
         if (pressed == 0)
             Spec.Accept(app);
+        else if (Spec.Decline)
+            Spec.Decline(app);
     }
 
 private:
     QuestionSpec Spec;
+    std::optional<double> OpenedAt;
 };
 
 }

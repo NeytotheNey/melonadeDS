@@ -48,6 +48,8 @@ struct Host
     Frontend::Library* Library = nullptr;
     // the metadata and art sync (its status, the key test, Refresh metadata, Clear downloaded art)
     Frontend::MetadataSync* Metadata = nullptr;
+    // The library may still ask in this run whether to download covers: not in hidden and --no-sync runs, and only once.
+    bool MayAskForCovers = false;
     // Saves or removes the RA Web API key; false if it could not be stored (used for the run only).
     std::function<bool(const std::string& key)> SaveRaKey;
     std::function<void()> RemoveRaKey;

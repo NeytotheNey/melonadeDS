@@ -13,7 +13,7 @@
 namespace Ui
 {
 
-// A dialog with two answers; [Accept] runs once it's closed.
+// A dialog with two answers; [Accept] or [Decline] runs once it's closed by its button, and Back runs neither.
 struct QuestionSpec
 {
     // its log name ("ui: ...")
@@ -22,7 +22,9 @@ struct QuestionSpec
     const char* Yes;
     const char* No;
     bool IsYesDanger = false, IsYesDefault = false;
-    std::function<void(App&)> Accept;
+    std::function<void(App&)> Accept, Decline;
+    // it opens on its own, so for its first second a press can be meant for what was there before, and the buttons take none
+    bool IsUnasked = false;
 };
 std::unique_ptr<Screen> MakeQuestionScreen(QuestionSpec spec);
 

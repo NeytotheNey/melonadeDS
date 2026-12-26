@@ -806,7 +806,7 @@ private:
         DrawRewind(app);
     }
 
-    // The metadata sync rows: Web API key, test, libretro thumbnails, Refresh, Clear art, status.
+    // The metadata sync rows: Web API key, test, Download game covers, Refresh, Clear art, status.
     void DrawMetadata(App& app)
     {
         Host& host = app.GetHost();
@@ -860,6 +860,8 @@ private:
                 line += ". Off for this run (--no-sync)";
             else if (st.Running)
                 line += ". " + (st.Activity.empty() ? std::string("Syncing") : st.Activity) + "\xe2\x80\xa6";
+            else if (!st.CoversOn)
+                line += ". Game covers are off";
             else if (st.Waiting)
                 line += ". Waiting until the game is closed";
             else if (st.RetryLater)
@@ -869,7 +871,7 @@ private:
             NoteText(app, line);
         }
         std::string source = host.RaKeySource ? host.RaKeySource() : "";
-        std::string keyDetail = source.empty() ? "Not set: details and art then come from the libretro thumbnails only"
+        std::string keyDetail = source.empty() ? "Not set: covers then come from GitHub only, without game details"
             : source == "saved" ? "\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2  Saved, encrypted for your Windows account"
             : "\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2  From the command line, for this run only";
         if (DetailRow(app, "##ra_key", 0, "Web API key", keyDetail.c_str(), TakeFirst("ra_key")))
@@ -890,24 +892,29 @@ private:
                 sync->TestKey("");
             Track("ra_key_test");
         }
-        Toggle(app, "desktop_libretro_thumbnails", "Use libretro thumbnails",
-            "Box art and title screens by No-Intro name, for games RetroAchievements has no art for; no account needed", true);
+        Toggle(app, "download_covers", "Download game covers",
+            "Covers and details from GitHub and RetroAchievements, which see your internet address and which games you have", false);
+        bool hasCovers = sync && sync->GetStatus().CoversOn;
         if (DetailRow(app, "##refresh_metadata", 0, "Refresh metadata", "Over two weeks old, or art that failed",
                 TakeFirst("refresh_metadata")) && sync)
         {
-            sync->RefreshMetadata();
-            app.Toast(sync->GetStatus().Off ? "Marked for a refresh: --no-sync holds it until the next run" : "Refreshing what's due");
+            if (hasCovers)
+                sync->RefreshMetadata();
+            app.Toast(!hasCovers ? "Game covers are off"
+                : sync->GetStatus().Off ? "Marked for a refresh: --no-sync holds it until the next run" : "Refreshing what's due");
         }
         Track("refresh_metadata");
-        if (DangerRow(app, "##clear_art", "Clear downloaded art", "The next sync downloads it again", "Clear", TakeFirst("clear_art")) && sync)
+        if (DangerRow(app, "##clear_art", "Clear downloaded art",
+                hasCovers ? "The next sync downloads it again" : "It isn't downloaded again while game covers are off", "Clear", TakeFirst("clear_art"))
+            && sync)
         {
             sync->ClearArt();
             app.Toast("Downloaded art cleared");
         }
         Track("clear_art");
 
-        NoteText(app, "Game details and art come from RetroAchievements with your Web API key (on retroachievements.org, under Settings), "
-                  "and from the libretro thumbnails, which need no account. Each game is looked up once and its art kept in the profile's "
+        NoteText(app, "With game covers on, details and covers come from RetroAchievements with your Web API key (on retroachievements.org, "
+                  "under Settings), and covers also from GitHub, which needs no account. Each game is looked up once and its art kept in the profile's "
                   "media folder; nothing syncs while a game runs.");
     }
 

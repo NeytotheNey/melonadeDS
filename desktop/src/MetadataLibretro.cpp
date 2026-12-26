@@ -228,11 +228,6 @@ std::string MetadataSync::LibretroNameFor(const LibraryEntry& e) const
 
 MetadataSync::Outcome MetadataSync::LibretroPhase()
 {
-    {
-        std::lock_guard guard(Lock);
-        if (!LibretroOn)
-            return Outcome::Done;
-    }
     // the games RetroAchievements has no box art or title screen for (by their row), which libretro may have
     std::shared_ptr<const std::vector<LibraryEntry>> entries = Lib->Entries();
     auto needs = [&](const LibraryEntry& e, bool& box, bool& title)
@@ -267,7 +262,7 @@ MetadataSync::Outcome MetadataSync::LibretroPhase()
     bool due = Db->GetState("libretro_dat_due") == "1";
     if (!haveDat || due)
         DownloadDat();
-    if (LibretroAborted())
+    if (Aborted())
         return Outcome::Aborted;
     {
         std::lock_guard guard(Data);
@@ -324,7 +319,7 @@ MetadataSync::Outcome MetadataSync::LibretroPhase()
     {
         {
             std::lock_guard g(m);
-            if (stopped || LibretroAborted())
+            if (stopped || Aborted())
                 return;
         }
         std::string file = LibretroFileName(job.Name), folder = LibretroFolderName(job.Name);

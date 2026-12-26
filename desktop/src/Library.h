@@ -145,7 +145,7 @@ public:
     int64_t LastFocused = 0;
 
     // Puts the metadata sync's results into entries from the next publish; any thread.
-    void SetMetadata(std::shared_ptr<const MetadataIndex> index, bool libretro);
+    void SetMetadata(std::shared_ptr<const MetadataIndex> index);
     // runs on the worker after each scan (main.cpp: the metadata sync is asked for)
     std::function<void()> OnScanDone;
     // the database, which the metadata sync shares (its calls take its own lock)
@@ -171,7 +171,6 @@ private:
     std::filesystem::path Profile, CacheDir;
     // (under Lock)
     std::shared_ptr<const MetadataIndex> Meta;
-    bool MetaLibretro = true;
     int Language = 1;
 
     mutable std::mutex Lock;

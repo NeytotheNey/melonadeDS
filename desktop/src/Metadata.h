@@ -66,7 +66,7 @@ struct MetadataIndex
 };
 
 // Copies what [index] says about [entry]'s game into its metadata fields.
-void ApplyMetadata(const MetadataIndex& index, bool libretro, LibraryEntry& entry);
+void ApplyMetadata(const MetadataIndex& index, LibraryEntry& entry);
 
 // Formats a release date as "Nov 18, 2010", "Nov 2010" or "2010" by granularity; empty if not a date.
 std::string FormatReleaseDate(const std::string& released, const std::string& granularity);
