@@ -608,8 +608,7 @@ std::string GameSession::SaveClashOf(const std::string& path, bool commandLine) 
     // --sav names a file of its own
     if (commandLine && !opts.SavePath.empty())
         return "";
-    std::string clash = FindSaveClashBeside(PathFromUtf8(path));
-    return clash.empty() ? "" : SaveClashText(clash);
+    return FindSaveClashBeside(PathFromUtf8(path));
 }
 
 bool GameSession::Boot(const std::string& path, bool commandLine, std::string romFile)
@@ -685,19 +684,14 @@ bool GameSession::BootGba(const std::string& path, const std::string& romFile, b
     GameConfigKey.clear();
     IsRewindHeld = false;
     GameNet = nullptr;
-    std::optional<std::string> savePath = PrepareSave(path, commandLine);
+    std::optional<std::string> savePath = PrepareSave(path, RomSystem::Gba, commandLine);
     if (!savePath)
         return FailBoot();
     fs::path save = PathFromUtf8(*savePath);
     // no rewind yet
     auto core = std::make_unique<MelonDSAndroid::GbaCore>(ScreenshotBuffer.data(), false, 0, 0, MelonDSAndroid::frontendContext.eventMessenger);
-    std::error_code sizeError;
-    uint64_t saveSize = FileSize(save, sizeError);
-    // checked here for the message, as loadRom refuses it too
-    if (!sizeError && saveSize > (uint64_t)MelonDSAndroid::GbaCore::MAX_SAVE_BYTES)
-        BootError = BIG_SAVE_TEXT;
     // an empty save for a new game, as in the app
-    else if (EnsureFile(save) && core->loadRom(romFile, *savePath))
+    if (EnsureFile(save) && core->loadRom(romFile, *savePath))
     {
         StartSession(std::move(core), nullptr, path, romFile, commandLine, "");
         return true;
@@ -842,7 +836,7 @@ RomConfig::GbaSlot GameSession::GbaSlotOf(const RomConfig& game, bool commandLin
     return opts.GbaRomPath == "rumble" ? RomConfig::GbaSlot::RumblePak : RomConfig::GbaSlot::GbaRom;
 }
 
-std::optional<std::string> GameSession::PrepareSave(const std::string& path, bool commandLine)
+std::optional<std::string> GameSession::PrepareSave(const std::string& path, RomSystem system, bool commandLine)
 {
     // Test runs copy the save into the temp profile so they never write a real save.
     std::string savePath = SavePathOf(path);
@@ -862,6 +856,16 @@ std::optional<std::string> GameSession::PrepareSave(const std::string& path, boo
         BootError = RESTORING_TEXT;
         return std::nullopt;
     }
+    std::error_code sizeError;
+    uint64_t saveSize = FileSize(PathFromUtf8(savePath), sizeError);
+    // loadRom refuses it too, but only after a backup that could push out older ones
+    if (system == RomSystem::Gba && !sizeError && saveSize > (uint64_t)MelonDSAndroid::GbaCore::MAX_SAVE_BYTES)
+    {
+        BootError = BIG_SAVE_TEXT;
+        fprintf(stderr, "can't load the save %s (%s)\n", savePath.c_str(), BIG_SAVE_TEXT);
+        Backups.MarkStopped();
+        return std::nullopt;
+    }
     RunningSave = savePath;
     ApplySaveBackupSettings();
     // before the core has the .sav, so nothing writes it: the last game's writer ended with it
@@ -872,7 +876,7 @@ std::optional<std::string> GameSession::PrepareSave(const std::string& path, boo
 
 bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const std::string& path, const std::string& romFile, bool commandLine)
 {
-    std::optional<std::string> prepared = PrepareSave(path, commandLine);
+    std::optional<std::string> prepared = PrepareSave(path, RomSystem::Ds, commandLine);
     if (!prepared)
         return false;
     const std::string& savePath = *prepared;
@@ -915,9 +919,16 @@ void GameSession::LoadGbaSlot(MelonDSAndroid::MelonInstance& instance, const Rom
     {
         // its save next to it, as --gba has always done
         std::string gbaSave = Frontend::PathToUtf8(Frontend::PathFromUtf8(gbaRom).replace_extension(".sav"));
-        std::string clash = FindSaveClashBeside(PathFromUtf8(gbaRom));
+        std::string clash = FindSaveClashBeside(PathFromUtf8(gbaRom), true);
+        std::error_code noSave;
+        // whatever the names: the game's own ROM in its slot, --sav, or an ending the check doesn't know
+        if (clash.empty() && fs::equivalent(PathFromUtf8(RunningSave), PathFromUtf8(gbaSave), noSave))
+            clash = PathToUtf8(PathFromUtf8(gbaRom).filename()) + " would use the save file of the DS game. Rename it to use it there.";
         if (!clash.empty())
-            fprintf(stderr, "GBA slot: empty, as %s\n", SaveClashText(clash).c_str());
+        {
+            fprintf(stderr, "GBA slot: empty, as %s\n", clash.c_str());
+            BootError = "The GBA slot is empty. " + clash;
+        }
         else if (!EnsureFile(PathFromUtf8(gbaSave)))
             fprintf(stderr, "GBA slot: empty, as the save %s can't be made or is a link that leads to no file\n", gbaSave.c_str());
         else if (!instance.loadGbaRom(gbaRom, gbaSave))

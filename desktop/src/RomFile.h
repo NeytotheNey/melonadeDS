@@ -58,15 +58,17 @@ std::optional<RomSystem> SystemOfRomName(const std::string& name);
 bool IsRomFileName(const std::filesystem::path& path);
 bool IsArchiveName(const std::filesystem::path& path);
 
-// The ROM in a .zip or .7z: the first file in archive order with extension .nds, .dsi, .ids or .gba, as the app takes it
+// The ROM in a .zip or .7z: the first file in archive order with extension .nds, .dsi or .ids, or without one the first .gba
 struct ArchiveEntry
 {
     std::string Name;    // its path inside the archive, UTF-8 (a zip's name without the UTF-8 flag is read as code page 437, as zip says)
     uint64_t Size = 0;   // uncompressed
     uint32_t Index = 0;  // the archive's own index for it
 };
-// false when the archive has no ROM the app takes ([error] says why); [unreadable]: its list of files couldn't be read, worth trying again
-bool FindRomInArchive(const std::filesystem::path& archive, ArchiveEntry& entry, std::string& error, bool* unreadable = nullptr);
+// ReadFailed: its list of files couldn't be read, worth trying again. Damaged: read, but it's no archive we can take or lies about its ROM.
+enum class ArchiveProblem { None, ReadFailed, Damaged, NoRom };
+// false when the archive has no ROM the app takes ([error] says why)
+bool FindRomInArchive(const std::filesystem::path& archive, ArchiveEntry& entry, std::string& error, ArchiveProblem* problem = nullptr);
 // Reads the entry on demand; [cancel] stops a decompression partway.
 std::unique_ptr<RomData> OpenArchiveRom(const std::filesystem::path& archive, const ArchiveEntry& entry,
     const std::atomic<bool>* cancel = nullptr);

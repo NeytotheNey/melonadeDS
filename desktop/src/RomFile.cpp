@@ -269,37 +269,60 @@ private:
     std::vector<uint8_t> Bytes;
 };
 
-bool FindInZip(const fs::path& path, ArchiveEntry& entry, std::string& error, bool& unreadable)
+// The search for an archive's ROM, file by file in its order: the first DS ROM, or without one the first GBA ROM.
+class RomSearch
+{
+public:
+    // true once the ROM is known and the search can end
+    bool Look(const std::string& name, uint64_t size, uint32_t index)
+    {
+        std::optional<RomSystem> system = SystemOfRomName(name);
+        if (system == RomSystem::Ds || (system && !Found))
+            Found = ArchiveEntry {name, size, index};
+        return system == RomSystem::Ds;
+    }
+    bool Finish(ArchiveEntry& entry, std::string& error, ArchiveProblem& problem) const
+    {
+        if (!Found)
+        {
+            problem = ArchiveProblem::NoRom;
+            error = "no .nds, .dsi, .ids or .gba file in it";
+            return false;
+        }
+        if (Found->Size > kMaxRomSize)
+        {
+            problem = ArchiveProblem::Damaged;
+            error = Found->Name + " claims " + std::to_string(Found->Size) + " bytes, more than a ROM can be";
+            return false;
+        }
+        entry = *Found;
+        return true;
+    }
+
+private:
+    std::optional<ArchiveEntry> Found;
+};
+
+bool FindInZip(const fs::path& path, ArchiveEntry& entry, std::string& error, ArchiveProblem& problem)
 {
     ZipFile zip;
     if (!zip.OpenFile(path))
     {
-        unreadable = zip.ReadFailed;
-        error = unreadable ? "can't read it" : "not a zip file miniz can read";
+        problem = zip.ReadFailed ? ArchiveProblem::ReadFailed : ArchiveProblem::Damaged;
+        error = zip.ReadFailed ? "can't read it" : "not a zip file miniz can read";
         return false;
     }
+    RomSearch search;
     mz_uint count = mz_zip_reader_get_num_files(&zip.Zip);
     for (mz_uint i = 0; i < count; i++)
     {
         mz_zip_archive_file_stat stat;
         if (!mz_zip_reader_file_stat(&zip.Zip, i, &stat) || stat.m_is_directory)
             continue;
-        std::string name = ZipName(stat);
-        if (SystemOfRomName(name))
-        {
-            if (stat.m_uncomp_size > kMaxRomSize)
-            {
-                error = name + " claims " + std::to_string(stat.m_uncomp_size) + " bytes, more than a ROM can be";
-                return false;
-            }
-            entry.Name = name;
-            entry.Size = stat.m_uncomp_size;
-            entry.Index = i;
-            return true;
-        }
+        if (search.Look(ZipName(stat), stat.m_uncomp_size, i))
+            break;
     }
-    error = "no .nds, .dsi, .ids or .gba file in it";
-    return false;
+    return search.Finish(entry, error, problem);
 }
 
 // ---------- 7z (LZMA SDK) ----------
@@ -431,36 +454,24 @@ public:
     bool FileOpen = false, DbOpen = false, ReadFailed = false;
 };
 
-bool FindIn7z(const fs::path& path, ArchiveEntry& entry, std::string& error, bool& unreadable)
+bool FindIn7z(const fs::path& path, ArchiveEntry& entry, std::string& error, ArchiveProblem& problem)
 {
     SevenZipFile file;
     if (!file.OpenFile(path))
     {
-        unreadable = file.ReadFailed;
-        error = unreadable ? "can't read it" : "not a 7z file the LZMA SDK can read";
+        problem = file.ReadFailed ? ArchiveProblem::ReadFailed : ArchiveProblem::Damaged;
+        error = file.ReadFailed ? "can't read it" : "not a 7z file the LZMA SDK can read";
         return false;
     }
+    RomSearch search;
     for (UInt32 i = 0; i < file.Db.NumFiles; i++)
     {
         if (SzArEx_IsDir(&file.Db, i))
             continue;
-        std::string name = file.Name(i);
-        if (SystemOfRomName(name))
-        {
-            uint64_t size = SzArEx_GetFileSize(&file.Db, i);
-            if (size > kMaxRomSize)
-            {
-                error = name + " claims " + std::to_string(size) + " bytes, more than a ROM can be";
-                return false;
-            }
-            entry.Name = name;
-            entry.Size = size;
-            entry.Index = i;
-            return true;
-        }
+        if (search.Look(file.Name(i), SzArEx_GetFileSize(&file.Db, i), i))
+            break;
     }
-    error = "no .nds, .dsi, .ids or .gba file in it";
-    return false;
+    return search.Finish(entry, error, problem);
 }
 
 // a 7z entry, its block decoded on the first read and kept as the SDK gave it (no copy)
@@ -807,23 +818,24 @@ bool IsArchiveName(const fs::path& path)
     return ext == ".zip" || ext == ".7z";
 }
 
-bool FindRomInArchive(const fs::path& archive, ArchiveEntry& entry, std::string& error, bool* unreadable)
+bool FindRomInArchive(const fs::path& archive, ArchiveEntry& entry, std::string& error, ArchiveProblem* problem)
 {
-    bool readFailed = false;
-    bool& failed = unreadable ? *unreadable : readFailed;
-    failed = false;
+    ArchiveProblem ignored;
+    ArchiveProblem& found = problem ? *problem : ignored;
+    found = ArchiveProblem::None;
     try
     {
         std::string ext = LowerExtension(archive);
         if (ext == ".zip")
-            return FindInZip(archive, entry, error, failed);
+            return FindInZip(archive, entry, error, found);
         if (ext == ".7z")
-            return FindIn7z(archive, entry, error, failed);
+            return FindIn7z(archive, entry, error, found);
+        found = ArchiveProblem::Damaged;
         error = "not a zip or 7z file";
     }
     catch (const std::bad_alloc&)
     {
-        failed = true;
+        found = ArchiveProblem::ReadFailed;
         error = "out of memory reading its list of files";
     }
     return false;

@@ -85,7 +85,7 @@ tests: `cmake --build build-desktop --target melonade-desktop-tests`.
 
 ## Running
 
-    melonade-desktop [options] [game.nds|.dsi|.zip|.7z]
+    melonade-desktop [options] [game.nds|.dsi|.gba|.zip|.7z]
 
 - Without a ROM it opens the game library.
 - A zip or 7z is unpacked into the profile's `rom-cache` folder first (its save and slots stay next to the archive).

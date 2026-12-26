@@ -546,9 +546,9 @@ TEST(LibraryRead, anArchiveWhoseSeekOrReadFailsIsUnreadable)
         fs::create_symlink("/proc/self/mem", file);
         ArchiveEntry entry;
         std::string error;
-        bool unreadable = false;
-        CHECK(!FindRomInArchive(file, entry, error, &unreadable));
-        CHECK(unreadable);
+        ArchiveProblem problem = ArchiveProblem::None;
+        CHECK(!FindRomInArchive(file, entry, error, &problem));
+        CHECK(problem == ArchiveProblem::ReadFailed);
     }
 }
 #endif

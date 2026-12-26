@@ -54,7 +54,13 @@ struct Folder
         mz_free(data);
         mz_zip_writer_end(&zip);
     }
-    std::string Clash(const std::string& name) const { return FindSaveClashBeside(Root / PathFromUtf8(name)); }
+    std::string Text(const std::string& name, bool isSlotRom = false) const { return FindSaveClashBeside(Root / PathFromUtf8(name), isSlotRom); }
+    // the other game of the clash, or the whole text of another refusal
+    std::string Clash(const std::string& name, bool isSlotRom = false) const
+    {
+        std::string text = Text(name, isSlotRom);
+        return text.substr(0, text.find(", a game for the other system"));
+    }
 
     fs::path Root;
 };
@@ -101,7 +107,7 @@ TEST(SaveClash, saveNamesCompareWithoutCase)
 
 TEST(SaveClash, eachRomEndingBesideTheRomIsSeen)
 {
-    for (const char* ds : {"Game.nds", "game.DSI", "GAME.ids"})
+    for (const char* ds : {"Game.nds", "game.DSI", "GAME.ids", "Game.SRL"})
     {
         Folder folder("endings");
         folder.Write("Game.gba");
@@ -127,17 +133,24 @@ TEST(SaveClash, otherFoldersAndFilesAreNoClash)
     CHECK(folder.Clash("gone/Game.nds") == "");
 }
 
-TEST(SaveClash, anArchiveHasTheSystemOfItsFirstRom)
+TEST(SaveClash, aGbaRomInAnArchiveCountsOnlyWithoutADsRom)
 {
     Folder folder("archives");
     folder.Write("Game.nds");
-    folder.WriteZip("Game.zip", {"readme.txt", "b.GBA", "a.nds"});
+    folder.WriteZip("Game.zip", {"readme.txt", "b.GBA", "c.gba"});
     CHECK(folder.Clash("Game.nds") == "Game.zip");
     CHECK(folder.Clash("Game.zip") == "Game.nds");
+    ArchiveEntry entry;
+    std::string error;
+    CHECK(FindRomInArchive(folder.Root / "Game.zip", entry, error) && entry.Name == "b.GBA");
     // the same game twice
-    folder.WriteZip("Game.zip", {"readme.txt", "a.nds", "b.gba"});
-    CHECK(folder.Clash("Game.nds") == "");
-    CHECK(folder.Clash("Game.zip") == "");
+    for (auto entries : {std::initializer_list<const char*> {"readme.txt", "a.nds", "b.gba"}, {"b.gba", "a.nds", "c.nds"}})
+    {
+        folder.WriteZip("Game.zip", entries);
+        CHECK(FindRomInArchive(folder.Root / "Game.zip", entry, error) && entry.Name == "a.nds");
+        CHECK(folder.Clash("Game.nds") == "");
+        CHECK(folder.Clash("Game.zip") == "");
+    }
     folder.Write("Game.7z", SEVEN_ZIP_WITH_GBA);
     CHECK(folder.Clash("Game.nds") == "Game.7z");
     CHECK(folder.Clash("Game.zip") == "Game.7z");
@@ -149,9 +162,45 @@ TEST(SaveClash, anArchiveWithoutARomIsNoClash)
     Folder folder("no-rom");
     folder.Write("Game.gba");
     folder.WriteZip("Game.zip", {"Game.txt"});
-    folder.Write("Game.7z", "damaged");
     CHECK(folder.Clash("Game.gba") == "");
     CHECK(folder.Clash("Game.zip") == "");
+}
+
+TEST(SaveClash, onlyAGbaStartIsRefusedWhenTheOtherSystemIsNotKnown)
+{
+    for (const char* archive : {"Game.zip", "Game.7z"})
+    {
+        Folder folder("damaged");
+        folder.Write("Game.gba");
+        folder.Write(archive, "damaged");
+        CHECK(folder.Text("Game.gba").find(std::string(archive) + " can't be read (not a ") == 0);
+        CHECK(folder.Text("Game.gba", true) == "");
+        CHECK(folder.Text(archive) == "");
+        folder.Write("Game.dsi");
+        CHECK(folder.Clash("Game.gba") == "Game.dsi");
+    }
+    Folder folder("not-a-folder");
+    folder.Write("file");
+    CHECK(folder.Text("file/Game.gba").find("The game's folder can't be read (") == 0);
+    CHECK(folder.Text("file/Game.nds") == "");
+}
+
+TEST(SaveClash, aSlotRomIsAGbaRomWhateverItsEnding)
+{
+    Folder folder("slot");
+    folder.Write("Game.bin");
+    CHECK(folder.Clash("Game.bin", true) == "");
+    folder.Write("Game.nds");
+    CHECK(folder.Clash("Game.bin", true) == "Game.nds");
+    CHECK(folder.Clash("Game.bin") == "");
+}
+
+TEST(SaveClash, theTextNamesTheSaveToRename)
+{
+    Folder folder("text");
+    folder.Write("Game v1.2.gba");
+    folder.Write("Game v1.2.nds");
+    CHECK(folder.Text("Game v1.2.gba").find("If Game v1.2.sav is that game's, rename it") != std::string::npos);
 }
 
 }

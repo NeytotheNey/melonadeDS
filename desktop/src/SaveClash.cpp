@@ -14,18 +14,23 @@ namespace Frontend
 namespace
 {
 
-// The system of the ROM at [path], for an archive the one of the entry that would start; none for a file that holds no ROM.
-std::optional<RomSystem> SystemOf(const fs::path& path)
+// The system of the ROM at [path], for an archive its ROM's; none for a file that holds no ROM, or with [problem] an archive that can't tell.
+std::optional<RomSystem> SystemOf(const fs::path& path, std::string& problem)
 {
     if (!IsArchiveName(path))
+    {
+        // a DS ROM that only the command line starts
+        if (LuaText::CompareIgnoringCase(LuaText::ToUtf16(PathToUtf8(path.extension())), u".srl") == 0)
+            return RomSystem::Ds;
         return SystemOfRomName(PathToUtf8(path.filename()));
+    }
     ArchiveEntry entry;
     std::string error;
-    bool isUnreadable = false;
-    if (FindRomInArchive(path, entry, error, &isUnreadable))
+    ArchiveProblem found;
+    if (FindRomInArchive(path, entry, error, &found))
         return SystemOfRomName(entry.Name);
-    if (isUnreadable)
-        fprintf(stderr, "save clash: %s: %s, so the system of its ROM isn't known\n", PathToUtf8(path).c_str(), error.c_str());
+    if (found != ArchiveProblem::NoRom)
+        problem = error;
     return std::nullopt;
 }
 
@@ -33,6 +38,17 @@ std::optional<RomSystem> SystemOf(const fs::path& path)
 std::string SaveBaseName(const std::string& fileName)
 {
     return PathToUtf8(PathFromUtf8(fileName).stem());
+}
+
+std::string ClashText(const std::string& clash, const std::string& save)
+{
+    return clash + ", a game for the other system, has the same name and would use the same save file. Rename one of the two games. If " + save
+        + " is that game's, rename it and the game's savestates too.";
+}
+
+std::string UnknownText(const std::string& unread, const std::string& reason, const std::string& save, const std::string& fix)
+{
+    return unread + " can't be read (" + reason + "), so it isn't known whose save " + save + " is. " + fix;
 }
 
 }
@@ -52,16 +68,17 @@ const SaveFileUser* FindSaveClash(const SaveFileUser& game, const std::vector<Sa
     return nullptr;
 }
 
-std::string FindSaveClashBeside(const fs::path& rom)
+std::string FindSaveClashBeside(const fs::path& rom, bool isSlotRom)
 {
-    std::string name = PathToUtf8(rom.filename());
-    std::optional<RomSystem> system = SystemOf(rom);
+    std::string name = PathToUtf8(rom.filename()), save = SaveBaseName(name) + ".sav", problem;
+    std::optional<RomSystem> system = isSlotRom ? RomSystem::Gba : SystemOf(rom, problem);
     if (!system && IsArchiveName(rom))
         return ""; // nothing in it can start
     // a file with another ending starts as a DS ROM
     SaveFileUser game {name, system.value_or(RomSystem::Ds)};
 
     std::vector<SaveFileUser> others;
+    std::string unknown;
     std::error_code error;
     fs::path folder = rom.has_parent_path() ? rom.parent_path() : fs::path(".");
     fs::directory_iterator it(folder, error), end;
@@ -72,18 +89,22 @@ std::string FindSaveClashBeside(const fs::path& rom)
         // the name first, so only the archives of that name are opened
         if (otherName == name || !HasSameSaveName(name, otherName) || !it->is_regular_file(typeError))
             continue;
-        if (std::optional<RomSystem> otherSystem = SystemOf(it->path()))
+        problem.clear();
+        if (std::optional<RomSystem> otherSystem = SystemOf(it->path(), problem))
             others.push_back({otherName, *otherSystem});
+        else if (!problem.empty())
+            unknown = UnknownText(otherName, problem, save, "Repair " + otherName + ", or rename " + name + ", and " + save + " too if it's this game's.");
     }
     if (error)
-        fprintf(stderr, "save clash: can't list %s (%s)\n", PathToUtf8(folder).c_str(), error.message().c_str());
-    const SaveFileUser* clash = FindSaveClash(game, others);
-    return clash ? clash->FileName : "";
-}
-
-std::string SaveClashText(const std::string& clash)
-{
-    return clash + ", a game for the other system, has the same name and would use the same save file. Rename one of the two files, then try again.";
+        unknown = UnknownText("The game's folder", error.message(), save, "Make the folder readable, then try again.");
+    if (const SaveFileUser* clash = FindSaveClash(game, others))
+        return ClashText(clash->FileName, save);
+    // a DS game and its slot start as they always did
+    if (game.System == RomSystem::Gba && !isSlotRom)
+        return unknown;
+    if (!unknown.empty())
+        fprintf(stderr, "save clash: %s: %s\n", PathToUtf8(rom).c_str(), unknown.c_str());
+    return "";
 }
 
 }

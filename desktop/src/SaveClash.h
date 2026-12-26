@@ -22,9 +22,7 @@ struct SaveFileUser
 // The first of [others] of the other system that would use the same .sav as [game], null without one.
 const SaveFileUser* FindSaveClash(const SaveFileUser& game, const std::vector<SaveFileUser>& others);
 
-// The file beside [rom] that FindSaveClash finds, by name (UTF-8), empty without one; it only reads names, in the folder and in archives of that name.
-std::string FindSaveClashBeside(const std::filesystem::path& rom);
-// what the player is told about [clash] (FindSaveClashBeside's)
-std::string SaveClashText(const std::string& clash);
+// Why [rom] can't have its .sav beside the other files of its folder, for the player; empty when it can. [isSlotRom]: a GBA ROM whatever its ending, for a DS game's slot.
+std::string FindSaveClashBeside(const std::filesystem::path& rom, bool isSlotRom = false);
 
 }

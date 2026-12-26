@@ -94,7 +94,7 @@ public:
         DesktopEventMessenger& messenger, const std::filesystem::path& profileDir, bool temporaryProfile, SDL_Window* emuWindow,
         SDL_GLContext emuContext, const EmulatorThread::Callbacks& callbacks, LayoutPicks picks);
 
-    // Why the game at [path] (UTF-8) can't start beside another one with its save file's name, for a toast; empty when it can.
+    // Why the game at [path] (UTF-8) can't start beside the other files of its folder, for a toast; empty when it can.
     std::string SaveClashOf(const std::string& path, bool commandLine) const;
     // Boots [path] (UTF-8, it names the save and slots) from [romFile] if set, false on failure; the command line's game gets --state and --at
     bool Boot(const std::string& path, bool commandLine, std::string romFile = "");
@@ -202,7 +202,7 @@ public:
     std::function<void(const std::string& romFile)> OnGameReady = [](const std::string&) {};
     // the session's game got its answer (loaded, none, failed), which --open pause/achievements waits for
     bool RaLoadSettled = false;
-    // Why the last boot failed, in words for a toast.
+    // Why the last boot failed, or why the started game's GBA slot stayed empty, in words for a toast.
     std::string BootError;
     SaveBackups Backups;
 
@@ -234,7 +234,7 @@ private:
     // the command line's --gba for its game, else the game's own setting
     RomConfig::GbaSlot GbaSlotOf(const RomConfig& game, bool commandLine) const;
     // The game's save, marked as running and backed up before any core has it; none while a restore writes it.
-    std::optional<std::string> PrepareSave(const std::string& path, bool commandLine);
+    std::optional<std::string> PrepareSave(const std::string& path, RomSystem system, bool commandLine);
     // the ROM with its save; false when the ROM doesn't load
     bool LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const std::string& path, const std::string& romFile, bool commandLine);
     // what's in the GBA slot; a GBA ROM that doesn't load leaves it empty
