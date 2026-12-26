@@ -105,7 +105,7 @@ A GBA game runs scripts with the same engine, limits, options, storage and state
 | `melon.game` | `system()` is `"gba"`. `state()` is always nil. |
 | `melon.mem` | One bus. Save memory, ROM and DMA register writes raise an error, see [melon.mem](#melonmem). |
 | `melon.draw` | One 240×160 screen, `"top"`. `"bottom"` raises an error. |
-| `melon.storage` | Keyed by the game code, so a ROM hack shares data with its base game: Pokemon Unbound and FireRed are both `BPRE`. |
+| `melon.storage` | Keyed by the game code, so a ROM hack shares data with its base game: Pokemon Unbound and FireRed are both `BPRE`. A DS and a GBA game with the same code share it too. |
 
 [more](docs/mods-details.md#gba-games)
 

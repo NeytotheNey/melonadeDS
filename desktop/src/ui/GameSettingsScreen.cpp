@@ -658,10 +658,10 @@ private:
         }
     }
 
-    // the key the scripts' data is kept under, as a boot makes it; none without a game code (nothing is shown then, as in the app)
+    // the key the scripts' data is kept under, as a boot makes it; none for a DS game without a game code (homebrew for the GBA can have an empty one)
     std::optional<std::string> LuaDataGameKey() const
     {
-        if (Entry.GameCode.empty())
+        if (Entry.GameCode.empty() && !IsGba)
             return std::nullopt;
         return Frontend::LuaScriptDataStore::GetGameKey(Entry.GameCode, Frontend::Library::ConfigKey(Entry));
     }
