@@ -96,7 +96,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--output-cap` | the windows' screen size goes to the core after each present (GPU::OutputCap, as the app's surfaces send it), so the frame is drawn no bigger than the screens are shown; without it the frame stays at the internal resolution |
 | `--no-threaded2d` | 2D on the emulator thread |
 | `--no-threaded-soft` | software 3D on the emulator thread |
-| `--jit`, `--no-jit`, `--fastmem` | the x86-64 JIT on or off for the run (`enable_jit`; off by default, see [Differences from the app](#differences-from-the-app)); `--fastmem` is the JIT with fast memory, as the app runs it |
+| `--jit`, `--no-jit`, `--fastmem` | the x86-64 JIT on or off for the run (`enable_jit`; on by default); `--fastmem` is the JIT with fast memory, as the app runs it |
 | `--ldmdirect 0\|1` | JIT: slow block transfers in one plain region straight in host memory (default 1) |
 
 #### WideMelon
@@ -263,7 +263,7 @@ F10 = fit of the focused detached window.
 | `frame_pacing_buffer` | `true`, `false` | Triple buffering: paced frames are due a refresh later (default on, as in the app; `--frame-buffer`) |
 | `frame_pacing_smooth_30fps` | `true`, `false` | Frame interpolation: in-between 3D scenes in 30 fps games, not with Software (default off, as in the app; `--smooth30`) |
 | `frame_pacing_lock_60hz` | `true`, `false` | Force 60 Hz: exclusive fullscreen runs the monitor at a multiple of 60 Hz (default off, unlike the app: switching a PC monitor's mode blanks it and moves other windows) |
-| `enable_jit` | `true`, `false` | from the next game on (desktop default off; faster in some games, slower in others) |
+| `enable_jit` | `true`, `false` | from the next game on (default on) |
 | `adaptive_3d` | `"0"` off, `"1"` auto, `"2"` half rate, `"3"` third rate | [Adaptive 3D](README-details.md#adaptive-3d): draws the 3D scene less often, OpenGL and Compute only (default off, as in the app) |
 | `console_type` | `ds`, `dsi` | from the next game on; DSi needs the custom BIOS and both folders below |
 | `use_custom_bios`, `bios_dir`, `dsi_bios_dir`, `show_bios` | | the custom BIOS and firmware (off: FreeBIOS) and the boot screen, from the next game on |
@@ -602,7 +602,7 @@ A scripted check, e.g. comparing renderers on the same frame:
 
 ## Differences from the app
 
-- No JIT by default: the x86-64 JIT is faster in some games and slower in others. [more](README-details.md#no-jit-by-default)
+- The JIT runs without fast memory unless `--fastmem` asks for it. [more](README-details.md#jit)
 - The screens are drawn with the app's filters, deband, layouts and backgrounds, but not with its on-screen controls. [more](README-details.md#drawing-layouts-and-pacing)
 - No local multiplayer or camera. The microphone is off by default.
 - The library reads banner titles in Windows' display language (English when the banner has none in it); the app reads English.

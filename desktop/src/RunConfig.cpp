@@ -108,8 +108,7 @@ void ApplySettings(Options& opts, const Frontend::Settings& settings)
     opts.TexUpscale = TexUpscaleFromSetting(settings);
     opts.Rewind = ReadRewindSettings(settings);
     opts.Core = Frontend::ReadCoreSettings(settings);
-    // the interpreter by default here (whether the x86-64 JIT is faster depends on the game, see the README), where the app's default is on
-    opts.Jit = settings.GetBool("enable_jit", false);
+    opts.Jit = settings.GetBool("enable_jit", true);
     // FreeBIOS unless the custom BIOS is on and its folder set (--bios sets both)
     bool custom = settings.GetBool("use_custom_bios", false);
     opts.BiosDir = custom ? settings.GetString("bios_dir", "") : "";
