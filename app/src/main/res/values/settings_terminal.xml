@@ -8,8 +8,12 @@
     <dimen name="terminal_divided_row_padding_vertical">13dp</dimen>
     <dimen name="terminal_menu_item_height">44dp</dimen>
     <dimen name="terminal_menu_item_padding">16dp</dimen>
+    <dimen name="terminal_menu_item_icon_size">22dp</dimen>
+    <dimen name="terminal_menu_item_icon_gap">12dp</dimen>
     <dimen name="terminal_menu_row_min_height">63dp</dimen>
     <dimen name="terminal_menu_row_padding">14dp</dimen>
+    <dimen name="terminal_menu_row_icon_size">28dp</dimen>
+    <dimen name="terminal_menu_row_icon_gap">16dp</dimen>
     <dimen name="terminal_group_label_min_height">28dp</dimen>
     <!-- Tag of a row whose value Left and Right step: a list value or a slider -->
     <item name="terminal_row_adjustable" type="id" />
