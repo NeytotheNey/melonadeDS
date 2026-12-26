@@ -361,6 +361,7 @@ TEST(MicRing, twoThreadsKeepTheOrder)
 {
     constexpr int BLOCKS = 100, BLOCK = 300;
     MicRing ring;
+    // relaxed, so it orders nothing for the ring
     std::atomic_int taken = 0;
     std::thread writer([&]
     {
@@ -368,7 +369,7 @@ TEST(MicRing, twoThreadsKeepTheOrder)
         for (int i = 0; i < BLOCKS; i++)
         {
             // the reader's pace, not the clock's: never so far ahead that the ring drops or skips samples
-            while (i * BLOCK - taken > 1500)
+            while (i * BLOCK - taken.load(std::memory_order_relaxed) > 1500)
                 std::this_thread::yield();
             for (int j = 0; j < BLOCK; j++)
                 ramp[j] = (int16_t)(i * BLOCK + j);
@@ -380,7 +381,7 @@ TEST(MicRing, twoThreadsKeepTheOrder)
     std::vector<int16_t> out(64);
     int last = 0, bad = 0;
     auto start = std::chrono::steady_clock::now();
-    while (taken < expected && std::chrono::steady_clock::now() - start < std::chrono::seconds(30))
+    while (taken.load(std::memory_order_relaxed) < expected && std::chrono::steady_clock::now() - start < std::chrono::seconds(30))
     {
         int count = ring.Read(out.data(), 64);
         for (int i = 0; i < count; i++)
@@ -389,12 +390,12 @@ TEST(MicRing, twoThreadsKeepTheOrder)
             bad += out[i] < last || out[i] > last + 2;
             last = out[i];
         }
-        taken += count;
+        taken.fetch_add(count, std::memory_order_relaxed);
         if (count == 0)
             std::this_thread::yield();
     }
     // the writer's wait ends even when samples got lost
-    int total = taken.exchange(BLOCKS * BLOCK);
+    int total = taken.exchange(BLOCKS * BLOCK, std::memory_order_relaxed);
     writer.join();
     CHECK_EQ(0, bad);
     CHECK_EQ(expected, total);
