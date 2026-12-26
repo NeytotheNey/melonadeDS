@@ -200,6 +200,7 @@ bool MelonInstance::loadRom(std::string romPath, std::string sramPath)
     }
     else if (!Platform::CheckFileWritable(sramPath))
     {
+        CloseFile(sramFile);
         return false;
     }
 
@@ -272,6 +273,7 @@ bool MelonInstance::loadGbaRom(std::string romPath, std::string sramPath)
     }
     else if (!Platform::CheckFileWritable(sramPath))
     {
+        CloseFile(saveFile);
         return false;
     }
 
