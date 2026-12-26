@@ -1,5 +1,7 @@
 package me.magnum.melonds.ui.emulator.gbamascot
 
+import android.os.SystemClock
+import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import me.magnum.melonds.ui.emulator.mascot.RindMood
@@ -10,7 +12,52 @@ import javax.inject.Singleton
 @Singleton
 class GbaMascotStage @Inject constructor() {
 
-    internal class Game(val moods: Flow<RindMood>, val isAnimated: Boolean, val onTouched: () -> Unit, val onClosed: () -> Unit)
+    internal class Game(val moods: Flow<RindMood>, val isAnimated: Boolean, val onClosed: () -> Unit)
 
     internal val game = MutableStateFlow<Game?>(null)
+
+    /** Checks who has the keys, for the emulator alive now; he can still be closing when the next game's is. */
+    internal var checkFocus: (() -> Unit)? = null
+
+    // More than one while an old one closes and the next is up
+    private val activities = mutableSetOf<GbaMascotActivity>()
+    private var closeTime: Long? = null
+
+    /** Whether he is the app in use: he just came up or was touched, or the app over him closed. */
+    internal val isInFront get() = activities.any { it.isTopResumed }
+
+    /** Whether he is open but his activity is stopped, so something is over him or his screen is off. */
+    internal val isStopped: Boolean
+        get() {
+            val openActivities = activities.filter { !it.isFinishing }
+            return openActivities.isNotEmpty() && openActivities.none { it.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
+        }
+
+    /** Whether what was under him may still come up and take the keys. */
+    internal val hasJustClosed get() = closeTime?.let { SystemClock.uptimeMillis() - it < CLOSE_MS } == true
+
+    internal val isGone get() = activities.none { it.isFinishing }
+
+    internal fun onActivityCreated(activity: GbaMascotActivity) {
+        activities.add(activity)
+    }
+
+    internal fun onActivityDestroyed(activity: GbaMascotActivity) {
+        activities.remove(activity)
+    }
+
+    /** Call before he closes; nothing comes up from under him when he is stopped. */
+    internal fun onClosing() {
+        if (!isStopped) {
+            closeTime = SystemClock.uptimeMillis()
+        }
+    }
+
+    internal fun onCloseSettled() {
+        closeTime = null
+    }
+
+    private companion object {
+        const val CLOSE_MS = 1500L
+    }
 }

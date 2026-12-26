@@ -24,13 +24,12 @@ internal class GbaMascotHost(
     private val builtInPanels: BuiltInPanels,
     private val stage: GbaMascotStage,
     private val moods: Flow<RindMood>,
-    private val takeFocusBack: () -> Unit,
 ) {
     private var game: GbaMascotStage.Game? = null
 
     init {
         // A recreated activity finds him already there
-        if (viewModel.mascotPlace != null) {
+        if (viewModel.mascotPlace != null && stage.game.value != null) {
             enterStage()
         }
     }
@@ -76,18 +75,39 @@ internal class GbaMascotHost(
     private fun onClosedByPlayer() {
         viewModel.mascotClosedSession = viewModel.mascotPlace?.session
         close()
-        // The launcher under him comes up and would take the keys
-        takeFocusBack()
+    }
+
+    /** Whether another app or the launcher is over him. */
+    fun isCovered(): Boolean {
+        val displayId = viewModel.mascotPlace?.displayId ?: return false
+        return GbaScreenPlacement.isMascotCovered(stage.isStopped, builtInPanels.isOn(displayId))
+    }
+
+    /** Closes him as the player left the game; one who [wasCovered] keeps his place, so the return does not open him over that app. */
+    fun onGameLeft(wasCovered: Boolean) {
+        if (game == null) {
+            return
+        }
+        if (wasCovered) {
+            DebugLog.info(TAG, "closes under another app")
+            leaveStage()
+        } else {
+            close()
+        }
     }
 
     private fun enterStage() {
-        game = GbaMascotStage.Game(moods, isAnimated = readMode() != MODE_STILL, takeFocusBack, ::onClosedByPlayer)
+        game = GbaMascotStage.Game(moods, isAnimated = readMode() != MODE_STILL, ::onClosedByPlayer)
         stage.game.value = game
     }
 
     private fun leaveStage() {
         // The next game may be on already
-        stage.game.compareAndSet(game, null)
+        if (game != null && stage.game.value === game) {
+            stage.onClosing()
+            stage.game.value = null
+            stage.checkFocus?.invoke()
+        }
         game = null
     }
 

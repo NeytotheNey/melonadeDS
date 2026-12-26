@@ -101,6 +101,32 @@ class GbaScreenPlacementTest {
     }
 
     @Test
+    fun theGameTakesTheKeysBackFromTheMascotButNotFromThePlayersOwnApp() {
+        fun takes(isMascotInFront: Boolean = false, hasJustClosed: Boolean = false, isGameInFront: Boolean = false, isTaskResumed: Boolean = true, isMoving: Boolean = false): Boolean {
+            return GbaScreenPlacement.takesFocusFromMascot(isMascotInFront, hasJustClosed, isGameInFront, isTaskResumed, isMoving)
+        }
+
+        // He came up, was touched, or the app over him closed
+        assertTrue(takes(isMascotInFront = true))
+        // The launcher came up from under him
+        assertTrue(takes(hasJustClosed = true))
+        assertFalse(takes(hasJustClosed = true, isGameInFront = true))
+        // The player opened another app or the launcher on his screen
+        assertFalse(takes())
+        // The player left the game
+        assertFalse(takes(isMascotInFront = true, isTaskResumed = false))
+        assertFalse(takes(hasJustClosed = true, isTaskResumed = false))
+        assertFalse(takes(isMascotInFront = true, isMoving = true))
+    }
+
+    @Test
+    fun theMascotIsCoveredByAnotherAppAndNotBySleep() {
+        assertTrue(GbaScreenPlacement.isMascotCovered(isStopped = true, isPanelOn = true))
+        assertFalse(GbaScreenPlacement.isMascotCovered(isStopped = true, isPanelOn = false))
+        assertFalse(GbaScreenPlacement.isMascotCovered(isStopped = false, isPanelOn = true))
+    }
+
+    @Test
     fun aGameIsLeftOnlyForTheLauncherOrAnotherApp() {
         assertTrue(GbaScreenPlacement.isGameLeft(isTaskResumed = false, isPanelOn = true, isOtherAppOpened = false))
         // Settings opened from the game, or the game is back after a display move

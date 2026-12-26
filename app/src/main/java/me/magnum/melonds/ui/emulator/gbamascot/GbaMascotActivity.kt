@@ -6,6 +6,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.FrameLayout
+import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -34,16 +35,25 @@ class GbaMascotActivity : AppCompatActivity() {
 
     private var closeButton: MascotCloseButton? = null
 
+    /** Whether this is the app in use, which its window can't tell. */
+    var isTopResumed = false
+        private set
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The keys stay with the game, also after a tap here
         window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        stage.onActivityCreated(this)
         val game = stage.game.value
         if (game == null) {
             // Restored by Android without a game, or the game closed before he was up
             finishAndRemoveTask()
+            stage.onClosing()
+            stage.checkFocus?.invoke()
             return
         }
+        // Back is for the game; closing him is what the button is for
+        onBackPressedDispatcher.addCallback(this) { stage.checkFocus?.invoke() }
         window.setupGameSystemBars(showStatusBar = false)
         val rindView = createRindView(game.isAnimated)
         val button = createCloseButton()
@@ -91,11 +101,24 @@ class GbaMascotActivity : AppCompatActivity() {
         closeButton?.show()
     }
 
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        isTopResumed = isTopResumedActivity
+        if (isTopResumedActivity) {
+            stage.checkFocus?.invoke()
+        }
+    }
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        // Any touch, not only a tap, makes this the app in use
+        // Asks again if he is still the app in use since an earlier touch
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            stage.game.value?.onTouched?.invoke()
+            stage.checkFocus?.invoke()
         }
         return super.dispatchTouchEvent(event)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        stage.onActivityDestroyed(this)
     }
 }

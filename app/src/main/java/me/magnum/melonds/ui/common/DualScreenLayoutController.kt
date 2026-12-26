@@ -337,7 +337,9 @@ class DualScreenLayoutController @Inject constructor(
         if (gbaGame != null) {
             // Settings and Cheats opened from the game are in its task
             if (activity.taskId == gbaGame.taskId) {
-                handler.postDelayed({ reportGameLeft(gbaGame) }, LEAVE_CHECK_DELAY_MS)
+                // Now, since Home can send both screens to the launcher
+                val wasMascotCovered = gbaGame.isMascotCovered()
+                handler.postDelayed({ reportGameLeft(gbaGame, wasMascotCovered) }, LEAVE_CHECK_DELAY_MS)
             }
             return
         }
@@ -355,17 +357,17 @@ class DualScreenLayoutController @Inject constructor(
     }
 
     /** Tells [emulator] when the player left its GBA game for the launcher or another app. */
-    private fun reportGameLeft(emulator: EmulatorActivity) {
+    private fun reportGameLeft(emulator: EmulatorActivity, wasMascotCovered: Boolean) {
         if (emulator !in createdActivities || emulator.isFinishing) {
             return
         }
         val isLeft = GbaScreenPlacement.isGameLeft(
-            isTaskResumed = resumedActivities.any { it.taskId == emulator.taskId },
+            isTaskResumed = isTaskResumed(emulator.taskId),
             isPanelOn = emulator.getSystemService<DisplayManager>()?.getDisplay(emulator.currentDisplayId)?.state == Display.STATE_ON,
             isOtherAppOpened = otherAppOpened || hasOtherAppOnTop(emulator, emulator.taskId),
         )
         if (isLeft) {
-            emulator.onGameLeft()
+            emulator.onGameLeft(wasMascotCovered)
         }
     }
 
@@ -517,6 +519,9 @@ class DualScreenLayoutController @Inject constructor(
     private fun getGbaGame() = createdActivities.lastOrNull { it is EmulatorActivity && !it.isFinishing && it.keepsOtherScreenFree } as EmulatorActivity?
 
     private fun gbaGameKeepsScreenFree() = getGbaGame() != null
+
+    /** Whether one of our activities in task [taskId] is resumed. */
+    fun isTaskResumed(taskId: Int) = resumedActivities.any { it.taskId == taskId }
 
     /** Whether the root of task [taskId] is one of our activities. */
     private fun isOwnTask(taskId: Int) = createdActivities.any { it.taskId == taskId && it.isTaskRoot }

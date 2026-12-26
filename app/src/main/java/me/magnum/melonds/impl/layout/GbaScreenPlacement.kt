@@ -64,6 +64,16 @@ object GbaScreenPlacement {
         return isPanelOn && shownDisplayId != displayId
     }
 
+    /** Whether the game takes the keys back from the mascot: he is the app in use, or he just closed and what was under him is; any other app in front is the player's choice. */
+    fun takesFocusFromMascot(isMascotInFront: Boolean, hasMascotJustClosed: Boolean, isGameInFront: Boolean, isGameTaskResumed: Boolean, isMoving: Boolean): Boolean {
+        return isGameTaskResumed && !isMoving && (isMascotInFront || (hasMascotJustClosed && !isGameInFront))
+    }
+
+    /** Whether another app or the launcher covers the mascot, whose activity also stops when its panel goes off. */
+    fun isMascotCovered(isStopped: Boolean, isPanelOn: Boolean): Boolean {
+        return isStopped && isPanelOn
+    }
+
     /** Whether the player left a GBA game, some time after an activity in its task paused: for the launcher or another app, not for our own screens, a file picker or sleep. */
     fun isGameLeft(isTaskResumed: Boolean, isPanelOn: Boolean, isOtherAppOpened: Boolean): Boolean {
         return !isTaskResumed && isPanelOn && !isOtherAppOpened

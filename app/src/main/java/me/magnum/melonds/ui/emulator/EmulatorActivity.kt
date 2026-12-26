@@ -522,9 +522,9 @@ class EmulatorActivity : AppCompatActivity() {
         overlays = EmulatorOverlays(viewModel, activeOverlays, ::returnToSession)
         stopQuestion = StopQuestion(this, viewModel, activeOverlays, pauseMenuHost::coverPauseMenu, ::returnToSession, { gbaScreenMover.scheduleFreeScreenReport() }, ::switchToNewGame)
         val rindMoods = createRindMoodFlow()
-        val mascotHost = GbaMascotHost(this, viewModel, settingsRepository, builtInPanels, gbaMascotStage, rindMoods) { gbaScreenMover.takeFocusFromMascot() }
+        val mascotHost = GbaMascotHost(this, viewModel, settingsRepository, builtInPanels, gbaMascotStage, rindMoods)
         gbaMascotHost = mascotHost
-        gbaScreenMover = GbaScreenMover(this, handler, viewModel, settingsRepository, builtInPanels, companionApps, dualScreenLayoutController, stopQuestion, mascotHost) { isActivityStarted }
+        gbaScreenMover = GbaScreenMover(this, handler, viewModel, settingsRepository, builtInPanels, companionApps, dualScreenLayoutController, stopQuestion, mascotHost, gbaMascotStage) { isActivityStarted }
         binding.layoutCompose.setContent {
             MelonTheme {
                 val achievementsViewModel = viewModels<EmulatorRetroAchievementsViewModel>().value
@@ -790,9 +790,12 @@ class EmulatorActivity : AppCompatActivity() {
         )
     }
 
+    /** Whether another app or the launcher is over the mascot beside this game. */
+    fun isMascotCovered() = gbaMascotHost?.isCovered() == true
+
     /** Called by DualScreenLayoutController when the player left a GBA game for the launcher or another app. */
-    fun onGameLeft() {
-        gbaMascotHost?.close()
+    fun onGameLeft(wasMascotCovered: Boolean) {
+        gbaMascotHost?.onGameLeft(wasMascotCovered)
     }
 
     /** Collects [flow] in [lifecycleScope] while the screen is at least in [state], from the start again each time it gets there. */

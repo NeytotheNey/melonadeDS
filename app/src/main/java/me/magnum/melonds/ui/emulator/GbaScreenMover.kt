@@ -14,7 +14,9 @@ import me.magnum.melonds.impl.layout.BuiltInPanels
 import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.impl.system.CompanionApps
 import me.magnum.melonds.ui.common.DualScreenLayoutController
+import me.magnum.melonds.ui.emulator.gbamascot.GbaMascotFocus
 import me.magnum.melonds.ui.emulator.gbamascot.GbaMascotHost
+import me.magnum.melonds.ui.emulator.gbamascot.GbaMascotStage
 import me.magnum.melonds.ui.emulator.launch.StopQuestion
 import me.magnum.melonds.ui.emulator.model.EmulatorState
 import me.magnum.melonds.ui.emulator.model.LaunchArgs
@@ -30,6 +32,7 @@ internal class GbaScreenMover(
     private val dualScreenLayoutController: DualScreenLayoutController,
     private val stopQuestion: StopQuestion,
     private val mascotHost: GbaMascotHost,
+    mascotStage: GbaMascotStage,
     private val isActivityStarted: () -> Boolean,
 ) {
     private companion object {
@@ -56,7 +59,7 @@ internal class GbaScreenMover(
     }
     // The target of the move that runs, or null; a further move waits until it is over
     private var moveDisplayId: Int? = null
-    // True until the game took the focus back from the companion app or the mascot, or they had their time to start
+    // True until the game took the focus back from the companion app, or the app had its time to start
     private var isCompanionStarted = false
     private val stopWaitingForCompanion = Runnable { isCompanionStarted = false }
     private val takeFocusFromCompanion = Runnable {
@@ -75,6 +78,7 @@ internal class GbaScreenMover(
             handler.removeCallbacks(repairLostFocus)
             repairLostFocus.run()
         }
+        mascotFocus.check()
         updateMascot()
     }
     private val repairLostFocus = Runnable {
@@ -85,6 +89,7 @@ internal class GbaScreenMover(
     }
     // False while another app on the other screen has the player's input, also when this activity is resumed
     private var isTopResumed = false
+    private val mascotFocus = GbaMascotFocus(activity, handler, dualScreenLayoutController, mascotStage, { isTopResumed }, { moveDisplayId != null })
 
     fun scheduleFreeScreenReport() {
         handler.removeCallbacks(reportFreeScreen)
@@ -119,24 +124,7 @@ internal class GbaScreenMover(
             return
         }
         val session = getRunningGbaSession() ?: return
-        if (mascotHost.update(session, ContextCompat.getDisplayOrDefault(activity).displayId)) {
-            takeFocusFromMascot()
-        }
-    }
-
-    /** Gives the keys back to the game after the mascot came up, was touched or closed. */
-    fun takeFocusFromMascot() {
-        waitForCompanion()
-        // During a move, the end of the move asks
-        if (moveDisplayId == null) {
-            retryTakingFocus()
-        }
-    }
-
-    private fun waitForCompanion() {
-        isCompanionStarted = true
-        handler.removeCallbacks(stopWaitingForCompanion)
-        handler.postDelayed(stopWaitingForCompanion, COMPANION_START_MS)
+        mascotHost.update(session, ContextCompat.getDisplayOrDefault(activity).displayId)
     }
 
     /** Moves the running GBA game to the other built-in screen for this session, if there is one. */
@@ -161,22 +149,15 @@ internal class GbaScreenMover(
         DebugLog.event { "The game moves to display $displayId" }
         moveDisplayId = displayId
         handler.removeCallbacks(takeFocusFromCompanion)
-        isCompanionStarted = false
-        if (startCompanion(isPlayerMove, displayId, leftDisplayId)) {
-            waitForCompanion()
-        }
-        handler.postDelayed(finishMove, MOVE_SETTLE_MS)
-    }
-
-    /** Starts the companion app or the mascot on the screen the game leaves; false when there is none to start. */
-    private fun startCompanion(isPlayerMove: Boolean, gameDisplayId: Int, leftDisplayId: Int): Boolean {
         // For a new session's move he waits until the game is on its screen
-        val session = if (isPlayerMove) getRunningGbaSession() else null
-        if (session != null && mascotHost.update(session, gameDisplayId)) {
-            return true
+        if (isPlayerMove) {
+            getRunningGbaSession()?.let { mascotHost.update(it, displayId) }
         }
         val companionApp = GbaScreenPlacement.companionAppToStart(isPlayerMove, mascotHost.isChosen(), settingsRepository.getCompanionApp())
-        return companionApp != null && companionApps.start(activity, companionApp, leftDisplayId)
+        isCompanionStarted = companionApp != null && companionApps.start(activity, companionApp, leftDisplayId)
+        handler.postDelayed(finishMove, MOVE_SETTLE_MS)
+        handler.removeCallbacks(stopWaitingForCompanion)
+        handler.postDelayed(stopWaitingForCompanion, COMPANION_START_MS)
     }
 
     /** Makes Android send the window its focus again: some moves to display 0 (seen on the Duo) leave the game without keys. */
@@ -213,5 +194,6 @@ internal class GbaScreenMover(
         handler.removeCallbacks(repairLostFocus)
         handler.removeCallbacks(takeFocusFromCompanion)
         handler.removeCallbacks(stopWaitingForCompanion)
+        mascotFocus.release()
     }
 }
