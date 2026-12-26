@@ -25,6 +25,9 @@ bool TakeMove(bool isFocused, ImGuiDir dir);
 // "melonadeDS" at [pos], and at [right] the version where it fits; returns where the line ends
 float AppTitleAt(App& app, ImVec2 pos, float right, float size, bool hasVersion);
 
+// the icon of a game's settings, three sliders [size] reference pixels wide in the middle of [min, max]
+void SlidersAt(App& app, ImVec2 min, ImVec2 max, float size, ImU32 color);
+
 class LibraryScreen : public Screen
 {
 public:
@@ -135,6 +138,7 @@ private:
     float DrawTitle(App& app, const std::string& title, const std::vector<TitleSize>& sizes, ImVec2 pos, float width);
     bool DetailsLink(App& app, ImVec2 min, ImVec2 max);
     void DrawPlay(App& app, ImVec2 min, float width, float height);
+    bool SettingsLink(App& app, ImVec2 min, ImVec2 max);
 
     // LibraryPanels.cpp
     void OpenMenu(App& app);

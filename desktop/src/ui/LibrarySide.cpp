@@ -1,4 +1,4 @@
-// What the library says about the shown game, beside the games in a wide window and below them in a tall one: its title, facts and PLAY.
+// What the library says about the shown game, beside the games in a wide window and below them in a tall one: its title, facts, PLAY and the button for its settings.
 #include <algorithm>
 
 #include "imgui_internal.h"
@@ -79,6 +79,32 @@ void DetailsLabelAt(App& app, ImVec2 pos, bool isHovered)
     LabelAt(app, MONO_12, pos, color, std::string("Details ") + ARROW_NEXT, 0);
 }
 
+ImU32 SettingsIconColor(const TerminalColors& c)
+{
+    return c.Dark ? c.Accent : c.Ink;
+}
+
+// the settings button's look beside PLAY: a box with the icon over a word
+void SettingsBlockAt(App& app, ImVec2 min, ImVec2 max)
+{
+    const TerminalColors& c = app.Terminal();
+    ImVec2 label = LabelSize(app, MONO_12, "Settings", 0);
+    float icon = app.Px(33), gap = app.Px(8), top = (min.y + max.y - icon - gap - label.y) / 2;
+    BoxAt(app, min, max, {0, c.SegmentLine});
+    SlidersAt(app, ImVec2(min.x, top), ImVec2(max.x, top + icon), 33, SettingsIconColor(c));
+    LabelAt(app, MONO_12, Snap(app, ImVec2((min.x + max.x - label.x) / 2, top + icon + gap)), c.Ink, "Settings", 0);
+}
+
+// and under it: a row from [min] to [max] with an arrow at its end
+void SettingsRowAt(App& app, ImVec2 min, ImVec2 max, bool isHovered)
+{
+    const TerminalColors& c = app.Terminal();
+    float icon = app.Px(22), y = (min.y + max.y - FontPx(app, app.Mono, MONO_16)) / 2;
+    SlidersAt(app, min, ImVec2(min.x + icon, max.y), 22, SettingsIconColor(c));
+    LabelAt(app, MONO_16, ImVec2(min.x + icon + app.Px(14), y), c.Ink, "Game settings", 0);
+    LabelAt(app, MONO_16, ImVec2(max.x - LabelSize(app, MONO_16, ARROW_NEXT, 0).x, y), isHovered ? c.Ink : c.Dim, ARROW_NEXT, 0);
+}
+
 }
 
 float AppTitleAt(App& app, ImVec2 pos, float right, float size, bool hasVersion)
@@ -142,6 +168,30 @@ void LibraryScreen::DrawPlay(App& app, ImVec2 min, float width, float height)
         Play(app, game);
 }
 
+// the shown game's settings for the mouse and touch, since a controller holds A; true under the mouse
+bool LibraryScreen::SettingsLink(App& app, ImVec2 min, ImVec2 max)
+{
+    const TerminalColors& c = app.Terminal();
+    ImGui::SetCursorScreenPos(min);
+    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+    // as with PLAY, a press belongs to the game that was shown when it began
+    const LibraryEntry& game = *Shown(app);
+    ImGui::PushID((int)(game.Id ^ (game.Id >> 32)));
+    bool isPressed = ImGui::InvisibleButton("##settings", ImVec2(max.x - min.x, max.y - min.y));
+    ImGui::PopID();
+    ImGui::PopItemFlag();
+    bool isHeld = ImGui::IsItemActive(), isHovered = ImGui::IsItemHovered();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    FillAt(draw, min, max, c.Ground);
+    if (isHeld || isHovered)
+        FillAt(draw, min, max, isHeld && c.Dark ? c.Pressed : isHeld ? c.RowFill : WithAlpha(c.RowFill, 0.5f));
+    if (ImGui::IsItemDeactivated())
+        RefocusGame();
+    if (isPressed)
+        OpenSettings(app, game);
+    return isHovered;
+}
+
 void LibraryScreen::DrawSide(App& app, const Place& place)
 {
     const TerminalColors& c = app.Terminal();
@@ -167,6 +217,12 @@ void LibraryScreen::DrawSide(App& app, const Place& place)
         y = warningTop + warning;
     FactsAt(app, FactsOf(*game, !isLow), !isLow, ImVec2(left, y), ImVec2(right, bottom));
     DrawPlay(app, ImVec2(min.x, place.PlayTop), max.x - min.x, sizes.Play);
+    if (!place.IsList)
+    {
+        ImVec2 row = Snap(app, ImVec2(min.x + LineWidth(app), place.PlayTop + app.Px(sizes.Play)));
+        bool isOnRow = SettingsLink(app, row, max);
+        SettingsRowAt(app, ImVec2(left, row.y), ImVec2(right, max.y), isOnRow);
+    }
 }
 
 void LibraryScreen::DrawFoot(App& app, const Place& place)
@@ -196,7 +252,15 @@ void LibraryScreen::DrawFoot(App& app, const Place& place)
         y += SaveClashAt(app, game, ImVec2(left, y), right - left, bottom - y);
         FactsAt(app, FactsOf(game, false), false, ImVec2(left, y), ImVec2(right, bottom));
     }
-    DrawPlay(app, ImVec2(place.Min.x, place.PlayTop), max.x - min.x, place.IsList ? LIST_PLAY_HEIGHT : sizes.Play);
+    float playLeft = min.x;
+    if (!place.IsList)
+    {
+        playLeft = Snap(app, min.x + app.Px(sizes.Play));
+        ImVec2 block = Snap(app, ImVec2(min.x, place.PlayTop)), blockMax(playLeft, place.Max.y);
+        SettingsLink(app, block, blockMax);
+        SettingsBlockAt(app, block, blockMax);
+    }
+    DrawPlay(app, ImVec2(playLeft, place.PlayTop), max.x - playLeft, place.IsList ? LIST_PLAY_HEIGHT : sizes.Play);
 }
 
 }

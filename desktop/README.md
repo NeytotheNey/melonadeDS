@@ -410,7 +410,7 @@ The home screen (`src/ui/LibraryScreen.cpp`, with its parts in the other `Librar
 
 | Part | What it does |
 |---|---|
-| Views | A big picture of one game over a strip of all of them, or a list; L / R switches. The game's title, facts and PLAY are beside them, or below in a tall window. [more](README-details.md#views) |
+| Views | A big picture of one game over a strip of all of them, or a list; L / R switches. The game's title, facts and PLAY are beside them, or below in a tall window; the big picture has a button for the game's settings by PLAY, the list one in each row. [more](README-details.md#views) |
 | Buttons | A plays, held for half a second it opens the game's settings. X searches, Y sorts and filters, Select opens the details, Start opens the menu under the last button (settings, ROM folders, rescan, Open ROM, quit). [more](README-details.md#library-buttons) |
 | Scanning | Runs on a worker thread (`src/Library.cpp`) over the ROM folders for `.nds`, `.dsi`, `.gba`, `.zip` and `.7z` files. Unchanged files aren't opened again. [more](README-details.md#scanning) |
 | `library.db` | SQLite in the profile folder: the ROMs, the play history and each game's own settings (`rom_config`). [more](README-details.md#librarydb) |

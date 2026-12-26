@@ -439,7 +439,7 @@ it can't start the game (the app's `CarriedOverKeyFilter`).
 
 ### Game settings
 
-**Game settings** (`src/ui/GameSettingsScreen.cpp`; from the details, a list row's button, or holding confirm or
+**Game settings** (`src/ui/GameSettingsScreen.cpp`; from the details, the library's buttons for it, or holding confirm or
 the mouse on a game for half a second, the app's long press): the app's ROM settings for what the desktop applies when the game
 boots. The game's art or crest, its name and PLAY (which has the focus; Start presses it from anywhere) are over two tabs, switched with
 L / R. Configuration has Display name (the on-screen keyboard; X goes back to the banner's title), Boot system (Default, which follows
@@ -649,7 +649,8 @@ the ROM folders one of two ways (`rom_list_view_mode`: `grid`, which is the big 
 - **List**: a row a game with its cover or crest, its title, when it was played, its file name, and a button for its settings.
 
 A window wider than tall has a panel at the right with the game's title, facts and PLAY, and a line under the games with its place, the
-filter and order, and the buttons' hints. A tall window has them below the games, without the hints. A low window (under 560 reference
+filter and order, and the buttons' hints. A tall window has them below the games, without the hints. The big picture has a button for the
+game's settings by PLAY: the row GAME SETTINGS under it, or in a tall window the box SETTINGS at its left. A low window (under 560 reference
 pixels) has a smaller strip, and the buttons lie over the name. `terminal_effects` at `low` keeps the wipe and stops the name; `off` stops
 both. The moving name is the one thing that keeps an idle menu drawing, and it stands still while the window doesn't have the focus.
 
@@ -671,7 +672,8 @@ Open ROM), nothing found in them (Add a ROM folder, Rescan, Open ROM), or nothin
 
 The D-pad moves between games; up from the strip or the first row goes to the four buttons for the search, sort, view and More, and down
 comes back. With the mouse or touch a press on another game shows it and one on the shown game, its picture or PLAY starts it; a held
-press opens its settings. The strip and the list can be dragged, and a swipe over the picture goes to the next game.
+press opens its settings, as do the big picture's button by PLAY and the one in a list row. The strip and the list can be dragged, and a
+swipe over the picture goes to the next game.
 
 ### Scanning
 
