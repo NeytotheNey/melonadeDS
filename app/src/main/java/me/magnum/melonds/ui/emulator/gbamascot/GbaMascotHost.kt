@@ -54,7 +54,8 @@ internal class GbaMascotHost(
         // Also after a failed start, so the next display event doesn't try again
         viewModel.mascotPlace = GbaMascotPlace(session, displayId)
         enterStage()
-        val intent = Intent(activity, GbaMascotActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // The flag, as Android ignores an animation from ActivityOptions when a whole task opens
+        val intent = Intent(activity, GbaMascotActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
         return runCatching { activity.startActivity(intent, ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()) }
             .onFailure {
                 DebugLog.warn(TAG, "Could not start on display $displayId", it)
