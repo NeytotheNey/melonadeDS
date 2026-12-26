@@ -105,7 +105,7 @@ internal fun GameSide(info: ShownGameInfo?, sizes: LibrarySizes, isArt: Boolean,
     val colors = TerminalTheme.colors
     val isNarrow = sizes.side < 320.dp
     val margin = if (isNarrow) 16.dp else 26.dp
-    val isLow = sizes.play < 130.dp
+    val isLow = sizes.hasLowSide
     Column(modifier.padding(bottom = bottomInset)) {
         AppTitle(
             style = if (isNarrow || isLow) typography.title else typography.heading,

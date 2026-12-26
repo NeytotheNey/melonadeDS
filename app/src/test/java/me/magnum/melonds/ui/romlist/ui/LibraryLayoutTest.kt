@@ -24,12 +24,30 @@ class LibraryLayoutTest {
 
     @Test
     fun theDesignsHaveTheirOwnSizes() {
-        assertEquals(LibrarySizes(isWide = true, side = 380.dp, strip = 102.dp, info = 0.dp, play = 172.dp, margin = 20.dp), librarySizes(1280.dp, 720.dp))
+        assertEquals(LibrarySizes(isWide = true, hasLowSide = false, side = 380.dp, strip = 102.dp, info = 0.dp, play = 172.dp, margin = 20.dp), librarySizes(1280.dp, 720.dp))
         val portrait = librarySizes(412.dp, 915.dp)
         assertFalse(portrait.isWide)
         assertEquals(74.dp, portrait.strip)
         assertEquals(235f, portrait.info.value, 1f)
         assertEquals(112f, portrait.play.value, 1f)
+    }
+
+    @Test
+    fun aNarrowPanelInAHighWindowHasALowerPlay() {
+        // Unfolded, without the system's bars
+        val unfolded = librarySizes(852.dp, 808.dp)
+        assertEquals(126.5f, unfolded.play.value, 0.1f)
+        assertFalse(unfolded.hasLowSide)
+    }
+
+    @Test
+    fun onAPhoneHeldSidewaysTheHeightLimitsPlay() {
+        listOf(970 to 419, 915 to 388, 1140 to 497).forEach { (width, height) ->
+            val sizes = librarySizes(width.dp, height.dp)
+            assertEquals(height * 0.239f, sizes.play.value, 0.1f)
+            assertTrue(sizes.hasLowSide)
+        }
+        assertEquals(80.dp, librarySizes(640.dp, 320.dp).play)
     }
 
     @Test
