@@ -13,6 +13,9 @@ namespace Ui
 namespace
 {
 
+// how far apart two lines with one unit between them are
+constexpr float ICON_NARROW = ICON_LINE + 1;
+
 // reads [count] numbers from [at] on, or none
 bool ReadNumbers(const char*& at, const char* end, float* numbers, int count)
 {
@@ -155,6 +158,9 @@ LineIcon MakeLineIcon(const char* lines, const char* fill)
 
 IconGrid::IconGrid(float size) : Line(WholeLine(size * ICON_LINE / ICON_GRID)), Size(WholeLine(size))
 {
+    // thinner where that would close a gap of one unit
+    if (Line > 1 && std::lround(ICON_NARROW * Size / ICON_GRID) <= Line)
+        Line--;
     // both odd or both even, so a line through the center has whole pixels on both sides
     if ((Size - Line) % 2 != 0)
         Size--;
@@ -168,7 +174,12 @@ float IconGrid::Place(const IconCoordinate& coordinate) const
     if (coordinate.Snap == IconSnap::Edge)
         distance = round(distance, Size % 2 / 2.f);
     else if (coordinate.Snap == IconSnap::Line)
+    {
         distance = round(distance, 0);
+        // a unit is under half a pixel in the smallest icons
+        if (std::abs(coordinate.At - ICON_GRID / 2) >= ICON_NARROW)
+            distance = std::copysign(std::max(std::abs(distance), Line + 1.f), distance);
+    }
     if (coordinate.Arm != 0)
     {
         float half = Line / 2.f, arm = std::max(std::round(std::abs(coordinate.Arm) * scale - half), 1.f) + half;

@@ -154,6 +154,8 @@ struct SettingRowResult
 // A settings row: [icon] in the title's color, a big title over a summary, and room for [controlWidth] x [controlHeight], which the caller draws.
 SettingRowResult SettingRow(App& app, const char* id, const std::string& title, const std::string& summary, float controlWidth,
     float controlHeight, ControlPlace place, bool isDefault = false, bool enabled = true, const LineIcon* icon = nullptr);
+// whether a row [width] wide has room for an icon before all of [title]
+bool HasIconRoom(App& app, const std::string& title, float width, float controlWidth);
 // A list setting's value between arrows, whose confirm opens the list of [values]; returns the new index (from the list, frames later) or -1
 int SelectorRow(App& app, const char* id, const char* title, const char* summary, const std::vector<std::string>& values, int index,
     bool isDefault = false, bool isScale = false, bool enabled = true);

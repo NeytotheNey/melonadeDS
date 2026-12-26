@@ -1,7 +1,9 @@
 // The line icons' paths and whole pixels, and that every settings page has one
 #include "Test.h"
 
+#include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "ui/LineIcon.h"
 #include "ui/SettingsPages.h"
@@ -14,6 +16,41 @@ namespace
 bool IsAt(const IconPoint& point, float x, float y)
 {
     return point.X.At == x && point.Y.At == y;
+}
+
+struct Segment
+{
+    IconPoint A, B;
+};
+
+// the level lines of [icon], or the upright ones with their X and Y swapped
+std::vector<Segment> LevelLines(const LineIcon& icon, bool isUpright)
+{
+    std::vector<Segment> lines;
+    for (const IconPath& path : icon.Lines)
+    {
+        size_t count = path.Points.size();
+        for (size_t i = 0; i + (path.IsClosed ? 0 : 1) < count; i++)
+        {
+            Segment line {path.Points[i], path.Points[(i + 1) % count]};
+            if (isUpright)
+            {
+                std::swap(line.A.X, line.A.Y);
+                std::swap(line.B.X, line.B.Y);
+            }
+            if (line.A.Y.At + line.A.Y.Arm == line.B.Y.At + line.B.Y.Arm)
+                lines.push_back(line);
+        }
+    }
+    return lines;
+}
+
+// whether [a] and [b] are over each other with a gap between them on the 24x24 grid
+bool HasGap(const Segment& a, const Segment& b)
+{
+    auto from = [](const Segment& line) { return std::min(line.A.X.At + line.A.X.Arm, line.B.X.At + line.B.X.Arm); };
+    auto to = [](const Segment& line) { return std::max(line.A.X.At + line.A.X.Arm, line.B.X.At + line.B.X.Arm); };
+    return std::abs(a.A.Y.At - b.A.Y.At) > ICON_LINE && std::max(from(a), from(b)) < std::min(to(a), to(b));
 }
 
 bool IsWhole(float v)
@@ -82,6 +119,43 @@ TEST(LineIcon, straightLinesHaveWholePixelsAtEverySize)
         // the gap between the boxes stays open
         CHECK(grid.Place(icon.Lines[1].Points[0]).y - grid.Place(icon.Lines[0].Points[2]).y - grid.LineWidth() >= 1);
     }
+}
+
+TEST(LineIcon, gapsBetweenLinesStayOpenAtEverySize)
+{
+    int gaps = 0;
+    for (const SettingsPage& page : SETTINGS_PAGES)
+    {
+        LineIcon icon = MakeLineIcon(page.Icon, page.IconFill);
+        for (bool isUpright : {false, true})
+        {
+            std::vector<Segment> lines = LevelLines(icon, isUpright);
+            for (size_t i = 0; i < lines.size(); i++)
+            {
+                for (size_t j = i + 1; j < lines.size(); j++)
+                {
+                    if (!HasGap(lines[i], lines[j]))
+                        continue;
+                    gaps++;
+                    for (float size = 11; size <= 112; size += 0.1f)
+                    {
+                        IconGrid grid(size);
+                        float apart = std::abs(grid.Place(lines[i].A).y - grid.Place(lines[j].A).y);
+                        CHECK(apart - grid.LineWidth() > 0.999f);
+                    }
+                }
+            }
+        }
+    }
+    CHECK(gaps > 20);
+}
+
+TEST(LineIcon, onlySmallIconsHaveThinLines)
+{
+    CHECK_EQ(1, IconGrid(19.4f).LineWidth());
+    CHECK_EQ(2, IconGrid(20).LineWidth());
+    CHECK_EQ(2, IconGrid(22).LineWidth());
+    CHECK_EQ(2, IconGrid(28).LineWidth());
 }
 
 TEST(LineIcon, aPlusHasEqualArms)

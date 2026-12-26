@@ -61,6 +61,7 @@ constexpr int VOLUME_STEPS = 10;
 constexpr float MENU_ITEM_HEIGHT = 44;
 constexpr float MENU_ITEM_SPACING = 0.04f;
 constexpr float MENU_ICON = 22, MENU_ICON_GAP = 12;
+constexpr float MENU_ITEM_PADDING = 16, MENU_ITEM_MIN_END = 8;
 constexpr float HINTS_GAP = 10;
 
 const char* kRaRestart = "Restart the game to apply the new RetroAchievements settings.";
@@ -220,6 +221,7 @@ private:
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
         ImGui::BeginChild("##menu", ImVec2(max.x - min.x, max.y - min.y));
         MenuResult result;
+        bool hasIcons = IsTwoSides || HasListIcons(app, max.x - min.x);
         for (int i = 0; i < SETTINGS_PAGE_COUNT; i++)
         {
             const SettingsPage& page = SETTINGS_PAGES[i];
@@ -228,7 +230,7 @@ private:
             bool isDefault = !IsOnPage && i == PageIndex;
             const LineIcon& icon = PageIcons[i];
             if (IsTwoSides ? MenuItem(app, page, icon, i == PageIndex, isDefault)
-                           : DetailRow(app, page.OpenName, &icon, page.Name, page.Summary, isDefault))
+                           : DetailRow(app, page.OpenName, hasIcons ? &icon : nullptr, page.Name, page.Summary, isDefault))
                 result.Chosen = i;
             if (IsTwoSides && i == PageIndex && MenuShownPage != PageIndex)
             {
@@ -244,6 +246,16 @@ private:
         ImGui::EndChild();
         ImGui::PopStyleVar();
         return result;
+    }
+
+    // all or none, so the names stay in line; as if with the scrollbar, which comes and goes with the rows' heights
+    static bool HasListIcons(App& app, float width)
+    {
+        float arrow = TextSize(app, app.Mono, MONO_16, ARROW_NEXT).x / app.GetScale();
+        return std::all_of(std::begin(SETTINGS_PAGES), std::end(SETTINGS_PAGES), [&](const SettingsPage& page)
+        {
+            return HasIconRoom(app, page.Name, width - ImGui::GetStyle().ScrollbarSize, arrow);
+        });
     }
 
     void MenuLabel(App& app, const char* text)
@@ -272,9 +284,12 @@ private:
         if (isFocused)
             BoxAt(app, pos, end, {0, isOpen ? c.OnAccent : c.Ink, 2, isOpen ? 4.f : 0.f, kCut, 0});
         ImU32 color = isOpen ? c.OnAccent : isFocused ? c.Ink : c.Text;
-        float padding = app.Px(16), iconRoom = app.Px(MENU_ICON + MENU_ICON_GAP);
+        float padding = app.Px(MENU_ITEM_PADDING), iconRoom = app.Px(MENU_ICON + MENU_ICON_GAP);
         LineIconAt(app, icon, MENU_ICON, ImVec2(pos.x + padding, pos.y + (size.y - app.Px(MENU_ICON)) / 2), color);
-        LabelFit fit = FitWholeLabel(app, MONO_14, page.Name, size.x - 2 * padding - iconRoom, MENU_ITEM_SPACING);
+        float room = size.x - 2 * padding - iconRoom;
+        LabelFit fit {MONO_14, MENU_ITEM_SPACING};
+        if (LabelSize(app, fit.Size, page.Name, fit.Spacing).x > room)
+            fit = FitWholeLabel(app, MONO_14, page.Name, room + padding - app.Px(MENU_ITEM_MIN_END), 0);
         float height = FontPx(app, app.Mono, fit.Size);
         LabelAt(app, fit.Size, ImVec2(pos.x + padding + iconRoom, pos.y + (size.y - height) / 2), color, page.Name, fit.Spacing);
         return isPressed;

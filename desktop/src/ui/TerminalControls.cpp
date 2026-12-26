@@ -23,6 +23,7 @@ constexpr float DISABLED = 0.4f;
 constexpr float DISABLED_SUMMARY = 0.65f; // a disabled row's summary often says why, so it stays readable
 constexpr int SUMMARY_LINES = 3;
 constexpr int TITLE_LINES = 2;
+constexpr float ROW_PADDING = 16, ROW_CONTROL_GAP = 12;
 constexpr float ROW_ICON = 28, ROW_ICON_GAP = 16;
 
 ImU32 Faded(ImU32 color, bool enabled, float alpha = DISABLED)
@@ -269,7 +270,7 @@ SettingRowResult SettingRow(App& app, const char* id, const std::string& title, 
 {
     const TerminalColors& c = app.Terminal();
     ImVec2 pos = ImGui::GetCursorScreenPos();
-    float width = ImGui::GetContentRegionAvail().x, padding = app.Px(16), gap = app.Px(12);
+    float width = ImGui::GetContentRegionAvail().x, padding = app.Px(ROW_PADDING), gap = app.Px(ROW_CONTROL_GAP);
     float inner = std::max(width - 2 * padding, 0.f), wanted = std::min(app.Px(controlWidth), inner), control = app.Px(controlHeight);
     bool isBelow = place == ControlPlace::Below || (place == ControlPlace::EndOrBelow && inner - wanted - gap < app.Px(220));
     float iconRoom = icon ? app.Px(ROW_ICON + ROW_ICON_GAP) : 0;
@@ -316,6 +317,13 @@ SettingRowResult SettingRow(App& app, const char* id, const std::string& title, 
             *color = WithAlpha(*color, DISABLED);
     }
     return row;
+}
+
+bool HasIconRoom(App& app, const std::string& title, float width, float controlWidth)
+{
+    float room = width - app.Px(2 * ROW_PADDING + controlWidth + ROW_CONTROL_GAP + ROW_ICON + ROW_ICON_GAP);
+    // a cut title ends with an ellipsis
+    return title.ends_with(WrapBig(app, title, BIG_TITLE, std::max(room, 0.f), TITLE_LINES).back().Text);
 }
 
 int SelectorRowWith(App& app, const char* id, const char* title, const char* summary, const char* value, const SelectorState& state,
