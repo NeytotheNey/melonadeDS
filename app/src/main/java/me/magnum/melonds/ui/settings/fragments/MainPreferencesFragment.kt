@@ -2,8 +2,10 @@ package me.magnum.melonds.ui.settings.fragments
 
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePaddingRelative
 import androidx.preference.Preference
 import androidx.preference.PreferenceGroup
@@ -37,6 +39,13 @@ class MainPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTitl
         val padding = resources.getDimensionPixelSize(if (isMenuItem) R.dimen.terminal_menu_item_padding else R.dimen.terminal_menu_row_padding)
         row.updatePaddingRelative(start = padding, end = padding)
         row.minimumHeight = resources.getDimensionPixelSize(if (isMenuItem) R.dimen.terminal_menu_item_height else R.dimen.terminal_menu_row_min_height)
+        val iconSize = resources.getDimensionPixelSize(if (isMenuItem) R.dimen.terminal_menu_item_icon_size else R.dimen.terminal_menu_row_icon_size)
+        val iconGap = resources.getDimensionPixelSize(if (isMenuItem) R.dimen.terminal_menu_item_icon_gap else R.dimen.terminal_menu_row_icon_gap)
+        row.findViewById<View>(android.R.id.icon).updateLayoutParams<ViewGroup.MarginLayoutParams> {
+            width = iconSize
+            height = iconSize
+            marginEnd = iconGap
+        }
         row.isMenuItem = isMenuItem
         row.isActivated = isMenuItem && preference.fragment == settingsActivity.openPage
         if (!isMenuItem) return
@@ -45,7 +54,7 @@ class MainPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTitl
             // Screen readers spell out some words in capitals
             contentDescription = preference.title
             text = preference.title?.toString()?.terminalCaps()
-            useMonoFontForWords(settingsActivity.menuItemWidth - 2 * padding, ITEM_FONT_DP, ITEM_SPACING_EM)
+            useMonoFontForWords(settingsActivity.menuItemWidth - 2 * padding - iconSize - iconGap, ITEM_FONT_DP, ITEM_SPACING_EM)
         }
     }
 

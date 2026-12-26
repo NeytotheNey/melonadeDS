@@ -9,6 +9,7 @@ import android.util.AttributeSet
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.annotation.ColorInt
 import androidx.compose.ui.graphics.toArgb
@@ -36,7 +37,7 @@ internal fun fitsBeside(width: Int, control: Int, gap: Int, minText: Int): Boole
 /** What a screen reader shows and does for a slider's row; [onStep] gets whether to raise the value. */
 class RowRange(val min: Int, val max: Int, val value: Int, val text: CharSequence?, val onStep: (isUp: Boolean) -> Unit, val onSet: (Float) -> Unit)
 
-/** A settings row: its first child has the texts, its second the control, which goes at the end or under the texts by [controlPlace]. */
+/** A settings row: its first child has the texts and any icon, its second the control, which goes at the end or under the texts by [controlPlace]. */
 class TerminalRowLayout(context: Context, attrs: AttributeSet?) : ViewGroup(context, attrs) {
 
     /** Where the control goes. */
@@ -103,6 +104,7 @@ class TerminalRowLayout(context: Context, attrs: AttributeSet?) : ViewGroup(cont
     private val texts: View get() = getChildAt(0)
     private val control: ViewGroup? get() = getChildAt(1) as? ViewGroup
     private val title: TextView? get() = findViewById(android.R.id.title)
+    private val icon: ImageView? get() = findViewById(android.R.id.icon)
     private val summary: TextView? get() = findViewById(android.R.id.summary)
     // A slider's summary is its value, over the bar
     private val isSummaryInControl get() = summary?.parent === control
@@ -169,7 +171,9 @@ class TerminalRowLayout(context: Context, attrs: AttributeSet?) : ViewGroup(cont
     private fun applyInk() {
         val colors = colors ?: return
         val ink = RowInk(colors, isActive && !isMenuItem)
-        title?.setTextColor(if (isMenuItem) menuTextColor(colors) else ink.title)
+        val titleColor = if (isMenuItem) menuTextColor(colors) else ink.title
+        title?.setTextColor(titleColor)
+        icon?.setColorFilter(titleColor)
         summary?.setTextColor(if (isSummaryInControl) ink.value else ink.detail)
         control?.let { applyInk(it, ink) }
     }

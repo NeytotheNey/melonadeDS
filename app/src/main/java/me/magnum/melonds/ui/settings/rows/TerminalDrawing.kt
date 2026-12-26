@@ -87,8 +87,19 @@ internal fun TextView.useMonoFontForWords(width: Int, sizeDp: Float, spacingEm: 
     useMonoFont(sizeDp, spacingEm)
     if (longestWord() <= width) return
     letterSpacing = 0f
-    val longest = longestWord()
-    if (longest > width) setTextSize(TypedValue.COMPLEX_UNIT_PX, floor(textSize * width / longest))
+    if (longestWord() <= width) return
+    val size = fittingTextSize(textSize, width) {
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, it)
+        longestWord()
+    }
+    setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+}
+
+/** The largest whole text size up to [size] whose [widthAt] fits [width], at least 1; letters round to whole pixels, so each size is measured. */
+internal fun fittingTextSize(size: Float, width: Int, widthAt: (Float) -> Float): Float {
+    var fitting = floor(size)
+    while (fitting > 1f && widthAt(fitting) > width) fitting--
+    return fitting.coerceAtLeast(1f)
 }
 
 private fun TextView.longestWord(): Float = ceil(text.split(' ').maxOf { paint.measureText(it) })

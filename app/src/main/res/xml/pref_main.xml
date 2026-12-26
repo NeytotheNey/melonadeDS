@@ -5,24 +5,28 @@
 
         <Preference
                 android:layout="@layout/preference_top_level"
+                android:icon="@drawable/ic_settings_display"
                 android:title="@string/settings_display"
                 android:summary="@string/settings_display_summary"
                 android:fragment="me.magnum.melonds.ui.settings.fragments.VideoPreferencesFragment" />
 
         <Preference
                 android:layout="@layout/preference_top_level"
+                android:icon="@drawable/ic_settings_controls"
                 android:title="@string/settings_controls"
                 android:summary="@string/settings_controls_summary"
                 android:fragment="me.magnum.melonds.ui.settings.fragments.InputPreferencesFragment" />
 
         <Preference
                 android:layout="@layout/preference_top_level"
+                android:icon="@drawable/ic_settings_audio"
                 android:title="@string/category_audio"
                 android:summary="@string/settings_audio_summary"
                 android:fragment="me.magnum.melonds.ui.settings.fragments.AudioPreferencesFragment" />
 
         <Preference
                 android:layout="@layout/preference_top_level"
+                android:icon="@drawable/ic_settings_performance"
                 android:title="@string/settings_performance"
                 android:summary="@string/settings_performance_summary"
                 android:fragment="me.magnum.melonds.ui.settings.fragments.PerformancePreferencesFragment" />
@@ -32,12 +36,14 @@
 
         <Preference
                 android:layout="@layout/preference_top_level"
+                android:icon="@drawable/ic_settings_library"
                 android:title="@string/settings_game_library"
                 android:summary="@string/settings_game_library_summary"
                 android:fragment="me.magnum.melonds.ui.settings.fragments.RomsPreferencesFragment" />
 
         <Preference
                 android:layout="@layout/preference_top_level"
+                android:icon="@drawable/ic_settings_saves"
                 android:title="@string/settings_saves_and_rewind"
                 android:summary="@string/settings_saves_and_rewind_summary"
                 android:fragment="me.magnum.melonds.ui.settings.fragments.SaveFilesPreferencesFragment" />
@@ -47,12 +53,14 @@
 
         <Preference
                 android:layout="@layout/preference_top_level"
+                android:icon="@drawable/ic_settings_achievements"
                 android:title="@string/retroachievements"
                 android:summary="@string/settings_retroachievements_summary"
                 android:fragment="me.magnum.melonds.ui.settings.fragments.RetroAchievementsPreferencesFragment" />
 
         <Preference
                 android:layout="@layout/preference_top_level"
+                android:icon="@drawable/ic_settings_cheats"
                 android:title="@string/cheats"
                 android:summary="@string/settings_cheats_summary"
                 android:fragment="me.magnum.melonds.ui.settings.fragments.CheatsPreferencesFragment" />
@@ -62,18 +70,21 @@
 
         <Preference
                 android:layout="@layout/preference_top_level"
+                android:icon="@drawable/ic_settings_firmware"
                 android:title="@string/settings_bios_and_firmware"
                 android:summary="@string/settings_bios_and_firmware_summary"
                 android:fragment="me.magnum.melonds.ui.settings.fragments.SystemPreferencesFragment" />
 
         <Preference
                 android:layout="@layout/preference_top_level"
+                android:icon="@drawable/ic_settings_appearance"
                 android:title="@string/settings_appearance_and_backup"
                 android:summary="@string/settings_appearance_and_backup_summary"
                 android:fragment="me.magnum.melonds.ui.settings.fragments.AppearancePreferencesFragment" />
 
         <Preference
                 android:layout="@layout/preference_top_level"
+                android:icon="@drawable/ic_settings_about"
                 android:title="@string/settings_about"
                 android:summary="@string/settings_about_summary"
                 android:fragment="me.magnum.melonds.ui.settings.fragments.AboutFragment" />

@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.roundToInt
 
 class TerminalRowsTest {
     @Test
@@ -43,5 +44,14 @@ class TerminalRowsTest {
         assertTrue(fitsBeside(width = 590, control = 288, gap = 12, minText = 150))
         assertTrue(fitsBeside(width = 450, control = 288, gap = 12, minText = 150))
         assertFalse(fitsBeside(width = 449, control = 288, gap = 12, minText = 150))
+    }
+
+    @Test
+    fun aShrunkWordFitsWithItsLettersRoundedToWholePixels() {
+        // RETROACHIEVEMENTS in the mono font, whose letters are 0.6em wide
+        val widthAt = { size: Float -> 17f * (size * 0.6f).roundToInt() }
+        assertEquals(29f, fittingTextSize(34.125f, 302, widthAt))
+        assertEquals(29f, fittingTextSize(44.3625f, 302, widthAt))
+        assertEquals(1f, fittingTextSize(34.125f, -10, widthAt))
     }
 }
