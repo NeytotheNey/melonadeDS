@@ -534,7 +534,7 @@ the display's vsync grid and carries the vsync it's due on, so frames reach the 
 ### Screen filters
 
 - The screens are drawn the way the app's `DSRenderer` draws them, through ports of its code in `src/render/`. [more](README-details.md#how-the-screens-are-drawn)
-- The filters are the app's twelve (`VideoFiltering`), with smooth gradients (deband), the DS screen colors and the screen shadow.
+- The filters are the app's twelve (`VideoFiltering`), with smooth gradients (deband), the DS and GBA screen colors and the screen shadow.
 - `--window-shot` shows the filtered screens with their background, `--screenshot` the raw frame.
 - A Lua script's `melon.draw` drawings are never filtered. [more](README-details.md#lua-drawings)
 - `shaders/` holds the app's shaders, exported from the Kotlin, and the build embeds the folder in the exe. [more](README-details.md#shader-files)

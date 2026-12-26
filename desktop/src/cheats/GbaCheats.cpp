@@ -278,8 +278,6 @@ GbaCheatFile ParseGbaCheats(std::string_view file)
     if (std::any_of(lines.begin(), lines.end(), [](std::string_view line) { return line.size() > MAX_LINE_BYTES; }))
         return Failure(GbaCheatFile::Kind::TooLarge);
     std::vector<Block> blocks;
-    // the first cheat has no # line
-    bool isUnnamed = false;
     for (std::string_view line : lines)
     {
         std::string_view trimmed = Trimmed(line);
@@ -300,12 +298,11 @@ GbaCheatFile ParseGbaCheats(std::string_view file)
             if (line[0] == '[')
                 return Failure(GbaCheatFile::Kind::Unsupported);
             blocks.emplace_back();
-            isUnnamed = true;
         }
         blocks.back().Code.append(line) += '\n';
     }
     // neither a name nor a code: no cheat file
-    if (isUnnamed && blocks.size() == 1 && !GbaCheatLines(blocks[0].Code))
+    if (blocks.size() == 1 && blocks[0].Name.empty() && !GbaCheatLines(blocks[0].Code))
         return Failure(GbaCheatFile::Kind::Unsupported);
     return FromBlocks(blocks);
 }

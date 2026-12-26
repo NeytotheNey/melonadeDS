@@ -116,7 +116,7 @@ TEST(GbaCheats, filesThatAreNone)
 {
     CHECK(Read("") == "empty" && Read("\n\r\n  \n!disabled\n") == "empty");
     CHECK(Read("[Infinite Money]\nON=1234,FF;\n[GameInfo]\nName=Test\n") == "unsupported");
-    CHECK(Read("hello world\n") == "unsupported");
+    CHECK(Read("hello world\n") == "unsupported" && Read("#\nhello world\n") == "unsupported");
     CHECK(Read(std::string(GBA_CHEAT_FILE_BYTES + 1, 'a')) == "too large" && Read("# A\n" + std::string(8193, '0')) == "too large");
     std::string many;
     for (int i = 0; i < 1001; i++)

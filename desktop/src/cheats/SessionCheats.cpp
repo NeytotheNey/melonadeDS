@@ -127,11 +127,11 @@ void SessionCheats::GiveGba(const std::vector<std::string>& codes)
     std::vector<std::string> list;
     for (const std::string& code : codes)
     {
-        if (GbaCheatLines(code))
+        if (GbaCheatLines(code) && !session.HardcoreNow())
             list.push_back(FormatGbaCheatCode(code));
     }
     printf("cheats: %zu on", list.size());
-    if (list.size() < codes.size())
+    if (list.size() < codes.size() && !session.HardcoreNow())
         printf(", %zu left out as their code can't be read", codes.size() - list.size());
     printf("\n");
     fflush(stdout);

@@ -564,7 +564,7 @@ saves. A reset drops the states.
 
 The states get at most a quarter of the computer's memory (`RewindStateCount`): about 9 MB each in DS games (17 MB with the GBA slot's Memory expansion) and 21 MB in DSi games, on Windows
 21 MB in both, as it sets a state's whole buffer aside; a GBA game's take about 1 MB, on Windows 5 MB. A longer choice stays stored, and the settings page says how far back it really
-goes. At least one state is kept, also with a save period longer than the length. When memory runs out earlier (a new state
+goes in DS and DSi games. At least one state is kept, also with a save period longer than the length. When memory runs out earlier (a new state
 has to leave 128 MB for the rest of the app), the window stays at the size it has. Nothing is kept or offered in [hardcore](#hardcore-rules).
 
 ### Performance overlay
@@ -592,7 +592,7 @@ it on and off. Menus and P hide it, and it starts over after them.
 
 ### The file browser
 
-`src/ui/FileBrowserScreen.cpp`: the app's own screen for picking a folder, a ROM, a GBA ROM, a cheat database or a background image in
+`src/ui/FileBrowserScreen.cpp`: the app's own screen for picking a folder, a ROM, a GBA ROM, a cheat database or file, or a background image in
 [SteamOS Game Mode](#steamos-game-mode), and on a Linux desktop whose [portal](#the-desktop-portal-on-linux) can't open a dialog (not
 when its dialog is cancelled). It starts in the folder in use, or at home. A opens a folder or picks a file; a folder is picked with
 Use this folder. Up one folder goes up, B goes back to the folder shown before and then leaves, and L / R go to home and to the drives
@@ -609,7 +609,7 @@ Settings opens on its menu, and `--open settings/NAME` on the page:
 
 | NAME | Page | |
 |---|---|---|
-| `video` | Display | the renderer (Vulkan only where it runs), internal resolution, the renderer settings, Smooth textures (only shown with Compute), Widescreen by default (not on Software), the screen filter in the app's list and order, smooth gradients, DS screen colors, screen shadow, and frame pacing: VSync, Force 60 Hz, Triple buffering (off limits while VSync is off) and Frame interpolation (not on Software) |
+| `video` | Display | the renderer (Vulkan only where it runs), internal resolution, the renderer settings, Smooth textures (only shown with Compute), Widescreen by default (not on Software), the screen filter in the app's list and order, smooth gradients, DS and GBA screen colors, screen shadow, and frame pacing: VSync, Force 60 Hz, Triple buffering (off limits while VSync is off) and Frame interpolation (not on Software) |
 | `display` | Screens | together or detached, the global layout's list, swap, fullscreen and its mode, each detached screen's fit, the bottom window's title bar and on-top |
 | `controls` | Controls | the input setup, rumble |
 | `audio` | Audio | on or off, volume in 10% steps, mute while fast forwarding, latency, interpolation, bitrate, the microphone source |
@@ -1237,7 +1237,7 @@ screen quads, the screen shadow, deband in the screen shader where that's cheape
 output cap's need; one per window, as the app has one per surface), `VideoFilterPipeline` (the filter's pre-passes in order at their
 scale, deband as a pre-pass, the 1x expand pass, the Lua shading, sun shadows, depth of field, haze, bloom, vignette and tilt-shift passes) and `Shader` (the app's `Shader` and `ShaderFactory`). The
 filters are the app's twelve (`VideoFiltering`; the settings list leaves out Scanlines as the app's does), with smooth gradients
-(deband), the DS screen colors (Pokefan531's color profile) and the screen shadow. Where the screens go, and the background under them, come
+(deband), the DS and GBA screen colors (Pokefan531's color profiles) and the screen shadow. Where the screens go, and the background under them, come
 from the [layouts](README.md#layouts-and-backgrounds). `--window-shot` shows the filtered screens with their background, `--screenshot` the raw frame
 as before.
 
@@ -1265,7 +1265,7 @@ and every unit test run without `-Pmelonade.exportShaders` fails when the files 
 shader that's gone, so they can't drift. After changing a shader or the filter table in the app, export them and commit `shaders/`
 with the change. Their license notices (2xBR and HQx are GPL 2 or later, MMPX MIT) are in `licenses/shaders.txt`, which `build.sh`
 copies into the release's `licenses/`. The shaders are GLSL ES 1.00 and 3.00. The loader gives those without a `#version` the `#version 100` they mean, adds the app's
-defines (`COLOR_CORRECTION`, `DEBAND`) on the line after `#version`, as `ShaderFactory` does, and makes one change of its own
+defines (`COLOR_CORRECTION`, `GBA_COLOR_CORRECTION`, `DEBAND`) on the line after `#version`, as `ShaderFactory` does, and makes one change of its own
 (`ForDesktop` in `src/render/Shader.cpp`): the app's precision block (`#ifdef GL_FRAGMENT_PRECISION_HIGH` highp, else mediump) becomes
 plain `precision highp float;`, the branch phones take. NVIDIA's ES driver doesn't define that macro, so without it those shaders ran
 at 16-bit mediump there, and 2xBR, whose color compares need highp, drew as no filter at all. Deband folds into the screen shader
