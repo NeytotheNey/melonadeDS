@@ -20,6 +20,7 @@
 #define SAVEMANAGER_H
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
@@ -39,6 +40,9 @@ public:
     SaveManager(std::string path);
     ~SaveManager();
 
+    // Reads the whole save at [path], null when it's empty; false when it can't be read, as the game would write over what looks like an empty save.
+    static bool Read(const std::string& path, std::unique_ptr<u8[]>& savedata, u32& savelen);
+
     void RequestFlush(const u8* savedata, u32 savelen, u32 writeoffset, u32 writelen);
     void CheckFlush();
 
@@ -52,6 +56,8 @@ public:
     const std::string& GetPath() const { return Path; }
     // Any thread: while held, the writer thread starts no write; let go, its two seconds start over, for a game that stopped in the middle of a save.
     void SetHeld(bool held);
+    // Any thread, before the computer sleeps: from now on a save is written a second after its last change, the least it ever waits, instead of up to two; SetHeld(false) ends it.
+    void SetHurried();
 
     // Returns false if the data could not be flushed and is left pending for a retry, true if there was nothing to flush.
     bool FlushSecondaryBuffer();
@@ -69,6 +75,7 @@ private:
     std::condition_variable WakeCondition;
     // under WakeLock
     bool IsHeld = false;
+    bool IsHurried = false;
 
     std::unique_ptr<u8[]> Buffer;
     u32 Length;
@@ -86,6 +93,8 @@ private:
     u32 WriteBufferLength;
 
     time_t TimeAtLastFlushRequest;
+    // the same moment, finer than a second
+    std::chrono::steady_clock::time_point LastFlushRequest;
 
     // Kept in case the app closes before a flush cycle is finished
     u32 PreviousFlushVersion;

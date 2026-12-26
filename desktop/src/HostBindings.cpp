@@ -299,7 +299,12 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         bool hasStarted = !file.empty() && session.Boot(path, false, file);
         ui.LaunchBooted(hasStarted);
         if (hasStarted)
+        {
             ui.CloseAll();
+            // its GBA slot stayed empty
+            if (!session.BootError.empty())
+                ui.Toast(session.BootError);
+        }
         else
         {
             if (ui.TopId() == Ui::UNPACKING_ID)

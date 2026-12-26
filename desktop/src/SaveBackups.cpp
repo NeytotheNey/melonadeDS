@@ -105,18 +105,27 @@ std::optional<int> WriterOf(const std::string& saveName, const std::string& name
     return number;
 }
 
-// Whether nobody can still be writing [file], which the process [writer] made; this one's own is from an earlier process with its id
-bool IsLeftover(const fs::directory_entry& file, int writer)
+// The backup [name] was to become when it's the new file of a backup's write ("<backup>.tmp"), else nothing
+std::optional<std::string> BackupOf(const std::string& saveName, const std::string& name)
+{
+    constexpr std::string_view END = ".tmp";
+    std::string backup = name.ends_with(END) ? name.substr(0, name.size() - END.size()) : "";
+    return ParseBackupTime(saveName, backup) ? std::optional(backup) : std::nullopt;
+}
+
+// Whether nobody can still be writing [file]
+bool IsLeftover(const fs::directory_entry& file)
 {
     std::error_code error;
-    if (file.symlink_status(error).type() != fs::file_type::regular || (writer != getpid() && IsProcessRunning(writer)))
+    if (file.symlink_status(error).type() != fs::file_type::regular)
         return false;
     fs::file_time_type written = file.last_write_time(error);
     return !error && fs::file_time_type::clock::now() - written >= LEFTOVER_AGE;
 }
 
-// Deletes [leftover] when it holds nothing that [save] doesn't have, makes it a backup when it's whole, and leaves it when that can't be told.
-void SettleLeftover(const fs::path& save, const fs::path& leftover)
+// Deletes [leftover] when it holds nothing that [save] doesn't have, makes it the backup [backup] (without one, a backup of its time) when it's
+// whole, and leaves it when that can't be told.
+void SettleLeftover(const fs::path& save, const fs::path& leftover, fs::path backup = {})
 {
     std::string name = PathToUtf8(leftover.filename());
     std::vector<char> data, current;
@@ -138,7 +147,8 @@ void SettleLeftover(const fs::path& save, const fs::path& leftover)
     if (error)
         return;
     BackupTime time = BackupTimeOf(std::chrono::system_clock::to_time_t(std::chrono::time_point_cast<std::chrono::system_clock::duration>(written)));
-    fs::path backup = FolderOf(save) / PathFromUtf8(BackupName(PathToUtf8(save.filename()), time));
+    if (backup.empty())
+        backup = FolderOf(save) / PathFromUtf8(BackupName(PathToUtf8(save.filename()), time));
     MakeFolders(backup.parent_path(), error);
     // (a rename would replace a backup of the same second)
     if (error || !IsMissing(backup))
@@ -201,6 +211,7 @@ void SaveBackups::MarkStopped()
 
 void SaveBackups::SettleLeftovers(const fs::path& save)
 {
+    SettleBackupLeftovers(save);
     std::error_code error;
     fs::path target = WriteTarget(save, error);
     fs::path folder = target.has_parent_path() ? target.parent_path() : fs::path(".");
@@ -212,11 +223,30 @@ void SaveBackups::SettleLeftovers(const fs::path& save)
     for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
     {
         std::optional<int> writer = WriterOf(saveName, PathToUtf8(it->path().filename()));
-        if (writer && IsLeftover(*it, *writer))
+        // (this process's own id is an earlier one's)
+        if (writer && (*writer == getpid() || !IsProcessRunning(*writer)) && IsLeftover(*it))
             leftovers.push_back(it->path());
     }
     for (const fs::path& leftover : leftovers)
         SettleLeftover(save, leftover);
+}
+
+void SaveBackups::SettleBackupLeftovers(const fs::path& save)
+{
+    fs::path folder = FolderOf(save);
+    if (!IsOnLocalDisk(folder))
+        return;
+    std::string saveName = PathToUtf8(save.filename());
+    std::vector<std::string> backups;
+    std::error_code error;
+    for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
+    {
+        std::optional<std::string> backup = BackupOf(saveName, PathToUtf8(it->path().filename()));
+        if (backup && IsLeftover(*it))
+            backups.push_back(*backup);
+    }
+    for (const std::string& backup : backups)
+        SettleLeftover(save, folder / PathFromUtf8(backup + ".tmp"), folder / PathFromUtf8(backup));
 }
 
 std::optional<std::vector<SaveBackup>> SaveBackups::List(const fs::path& save) const

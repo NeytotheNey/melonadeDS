@@ -361,6 +361,12 @@ namespace MelonDSAndroid
             core->finishRewindScreenshot(true);
     }
 
+    void writePendingGameSave()
+    {
+        if (core)
+            core->writePendingGameSave();
+    }
+
     void savePipelineCache()
     {
         if (instance)

@@ -107,6 +107,15 @@ void MelonInstance::setSavesHeld(bool held)
     }
 }
 
+void MelonInstance::hurrySaves()
+{
+    for (SaveManager* save : {ndsSave.get(), gbaSave.get(), firmwareSave.get()})
+    {
+        if (save)
+            save->SetHurried();
+    }
+}
+
 bool MelonInstance::saveState(Savestate* state)
 {
     if (!retroAchievementsManager->DoSavestate(state))

@@ -61,6 +61,8 @@ public:
     bool loadRewindState(melonDS::RewindSaveState rewindSaveState) override;
     // A rewind capture copies its screenshot at once, so none is ever pending
     void finishRewindScreenshot(bool wait) override {}
+    /** Settles a game save still in mGBA's dirty wait as mGBA's cleanup does (clock data, then the write); emulator thread or while it is stopped. */
+    void writePendingGameSave() override;
     bool takeScreenshot(int& width, int& height) override;
     LuaEngine& getLuaEngine() override { return luaEngine; }
     /** Any thread, after loadRom(): the rewind manager hands the settings to the emulator thread before its next frame. */
@@ -131,8 +133,6 @@ private:
     void pushFrame(int64_t presentDueTimeNs);
     // Hands the whole live save image to the save writer, only after the game wrote to it; emulator thread or while it is stopped
     void writeSave();
-    // Settles a game save still in mGBA's dirty wait as mGBA's cleanup does (clock data, then the write); emulator thread or while it is stopped
-    void writePendingGameSave();
     // The 16 bytes of clock data mGBA appends to the save of a game with a real-time clock
     using ClockData = std::array<melonDS::u8, 16>;
     std::optional<ClockData> readClockData();
