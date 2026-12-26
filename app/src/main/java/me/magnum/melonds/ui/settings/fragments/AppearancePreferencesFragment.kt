@@ -6,6 +6,7 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.ListPreference
 import androidx.preference.Preference
+import androidx.preference.SwitchPreference
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -16,6 +17,7 @@ import me.magnum.melonds.domain.model.TerminalEffects
 import me.magnum.melonds.impl.backup.SettingsBackupManager
 import me.magnum.melonds.impl.layout.BuiltInPanels
 import me.magnum.melonds.impl.system.CompanionApps
+import me.magnum.melonds.ui.emulator.cover.awaitCoverScreenSupport
 import me.magnum.melonds.ui.settings.PreferenceFragmentTitleProvider
 import me.magnum.melonds.ui.settings.SettingsActivity
 import me.magnum.melonds.ui.settings.SettingsBackupLauncher
@@ -55,6 +57,9 @@ class AppearancePreferencesFragment : BasePreferenceFragment(), PreferenceFragme
             isEnabled = false
         }
 
+        // Hidden until the system says that the device has a cover screen for it
+        findPreference<SwitchPreference>(PreferenceKeys.COVER_MASCOT)!!.isVisible = false
+
         findPreference<Preference>("backup_settings")?.setOnPreferenceClickListener {
             settingsBackupLauncher.launchBackup()
             true
@@ -71,6 +76,11 @@ class AppearancePreferencesFragment : BasePreferenceFragment(), PreferenceFragme
         if (companionAppPreference.isVisible) {
             viewLifecycleOwner.lifecycleScope.launch {
                 showCompanionApps(companionAppPreference, withContext(Dispatchers.IO) { companionApps.getChoices() })
+            }
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            if (awaitCoverScreenSupport()) {
+                findPreference<SwitchPreference>(PreferenceKeys.COVER_MASCOT)!!.isVisible = true
             }
         }
     }

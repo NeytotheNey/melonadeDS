@@ -1,0 +1,50 @@
+package me.magnum.melonds.ui.emulator.cover
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CoverRequestLimiterTest {
+    private val limiter = CoverRequestLimiter()
+
+    private fun useAllRequests() {
+        assertTrue(limiter.tryRequest(now = 0))
+        assertTrue(limiter.tryRequest(now = 1_000))
+        assertTrue(limiter.tryRequest(now = 2_000))
+        assertFalse(limiter.tryRequest(now = 3_000))
+    }
+
+    @Test
+    fun aFourthRequestWithin30SecondsBlocksAllLaterOnes() {
+        useAllRequests()
+
+        assertFalse(limiter.tryRequest(now = 100_000))
+    }
+
+    @Test
+    fun requestsFurtherApartAreAllAllowed() {
+        for (i in 0L until 20L) {
+            assertTrue(limiter.tryRequest(now = i * 10_000))
+        }
+    }
+
+    @Test
+    fun aNewGameLiftsTheBlock() {
+        useAllRequests()
+
+        limiter.onGameStarted()
+
+        assertTrue(limiter.tryRequest(now = 4_000))
+    }
+
+    @Test
+    fun onlyAnUnfoldLongAfterTheLastRequestLiftsTheBlock() {
+        useAllRequests()
+
+        limiter.onUnfolded(now = 31_999)
+        assertFalse(limiter.tryRequest(now = 31_999))
+
+        limiter.onUnfolded(now = 32_000)
+        assertTrue(limiter.tryRequest(now = 32_000))
+    }
+}

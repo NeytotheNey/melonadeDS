@@ -24,6 +24,7 @@ A fork of the [melonDS Android port](https://github.com/rafaelvcaetano/melonDS-a
 *  Added [mGBA](https://mgba.io)
 *  GBA screen colors, like the GBA games on Switch Online
 *  GBA games on either screen of a dual-screen handheld
+*  Rind, the mascot, keeps you company on a foldable's cover screen while you play (off by default)
 *  Marathon-inspired UI
 *  Dark, light and manila themes
 *  Game covers and details

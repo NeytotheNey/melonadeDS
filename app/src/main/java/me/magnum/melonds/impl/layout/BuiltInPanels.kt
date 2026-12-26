@@ -11,6 +11,7 @@ import javax.inject.Inject
 class BuiltInPanels @Inject constructor(
     @ApplicationContext private val context: Context,
     private val deviceLayoutDisplayMapper: DeviceLayoutDisplayMapper,
+    private val secondaryDisplaySelector: SecondaryDisplaySelector,
 ) {
 
     /** The bottom panel's display, or null when the device does not have two built-in panels. */
@@ -18,7 +19,7 @@ class BuiltInPanels @Inject constructor(
         val displayManager = context.getSystemService<DisplayManager>() ?: return null
         val topPanel = displayManager.getDisplay(Display.DEFAULT_DISPLAY) ?: return null
         return displayManager.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).firstOrNull {
-            it.displayId != Display.DEFAULT_DISPLAY && deviceLayoutDisplayMapper.areBuiltInPanels(topPanel, it)
+            it.displayId != Display.DEFAULT_DISPLAY && !secondaryDisplaySelector.isCoverScreen(it.displayId) && deviceLayoutDisplayMapper.areBuiltInPanels(topPanel, it)
         }?.displayId
     }
 

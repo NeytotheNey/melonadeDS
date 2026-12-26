@@ -17,7 +17,7 @@ Facts about the code that you can't easily see from reading it.
 | [Lua engine](#lua-engine) | What the engine gets from the emulator core (`LuaHost`), how the DS and GBA hosts read and write memory, and the calls a GBA game leaves out. |
 | [Lua storage](#lua-storage) | The byte layout of the Lua storage blob. |
 | [Frame samples and diagnostics](#frame-samples-and-diagnostics) | Perf frame sample fields, log threads, PGO dumps and save file lookup. |
-| [Input and dual-screen devices](#input-and-dual-screen-devices) | Rumble, motion axes and menus on devices with two panels. |
+| [Input and dual-screen devices](#input-and-dual-screen-devices) | Rumble, motion axes, menus on devices with two panels and Rind on a foldable's cover screen. |
 | [Per-game settings during a game](#per-game-settings-during-a-game) | Which settings of the running game apply at once and which wait for its next start. |
 | [Android save writes](#android-save-writes) | How a save reaches its file on Android, what a cut-off write leaves behind and who wins then. |
 | [Emulator control thread](#emulator-control-thread) | Which emulator calls leave the main thread, and in what order. |
@@ -244,6 +244,16 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
   - A menu activity on display 0 that can't move (Settings, Game settings or Cheats opened from a game) shows `SecondScreenSplashPresentation` on the lower panel, except while a GBA game keeps the other screen free.
   - Leaving: an app activity pauses or stops without finishing, and after `LEAVE_CHECK_DELAY_MS` no app activity is resumed on its panel while one is started on the other. The name activity then finishes and the tasks on the other panel move to the back. It is not a leave when the paused activity is destroyed by then (an outside start removes the library's task), when an emulator or layout editor was created since, when the app opened another app's activity (a file picker), when a menu move was requested in the last `NO_LEAVE_AFTER_MOVE_MS`, or when a panel is off.
   - Positions are evaluated when an activity's window gains focus. When Android moves an existing task to another display, the activity isn't recreated and still reports the old display at its start; the move is applied before its window gains focus. The next activity gains focus before the previous one stops, so the presentations overlap and the launcher doesn't show between activities.
+- Rind on the cover screen (`CoverMascotSession`, setting `cover_mascot`): Jetpack WindowManager's dual-screen mode, on devices whose rear window area can present. The setting's row shows once the area's status is anything but unsupported, so also while the phone is folded.
+  - A session is asked for after a resume, a game start or an unfold, never because the area became available again: a session that the system ends makes it available, which would loop. `CoverRequestLimiter` stops at 3 requests in 30 seconds.
+  - Whether the phone is unfolded goes by the window's smallest width, as `FoldingFeature` could go missing in the dual-screen state itself.
+  - The system lets only the app on top end the session. `EmulatorActivity.finish()` closes it before the app gives that up, and in `onStop()` it still works when one of our own screens is on top (Settings, the library). After Home the launcher is on top before `onUserLeaveHint()` and `onPause()` run (seen in the Fold 8's log), so that close throws, is caught, and the system ends the session itself.
+  - `SecondaryDisplaySelector.isCoverScreen` keeps our own second-display code off the cover. Until the session names its display, every new display counts as the cover.
+  - The cover's `Display.refreshRate` is wrong on the Fold 8 (60 or 120 while the panel runs at 30); `dumpsys display` has the real one.
+- Rind himself (`ui/emulator/mascot/`, nothing in it knows the cover): `RindAnimations` has the poses as functions of time, `RindAnimator` the moods and the clock, `RindPlacement` the size and place in a view of any shape.
+  - The clock only runs while the view ticks, so he goes on from where he stopped. The paused pose doesn't move, so its ticks stop, and with them the drift against burn-in; the screen's timeout is on again by then.
+  - Moods (`rindMoodFlow`): paused is an open overlay or an activity that isn't resumed, not the emulator's own pause, which every save state uses. After a mood the idle loop starts from its beginning, since he could have been hidden or asleep.
+  - `RindPlacement.HALF_WIDTH` leaves room for the widest pose, a mood change in the middle of the propeller with both ears level.
 
 ## Per-game settings during a game
 
