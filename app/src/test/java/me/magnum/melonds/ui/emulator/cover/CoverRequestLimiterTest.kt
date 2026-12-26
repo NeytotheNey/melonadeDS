@@ -1,44 +1,44 @@
 package me.magnum.melonds.ui.emulator.cover
 
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import me.magnum.melonds.ui.emulator.cover.CoverRequestLimiter.Result
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CoverRequestLimiterTest {
     private val limiter = CoverRequestLimiter()
 
     private fun useAllRequests() {
-        assertTrue(limiter.tryRequest(now = 0))
-        assertTrue(limiter.tryRequest(now = 1_000))
-        assertTrue(limiter.tryRequest(now = 2_000))
-        assertFalse(limiter.tryRequest(now = 3_000))
+        assertEquals(Result.ALLOWED, limiter.tryRequest(now = 0))
+        assertEquals(Result.ALLOWED, limiter.tryRequest(now = 1_000))
+        assertEquals(Result.ALLOWED, limiter.tryRequest(now = 2_000))
+        assertEquals(Result.NEWLY_BLOCKED, limiter.tryRequest(now = 3_000))
     }
 
     @Test
     fun aFourthRequestWithin30SecondsBlocksUntilAMinuteWithoutAnAttempt() {
         useAllRequests()
 
-        assertFalse(limiter.tryRequest(now = 62_999))
+        assertEquals(Result.STILL_BLOCKED, limiter.tryRequest(now = 62_999))
         // A refused attempt counts too
-        assertFalse(limiter.tryRequest(now = 63_000))
-        assertFalse(limiter.tryRequest(now = 122_999))
-        assertTrue(limiter.tryRequest(now = 182_999))
+        assertEquals(Result.STILL_BLOCKED, limiter.tryRequest(now = 63_000))
+        assertEquals(Result.STILL_BLOCKED, limiter.tryRequest(now = 122_999))
+        assertEquals(Result.ALLOWED, limiter.tryRequest(now = 182_999))
     }
 
     @Test
     fun afterTheBlockThreeRequestsAreAllowedAgain() {
         useAllRequests()
 
-        assertTrue(limiter.tryRequest(now = 63_000))
-        assertTrue(limiter.tryRequest(now = 64_000))
-        assertTrue(limiter.tryRequest(now = 65_000))
-        assertFalse(limiter.tryRequest(now = 66_000))
+        assertEquals(Result.ALLOWED, limiter.tryRequest(now = 63_000))
+        assertEquals(Result.ALLOWED, limiter.tryRequest(now = 64_000))
+        assertEquals(Result.ALLOWED, limiter.tryRequest(now = 65_000))
+        assertEquals(Result.NEWLY_BLOCKED, limiter.tryRequest(now = 66_000))
     }
 
     @Test
     fun requestsFurtherApartAreAllAllowed() {
         for (i in 0L until 20L) {
-            assertTrue(limiter.tryRequest(now = i * 10_000))
+            assertEquals(Result.ALLOWED, limiter.tryRequest(now = i * 10_000))
         }
     }
 
@@ -47,9 +47,9 @@ class CoverRequestLimiterTest {
         useAllRequests()
 
         limiter.onUnfolded(now = 31_999)
-        assertFalse(limiter.tryRequest(now = 31_999))
+        assertEquals(Result.STILL_BLOCKED, limiter.tryRequest(now = 31_999))
 
         limiter.onUnfolded(now = 32_000)
-        assertTrue(limiter.tryRequest(now = 32_000))
+        assertEquals(Result.ALLOWED, limiter.tryRequest(now = 32_000))
     }
 }
