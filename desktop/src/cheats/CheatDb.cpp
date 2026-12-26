@@ -12,7 +12,7 @@ namespace Frontend
 namespace
 {
 
-constexpr int SCHEMA_VERSION = 1;
+constexpr int SCHEMA_VERSION = 2;
 // an import can hold the database for some seconds on a slow disk
 constexpr int BUSY_TIMEOUT_MS = 30000;
 constexpr int READ_TIMEOUT_MS = 250;
@@ -49,6 +49,8 @@ const char* const SCHEMA =
     ");"
     "CREATE INDEX cheat_by_folder ON cheat (cheat_folder_id);"
     "CREATE INDEX cheat_enabled ON cheat (cheat_folder_id) WHERE enabled = 1;";
+// The app's tables stay as they are: which of the games are GBA ones is in a table of its own.
+const char* const SCHEMA_2 = "CREATE TABLE gba_game (game_id INTEGER PRIMARY KEY REFERENCES game (id) ON DELETE CASCADE);";
 
 struct Statement
 {
@@ -166,7 +168,7 @@ bool CheatDb::Migrate()
         if (q.Row())
             version = q.ColInt(0);
     }
-    bool isOk = version >= SCHEMA_VERSION || (Exec(SCHEMA) && Exec("PRAGMA user_version = 1"));
+    bool isOk = version >= SCHEMA_VERSION || ((version >= 1 || Exec(SCHEMA)) && Exec(SCHEMA_2) && Exec("PRAGMA user_version = 2"));
     if (isOk && Exec("COMMIT"))
         return true;
     (void)Exec("ROLLBACK");
@@ -176,19 +178,20 @@ bool CheatDb::Migrate()
 std::vector<CheatGame> CheatDb::Games()
 {
     std::vector<CheatGame> games;
-    Statement q(Db, "SELECT id, name FROM game ORDER BY name COLLATE NOCASE, id");
+    Statement q(Db, "SELECT id, name, id IN (SELECT game_id FROM gba_game) FROM game ORDER BY name COLLATE NOCASE, id");
     while (q.Row())
-        games.push_back({q.ColInt(0), q.ColText(1)});
+        games.push_back({q.ColInt(0), q.ColText(1), q.ColInt(2) != 0});
     return games;
 }
 
 int64_t CheatDb::FindGame(const CheatRom& rom)
 {
-    Statement q(Db, "SELECT id FROM game WHERE game_code = ? AND game_checksum = ?");
+    Statement q(Db, "SELECT id FROM game WHERE game_code = ? AND game_checksum = ? AND id IN (SELECT game_id FROM gba_game) = ?");
     if (!q)
         return 0;
     q.Text(1, rom.GameCode);
     q.Text(2, rom.Checksum);
+    q.Int(3, rom.IsGba);
     return q.Row() ? q.ColInt(0) : 0;
 }
 
@@ -249,11 +252,12 @@ std::optional<std::vector<std::string>> CheatDb::EnabledCodes(const CheatRom& ro
 {
     std::vector<std::string> codes;
     Statement q(Db, "SELECT c.code FROM game g JOIN cheat_folder f ON f.game_id = g.id JOIN cheat c ON c.cheat_folder_id = f.id AND c.enabled = 1"
-        " WHERE g.game_code = ? AND g.game_checksum = ? ORDER BY f.id, c.id");
+        " WHERE g.game_code = ? AND g.game_checksum = ? AND g.id IN (SELECT game_id FROM gba_game) = ? ORDER BY f.id, c.id");
     if (!q)
         return std::nullopt;
     q.Text(1, rom.GameCode);
     q.Text(2, rom.Checksum);
+    q.Int(3, rom.IsGba);
     while (q.Row())
         codes.push_back(q.ColText(0));
     if (!q.IsAtEnd())
@@ -281,7 +285,13 @@ int64_t CheatDb::AddGame(const CheatRom& rom)
     add.Text(1, rom.Name);
     add.Text(2, rom.GameCode);
     add.Text(3, rom.Checksum);
-    return add.Done() ? FindGame(rom) : 0;
+    if (!add.Done())
+        return 0;
+    // 0 too for a game of the other system with the same code and checksum, whose cheats stay its own
+    if (sqlite3_changes(Db) == 0 || !rom.IsGba)
+        return FindGame(rom);
+    int64_t gameId = sqlite3_last_insert_rowid(Db);
+    return Run("INSERT INTO gba_game (game_id) VALUES (?)", gameId) ? gameId : 0;
 }
 
 bool CheatDb::AddFolder(int64_t gameId, const std::string& name)
@@ -300,6 +310,21 @@ bool CheatDb::AddFolder(const CheatRom& rom, const std::string& name)
         return false;
     int64_t gameId = AddGame(rom);
     if (gameId && AddFolder(gameId, name) && Exec("COMMIT"))
+        return true;
+    (void)Exec("ROLLBACK");
+    return false;
+}
+
+bool CheatDb::AddFolder(const CheatRom& rom, const ParsedFolder& folder)
+{
+    if (!Exec("BEGIN IMMEDIATE"))
+        return false;
+    int64_t gameId = AddGame(rom);
+    bool isOk = gameId && AddFolder(gameId, folder.Name);
+    int64_t folderId = isOk ? sqlite3_last_insert_rowid(Db) : 0;
+    for (const ParsedCheat& cheat : folder.Cheats)
+        isOk = isOk && AddCheat(folderId, {0, cheat.Name, cheat.Description, cheat.Code, false, ""});
+    if (isOk && Exec("COMMIT"))
         return true;
     (void)Exec("ROLLBACK");
     return false;
@@ -408,6 +433,9 @@ bool CheatDb::BeginImport()
 bool CheatDb::ImportGame(const ParsedGame& game)
 {
     int64_t gameId = Import ? AddGame(game.Rom) : 0;
+    // a GBA game has that code and checksum: this one is left out
+    if (Import && !gameId && FindGame({"", game.Rom.GameCode, game.Rom.Checksum, true}))
+        return true;
     if (!gameId)
         return false;
     for (const ParsedFolder& folder : game.Folders)

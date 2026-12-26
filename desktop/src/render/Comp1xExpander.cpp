@@ -6,8 +6,8 @@
 namespace Frontend
 {
 
-Comp1xExpander::Comp1xExpander(bool colorCorrection)
-    : ColorCorrection(colorCorrection),
+Comp1xExpander::Comp1xExpander(ScreenColors screenColors)
+    : Colors(screenColors),
       HalvesAt1xShader([this] { return BuildHalvesAt1xShader(); }),
       ExpandPass([this] { return BuildExpandPass(); })
 {
@@ -62,7 +62,7 @@ void Comp1xExpander::BindHalvesAt1xCoordinates(int width, int height)
 
 std::unique_ptr<Shader> Comp1xExpander::BuildHalvesAt1xShader()
 {
-    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("NoFilterHalvesAt1xShader"), ColorCorrection);
+    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("NoFilterHalvesAt1xShader"), Colors);
     if (!shader)
         fprintf(stderr, "the 1x screen shader failed to build\n");
     return shader;

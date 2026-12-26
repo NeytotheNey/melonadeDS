@@ -69,7 +69,7 @@ struct Host
     std::function<bool()> HardcoreAtNextStart;
 
     std::function<bool()> GameRunning;
-    // the game running is a GBA one: one screen, and no rewind, layouts or scripts
+    // the game running is a GBA one: one screen, and no layouts or scripts
     std::function<bool()> IsGba;
     // the game's name (its ROM's file name without the extension) and "Compute 4x", or "mGBA"
     std::function<std::string()> GameTitle;
@@ -137,10 +137,10 @@ struct Host
     // a GBA ROM (a game's GBA slot), the same way, starting next to the [current] one
     std::function<void(const std::string& current, std::function<void(const std::string& path)> picked)> PickGbaRom;
 
-    // the cheat database, the running game as it knows it (none without one), and a database file to import, picked as a folder is
+    // the cheat database, the running game as it knows it (none without one), and a file to import (a database, or a GBA game's cheat file), picked as a folder is
     Frontend::Cheats* Cheats = nullptr;
     std::function<std::optional<Frontend::CheatRom>()> CheatRom;
-    std::function<void(std::function<void(const std::string& path)> picked)> PickCheatFile;
+    std::function<void(bool isGba, std::function<void(const std::string& path)> picked)> PickCheatFile;
 };
 
 }

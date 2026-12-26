@@ -510,6 +510,7 @@ private:
         DrawFilter(app);
         Toggle(app, "video_deband", "Smooth gradients", "Smooths banding in gradients and backgrounds", false);
         Toggle(app, "video_ds_screen_colors", "DS screen colors", "The colors of the DS's own screen", false);
+        Toggle(app, "video_gba_screen_colors", "GBA screen colors", "Softer colors for GBA games, like the GBA games on Switch Online", false);
         Toggle(app, "video_screen_shadow", "Screen shadow", "Draws a soft outer shadow around the screens", false);
         // Frame pacing section as the app has it; Triple buffering needs VSync, Frame interpolation needs GPU renderers.
         SectionLabel(app, "Frame pacing");
@@ -621,7 +622,7 @@ private:
         if (DetailRow(app, "##cheatgames", 0, "Games with cheats", "Folders, cheats and which are on"))
             app.Push(MakeCheatGamesScreen());
         Track("cheatgames");
-        if (DetailRow(app, "##importcheats", 0, "Import cheats", "From an XML or a usrcheat.dat database. It replaces the last imported one"))
+        if (DetailRow(app, "##importcheats", 0, "Import cheats", "For DS games, from an XML or a usrcheat.dat database. It replaces the last imported one"))
             ImportCheats(app);
         Track("importcheats");
         if (DangerRow(app, "##deletecheats", "Delete imported cheats", "The ones you made stay", "Delete"))

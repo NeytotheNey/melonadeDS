@@ -16,10 +16,14 @@ constexpr int LOW_MEMORY_STEPS = 7, DEFAULT_STEPS = 15;
 // what of a state is in memory: a DS game's about 7 MB with their room to grow, a DSi game's the whole buffer, both with the picture
 constexpr uint64_t MB = 1024 * 1024;
 constexpr uint64_t DS_STATE_BYTES = 9 * MB, EXPANSION_BYTES = 8 * MB, WHOLE_STATE_BYTES = 21 * MB;
+// a GBA game's: 0.7 MB with the picture, and the room for the largest save and achievement progress in the whole buffer
+constexpr uint64_t GBA_STATE_BYTES = 1 * MB, WHOLE_GBA_STATE_BYTES = 5 * MB;
 constexpr uint64_t UNKNOWN_MEMORY_BYTES = 4096 * MB;
 
 uint64_t StateBytes(const RewindGame& game, const RewindMemory& memory)
 {
+    if (game.IsGba)
+        return memory.CountsWholeBuffers ? WHOLE_GBA_STATE_BYTES : GBA_STATE_BYTES;
     return game.IsDsi || memory.CountsWholeBuffers ? WHOLE_STATE_BYTES : DS_STATE_BYTES + (game.HasMemoryExpansion ? EXPANSION_BYTES : 0);
 }
 

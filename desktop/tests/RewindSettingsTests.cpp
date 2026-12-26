@@ -60,6 +60,14 @@ TEST(RewindSettings, theMemoryExpansionIsInEveryState)
     CHECK_EQ(15, RewindStateCount(MakeRewindSettings(true, 10, 15), {false, true}, {16 * GB, false}));
 }
 
+TEST(RewindSettings, aGbaGamesStatesAreSmall)
+{
+    RewindSettings longest = MakeRewindSettings(true, 1, 90);
+    CHECK_EQ(900, RewindStateCount(longest, {.IsGba = true}, {16 * GB, false}));
+    // 5 MB each where a whole buffer counts
+    CHECK_EQ(819, RewindStateCount(longest, {.IsGba = true}, {16 * GB, true}));
+}
+
 TEST(RewindSettings, atLeastOneStateIsKept)
 {
     CHECK_EQ(1, Count(60, 1, false, {16 * GB, false}));

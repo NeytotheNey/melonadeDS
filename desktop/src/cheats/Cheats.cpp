@@ -7,6 +7,8 @@
 #include <utility>
 
 #include "CheatParsers.h"
+#include "CheatText.h"
+#include "GbaCheats.h"
 #include "PosixCompat.h"
 #include "Settings.h"
 
@@ -101,6 +103,43 @@ CheatImportResult ImportCheatFile(const fs::path& path, const fs::path& file, co
         result.Error = parsed.Error;
     else
         result.Outcome = CheatImportResult::Kind::Done;
+    return result;
+}
+
+GbaCheatImport ImportGbaCheatFile(CheatDb& db, const fs::path& path, const CheatRom& rom)
+{
+    using Kind = GbaCheatImport::Kind;
+    GbaCheatImport result;
+    std::error_code error;
+    // one byte more than the parser takes says it's too large
+    std::string data(GBA_CHEAT_FILE_BYTES + 1, 0);
+    std::ifstream file(path, std::ios::binary);
+    if (!fs::is_regular_file(path, error) || !file)
+        return result;
+    file.read(data.data(), (std::streamsize)data.size());
+    if (file.bad())
+        return result;
+    data.resize((size_t)file.gcount());
+    GbaCheatFile parsed = ParseGbaCheats(data);
+    if (parsed.Result != GbaCheatFile::Kind::Cheats)
+    {
+        result.Outcome = parsed.Result == GbaCheatFile::Kind::Empty ? Kind::Empty : parsed.Result == GbaCheatFile::Kind::TooLarge ? Kind::TooLarge : Kind::Unsupported;
+        return result;
+    }
+    result.Cheats = parsed.Cheats.size();
+    result.Skipped = parsed.Skipped;
+    result.Folder = CheatTextDecoder(CheatEncoding::Utf8).Decode(PathToUtf8(path.stem()), 512);
+    if (result.Folder.empty())
+        result.Folder = "Cheat file";
+    result.Outcome = Kind::Done;
+    if (parsed.Cheats.empty())
+        return result;
+    // a second import of the same file would double every cheat
+    std::vector<CheatFolder> folders = db.Folders(db.FindGame(rom));
+    if (std::any_of(folders.begin(), folders.end(), [&](const CheatFolder& folder) { return folder.Name == result.Folder; }))
+        result.Outcome = Kind::FolderExists;
+    else if (!db.AddFolder(rom, ParsedFolder {result.Folder, std::move(parsed.Cheats)}))
+        result.Outcome = Kind::WriteFailed;
     return result;
 }
 

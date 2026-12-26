@@ -94,7 +94,7 @@ std::unique_ptr<ShadeEffect::ShadePasses> ShadeEffect::BuildShadePasses()
 
 std::unique_ptr<PrePass> ShadeEffect::BuildShadeLightsApplyPass()
 {
-    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("ShadeApplyPrePassShader"), false, {LIGHTS_DEFINE});
+    std::unique_ptr<Shader> shader = CreateShaderProgramOrNull(FindShader("ShadeApplyPrePassShader"), ScreenColors::None, {LIGHTS_DEFINE});
     if (!shader)
     {
         // The lights are shaded like the rest rather than the shading being left out

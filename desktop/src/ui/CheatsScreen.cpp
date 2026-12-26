@@ -296,8 +296,8 @@ private:
 class FolderCheatsScreen : public CheatRowsScreen
 {
 public:
-    FolderCheatsScreen(int64_t gameId, const std::string& gameName, const CheatFolder& folder)
-        : CheatRowsScreen(folder.Name), GameId(gameId), GameName(gameName), FolderId(folder.Id)
+    FolderCheatsScreen(int64_t gameId, const std::string& gameName, bool isGba, const CheatFolder& folder)
+        : CheatRowsScreen(folder.Name), GameId(gameId), GameName(gameName), IsGba(isGba), FolderId(folder.Id)
     {
     }
 
@@ -333,7 +333,7 @@ protected:
     {
         int pressed = ActionButtons(app, {"New cheat", "Enabled cheats"});
         if (pressed == 0)
-            app.Push(MakeCheatFormScreen(FolderId, {}));
+            app.Push(MakeCheatFormScreen(FolderId, {}, IsGba));
         else if (pressed == 1)
             app.Push(std::make_unique<EnabledCheatsScreen>(GameId, GameName));
         return true;
@@ -382,7 +382,7 @@ private:
             if (MenuRow(app, "##edit", 0, "Edit", nullptr, true))
             {
                 app.Pop();
-                app.Push(MakeCheatFormScreen(FolderId, cheat));
+                app.Push(MakeCheatFormScreen(FolderId, cheat, IsGba));
             }
             else if (MenuRow(app, "##delete", 0, "Delete", nullptr))
             {
@@ -412,6 +412,7 @@ private:
 
     int64_t GameId;
     std::string GameName;
+    bool IsGba;
     int64_t FolderId;
     std::vector<Cheat> Shown;
     int FocusedFrame = -2;
@@ -467,8 +468,8 @@ std::unique_ptr<Screen> MakeNewFolderPanel(std::function<bool(CheatDb& db, const
 class FoldersScreen : public CheatRowsScreen
 {
 public:
-    explicit FoldersScreen(const CheatRom& rom) : CheatRowsScreen(rom.Name), Rom(rom), GameName(rom.Name) {}
-    explicit FoldersScreen(const CheatGame& game) : CheatRowsScreen(game.Name), GameId(game.Id), GameName(game.Name) {}
+    explicit FoldersScreen(const CheatRom& rom) : CheatRowsScreen(rom.Name), Rom(rom), GameName(rom.Name), IsGba(rom.IsGba) {}
+    explicit FoldersScreen(const CheatGame& game) : CheatRowsScreen(game.Name), GameId(game.Id), GameName(game.Name), IsGba(game.IsGba) {}
 
     const char* Id() const override { return Rom ? "pause/cheats" : "cheats/game"; }
 
@@ -479,7 +480,13 @@ public:
     }
 
 protected:
-    const char* EmptyText() const override { return "Could not find cheats for this game. Try importing a different cheat database."; }
+    const char* EmptyText() const override
+    {
+        if (IsGba)
+            return Rom ? "Import a cheat file for this game, or add a folder for your own cheats."
+                : "Add a folder for your own cheats, or import a cheat file from the game's pause menu.";
+        return "Could not find cheats for this game. Try importing a different cheat database.";
+    }
     int RowCount() const override { return (int)Shown.size(); }
     int64_t RowId(int index) const override { return Shown[index].Id; }
 
@@ -500,7 +507,8 @@ protected:
 
     bool DrawActions(App& app) override
     {
-        int pressed = ActionButtons(app, {"Add cheat folder", "Enabled cheats"});
+        // a cheat file is for the running game
+        int pressed = Rom && IsGba ? ActionButtons(app, {"Add cheat folder", "Enabled cheats", "Import cheat file"}) : ActionButtons(app, {"Add cheat folder", "Enabled cheats"});
         if (pressed == 0)
             app.Push(MakeNewFolderPanel([rom = Rom, id = GameId](CheatDb& db, const std::string& name)
             {
@@ -508,6 +516,8 @@ protected:
             }));
         else if (pressed == 1)
             app.Push(std::make_unique<EnabledCheatsScreen>(GameId, GameName));
+        else if (pressed == 2)
+            ImportGbaCheats(app, *Rom);
         return true;
     }
 
@@ -525,7 +535,7 @@ protected:
             FocusedFrame = ImGui::GetFrameCount();
         }
         if (row.Pressed)
-            app.Push(std::make_unique<FolderCheatsScreen>(GameId, GameName, folder));
+            app.Push(std::make_unique<FolderCheatsScreen>(GameId, GameName, IsGba, folder));
         if (row.ActionPressed)
             AskDelete(app, folder);
     }
@@ -560,6 +570,7 @@ private:
     std::optional<CheatRom> Rom;
     int64_t GameId = 0;
     std::string GameName;
+    bool IsGba = false;
     std::vector<CheatFolder> Shown;
     int FocusedFrame = -2;
 };
@@ -585,6 +596,7 @@ protected:
     {
         FlatRowSpec spec;
         spec.Title = OneLine(Shown[index].Name, NAME_BYTES);
+        spec.Summary = Shown[index].IsGba ? "Game Boy Advance" : "";
         spec.Height = ROW_HEIGHT;
         RowResult row = FlatRow(app, "##game", spec, isDefault);
         if (row.Focused && !WantFocus)

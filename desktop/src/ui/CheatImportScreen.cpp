@@ -1,4 +1,4 @@
-// Settings > Cheats' import, with a dialog that shows how far it is, and the question before the imported cheats are deleted.
+// Settings > Cheats' import, with a dialog that shows how far it is, the question before the imported cheats are deleted, and a GBA game's import.
 #include <algorithm>
 #include <memory>
 #include <optional>
@@ -8,6 +8,7 @@
 #include "CheatScreens.h"
 #include "PauseMenu.h"
 #include "Screens.h"
+#include "Settings.h"
 #include "Terminal.h"
 #include "Ui.h"
 #include "Widgets.h"
@@ -19,7 +20,7 @@ namespace Ui
 namespace
 {
 
-constexpr size_t GAME_BYTES = 200;
+constexpr size_t GAME_BYTES = 200, FOLDER_BYTES = 48;
 
 // closes itself when the import is over, whose result comes as a toast
 class ImportScreen : public Screen
@@ -61,10 +62,41 @@ void ImportCheats(App& app)
         return;
     }
     App* ui = &app;
-    host.PickCheatFile([ui](const std::string& path)
+    host.PickCheatFile(false, [ui](const std::string& path)
     {
         if (ui->GetHost().Cheats->StartImport(path))
             ui->Push(std::make_unique<ImportScreen>());
+    });
+}
+
+void ImportGbaCheats(App& app, const Frontend::CheatRom& rom)
+{
+    App* ui = &app;
+    app.GetHost().PickCheatFile(true, [ui, rom](const std::string& path)
+    {
+        using Frontend::GbaCheatImport;
+        auto result = std::make_shared<GbaCheatImport>();
+        ui->GetHost().Cheats->Change([result, path, rom](Frontend::CheatDb& db)
+        {
+            *result = Frontend::ImportGbaCheatFile(db, Frontend::PathFromUtf8(path), rom);
+            return result->Outcome == GbaCheatImport::Kind::Done;
+        }, [ui, result](bool)
+        {
+            switch (result->Outcome)
+            {
+            case GbaCheatImport::Kind::Done:
+                ui->Toast("Imported " + std::to_string(result->Cheats) + (result->Cheats == 1 ? " cheat, " : " cheats, ") + std::to_string(result->Skipped) + " skipped");
+                break;
+            case GbaCheatImport::Kind::FolderExists:
+                ui->Toast("A folder named \"" + OneLine(result->Folder, FOLDER_BYTES) + "\" exists already. Nothing was imported");
+                break;
+            case GbaCheatImport::Kind::Empty: ui->Toast("The file has no cheats"); break;
+            case GbaCheatImport::Kind::Unsupported: ui->Toast("This cheat file is not supported. Use an mGBA .cheats or a libretro .cht file"); break;
+            case GbaCheatImport::Kind::TooLarge: ui->Toast("The file is too large. The limits are 1 MiB, 1000 cheats and 8192 characters per line"); break;
+            case GbaCheatImport::Kind::ReadFailed: ui->Toast("Could not read the file"); break;
+            case GbaCheatImport::Kind::WriteFailed: ui->Toast("The cheat database can't be written"); break;
+            }
+        });
     });
 }
 

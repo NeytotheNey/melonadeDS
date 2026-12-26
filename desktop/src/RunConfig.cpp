@@ -70,6 +70,7 @@ Frontend::RendererConfig ReadRendererConfig(const Frontend::Settings& settings)
         config.Filtering = Frontend::VideoFiltering::None;
     config.Deband = settings.GetBool("video_deband", false);
     config.DsScreenColors = settings.GetBool("video_ds_screen_colors", false);
+    config.GbaScreenColors = settings.GetBool("video_gba_screen_colors", false);
     config.ScreenShadow = settings.GetBool("video_screen_shadow", false);
     return config;
 }

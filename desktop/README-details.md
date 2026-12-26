@@ -508,8 +508,9 @@ from 0 in the list's order) open them over a running game.
 ### Cheats
 
 **Cheats** (the app's cheat screens; `src/cheats/`, `src/ui/CheatsScreen.cpp`, `src/ui/CheatFormScreen.cpp`, `src/ui/CheatImportScreen.cpp`)
-are Action Replay codes for DS games. They belong to a game by the game code and the checksum of the ROM's header (the CRC32 of its first
-0x200 bytes, without the last inversion), so another region or revision has cheats of its own.
+are Action Replay codes for DS games, and GameShark, Action Replay, CodeBreaker and address:value codes for GBA games. They belong to a DS
+game by the game code and the checksum of the ROM's header (the CRC32 of its first 0x200 bytes, without the last inversion), so another
+region or revision has cheats of its own. A GBA game's checksum is the whole ROM's CRC32, as a ROM hack often keeps its base game's header.
 
 - **Settings > Cheats** (`--open settings/cheats`): Enable cheats (`cheats_enabled`, off by default), Games with cheats (`--open cheats`),
   Import cheats and Delete imported cheats. The app has the list of games too, but nothing in it opens it.
@@ -518,8 +519,11 @@ are Action Replay codes for DS games. They belong to a game by the game code and
   the button at a row's end opens a cheat's options (its whole description, Edit, Delete), X deletes a cheat or a folder once asked, and
   L / R go a page further. Enabled cheats lists what's on by folder; one switched off there stays in sight until you leave.
 - **Your own codes** are pairs of eight hex digits. What you type or paste is put in that shape, and Save refuses a code that isn't whole or
-  whose E command copies more data than the code has.
-- **Import** takes an `.xml` database (`codelist`, `game`, `folder`, `cheat`) or an R4 card's `usrcheat.dat` (UTF-8, GBK, Big5 or
+  whose E command copies more data than the code has. A GBA code has a line each: `XXXXXXXX YYYYYYYY`, `XXXXXXXX YYYY` or `XXXXXXXX:YY`
+  (also 4 or 8 value digits); mGBA tells the kinds apart (`src/cheats/GbaCheats.cpp`, the app's `GbaCheatCode`).
+- **Import cheat file** (only a GBA game's Cheats in the pause menu) reads mGBA's `.cheats` or libretro's `.cht` into a new folder of your own
+  with the file's name, all off, as the app does. A cheat whose code can't be read is skipped, and a folder of that name stops the import.
+- **Import cheats** (DS games) takes an `.xml` database (`codelist`, `game`, `folder`, `cheat`) or an R4 card's `usrcheat.dat` (UTF-8, GBK, Big5 or
   Shift JIS, as its header says; not the encrypted ones). It runs on a thread of its own with a dialog that shows how far it is, which can go
   to the background or cancel it. It's one transaction: the new cheats, all off, replace the imported ones at its end, and a damaged file, a
   cancel or a crash leaves everything as it was. Your own cheats stay with their switches, also those in an imported folder. A file may have
@@ -527,10 +531,11 @@ are Action Replay codes for DS games. They belong to a game by the game code and
 - **In the game**: the codes that are on are read before its first frame, on a connection of their own that no import holds up, and again after
   every change, the setting's too, and when a hardcore session becomes softcore (a login that fails after the start, a logout). The core swaps
   them in between two frames. A code it can't run is left out, and `cheats: N on` says how many it got. Nothing undoes what a code
-  already wrote to the game's memory.
+  already wrote to the game's memory, and a game saves what a cheat changed: the [save backup](#save-backups) from its start is the way back.
 
 `cheats.db` in the profile folder has the app's tables: `game` (name, code, checksum), `cheat_folder`, `cheat_database` (0 is your own
-cheats, any other an imported file) and `cheat` (name, description, code, enabled). `Cheats` reads and changes it on a worker thread, in the
+cheats, any other an imported file) and `cheat` (name, description, code, enabled). `gba_game` is the desktop's own: the games that are GBA ones, so a cheat never
+reaches a game of the other system. `Cheats` reads and changes it on a worker thread, in the
 order asked; the import has a connection of its own, and write-ahead logging lets the worker read meanwhile. 5000 games with 200000 cheats
 import in about a second on the ROG Ally, and only the rows in sight are drawn.
 
@@ -551,15 +556,15 @@ first, and Y, X, Delete or holding a used slot for half a second deletes it, onc
 
 **Rewind** (`src/ui/RewindScreen.cpp`, the app's `RewindWindowUi`; from the pause menu's Game tab or the Rewind hotkey, which has no
 default binding): the states the core kept while the game ran, oldest first with the newest in focus, each with both screens and how long
-ago it was. A goes back to one and the game goes on from there, without the states after it; B or a click beside the window goes back to
+ago it was (a GBA game's have its one screen). A goes back to one and the game goes on from there, without the states after it; B or a click beside the window goes back to
 the game as it was. The states are the app's (`RewindManager`: one every `rewind_period` seconds, the oldest making room), and they're
 the emulator thread's, so the window gets copies of the pictures and asks for a state by its frame (`src/RewindStates.cpp`). Going back is a
-savestate load, but without a [save backup](#save-backups), as in the app: scripts get `on_state_loaded`, the achievements' progress goes back too, and the `.sav` stays as it is until the game
+savestate load, but in a DS game without a [save backup](#save-backups), as in the app; a GBA game's save gets one, as after a state load: scripts get `on_state_loaded`, the achievements' progress goes back too, and the `.sav` stays as it is until the game
 saves. A reset drops the states.
 
 The states get at most a quarter of the computer's memory (`RewindStateCount`): about 9 MB each in DS games (17 MB with the GBA slot's Memory expansion) and 21 MB in DSi games, on Windows
-21 MB in both, as it sets a state's whole buffer aside. A longer choice stays stored, and the settings page says how far back it really
-goes. At least one state is kept, also with a save period longer than the length. When memory runs out earlier (a new state
+21 MB in both, as it sets a state's whole buffer aside; a GBA game's take about 1 MB, on Windows 5 MB. A longer choice stays stored, and the settings page says how far back it really
+goes in DS and DSi games. At least one state is kept, also with a save period longer than the length. When memory runs out earlier (a new state
 has to leave 128 MB for the rest of the app), the window stays at the size it has. Nothing is kept or offered in [hardcore](#hardcore-rules).
 
 ### Performance overlay
@@ -587,7 +592,7 @@ it on and off. Menus and P hide it, and it starts over after them.
 
 ### The file browser
 
-`src/ui/FileBrowserScreen.cpp`: the app's own screen for picking a folder, a ROM, a GBA ROM, a cheat database or a background image in
+`src/ui/FileBrowserScreen.cpp`: the app's own screen for picking a folder, a ROM, a GBA ROM, a cheat database or file, or a background image in
 [SteamOS Game Mode](#steamos-game-mode), and on a Linux desktop whose [portal](#the-desktop-portal-on-linux) can't open a dialog (not
 when its dialog is cancelled). It starts in the folder in use, or at home. A opens a folder or picks a file; a folder is picked with
 Use this folder. Up one folder goes up, B goes back to the folder shown before and then leaves, and L / R go to home and to the drives
@@ -604,7 +609,7 @@ Settings opens on its menu, and `--open settings/NAME` on the page:
 
 | NAME | Page | |
 |---|---|---|
-| `video` | Display | the renderer (Vulkan only where it runs), internal resolution, the renderer settings, Smooth textures (only shown with Compute), Widescreen by default (not on Software), the screen filter in the app's list and order, smooth gradients, DS screen colors, screen shadow, and frame pacing: VSync, Force 60 Hz, Triple buffering (off limits while VSync is off) and Frame interpolation (not on Software) |
+| `video` | Display | the renderer (Vulkan only where it runs), internal resolution, the renderer settings, Smooth textures (only shown with Compute), Widescreen by default (not on Software), the screen filter in the app's list and order, smooth gradients, DS and GBA screen colors, screen shadow, and frame pacing: VSync, Force 60 Hz, Triple buffering (off limits while VSync is off) and Frame interpolation (not on Software) |
 | `display` | Screens | together or detached, the global layout's list, swap, fullscreen and its mode, each detached screen's fit, the bottom window's title bar and on-top |
 | `controls` | Controls | the input setup, rumble |
 | `audio` | Audio | on or off, volume in 10% steps, mute while fast forwarding, latency, interpolation, bitrate, the microphone source |
@@ -1232,7 +1237,7 @@ screen quads, the screen shadow, deband in the screen shader where that's cheape
 output cap's need; one per window, as the app has one per surface), `VideoFilterPipeline` (the filter's pre-passes in order at their
 scale, deband as a pre-pass, the 1x expand pass, the Lua shading, sun shadows, depth of field, haze, bloom, vignette and tilt-shift passes) and `Shader` (the app's `Shader` and `ShaderFactory`). The
 filters are the app's twelve (`VideoFiltering`; the settings list leaves out Scanlines as the app's does), with smooth gradients
-(deband), the DS screen colors (Pokefan531's color profile) and the screen shadow. Where the screens go, and the background under them, come
+(deband), the DS and GBA screen colors (Pokefan531's color profiles) and the screen shadow. Where the screens go, and the background under them, come
 from the [layouts](README.md#layouts-and-backgrounds). `--window-shot` shows the filtered screens with their background, `--screenshot` the raw frame
 as before.
 
@@ -1260,7 +1265,7 @@ and every unit test run without `-Pmelonade.exportShaders` fails when the files 
 shader that's gone, so they can't drift. After changing a shader or the filter table in the app, export them and commit `shaders/`
 with the change. Their license notices (2xBR and HQx are GPL 2 or later, MMPX MIT) are in `licenses/shaders.txt`, which `build.sh`
 copies into the release's `licenses/`. The shaders are GLSL ES 1.00 and 3.00. The loader gives those without a `#version` the `#version 100` they mean, adds the app's
-defines (`COLOR_CORRECTION`, `DEBAND`) on the line after `#version`, as `ShaderFactory` does, and makes one change of its own
+defines (`COLOR_CORRECTION`, `GBA_COLOR_CORRECTION`, `DEBAND`) on the line after `#version`, as `ShaderFactory` does, and makes one change of its own
 (`ForDesktop` in `src/render/Shader.cpp`): the app's precision block (`#ifdef GL_FRAGMENT_PRECISION_HIGH` highp, else mediump) becomes
 plain `precision highp float;`, the branch phones take. NVIDIA's ES driver doesn't define that macro, so without it those shaders ran
 at 16-bit mediump there, and 2xBR, whose color compares need highp, drew as no filter at all. Deband folds into the screen shader

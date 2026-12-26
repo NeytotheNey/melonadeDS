@@ -76,12 +76,12 @@ ScreenRects RectsFor(const SurfaceScreens& screens, int frameTopWidth, int frame
 // a desktop placement's [rect] on whole pixels (its edges rounded), for GetWindowedScreenDrawing
 IntRect RoundedRect(const Rect& rect);
 
-// RuntimeRendererConfiguration.kt without internal resolution: filter, deband, DS colors, screen shadow.
+// RuntimeRendererConfiguration.kt without internal resolution: filter, deband, DS and GBA colors, screen shadow.
 struct RendererConfig
 {
     VideoFiltering Filtering = VideoFiltering::None;
     bool Deband = false;
-    bool DsScreenColors = false;
+    bool DsScreenColors = false, GbaScreenColors = false;
     bool ScreenShadow = false;
 
     bool operator==(const RendererConfig&) const = default;
@@ -143,6 +143,8 @@ private:
     void StartBackgroundLoad();
     void FinishBackgroundLoad();
     void RenderBackground();
+    // the setting for the frame's system
+    ScreenColors WantedColors() const;
     void UpdateBackgroundPosition();
 
     RendererConfig Config;
@@ -152,7 +154,7 @@ private:
     std::unique_ptr<VideoFilterPipeline> ScreenFilter;
     // what ScreenFilter was built with, so it's only built again when one changes
     VideoFiltering ScreenFilterFiltering = VideoFiltering::None;
-    bool ScreenFilterDsScreenColors = false;
+    ScreenColors ScreenFilterColors = ScreenColors::None;
     bool ScreenFilterDeband = false;
     std::unique_ptr<Shader> ShadowShader;
     bool IsShadowShaderTried = false;

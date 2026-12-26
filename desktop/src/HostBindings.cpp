@@ -255,28 +255,28 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     };
     host.ListRewind = [&](std::function<void(Ui::RewindList)> done)
     {
-        if (!session.Ds)
+        if (!session.Emu)
         {
             done({});
             return;
         }
-        session.PostDs([&, done = std::move(done)](MelonDSAndroid::MelonInstance& instance)
+        emuThread.Post([&, done = std::move(done)](MelonDSAndroid::EmulatorCore& core)
         {
-            messenger->Post([done, list = ListRewindStates(instance)]() mutable { done(std::move(list)); });
+            messenger->Post([done, list = ListRewindStates(core)]() mutable { done(std::move(list)); });
         });
     };
     host.LoadRewind = [&](int frame, std::function<void(bool)> done)
     {
         // the menus and the hotkey don't offer it in hardcore; this is the last stop
-        if (!session.Ds || session.HardcoreNow())
+        if (!session.Emu || session.HardcoreNow())
         {
-            fprintf(stderr, "rewind: not without a DS game or in hardcore mode\n");
+            fprintf(stderr, "rewind: not without a game or in hardcore mode\n");
             done(false);
             return;
         }
-        session.PostDs([&, frame, done = std::move(done)](MelonDSAndroid::MelonInstance& instance)
+        emuThread.Post([&, frame, done = std::move(done)](MelonDSAndroid::EmulatorCore& core)
         {
-            bool ok = LoadRewindState(opts, instance, frame);
+            bool ok = session.LoadRewind(core, frame);
             // (the state brought its achievements' progress: the list shows it)
             messenger->Post([&, done, ok]
             {
@@ -478,16 +478,17 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         std::string start = current.empty() ? "" : Frontend::PathToUtf8(Frontend::PathFromUtf8(current).parent_path());
         pickPath(Frontend::PickKind::GbaRom, start, std::move(picked));
     };
-    host.PickCheatFile = [&, pickPath](std::function<void(const std::string&)> picked)
+    host.PickCheatFile = [&, pickPath](bool isGba, std::function<void(const std::string&)> picked)
     {
+        Frontend::PickKind kind = isGba ? Frontend::PickKind::GbaCheats : Frontend::PickKind::Cheats;
         // a hidden run takes the file from its profile, through the app's own browser
         if (opts.Hidden)
         {
-            const Frontend::PickText& text = Frontend::PickTextFor(Frontend::PickKind::Cheats);
+            const Frontend::PickText& text = Frontend::PickTextFor(kind);
             ui.Push(Ui::MakeFileBrowserScreen(text.Title, text.Extensions, Frontend::PathToUtf8(profileDir), std::move(picked)));
             return;
         }
-        messenger->Post([pickPath, picked = std::move(picked)] { pickPath(Frontend::PickKind::Cheats, "", picked); });
+        messenger->Post([pickPath, kind, picked = std::move(picked)] { pickPath(kind, "", picked); });
     };
     // the renderer settings again, on the emulator thread when a game runs (MakeConfiguration reads them there)
     auto applyToggles = [&]
@@ -575,11 +576,7 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         }
         if (key == "enable_rewind" || key == "rewind_period" || key == "rewind_window")
         {
-            RewindSettings rewind = ReadRewindSettings(settings);
-            if (session.Ds)
-                session.PostDs([&, rewind](MelonDSAndroid::MelonInstance& instance) { opts.Rewind = rewind; session.UpdateConfiguration(instance); });
-            else
-                opts.Rewind = rewind;
+            session.SetRewind(ReadRewindSettings(settings));
             return true;
         }
         if (key.starts_with("perf_overlay_"))
@@ -593,7 +590,7 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             session.PostDs([filter](MelonDSAndroid::MelonInstance& instance) { instance.getNds()->GPU.TexUpscale = filter; });
             return true;
         }
-        if (key == "video_filtering" || key == "video_deband" || key == "video_ds_screen_colors" || key == "video_screen_shadow")
+        if (key == "video_filtering" || key == "video_deband" || key == "video_ds_screen_colors" || key == "video_gba_screen_colors" || key == "video_screen_shadow")
         {
             applyRendererConfig();
             return true;

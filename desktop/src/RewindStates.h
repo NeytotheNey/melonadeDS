@@ -1,4 +1,4 @@
-// The running game's rewind states for the menus; what takes the instance runs on the emulator thread between frames, as it owns the states.
+// The running game's rewind states for the menus; what takes the core runs on the emulator thread between frames, as it owns the states.
 #pragma once
 
 #include <cstdint>
@@ -7,7 +7,7 @@
 #include "ui/Host.h"
 
 struct Options;
-namespace MelonDSAndroid { class MelonInstance; }
+namespace MelonDSAndroid { class EmulatorCore; class MelonInstance; }
 
 namespace Frontend
 {
@@ -18,8 +18,8 @@ uint64_t MemoryBytes();
 RewindMemory ComputerRewindMemory();
 
 // Copies of the pictures, oldest state first; without memory for all of them, the newest states' that fit.
-Ui::RewindList ListRewindStates(MelonDSAndroid::MelonInstance& instance);
-// Goes back to the state of [frame], as a savestate load; false when it's gone or didn't load, with the game as it was.
-bool LoadRewindState(const Options& opts, MelonDSAndroid::MelonInstance& instance, int frame);
+Ui::RewindList ListRewindStates(MelonDSAndroid::EmulatorCore& core);
+// Goes back to the state of [frame], as a savestate load; false when it's gone or didn't load, with the game as it was. [ds] is [core] in a DS game, else null.
+bool LoadRewindState(const Options& opts, MelonDSAndroid::EmulatorCore& core, MelonDSAndroid::MelonInstance* ds, int frame);
 
 }

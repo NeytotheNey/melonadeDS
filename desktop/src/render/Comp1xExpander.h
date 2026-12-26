@@ -12,7 +12,7 @@ namespace Frontend
 class Comp1xExpander
 {
 public:
-    explicit Comp1xExpander(bool colorCorrection);
+    explicit Comp1xExpander(ScreenColors screenColors);
     ~Comp1xExpander();
     Comp1xExpander(const Comp1xExpander&) = delete;
     Comp1xExpander& operator=(const Comp1xExpander&) = delete;
@@ -32,7 +32,7 @@ private:
     std::unique_ptr<Shader> BuildHalvesAt1xShader();
     std::unique_ptr<PrePass> BuildExpandPass();
 
-    bool ColorCorrection;
+    ScreenColors Colors;
     BuiltOnce<Shader> HalvesAt1xShader;
     BuiltOnce<PrePass> ExpandPass;
     // the frame the expand pass's target holds, as a frame is presented more than once (and again and again while paused)

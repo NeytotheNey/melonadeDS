@@ -30,11 +30,11 @@ RewindMemory ComputerRewindMemory()
     return {MemoryBytes(), countsWholeBuffers};
 }
 
-Ui::RewindList ListRewindStates(MelonDSAndroid::MelonInstance& instance)
+Ui::RewindList ListRewindStates(MelonDSAndroid::EmulatorCore& core)
 {
     // the last capture's picture may still be on its way from the GPU
-    instance.finishRewindScreenshot(true);
-    melonDS::RewindWindow window = instance.getRewindWindow();
+    core.finishRewindScreenshot(true);
+    melonDS::RewindWindow window = core.getRewindWindow();
     Ui::RewindList list;
     list.CurrentFrame = window.currentFrame;
     list.Width = window.screenshotWidth;
@@ -57,16 +57,17 @@ Ui::RewindList ListRewindStates(MelonDSAndroid::MelonInstance& instance)
     return list;
 }
 
-bool LoadRewindState(const Options& opts, MelonDSAndroid::MelonInstance& instance, int frame)
+bool LoadRewindState(const Options& opts, MelonDSAndroid::EmulatorCore& core, MelonDSAndroid::MelonInstance* ds, int frame)
 {
-    std::list<melonDS::RewindSaveState> states = instance.getRewindWindow().rewindStates;
+    std::list<melonDS::RewindSaveState> states = core.getRewindWindow().rewindStates;
     auto state = std::find_if(states.begin(), states.end(), [frame](const melonDS::RewindSaveState& s) { return s.frame == frame; });
-    if (state == states.end() || state->bufferContentSize == 0 || !instance.loadRewindState(*state))
+    if (state == states.end() || state->bufferContentSize == 0 || !core.loadRewindState(*state))
     {
         fprintf(stderr, "rewind: the state of frame %d didn't load\n", frame);
         return false;
     }
-    SetDateTime(opts, *instance.getNds());
+    if (ds)
+        SetDateTime(opts, *ds->getNds());
     printf("rewind: back to frame %d\n", frame);
     return true;
 }

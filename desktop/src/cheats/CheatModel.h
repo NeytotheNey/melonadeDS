@@ -8,16 +8,18 @@
 namespace Frontend
 {
 
-// A game as cheats name it: the header's game code and its checksum, eight upper case hex digits.
+// A game as cheats name it: the header's game code and its checksum, eight upper case hex digits. A GBA game's checksum is the whole ROM's.
 struct CheatRom
 {
     std::string Name, GameCode, Checksum;
+    bool IsGba = false;
 };
 
 struct CheatGame
 {
     int64_t Id = 0;
     std::string Name;
+    bool IsGba = false;
 };
 
 struct CheatFolder
