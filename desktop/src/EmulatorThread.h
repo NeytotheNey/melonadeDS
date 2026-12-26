@@ -2,13 +2,15 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <thread>
-#include <vector>
 
 #include <SDL.h>
 
@@ -39,6 +41,8 @@ public:
         std::function<void(Instance&)> OnStop;
         // While parked, calls rc_client_idle every IDLE_INTERVAL_MS.
         std::function<void(Instance&)> OnIdle;
+        // once, when a command or RequestFinish() has waited a while for the game to finish its save
+        std::function<void()> OnLongSave;
     };
     static constexpr int IDLE_INTERVAL_MS = 200;
 
@@ -48,7 +52,8 @@ public:
     void Start(SDL_Window* window, SDL_GLContext context, std::unique_ptr<Instance> instance, MelonDSAndroid::MelonInstance* ds, Callbacks callbacks);
     bool IsRunning() const { return Handle.joinable(); }
 
-    void Pause();
+    // With [finishSave] a game in the middle of a save runs on until it's finished, 8 s at most, before the thread parks.
+    void Pause(bool finishSave = true);
     void Resume();
     bool IsPaused() const { return Paused.load(); }
     // Off runs as fast as it can, for benchmarks (--unthrottled), the same as holding fast forward
@@ -92,7 +97,9 @@ public:
 
     // Runs [command] on the emulator thread between frames, also while it's paused; any thread
     void Post(std::function<void(Instance&)> command);
-    // Asks the thread to leave its frame loop after the current frame; the instance and its last frame stay until Stop()
+    // The same, but it and the commands behind it wait until the game has finished a save it's in the middle of, running on meanwhile, also in a pause.
+    void PostAfterSave(std::function<void(Instance&)> command);
+    // Asks the thread to leave its frame loop once the game has finished its save; the instance and its last frame stay until Stop()
     void RequestFinish();
     // Whether the thread left its frame loop (a callback said so, RequestFinish() or Stop())
     bool IsFinished() const { return Finished.load(); }
@@ -103,7 +110,10 @@ public:
 
 private:
     void Run(SDL_Window* window, SDL_GLContext context);
+    void AddCommand(std::function<void(Instance&)> run, bool isAfterSave);
     void RunCommands();
+    // This thread, under Lock: whether something waits for the game to finish the save it's in the middle of. At a --ui-script hold nothing does.
+    bool MustFinishSave();
     // the next frame isn't paced: it starts right away and is due at [dueNs] (0: as soon as it's ready)
     void ResetPacing(FramePacingState& pacing, int64_t dueNs);
     // Paces the next frame to the vsync grid if possible, else by the timer.
@@ -121,9 +131,17 @@ private:
 
     std::mutex Lock;
     std::condition_variable Wake;
-    std::vector<std::function<void(Instance&)>> Commands;
+    struct Command { std::function<void(Instance&)> Run; bool IsAfterSave; };
+    std::deque<Command> Commands;
     bool FinishRequested = false;
     bool StopRequested = false;
+    // the pause waits for the game's save before the thread parks
+    bool PauseFinishesSave = false;
+
+    // This thread only. The next frame runs for the game's save alone, so without the frame limiter.
+    bool IsFinishingSave = false;
+    // Set while something waits for the save, the notice's only while that's more than a pause.
+    std::optional<std::chrono::steady_clock::time_point> SaveDeadline, SaveNoticeTime;
 
     std::atomic_bool Paused = false;
     std::atomic_bool LimitFps = true;

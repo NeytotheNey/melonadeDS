@@ -13,7 +13,7 @@ class GameSession;
 
 // After BindHost, whose ChangeSetting it extends; all of them must outlive the last callback.
 void BindSaves(Ui::Host& host, GameSession& session, DesktopEventMessenger& messenger);
-// Calls [leave], which ends the game, once its saves are written; when they can't be, a dialog offers another try or to leave all the same.
+// Calls [leave], which ends the game, once its save is finished and written, dropped while another one waits; if it can't be written, a dialog offers another try or to leave all the same.
 void LeaveGame(Ui::App& ui, GameSession& session, std::function<void()> leave);
 
 }

@@ -21,6 +21,10 @@ namespace Frontend
 namespace
 {
 
+// The app's MAX_SAVE_FINISH_TIME and SAVE_NOTICE_DELAY
+constexpr std::chrono::seconds MAX_SAVE_FINISH_TIME(8);
+constexpr std::chrono::milliseconds SAVE_NOTICE_DELAY(500);
+
 // the app's getCurrentMillis(), on the clock the vsyncs and the pacer's times are on
 double NowMs()
 {
@@ -139,7 +143,11 @@ void EmulatorThread::Start(SDL_Window* window, SDL_GLContext context, std::uniqu
         Commands.clear();
         FinishRequested = false;
         StopRequested = false;
+        PauseFinishesSave = false;
     }
+    IsFinishingSave = false;
+    SaveDeadline.reset();
+    SaveNoticeTime.reset();
     Paused = false;
     FastForward = false;
     Finished = false;
@@ -152,9 +160,11 @@ void EmulatorThread::Start(SDL_Window* window, SDL_GLContext context, std::uniqu
     Handle = std::thread([this, window, context] { Run(window, context); });
 }
 
-void EmulatorThread::Pause()
+void EmulatorThread::Pause(bool finishSave)
 {
     std::lock_guard guard(Lock);
+    // a second pause doesn't wake a parked thread
+    PauseFinishesSave = finishSave && (!Paused || PauseFinishesSave);
     Paused = true;
 }
 
@@ -197,9 +207,19 @@ void EmulatorThread::HoldAt(u32 frame)
 
 void EmulatorThread::Post(std::function<void(Instance&)> command)
 {
+    AddCommand(std::move(command), false);
+}
+
+void EmulatorThread::PostAfterSave(std::function<void(Instance&)> command)
+{
+    AddCommand(std::move(command), true);
+}
+
+void EmulatorThread::AddCommand(std::function<void(Instance&)> run, bool isAfterSave)
+{
     {
         std::lock_guard guard(Lock);
-        Commands.push_back(std::move(command));
+        Commands.push_back({std::move(run), isAfterSave});
     }
     Wake.notify_all();
 }
@@ -227,13 +247,36 @@ void EmulatorThread::Stop()
 
 void EmulatorThread::RunCommands()
 {
-    std::vector<std::function<void(Instance&)>> commands;
+    std::unique_lock lock(Lock);
+    while (!Commands.empty() && !(Commands.front().IsAfterSave && MustFinishSave()))
     {
-        std::lock_guard guard(Lock);
-        commands.swap(Commands);
+        std::function<void(Instance&)> run = std::move(Commands.front().Run);
+        Commands.pop_front();
+        lock.unlock();
+        run(*Emu);
+        // what it holds may post in its destructor
+        run = nullptr;
+        lock.lock();
     }
-    for (auto& command : commands)
-        command(*Emu);
+}
+
+bool EmulatorThread::MustFinishSave()
+{
+    bool isAsked = FinishRequested || (!Commands.empty() && Commands.front().IsAfterSave);
+    if (StopRequested || Finished || Held != kNoFrame || !(isAsked || (Paused && PauseFinishesSave)))
+    {
+        SaveDeadline.reset();
+        SaveNoticeTime.reset();
+        return false;
+    }
+    auto now = std::chrono::steady_clock::now();
+    if (!SaveDeadline)
+        SaveDeadline = now + MAX_SAVE_FINISH_TIME;
+    if (!isAsked)
+        SaveNoticeTime.reset();
+    else if (!SaveNoticeTime)
+        SaveNoticeTime = now + SAVE_NOTICE_DELAY;
+    return Emu->isSaving() && now < *SaveDeadline;
 }
 
 EmulatorThread::PacingStats EmulatorThread::GetPacingStats() const
@@ -275,7 +318,7 @@ bool EmulatorThread::SchedulePacedFrame(FramePacingState& pacing, int64_t workNs
 void EmulatorThread::PaceNextFrame(FramePacingState& pacing, u32 lines, int64_t workNs, double& frameLimitError, double& lastTick)
 {
     // Lock the next frame's start to the display's vsync grid if possible, otherwise fall back to the timer
-    bool isFpsLimited = LimitFps.load(std::memory_order_relaxed);
+    bool isFpsLimited = LimitFps.load(std::memory_order_relaxed) && !IsFinishingSave;
     bool isFastForward = FastForward.load(std::memory_order_relaxed);
     bool isNormalSpeed = isFpsLimited && !isFastForward;
     bool wantsPacing = isNormalSpeed && PacingVsync.load(std::memory_order_relaxed);
@@ -355,6 +398,11 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
         {
             RunCommands();
             std::unique_lock lock(Lock);
+            IsFinishingSave = MustFinishSave();
+            if (IsFinishingSave)
+                break;
+            // its wait is over
+            PauseFinishesSave = false;
             if (FinishRequested)
             {
                 running = false;
@@ -365,6 +413,9 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
                 break;
             if (parked && Commands.empty())
             {
+                // nothing waits for the save anymore
+                SaveDeadline.reset();
+                SaveNoticeTime.reset();
                 // As the app does when it parks: the scripts' storage, the last rewind capture's screenshot and the Vulkan pipelines, before waiting; and a GBA save
                 lock.unlock();
                 Emu->getLuaEngine().flushStorage();
@@ -388,6 +439,12 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
         }
         if (!running)
             break;
+        if (IsFinishingSave && SaveNoticeTime && std::chrono::steady_clock::now() >= *SaveNoticeTime)
+        {
+            SaveNoticeTime = std::chrono::steady_clock::time_point::max();
+            if (Hooks.OnLongSave)
+                Hooks.OnLongSave();
+        }
         // here, as a command posted just before the resume can end the wait too
         if (hasWaited)
         {
@@ -440,7 +497,7 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
 
         int64_t workNs = std::chrono::nanoseconds(workTime).count();
         // the auto mode only follows frames paced at normal speed
-        bool isSteady = LimitFps.load(std::memory_order_relaxed) && !FastForward.load(std::memory_order_relaxed) && !isFirstAfterPause;
+        bool isSteady = LimitFps.load(std::memory_order_relaxed) && !FastForward.load(std::memory_order_relaxed) && !isFirstAfterPause && !IsFinishingSave;
         if (Ds)
             Ds->updateAdaptive3D(workNs, 1'000'000'000 / EMULATOR_TARGET_FPS, isSteady);
 

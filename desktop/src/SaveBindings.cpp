@@ -16,7 +16,10 @@ namespace fs = std::filesystem;
 namespace Frontend
 {
 
-void LeaveGame(Ui::App& ui, GameSession& session, std::function<void()> leave)
+namespace
+{
+
+void WriteAndLeave(Ui::App& ui, GameSession& session, std::function<void()> leave)
 {
     // (empty when the save's writer succeeded in this moment)
     std::string file = session.WriteSaves() ? "" : session.FailedSavePath();
@@ -31,11 +34,23 @@ void LeaveGame(Ui::App& ui, GameSession& session, std::function<void()> leave)
         return;
     auto tryAgain = [&, leave]
     {
-        LeaveGame(ui, session, leave);
+        WriteAndLeave(ui, session, leave);
         if (ui.HasScreen(Ui::SAVE_FAILED_ID))
             ui.Toast("The save still can't be written");
     };
     ui.Push(Ui::MakeSaveFailedScreen(file, std::move(tryAgain), std::move(leave)));
+}
+
+}
+
+void LeaveGame(Ui::App& ui, GameSession& session, std::function<void()> leave)
+{
+    if (!session.Emu)
+    {
+        leave();
+        return;
+    }
+    session.AfterSave([&, leave = std::move(leave)] { WriteAndLeave(ui, session, leave); });
 }
 
 void BindSaves(Ui::Host& host, GameSession& session, DesktopEventMessenger& messenger)

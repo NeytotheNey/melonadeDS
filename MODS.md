@@ -208,7 +208,7 @@ Savestate slots 1 to 4 for each script. They are kept in memory only: they survi
 | Function | What it does |
 |---|---|
 | `save(slot)` | Returns true, or false and an error. One save per 30 frames. |
-| `load(slot)` | Loads after every script's `on_frame`. `on_state_loaded` runs before the next `on_frame`. |
+| `load(slot)` | Loads after every script's `on_frame`, once the game has finished a save it is in the middle of. `on_state_loaded` runs before the next `on_frame`. |
 | `has(slot)` | Whether the slot holds a state. |
 
 [more](docs/mods-details.md#melonstate)

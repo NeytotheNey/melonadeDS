@@ -125,8 +125,8 @@ LuaInputOverride LuaEngine::runFrame(int frame, const LuaUserInput& userInput)
         script->release = 0;
     }
 
-    // A load from melon.state.load(), now that every script's on_frame() has run, after which the frame runs with the player's own input
-    if (pendingStateLoadScript >= 0)
+    // A load from melon.state.load(), after every script's on_frame() and once the game's save is finished; the frame then runs with the player's own input
+    if (pendingStateLoadScript >= 0 && !host->isSaving())
     {
         runPendingStateLoad();
         if (isScriptStateLoaded)

@@ -44,7 +44,10 @@ public:
     static bool Read(const std::string& path, std::unique_ptr<u8[]>& savedata, u32& savelen);
 
     void RequestFlush(const u8* savedata, u32 savelen, u32 writeoffset, u32 writelen);
+    // Emulator thread, after every DS frame; a GBA game's only when mGBA hands the save over.
     void CheckFlush();
+    // Emulator thread, after every frame, for IsChanging(); CheckFlush() does it for a DS game.
+    void CountFrame(bool isChanged);
 
     // Takes the state's save image as the in-memory copy without writing it; a pending save is written first.
     void SyncFromState(const u8* savedata, u32 savelen);
@@ -60,8 +63,8 @@ public:
     void SetHurried();
     // Any thread, once the player pauses or leaves the app: the same with SETTLED_WAIT, as the system can end the app at any moment.
     void SetHurriedByPause();
-    // Any thread: whether the game changed the save within SETTLED_WAIT, so it may be in the middle of one.
-    bool IsChanging();
+    // Emulator thread: whether the game may be in the middle of a save, which ends with SETTLED_FRAMES without a change and takes MAX_SAVE_FRAMES at most.
+    bool IsChanging() const;
 
     // Returns false if the data could not be flushed and is left pending for a retry, true if there was nothing to flush.
     bool FlushSecondaryBuffer();
@@ -85,6 +88,10 @@ private:
     std::unique_ptr<u8[]> Buffer;
     u32 Length;
     bool FlushRequested;
+
+    // Emulator thread: the frames since the last change, and since the first one that came after SETTLED_FRAMES without any; neither counts past its limit.
+    u32 QuietFrames;
+    u32 ChangingFrames = 0;
 
     Platform::Thread* Thread;
     Platform::Mutex* SecondaryBufferLock;

@@ -65,7 +65,7 @@ public:
     virtual void writePendingGameSave() {}
     /** Writes what the game saved until now to its files, one held back included; false when that failed, and the save writer tries again. */
     virtual bool writeSaves() = 0;
-    /** Whether the game changed a save a moment ago, so it may be in the middle of one. */
+    /** Whether the game may be in the middle of a save (SaveManager::IsChanging). */
     virtual bool isSaving() = 0;
     // Any thread
     /** While the game is paused its saves go to their files as soon as they are whole, as the system can end the app at any moment. */
