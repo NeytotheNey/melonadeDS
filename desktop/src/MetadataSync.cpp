@@ -104,8 +104,7 @@ void ApplyMetadata(const MetadataIndex& index, LibraryEntry& e)
     e.LibretroName.clear();
     e.Crc32.clear();
     e.RaHashState = kRaHashUnknown;
-    // (what the index holds is of DS games)
-    if (!e.IsDsGame())
+    if (e.State != LibraryEntry::kRead)
         return;
     auto hashes = index.Hashes.find(e.Id);
     if (hashes != index.Hashes.end() && hashes->second.FileSize == e.FileSize && hashes->second.FileTime == e.FileTime)
@@ -113,7 +112,7 @@ void ApplyMetadata(const MetadataIndex& index, LibraryEntry& e)
 
     if (e.RaHash.empty())
         e.RaHashState = kRaHashMissing;
-    else if (!index.HasHashLibrary)
+    else if (!index.HasHashLibrary[(size_t)e.System])
         e.RaHashState = kRaHashUnknown;
     else
     {
@@ -142,7 +141,7 @@ void ApplyMetadata(const MetadataIndex& index, LibraryEntry& e)
     if (name != index.LibretroNames.end())
     {
         e.LibretroName = name->second;
-        auto art = index.LibretroArt.find(name->second);
+        auto art = index.LibretroArt.find(e.Id);
         if (art != index.LibretroArt.end() && e.ArtFile.empty())
         {
             e.ArtFile = !art->second[0].empty() ? art->second[0] : art->second[1];
@@ -169,13 +168,15 @@ void MetadataSync::Open(Library& library, const Config& config, const std::strin
     MediaDir = (library.ProfileDir() / "media").make_preferred();
     // new files' stamps start past any file time on disk
     StampCounter = (uint64_t)fs::file_time_type::clock::now().time_since_epoch().count();
-    DatFile = (library.ProfileDir() / "libretro" / "Nintendo - Nintendo DS.dat").make_preferred();
+    fs::path dats = library.ProfileDir() / "libretro";
+    Lists = {{{config.ThumbnailsBase, config.DatUrl, "libretro_dat", (dats / "Nintendo - Nintendo DS.dat").make_preferred()},
+        {config.GbaThumbnailsBase, config.GbaDatUrl, "libretro_dat_gba", (dats / "Nintendo - Game Boy Advance.dat").make_preferred()}}};
 
     // what's stored: the hash library, the games, the ROMs' hashes, and the art on disk
     {
         std::lock_guard guard(Data);
-        Db->LoadHashLibrary(HashLib);
-        HasHashLib = !HashLib.empty();
+        LoadHashLibrary(RomSystem::Ds);
+        LoadHashLibrary(RomSystem::Gba);
         Db->LoadGames(Games);
         std::vector<LibraryDb::RomHashRow> hashes;
         Db->LoadRomHashes(hashes);
@@ -206,12 +207,18 @@ void MetadataSync::Open(Library& library, const Config& config, const std::strin
             }
         }
     }
-    LoadDat();
+    size_t hashCount = 0, datGames = 0;
+    for (SystemLists& lists : Lists)
+    {
+        LoadDat(lists);
+        hashCount += lists.HashLib.size();
+        datGames += lists.DatGames.size();
+    }
     std::string last = Db->GetState("last_sync");
     LastSync = last.empty() ? 0 : _atoi64(last.c_str());
     printf("metadata: %zu hashes in the hash library, %zu games, %zu RetroAchievements and %zu libretro images on disk, %zu ROM hashes, %s,"
-        " %s, covers %s%s\n", HashLib.size(), Games.size(), RaFiles.size(), LibretroFiles.size(), Hashes.size(),
-        DatGames.empty() ? "no DAT" : (std::to_string(DatGames.size()) + " games in the DAT").c_str(), Key.empty() ? "no Web API key" : "a Web API key",
+        " %s, covers %s%s\n", hashCount, Games.size(), RaFiles.size(), LibretroFiles.size(), Hashes.size(),
+        datGames == 0 ? "no DAT" : (std::to_string(datGames) + " games in the DAT").c_str(), Key.empty() ? "no Web API key" : "a Web API key",
         CoversOn ? "on" : "off", Cfg.NoSync ? ", --no-sync: no requests this run" : "");
     fflush(stdout);
     Publish(true);
@@ -390,9 +397,12 @@ void MetadataSync::RefreshMetadata()
                 row.FetchStatus = RaGameRow::kFailed;
         }
     }
-    std::string dat = Db->GetState("libretro_dat");
-    if (!dat.empty() && _atoi64(dat.c_str()) <= cutoff)
-        Db->SetState("libretro_dat_due", "1");
+    for (const SystemLists& lists : Lists)
+    {
+        std::string dat = Db->GetState(lists.DatState);
+        if (!dat.empty() && _atoi64(dat.c_str()) <= cutoff)
+            Db->SetState(lists.DatState + "_due", "1");
+    }
     printf("metadata: refresh: %d games and %d missing libretro images to ask for again\n", games, images);
     fflush(stdout);
     Publish(true);
@@ -685,16 +695,18 @@ void MetadataSync::Publish(bool now)
     auto index = std::make_shared<MetadataIndex>();
     {
         std::lock_guard guard(Data);
-        index->HasHashLibrary = HasHashLib;
+        for (size_t i = 0; i < Lists.size(); i++)
+            index->HasHashLibrary[i] = !Lists[i].HashLib.empty();
         index->Hashes.insert(Hashes.begin(), Hashes.end());
         for (const LibraryEntry& e : *entries)
         {
-            if (!e.IsDsGame())
+            if (e.State != LibraryEntry::kRead)
                 continue;
+            const SystemLists& lists = ListsOf(e.System);
             if (!e.RaHash.empty())
             {
-                auto id = HashLib.find(Lower(e.RaHash));
-                if (id != HashLib.end())
+                auto id = lists.HashLib.find(Lower(e.RaHash));
+                if (id != lists.HashLib.end())
                 {
                     index->GameIds[Lower(e.RaHash)] = id->second;
                     auto game = Games.find(id->second);
@@ -711,13 +723,13 @@ void MetadataSync::Publish(bool now)
                     index->RaArt[id->second] = files;
                 }
             }
-            if (!DatGames.empty())
+            if (!lists.DatGames.empty())
             {
                 std::string name = LibretroNameFor(e);
                 if (!name.empty())
                 {
                     index->LibretroNames[e.Id] = name;
-                    std::string folder = LibretroFolderName(name);
+                    std::string folder = LibretroFolderName(LibretroArtKey(e.System, name));
                     std::array<ArtRef, 2> files;
                     for (int kind = 0; kind < 2 && !folder.empty(); kind++)
                     {
@@ -726,7 +738,7 @@ void MetadataSync::Publish(bool now)
                             files[kind] = {PathToUtf8(MediaDir / "libretro" / PathFromUtf8(folder) / (std::string(kLibretroKinds[kind]) + ".png")),
                                 file->second};
                     }
-                    index->LibretroArt[name] = files;
+                    index->LibretroArt[e.Id] = files;
                 }
             }
         }

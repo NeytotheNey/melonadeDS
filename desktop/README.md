@@ -206,7 +206,8 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--no-sync` | no network at all for the run, the DS's [Wi-Fi](README-details.md#wi-fi) included: the [metadata sync](#metadata-and-art) makes no requests and the library doesn't ask about covers (the art on disk still shows, and the ROMs' hashes are still computed) |
 | `--sync-now` | scan the library and sync at the start, without the library screen (with `--open settings/achievements`, say), with RetroAchievements' hash library fetched whatever its age. It makes no requests while Download game covers is off (`--setting download_covers=true` turns it on for the run) |
 | `--ra-web-api-key KEY` | a RetroAchievements Web API key for this run only, never stored |
-| `--metadata-base-url URL`, `--thumbnails-base-url URL`, `--dat-url URL` | the sync's hosts for this run (a local test server), in place of retroachievements.org, the libretro thumbnails and the DAT's address. [more](README-details.md#--metadata-base-url---thumbnails-base-url-and---dat-url) |
+| `--metadata-base-url URL`, `--thumbnails-base-url URL`, `--dat-url URL` | the sync's hosts for this run (a local test server), in place of retroachievements.org, the DS games' libretro thumbnails and their DAT's address. [more](README-details.md#--metadata-base-url---thumbnails-base-url-and---dat-url) |
+| `--gba-thumbnails-base-url URL`, `--gba-dat-url URL` | the same two for GBA games |
 | `--sync-backoff S` | a sync that stopped early tries again after S seconds, then twice that (default 60), for tests |
 
 #### RetroAchievements flags
@@ -422,9 +423,9 @@ The library's details and art (`src/MetadataSync.cpp`) come from RetroAchievemen
 | Step | What it does |
 |---|---|
 | 1. ROM hashes | Each ROM's CRC32, MD5 and SHA1, once per file, into `roms`. [more](README-details.md#rom-hashes) |
-| 2. Hash library | RetroAchievements' hash library for DS and DSi, at most once a day, no key needed. It maps each ROM's hash to a game id. [more](README-details.md#hash-library) |
+| 2. Hash library | RetroAchievements' hash library for DS and DSi, and for GBA, at most once a day, no key needed. It maps each ROM's hash to a game id. [more](README-details.md#hash-library) |
 | 3. RetroAchievements | With a Web API key: `API_GetGame` once per game, then the art. A 429 stops the run and it tries again later. [more](README-details.md#retroachievements-requests) |
-| 4. libretro thumbnails | For games RetroAchievements has no box art or title screen for: box art and title screens by the No-Intro DS DAT's names. [more](README-details.md#libretro-thumbnails) |
+| 4. libretro thumbnails | For games RetroAchievements has no box art or title screen for: box art and title screens by the names in the No-Intro DS and GBA DATs. [more](README-details.md#libretro-thumbnails) |
 
 - Art goes in the profile's `media` folder and stays until Clear downloaded art. [more](README-details.md#art-files)
 - The details screen lists RetroAchievements' publisher, developer, genre and release date, and where the details and art came from. [more](README-details.md#details-screen)
@@ -630,7 +631,7 @@ A scripted check, e.g. comparing renderers on the same frame:
 - The screens are drawn with the app's filters, deband, layouts and backgrounds, but not with its on-screen controls. [more](README-details.md#drawing-layouts-and-pacing)
 - No local multiplayer or camera. The microphone is off by default.
 - GBA games (mGBA) have the in-game save, save backups and the nine savestate slots, and one picture that fills the window. They have no
-  RetroAchievements, covers or layouts here yet, so a script's layout options aren't shown and its `set_layout` changes nothing.
+  layouts here yet, so a script's layout options aren't shown and its `set_layout` changes nothing.
 - The library reads banner titles in Windows' display language (English when the banner has none in it); the app reads English.
 - The game settings are kept by RetroAchievements hash, and a change waits for the game's next start. [more](README-details.md#game-settings-and-camera)
 - A hidden run (`--hidden`) takes no input from real controllers, only `--ui-script`'s and its `--virtual-pad`'s, and never

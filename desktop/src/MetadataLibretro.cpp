@@ -44,10 +44,16 @@ uint32_t Fnv32(const std::string& text)
 
 }
 
-std::string MetadataSync::LibretroFolderName(const std::string& name)
+std::string MetadataSync::LibretroArtKey(RomSystem system, const std::string& name)
 {
-    // Makes a Windows-safe folder name: strips bad characters and reserved names, appends the name's hash.
-    std::string out = LibretroFileName(name);
+    // (no No-Intro name has a |)
+    return system == RomSystem::Gba && !name.empty() ? "gba|" + name : name;
+}
+
+std::string MetadataSync::LibretroFolderName(const std::string& key)
+{
+    // Makes a Windows-safe folder name: strips bad characters and reserved names, appends the key's hash.
+    std::string out = LibretroFileName(key);
     for (char& c : out)
     {
         if ((unsigned char)c < 0x20 || c == 0x7f)
@@ -82,14 +88,14 @@ std::string MetadataSync::LibretroFolderName(const std::string& name)
     if (reserved)
         out = "_" + out;
     char hash[16];
-    snprintf(hash, sizeof(hash), " ~%08x", Fnv32(name));
+    snprintf(hash, sizeof(hash), " ~%08x", Fnv32(key));
     return out + hash;
 }
 
-// The libretro DAT (clrmamepro format) into DatGames: each game's name, region, serial and its ROM's CRC32
-bool MetadataSync::LoadDat()
+// [lists]' libretro DAT (clrmamepro format) into its DatGames: each game's name, region, serial and its ROM's CRC32
+bool MetadataSync::LoadDat(SystemLists& lists)
 {
-    std::ifstream in(DatFile, std::ios::binary);
+    std::ifstream in(lists.DatFile, std::ios::binary);
     if (!in)
         return false;
     std::vector<DatGame> games;
@@ -148,18 +154,18 @@ bool MetadataSync::LoadDat()
     if (games.size() < 100)
         return false;
     std::lock_guard guard(Data);
-    DatGames = std::move(games);
-    DatByCrc = std::move(byCrc);
-    DatBySerial = std::move(bySerial);
+    lists.DatGames = std::move(games);
+    lists.DatByCrc = std::move(byCrc);
+    lists.DatBySerial = std::move(bySerial);
     return true;
 }
 
-bool MetadataSync::DownloadDat()
+bool MetadataSync::DownloadDat(SystemLists& lists)
 {
     SetActivity("Downloading the libretro DAT");
     Count("dat");
     Http::Request req;
-    req.Url = Cfg.DatUrl;
+    req.Url = lists.DatUrl;
     req.MaxBytes = 64u << 20;
     req.TimeoutMs = 60000;
     req.TotalTimeoutMs = 600000;
@@ -167,54 +173,56 @@ bool MetadataSync::DownloadDat()
     std::string text = r.Ok() ? r.BodyText() : std::string();
     // the DAT at all: clrmamepro's header first
     bool ok = r.Ok() && Trim(text.substr(0, 64)).rfind("clrmamepro", 0) == 0;
+    std::string file = PathToUtf8(lists.DatFile.filename());
     if (!ok)
     {
-        printf("metadata: the libretro DAT didn't come (%s%s)\n", Http::Describe(r).c_str(), r.Ok() ? ", not a DAT" : "");
+        printf("metadata: the libretro DAT \"%s\" didn't come (%s%s)\n", file.c_str(), Http::Describe(r).c_str(), r.Ok() ? ", not a DAT" : "");
         fflush(stdout);
         return false;
     }
-    fs::path keep = DatFile;
+    fs::path keep = lists.DatFile;
     keep += ".old";
     std::error_code ec;
-    if (fs::exists(DatFile, ec))
-        fs::rename(DatFile, keep, ec);
-    if (!WriteFileAtomically(DatFile, text.data(), text.size(), ".part") || !LoadDat())
+    if (fs::exists(lists.DatFile, ec))
+        fs::rename(lists.DatFile, keep, ec);
+    if (!WriteFileAtomically(lists.DatFile, text.data(), text.size(), ".part") || !LoadDat(lists))
     {
         // a DAT this can't read: the old one back
-        fs::remove(DatFile, ec);
+        fs::remove(lists.DatFile, ec);
         if (fs::exists(keep, ec))
-            fs::rename(keep, DatFile, ec);
-        LoadDat();
-        printf("metadata: the libretro DAT that came can't be read; %s\n", DatGames.empty() ? "no DAT" : "the old one stays");
+            fs::rename(keep, lists.DatFile, ec);
+        LoadDat(lists);
+        printf("metadata: the libretro DAT \"%s\" that came can't be read; %s\n", file.c_str(), lists.DatGames.empty() ? "no DAT" : "the old one stays");
         fflush(stdout);
         return false;
     }
     fs::remove(keep, ec);
-    Db->SetState("libretro_dat", std::to_string(NowMs()));
-    Db->SetState("libretro_dat_due", "");
-    printf("metadata: libretro DAT: %zu games (%zu bytes)\n", DatGames.size(), text.size());
+    Db->SetState(lists.DatState, std::to_string(NowMs()));
+    Db->SetState(lists.DatState + "_due", "");
+    printf("metadata: libretro DAT \"%s\": %zu games (%zu bytes)\n", file.c_str(), lists.DatGames.size(), text.size());
     fflush(stdout);
     return true;
 }
 
-// No-Intro name for [e]: CRC32 entry, else serial; region first, retail over demo or beta.
+// No-Intro name for [e] in its system's DAT: CRC32 entry, else serial; region first, retail over demo or beta.
 std::string MetadataSync::LibretroNameFor(const LibraryEntry& e) const
 {
+    const SystemLists& lists = ListsOf(e.System);
     auto h = Hashes.find(e.Id);
     if (h != Hashes.end() && h->second.FileSize == e.FileSize && h->second.FileTime == e.FileTime)
     {
-        auto crc = DatByCrc.find(h->second.Crc32);
-        if (crc != DatByCrc.end())
-            return DatGames[crc->second].Name;
+        auto crc = lists.DatByCrc.find(h->second.Crc32);
+        if (crc != lists.DatByCrc.end())
+            return lists.DatGames[crc->second].Name;
     }
-    auto serial = DatBySerial.find(e.GameCode);
-    if (serial == DatBySerial.end())
+    auto serial = lists.DatBySerial.find(e.GameCode);
+    if (serial == lists.DatBySerial.end())
         return "";
     std::string region = RegionWord(e.GameCode);
     int best = -1, bestScore = -1;
     for (size_t index : serial->second)
     {
-        const DatGame& g = DatGames[index];
+        const DatGame& g = lists.DatGames[index];
         int score = (IsOddRelease(g.Name) ? 0 : 2) + (!region.empty() && (g.Region.find(region) != std::string::npos
             || g.Name.find(region) != std::string::npos) ? 1 : 0);
         if (score > bestScore)
@@ -223,18 +231,31 @@ std::string MetadataSync::LibretroNameFor(const LibraryEntry& e) const
             bestScore = score;
         }
     }
-    return best >= 0 ? DatGames[best].Name : "";
+    return best >= 0 ? lists.DatGames[best].Name : "";
 }
 
 MetadataSync::Outcome MetadataSync::LibretroPhase()
+{
+    bool retry = false, slowDown = false;
+    for (SystemLists& lists : Lists)
+    {
+        // (both systems' art comes from one host)
+        if (slowDown || Aborted())
+            break;
+        retry |= DownloadLibretroArt(lists, slowDown) == Outcome::RetryLater;
+    }
+    return retry ? Outcome::RetryLater : Outcome::Done;
+}
+
+MetadataSync::Outcome MetadataSync::DownloadLibretroArt(SystemLists& lists, bool& slowDown)
 {
     // the games RetroAchievements has no box art or title screen for (by their row), which libretro may have
     std::shared_ptr<const std::vector<LibraryEntry>> entries = Lib->Entries();
     auto needs = [&](const LibraryEntry& e, bool& box, bool& title)
     {
-        box = title = true;
-        auto id = e.RaHash.empty() ? HashLib.end() : HashLib.find(Lower(e.RaHash));
-        if (id == HashLib.end())
+        box = title = e.State == LibraryEntry::kRead && &ListsOf(e.System) == &lists;
+        auto id = e.RaHash.empty() ? lists.HashLib.end() : lists.HashLib.find(Lower(e.RaHash));
+        if (!box || id == lists.HashLib.end())
             return;
         auto row = Games.find(id->second);
         if (row == Games.end())
@@ -249,7 +270,7 @@ MetadataSync::Outcome MetadataSync::LibretroPhase()
         {
             bool box, title;
             needs(e, box, title);
-            any = any || (e.IsDsGame() && (box || title));
+            any = any || box || title;
         }
     }
     if (!any)
@@ -257,16 +278,16 @@ MetadataSync::Outcome MetadataSync::LibretroPhase()
     bool haveDat;
     {
         std::lock_guard guard(Data);
-        haveDat = !DatGames.empty();
+        haveDat = !lists.DatGames.empty();
     }
-    bool due = Db->GetState("libretro_dat_due") == "1";
+    bool due = Db->GetState(lists.DatState + "_due") == "1";
     if (!haveDat || due)
-        DownloadDat();
+        DownloadDat(lists);
     if (Aborted())
         return Outcome::Aborted;
     {
         std::lock_guard guard(Data);
-        haveDat = !DatGames.empty();
+        haveDat = !lists.DatGames.empty();
     }
     if (!haveDat)
     {
@@ -278,26 +299,25 @@ MetadataSync::Outcome MetadataSync::LibretroPhase()
     Db->LoadLibretroMissing(missing);
 
     // what to download: (name, kind) for each game's name, once
-    struct Job { std::string Name; int Kind; };
+    struct Job { std::string Name, Key, Folder; int Kind; };
     std::vector<Job> jobs;
     {
         std::lock_guard guard(Data);
         std::set<std::pair<std::string, int>> queued;
         for (const LibraryEntry& e : *entries)
         {
-            if (!e.IsDsGame())
-                continue;
             bool box, title;
             needs(e, box, title);
-            std::string name = LibretroNameFor(e);
+            std::string name = box || title ? LibretroNameFor(e) : std::string();
             if (name.empty())
                 continue;
+            std::string key = LibretroArtKey(e.System, name), folder = LibretroFolderName(key);
             for (int kind = 0; kind < 2; kind++)
             {
-                if (!(kind == 0 ? box : title) || missing.count(name + "|" + kLibretroKinds[kind])
-                    || LibretroFolderName(name).empty() || LibretroFiles.count({LibretroFolderName(name), kind}) || !queued.insert({name, kind}).second)
+                if (!(kind == 0 ? box : title) || missing.count(key + "|" + kLibretroKinds[kind])
+                    || folder.empty() || LibretroFiles.count({folder, kind}) || !queued.insert({key, kind}).second)
                     continue;
-                jobs.push_back({name, kind});
+                jobs.push_back({name, key, folder, kind});
             }
         }
     }
@@ -322,16 +342,15 @@ MetadataSync::Outcome MetadataSync::LibretroPhase()
             if (stopped || Aborted())
                 return;
         }
-        std::string file = LibretroFileName(job.Name), folder = LibretroFolderName(job.Name);
         // (on disk only under media\libretro, whatever the DAT's name is)
-        fs::path dir = NormalPath(MediaDir / "libretro" / PathFromUtf8(folder));
-        if (folder.empty() || dir.parent_path() != NormalPath(MediaDir / "libretro"))
+        fs::path dir = NormalPath(MediaDir / "libretro" / PathFromUtf8(job.Folder));
+        if (dir.parent_path() != NormalPath(MediaDir / "libretro"))
         {
             fprintf(stderr, "metadata: no folder for the libretro name \"%s\"; skipped\n", job.Name.c_str());
             return;
         }
         Http::Request req;
-        req.Url = Cfg.ThumbnailsBase + "/" + kLibretroFolders[job.Kind] + "/" + Http::UrlEncode(file) + ".png";
+        req.Url = lists.ThumbnailsBase + "/" + kLibretroFolders[job.Kind] + "/" + Http::UrlEncode(LibretroFileName(job.Name)) + ".png";
         int clearCount = ClearCount;
         Count("libretro");
         Http::Response r = Net->Get(req);
@@ -346,26 +365,26 @@ MetadataSync::Outcome MetadataSync::LibretroPhase()
         {
             {
                 std::lock_guard guard(Data);
-                LibretroFiles[{folder, job.Kind}] = NewStamp();
+                LibretroFiles[{job.Folder, job.Kind}] = NewStamp();
             }
             savedAny = true;
             failures = missingInARow = 0;
-            for (const auto& [name, kind] : held)
-                Db->StoreLibretroMissing(name, kLibretroKinds[kind], now);
+            for (const auto& [key, kind] : held)
+                Db->StoreLibretroMissing(key, kLibretroKinds[kind], now);
             held.clear();
         }
         else if (status == 404 || status == 410)
         {
             missingInARow++;
             if (savedAny)
-                Db->StoreLibretroMissing(job.Name, kLibretroKinds[job.Kind], now);
+                Db->StoreLibretroMissing(job.Key, kLibretroKinds[job.Kind], now);
             else
-                held.emplace_back(job.Name, job.Kind);
+                held.emplace_back(job.Key, job.Kind);
             if (!savedAny && missingInARow >= kMaxLibretroMissingInARow)
                 stopped = true;
         }
         else if (outcome == ArtOutcome::RateLimited)
-            stopped = retry = true;
+            stopped = retry = slowDown = true;
         else if (outcome == ArtOutcome::HostProblem || outcome == ArtOutcome::NotAnImage || outcome == ArtOutcome::ImageUnavailable)
         {
             failures++;

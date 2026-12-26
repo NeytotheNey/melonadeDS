@@ -92,7 +92,7 @@ public:
         {
             c.CustomName.clear();
             Store(app, c);
-            app.Toast(IsGba ? "The file name again" : "The banner's title again");
+            app.Toast(!IsGba ? "The banner's title again" : HasRaTitle() ? "RetroAchievements' title again" : "The file name again");
         }
         else if (FocusedRow == "gbarom" && !c.GbaRomPath.empty())
         {
@@ -274,7 +274,7 @@ private:
 
     void DrawConfig(App& app, RomConfig config)
     {
-        std::string name = config.CustomName.empty() ? BannerName() + (IsGba ? "  (from the file name)" : "  (from the banner)") : config.CustomName;
+        std::string name = config.CustomName.empty() ? BannerName() + (!IsGba ? "  (from the banner)" : HasRaTitle() ? "  (from RetroAchievements)" : "  (from the file name)") : config.CustomName;
         if (DetailRow(app, "##name", 0, "Display name", name.c_str(), Start == FocusStart::FirstRow))
         {
             NameBuffer = config.CustomName.empty() ? BannerName() : config.CustomName;
@@ -491,8 +491,7 @@ private:
             SyncLuaScripts(app);
         RomConfig config = Current(app);
         Host& host = app.GetHost();
-        // (no GBA game is hardcore: it has no achievements here)
-        LuaLocked = !IsGba && host.HardcoreAtNextStart && host.HardcoreAtNextStart();
+        LuaLocked = host.HardcoreAtNextStart && host.HardcoreAtNextStart();
         bool on = !LuaLocked;
         SectionLabel(app, "Lua scripts");
         if (LuaLocked)
@@ -732,6 +731,9 @@ private:
         e.Config = RomConfig();
         return e.Name();
     }
+
+    // a GBA game has no banner: its name is RetroAchievements' title, else the file name
+    bool HasRaTitle() const { return Entry.RaGame && !Entry.RaGame->Title.empty(); }
 
     void Track(const char* row, bool isAdjustable = false)
     {

@@ -161,8 +161,7 @@ public:
     void unloadRetroAchievementsData() override;
     std::string getRichPresenceStatus() override;
     std::vector<RetroAchievements::RARuntimeAchievement> getRuntimeAchievements() override;
-    // Achievement progress source for savestates, null for the manager's own; emulator thread or before start.
-    void setAchievementsProgressHandler(RetroAchievements::ProgressHandler* handler) { retroAchievementsManager->SetProgressHandler(handler); }
+    void setAchievementsProgressHandler(RetroAchievements::ProgressHandler* handler) override { retroAchievementsManager->SetProgressHandler(handler); }
     bool areSavesPending() const override;
     // Any thread: areSavesPending() for the DS game's own save, without the GBA slot's and the firmware's
     bool isNdsSavePending() const;

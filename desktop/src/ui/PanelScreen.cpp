@@ -113,6 +113,7 @@ public:
     const char* Id() const override { return Spec.Id.c_str(); }
     bool Overlay() const override { return true; }
     bool IsDialog() const override { return true; }
+    bool Back(App& app) override { return IsTooEarly(app); }
 
     void Draw(App& app) override
     {
@@ -123,7 +124,7 @@ public:
         if (!OpenedAt)
             OpenedAt = app.Now();
         int pressed = DialogButtons(app, dialog, {{Spec.Yes, Spec.IsYesDefault, Spec.IsYesDanger}, {Spec.No, !Spec.IsYesDefault}});
-        if (pressed < 0 || (Spec.IsUnasked && app.Now() - *OpenedAt < KEY_SECONDS))
+        if (pressed < 0 || IsTooEarly(app))
             return;
         // (closed screens are kept until the frame ends)
         app.Pop();
@@ -134,6 +135,8 @@ public:
     }
 
 private:
+    bool IsTooEarly(App& app) const { return Spec.IsUnasked && (!OpenedAt || app.Now() - *OpenedAt < KEY_SECONDS); }
+
     QuestionSpec Spec;
     std::optional<double> OpenedAt;
 };

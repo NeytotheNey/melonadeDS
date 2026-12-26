@@ -869,77 +869,170 @@ TEST(LibraryRead, aRowOfTheOtherSystemIsNotTheBootedGame)
 
 // ---------- the metadata sync and GBA games
 
-TEST(LibraryRead, theMetadataOfADsGameNeverGoesToAGbaGame)
+// a DAT's entry: a name, and the CRC32 or the serial when given
+std::string DatGame(const std::string& name, const std::string& crc, const std::string& serial = "")
 {
-    LibraryEntry e;
-    e.Id = 3;
-    e.GameCode = "ATSE";
-    e.RaHash = GBA_HASH;
-    MetadataIndex index;
-    index.HasHashLibrary = true;
-    index.GameIds[GBA_HASH] = 7;
-    auto game = std::make_shared<RaGameRow>();
-    game->Title = "Seven";
-    index.Games[7] = game;
-    index.RaArt[7][kArtBox] = {"box.png", 1};
-    index.LibretroNames[3] = "Seven (USA)";
-    index.LibretroArt["Seven (USA)"][0] = {"box.png", 1};
-    index.Hashes[3].Crc32 = "0000abcd";
-    ApplyMetadata(index, e);
-    CHECK(e.RaGameId == 7 && e.RaGame && !e.ArtFile.empty() && !e.Crc32.empty() && e.LibretroName == "Seven (USA)");
-    e.System = RomSystem::Gba;
-    ApplyMetadata(index, e);
-    CHECK(e.RaGameId == 0 && !e.RaGame && e.ArtFile.empty() && e.ArtSource == kArtNone && e.Crc32.empty() && e.LibretroName.empty());
-    CHECK(e.RaHashState == kRaHashUnknown);
+    return "game (\n\tname \"" + name + "\"\n" + (serial.empty() ? "" : "\tserial \"" + serial + "\"\n") + "\trom ( name \"" + name + ".rom\" size 1"
+        + (crc.empty() ? "" : " crc " + crc) + " md5 0" + (serial.empty() ? "" : " serial \"" + serial + "\"") + " )\n)\n";
 }
 
-TEST(LibraryRead, theSyncLeavesGbaGamesOut)
+// [games] and as many others as a DAT needs to be taken for one
+void WriteDat(const fs::path& profile, const std::string& system, std::string games)
 {
-    Folders folders("gba-sync");
-    fs::path roms = folders.Root / "roms", profile = folders.Root / "profile";
-    Rewrite(roms / "a.gba", MakeGba());
-    CHECK(folders.Scan().size() == 1);
-    CHECK(folders.Sql(std::string("INSERT INTO ra_hash_library VALUES ('") + GBA_HASH + "', 7, 18);"
-        "INSERT INTO ra_game_metadata (game_id, title, image_box_art, fetched_at, fetch_status) VALUES (7, 'Seven', '/Images/000007.png', 5, 0)"));
-    auto sync = [&](Library& library, bool isOffline)
-    {
-        MetadataSync::Config config;
-        config.NoSync = isOffline;
-        config.RaBase = config.MediaBase = config.ThumbnailsBase = config.DatUrl = "http://127.0.0.1:9";
-        MetadataSync metadata;
-        metadata.Open(library, config, "key", true);
-        metadata.Request();
-        for (int i = 0; i < 10000 && metadata.Busy(); i++)
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        return metadata.Busy() || !metadata.Close() ? "stuck" : metadata.RequestCounts();
-    };
-    // nothing to ask for: no hash library, no game, no DAT, no art
-    std::string requests;
-    folders.Scan({}, [&](Library& library) { requests = sync(library, false); });
-    CHECK(requests == "0");
-
-    // a DS game with the same game code, and a DAT that has it
-    Rewrite(roms / "b.nds", MakeRom('b'));
+    for (int i = 0; i < 100; i++)
+        games += DatGame("Other " + std::to_string(i), "", "XXXX");
     fs::create_directories(profile / "libretro");
+    Rewrite(profile / "libretro" / ("Nintendo - " + system + ".dat"), "clrmamepro (\n)\n" + games);
+}
+
+std::string CrcOf(const std::string& rom)
+{
+    char text[16];
+    snprintf(text, sizeof(text), "%08x", (uint32_t)mz_crc32(MZ_CRC32_INIT, (const uint8_t*)rom.data(), rom.size()));
+    return text;
+}
+
+// a sync of [library] to its end, by default without the network; the requests it made
+std::string Sync(Library& library, bool isOffline = true, const std::string& key = "key", bool covers = true)
+{
+    MetadataSync::Config config;
+    config.NoSync = isOffline;
+    config.RaBase = config.MediaBase = config.ThumbnailsBase = config.DatUrl = config.GbaThumbnailsBase = config.GbaDatUrl = "http://127.0.0.1:9";
+    config.ApiDelayMs = 0;
+    MetadataSync metadata;
+    metadata.Open(library, config, key, covers);
+    metadata.Request();
+    for (int i = 0; i < 10000 && metadata.Busy(); i++)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    return metadata.Busy() || !metadata.Close() ? "stuck" : metadata.RequestCounts();
+}
+
+TEST(LibraryRead, aGbaGameGetsItsMetadataAndKeepsIt)
+{
+    Folders folders("gba-metadata");
+    fs::path profile = folders.Root / "profile";
+    Rewrite(folders.Root / "roms" / "a.gba", MakeGba());
+    CHECK(folders.Scan().size() == 1);
+    CHECK(folders.Sql(std::string("INSERT INTO ra_hash_library VALUES ('") + GBA_HASH + "', 7, 5);"
+        "INSERT INTO ra_game_metadata (game_id, title, image_box_art, fetched_at, fetch_status) VALUES (7, 'Seven', '/Images/000007.png', 5, 0)"));
     fs::create_directories(profile / "media" / "ra" / "7");
     Rewrite(profile / "media" / "ra" / "7" / "box.png", "image");
-    std::string dat = "clrmamepro (\n)\n";
-    for (int i = 0; i < 100; i++)
-        dat += "game (\n\tname \"Game " + std::to_string(i) + "\"\n\tserial \"" + (i ? "XXXX" : "ATSE") + "\"\n)\n";
-    Rewrite(profile / "libretro" / "Nintendo - Nintendo DS.dat", dat);
     std::vector<LibraryEntry> entries;
-    std::vector<LibraryDb::RomHashRow> hashes;
-    folders.Scan({}, [&](Library& library)
+    folders.Scan({}, [&](Library& library) { CHECK(Sync(library) == "0"); entries = *library.Entries(); });
+    std::vector<std::string> rows = folders.Rows("SELECT * FROM roms");
+    // stored as before, so an older app still doesn't list it
+    CHECK(folders.Rows("SELECT state, system, crc32 IS NOT NULL, md5 = ra_hash FROM roms") == std::vector<std::string> {"1|1|1|1|"});
+    for (int run = 0; run < 2; run++)
     {
-        CHECK(sync(library, true) == "0");
-        entries = *library.Entries();
-        CHECK(library.Database().LoadRomHashes(hashes));
-    });
-    LibraryEntry gba = EntryOf(entries, "a.gba"), ds = EntryOf(entries, "b.nds");
-    CHECK(ds.LibretroName == "Game 0" && !ds.Crc32.empty());
-    CHECK(IsGbaGame(gba, GBA_HASH) && gba.Name() == "a");
-    CHECK(gba.LibretroName.empty() && gba.Crc32.empty() && gba.RaGameId == 0 && !gba.RaGame && gba.ArtFile.empty());
-    CHECK(hashes.size() == 1 && hashes[0].Id == ds.Id);
+        LibraryEntry gba = EntryOf(entries, "a.gba");
+        CHECK(IsGbaGame(gba, GBA_HASH) && gba.Name() == "Seven" && gba.Crc32 == CrcOf(MakeGba()));
+        CHECK(gba.RaHashState == kRaHashMatched && gba.RaGameId == 7 && gba.ArtSource == kArtRetroAchievements);
+        // a restart and a rescan
+        folders.Scan({}, [&](Library& library) { CHECK(Sync(library) == "0"); entries = *library.Entries(); });
+        CHECK(folders.Rows("SELECT * FROM roms") == rows);
+    }
+}
+
+TEST(LibraryRead, theSystemsHashLibrariesStayApart)
+{
+    Folders folders("gba-hashes");
+    Rewrite(folders.Root / "roms" / "a.gba", MakeGba());
+    Rewrite(folders.Root / "roms" / "b.nds", MakeRom('b'));
+    CHECK(folders.Scan().size() == 2);
+    // the GBA game's hash as a DS game's: no match, and no GBA list to say so
+    CHECK(folders.Sql(std::string("INSERT INTO ra_hash_library VALUES ('") + GBA_HASH + "', 7, 18)"));
+    std::vector<LibraryEntry> entries;
+    folders.Scan({}, [&](Library& library) { CHECK(Sync(library) == "0"); entries = *library.Entries(); });
+    CHECK(EntryOf(entries, "a.gba").RaGameId == 0 && EntryOf(entries, "a.gba").RaHashState == kRaHashUnknown);
+    CHECK(EntryOf(entries, "b.nds").RaHashState == kRaHashUnmatched);
+}
+
+TEST(LibraryRead, aDsAndAGbaGameOfOneNameAndCodeShareNoArt)
+{
+    Folders folders("gba-art");
+    fs::path roms = folders.Root / "roms", profile = folders.Root / "profile", art = profile / "media" / "libretro";
+    // the same game code in both
+    Rewrite(roms / "a.gba", MakeGba());
+    Rewrite(roms / "b.nds", MakeRom('b'));
+    std::vector<LibraryEntry> list;
+    auto read = [&] { folders.Scan({}, [&](Library& library) { (void)Sync(library); list = *library.Entries(); }); };
+
+    // only one system's DAT: nothing for the other's game
+    WriteDat(profile, "Nintendo DS", DatGame("Twin (USA)", "", "ATSE"));
+    read();
+    CHECK(EntryOf(list, "b.nds").LibretroName == "Twin (USA)" && EntryOf(list, "a.gba").LibretroName.empty());
+    WriteDat(profile, "Game Boy Advance", DatGame("Twin (USA)", "", "ATSE"));
+    fs::create_directories(art / "Twin (USA) ~ccea90ed");
+    Rewrite(art / "Twin (USA) ~ccea90ed" / "box.png", "image");
+    read();
+    LibraryEntry ds = EntryOf(list, "b.nds"), gba = EntryOf(list, "a.gba");
+    // the DS game's file is where older apps put it
+    CHECK(ds.LibretroName == "Twin (USA)" && ds.ArtSource == kArtLibretro);
+    CHECK(gba.LibretroName == "Twin (USA)" && gba.ArtFile.empty() && gba.ArtSource == kArtNone);
+    fs::create_directories(art / "gba_Twin (USA) ~c9e8cee9");
+    Rewrite(art / "gba_Twin (USA) ~c9e8cee9" / "title.png", "image");
+    read();
+    CHECK(EntryOf(list, "b.nds").ArtFile.Path == ds.ArtFile.Path);
+    CHECK(EntryOf(list, "a.gba").ArtFile.Path == PathToUtf8((art / "gba_Twin (USA) ~c9e8cee9" / "title.png").make_preferred()));
+
+    // a missing mark of one system says nothing about the other's image
+    CHECK(folders.Sql("INSERT INTO libretro_art VALUES ('Twin (USA)', 'title', 5)"));
+    std::string requests;
+    fs::remove_all(art);
+    folders.Scan({}, [&](Library& library) { requests = Sync(library, false, ""); });
+    CHECK(requests == "6 (hashlibrary 3, libretro 3)");
+    CHECK(folders.Sql("INSERT INTO libretro_art VALUES ('gba|Twin (USA)', 'title', 5), ('gba|Twin (USA)', 'box', 5)"));
+    folders.Scan({}, [&](Library& library) { requests = Sync(library, false, ""); });
+    CHECK(requests == "4 (hashlibrary 3, libretro 1)");
+}
+
+TEST(LibraryRead, aGbaGamesNameComesFromItsCrcThenItsFourLetterSerial)
+{
+    Folders folders("gba-dat");
+    fs::path profile = folders.Root / "profile";
+    Rewrite(folders.Root / "roms" / "a.gba", MakeGba());
+    auto name = [&](const std::string& games)
+    {
+        WriteDat(profile, "Game Boy Advance", games);
+        std::string found;
+        folders.Scan({}, [&](Library& library) { (void)Sync(library); found = EntryOf(*library.Entries(), "a.gba").LibretroName; });
+        return found;
+    };
+    std::string bySerial = DatGame("Serial (Europe)", "", "ATSE") + DatGame("Serial (USA) (Proto)", "", "ATSE") + DatGame("Serial (USA)", "", "ATSE");
+    CHECK(name(bySerial) == "Serial (USA)");
+    CHECK(name(bySerial + DatGame("Crc (Japan)", CrcOf(MakeGba()), "ATSJ")) == "Crc (Japan)");
+    // (a kiosk disc's serial, as the DAT has one)
+    CHECK(name(DatGame("Kiosk (USA)", "", "ATSE01")).empty());
+}
+
+TEST(LibraryRead, onlyTheListsOfTheLibrarysSystemsAreAskedFor)
+{
+    Folders folders("gba-lists");
+    fs::path roms = folders.Root / "roms";
+    std::string both, noKey, off;
+    auto sync = [&]
+    {
+        folders.Scan({}, [&](Library& library)
+        {
+            both = Sync(library, false);
+            noKey = Sync(library, false, "");
+            off = Sync(library, false, "", false);
+        });
+    };
+    Rewrite(roms / "a.gba", MakeGba());
+    sync();
+    CHECK(both == "2 (dat 1, hashlibrary 1)" && noKey == both);
+    // without the player's yes, nothing for either system
+    CHECK(off == "0");
+    Rewrite(roms / "b.nds", MakeRom('b'));
+    sync();
+    // (the first DAT that doesn't come doesn't hold back the other)
+    CHECK(both == "5 (dat 2, hashlibrary 3)" && noKey == both);
+    CHECK(off == "0");
+    fs::remove(roms / "a.gba");
+    sync();
+    CHECK(both == "3 (dat 1, hashlibrary 2)" && noKey == both);
+    CHECK(off == "0");
 }
 
 // ---------- the player's answer about covers
@@ -1021,14 +1114,20 @@ private:
 MetadataSync::Config SyncWith(const std::string& url)
 {
     MetadataSync::Config config;
-    config.RaBase = config.MediaBase = config.ThumbnailsBase = config.DatUrl = url;
+    config.RaBase = config.MediaBase = config.ThumbnailsBase = config.DatUrl = config.GbaThumbnailsBase = config.GbaDatUrl = url;
     config.ApiDelayMs = 0;
     return config;
 }
 
 bool WaitUntil(const std::function<bool()>& isTrue)
 {
-    for (int i = 0; i < 20000 && !isTrue(); i++)
+    // well under a request's 20 s timeout, so a lost cancel is seen; Wine's WinHTTP ends a cancelled request only with it
+#ifdef _WIN32
+    constexpr int LIMIT_MS = 60000;
+#else
+    constexpr int LIMIT_MS = 5000;
+#endif
+    for (int i = 0; i < LIMIT_MS && !isTrue(); i++)
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     return isTrue();
 }
@@ -1052,6 +1151,7 @@ TEST(LibraryRead, noRequestLeavesBeforeTheYes)
 {
     Folders folders("covers-off");
     MakeSyncedGame(folders);
+    Rewrite(folders.Root / "roms" / "a.gba", MakeGba());
     folders.Scan({}, [&](Library& library)
     {
         MetadataSync metadata;
@@ -1077,9 +1177,9 @@ TEST(LibraryRead, noRequestLeavesBeforeTheYes)
         metadata.SetCovers(true);
         CHECK(WaitUntil(isIdle));
         std::string counts = metadata.RequestCounts();
-        CHECK(counts.find("hashlibrary 2") != std::string::npos);
+        CHECK(counts.find("hashlibrary 3") != std::string::npos);
         CHECK(counts.find("API_GetGame 1") != std::string::npos);
-        CHECK(counts.find("dat 1") != std::string::npos);
+        CHECK(counts.find("dat 2") != std::string::npos);
         CHECK(metadata.GetStatus().RetryLater);
 
         // the no takes back the try that waits

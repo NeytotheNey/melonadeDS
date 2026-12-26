@@ -91,7 +91,7 @@ std::vector<Fact> FactsOf(const LibraryEntry& e)
         facts.push_back({"Size", SizeText(e.FileSize)});
     facts.push_back({"File", FileText(e), true});
     facts.push_back({"Folder", Frontend::PathToUtf8(Frontend::PathFromUtf8(e.Path).parent_path()), true});
-    if (e.IsDsGame())
+    if (e.State == LibraryEntry::kRead)
         facts.push_back({"RetroAchievements hash", e.RaHash.empty() ? "None (rc_hash refused the ROM)" : e.RaHash});
     std::string own = OwnSettings(e);
     if (!own.empty())
@@ -277,7 +277,7 @@ private:
             pos.y += height + app.Px(12);
         }
         Host& host = app.GetHost();
-        for (const std::string& credit : {MetadataCredit(Entry, host.Metadata && host.Metadata->HasApiKey()), ArtCredit(Entry),
+        for (const std::string& credit : {MetadataCredit(Entry, host.Metadata && host.Metadata->HasApiKey()), ArtCredit(Entry, host.Metadata && host.Metadata->GetStatus().CoversOn),
                  std::string("Game data: RetroAchievements.org; art belongs to its publishers")})
         {
             if (MetadataCredit(Entry, false).empty())

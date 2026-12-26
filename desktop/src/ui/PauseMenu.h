@@ -23,7 +23,7 @@ struct QuestionSpec
     const char* No;
     bool IsYesDanger = false, IsYesDefault = false;
     std::function<void(App&)> Accept, Decline;
-    // it opens on its own, so for its first second a press can be meant for what was there before, and the buttons take none
+    // it opens on its own, so for its first second a press can be meant for what was there before, and it takes none
     bool IsUnasked = false;
 };
 std::unique_ptr<Screen> MakeQuestionScreen(QuestionSpec spec);

@@ -238,9 +238,11 @@ void Usage()
         "  --metadata-base-url URL     RetroAchievements' hosts for this run (a test server): URL/dorequest.php,\n"
         "                              URL/API/API_GetGame.php and URL/Images/... in place of retroachievements.org\n"
         "                              and media.retroachievements.org\n"
-        "  --thumbnails-base-url URL   the libretro thumbnails' host for this run: URL/Named_Boxarts/<name>.png and\n"
+        "  --thumbnails-base-url URL   the DS games' libretro thumbnails' host for this run: URL/Named_Boxarts/<name>.png and\n"
         "                              URL/Named_Titles/<name>.png\n"
         "  --dat-url URL               the No-Intro DS DAT's address for this run (default: libretro-database's)\n"
+        "  --gba-thumbnails-base-url URL, --gba-dat-url URL\n"
+        "                              the same two for GBA games\n"
         "  --sync-backoff S            a sync that stopped early tries again after S seconds, then twice that, ...\n"
         "                              (default 60), for tests\n"
         "  --ui-script FILE            drive the menus from FILE, one step a line: up, down, left, right, confirm,\n"
@@ -832,6 +834,8 @@ bool ParseArgs(int argc, char** argv, Options& opts)
         else if (arg == "--metadata-base-url") opts.MetadataBaseUrl = next();
         else if (arg == "--thumbnails-base-url") opts.ThumbnailsBaseUrl = next();
         else if (arg == "--dat-url") opts.DatUrl = next();
+        else if (arg == "--gba-thumbnails-base-url") opts.GbaThumbnailsBaseUrl = next();
+        else if (arg == "--gba-dat-url") opts.GbaDatUrl = next();
         else if (arg == "--ra-web-api-key") opts.RaWebApiKey = next();
         else if (arg == "--no-ra") opts.NoRa = true;
         else if (arg == "--ra-hardcore")
