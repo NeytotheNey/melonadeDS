@@ -200,7 +200,7 @@ void LibraryScreen::DrawSide(App& app, const Place& place)
     if (!place.IsList && !Visible.empty())
         DrawSideBackdrop(app, place);
     FillAt(ImGui::GetWindowDrawList(), min, ImVec2(min.x + LineWidth(app), max.y), c.Line);
-    bool isNarrow = sizes.Side < 320, isLow = sizes.Play < 130;
+    bool isNarrow = sizes.Side < 320, isLow = sizes.HasLowSide;
     float margin = app.Px(isNarrow ? 16 : 26), left = min.x + margin, right = max.x - margin;
     float y = AppTitleAt(app, ImVec2(left, min.y + app.Px(isLow ? 10 : 18)), right, isNarrow || isLow ? BIG_TITLE : BIG_HEADING, true);
     const LibraryEntry* game = Shown(app);
