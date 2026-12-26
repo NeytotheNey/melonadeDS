@@ -37,6 +37,8 @@ std::error_code LastError()
 namespace
 {
 
+const std::error_code IO_ERROR(ERROR_IO_DEVICE, std::system_category());
+
 bool IsNothingThere(DWORD error)
 {
     return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
@@ -74,6 +76,8 @@ fs::path UsualForm(const fs::path& path)
 }
 
 }
+#else
+static const std::error_code IO_ERROR(EIO, std::generic_category());
 #endif
 
 bool IsNetworkPath(const fs::path& path)
@@ -336,7 +340,7 @@ bool WriteFileAtomically(const fs::path& file, const void* data, size_t size, co
             refused = LastError();
     }
     // a failing disk, unless only the rename below says it
-    if (refused == std::errc::io_error)
+    if (refused == IO_ERROR)
         refused.clear();
 #ifdef _WIN32
     // MoveFileEx replaces the old file in one step
