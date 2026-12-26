@@ -1,4 +1,12 @@
 // Save backups made, listed and restored on real files in a temporary folder
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
@@ -70,6 +78,72 @@ public:
 };
 
 using Names = std::vector<std::string>;
+
+// no process has this id: Linux's are smaller, Windows' are multiples of 4
+constexpr int DEAD_PROCESS = 2147483647;
+
+// A process that runs until End
+class Process
+{
+public:
+#ifdef _WIN32
+    Process()
+    {
+        wchar_t command[] = L"cmd.exe";
+        STARTUPINFOW start {};
+        start.cb = sizeof(start);
+        if (CreateProcessW(nullptr, command, nullptr, nullptr, FALSE, CREATE_SUSPENDED | CREATE_NO_WINDOW, nullptr, nullptr, &start, &Info))
+            Id = (int)Info.dwProcessId;
+    }
+    // (its handle stays open, so Windows still has the id)
+    void End()
+    {
+        TerminateProcess(Info.hProcess, 0);
+        WaitForSingleObject(Info.hProcess, 10000);
+    }
+    ~Process()
+    {
+        End();
+        CloseHandle(Info.hThread);
+        CloseHandle(Info.hProcess);
+    }
+    int Id = 0;
+
+private:
+    PROCESS_INFORMATION Info {};
+#else
+    Process() : Id(fork())
+    {
+        if (Id == 0)
+        {
+            pause();
+            _exit(0);
+        }
+    }
+    void End()
+    {
+        if (!HasEnded)
+        {
+            kill(Id, SIGKILL);
+            waitpid(Id, nullptr, 0);
+        }
+        HasEnded = true;
+    }
+    ~Process() { End(); }
+    const int Id;
+
+private:
+    bool HasEnded = false;
+#endif
+};
+
+fs::path Leftover(const Folder& f, int process) { return f.Root / ("Game.sav." + std::to_string(process) + ".tmp"); }
+
+void WriteOld(const fs::path& file, const std::string& text, std::chrono::minutes age = std::chrono::minutes(11))
+{
+    Folder::Write(file, text);
+    fs::last_write_time(file, fs::file_time_type::clock::now() - age);
+}
 
 }
 
@@ -343,6 +417,136 @@ TEST(SaveBackups, aGameDoesntStartWhileItsSaveIsRestored)
     CHECK(Folder::Read(f.Save) == "one");
     CHECK(!f.Backups.IsRestoring(f.Save));
     CHECK(f.Backups.MarkRunning(f.Save));
+}
+
+TEST(SaveBackups, aWholeLeftoverBecomesABackup)
+{
+    Folder f("melonade-tests-leftover-whole");
+    Folder::Write(f.Save, "save");
+    fs::path leftover = Leftover(f, DEAD_PROCESS);
+    WriteOld(leftover, "more");
+    BackupTime before = BackupTimeOf(time(nullptr) - 11 * 60 - 60), after = BackupTimeOf(time(nullptr) - 11 * 60 + 60);
+    f.Backups.SettleLeftovers(f.Save);
+    CHECK(!fs::exists(leftover));
+    CHECK(Folder::Read(f.Save) == "save");
+    std::vector<SaveBackup> backups = f.Backups.List(f.Save).value();
+    CHECK(backups.size() == 1);
+    CHECK(before < backups.at(0).Time && backups.at(0).Time < after);
+    CHECK(f.BackupText(backups.at(0).Name) == "more");
+}
+
+TEST(SaveBackups, theFirstSavesLeftoverBecomesABackup)
+{
+    Folder f("melonade-tests-leftover-first");
+    Folder::Write(f.Save, "");
+    WriteOld(Leftover(f, DEAD_PROCESS), "more");
+    // not a save chip's size, so it may be cut
+    WriteOld(Leftover(f, DEAD_PROCESS - 1), "mor");
+    f.Backups.SettleLeftovers(f.Save);
+    CHECK(!fs::exists(Leftover(f, DEAD_PROCESS)));
+    CHECK(fs::exists(Leftover(f, DEAD_PROCESS - 1)));
+    CHECK(f.Files().size() == 1);
+}
+
+TEST(SaveBackups, aLeftoverWithNothingNewIsDeleted)
+{
+    Folder f("melonade-tests-leftover-old");
+    Folder::Write(f.Save, "12345678");
+    const std::string texts[] = {"", "12345678", "abc"};
+    for (int i = 0; i < 3; i++)
+        WriteOld(Leftover(f, DEAD_PROCESS - i), texts[i]);
+    f.Backups.SettleLeftovers(f.Save);
+    for (int i = 0; i < 3; i++)
+        CHECK(!fs::exists(Leftover(f, DEAD_PROCESS - i)));
+    CHECK(Folder::Read(f.Save) == "12345678");
+    CHECK(f.Files().empty());
+}
+
+TEST(SaveBackups, aLeftoverThatMayBeNewOrWholeStays)
+{
+    Folder f("melonade-tests-leftover-stays");
+    Folder::Write(f.Save, "12345678");
+    WriteOld(Leftover(f, DEAD_PROCESS), "abc", std::chrono::minutes(9));
+    WriteOld(Leftover(f, DEAD_PROCESS - 1), "abc", std::chrono::minutes(-60));
+    // another save chip's size, and more than the save has
+    WriteOld(Leftover(f, DEAD_PROCESS - 2), "abcd");
+    WriteOld(Leftover(f, DEAD_PROCESS - 3), "123456789");
+    f.Backups.SettleLeftovers(f.Save);
+    for (int i = 0; i < 4; i++)
+        CHECK(fs::exists(Leftover(f, DEAD_PROCESS - i)));
+    CHECK(f.Files().empty());
+}
+
+TEST(SaveBackups, aGbaSaveWithClockDataIsWhole)
+{
+    struct { size_t Current, Leftover; bool IsLeft, IsBackup; } cases[] = {
+        {131072, 65536 + 16, true, false},
+        {131072 + 16, 131072 + 16, false, true},
+        {0, 131072 + 16, false, true},
+        {131072 + 16, 100000, false, false},
+    };
+    for (auto [current, leftover, isLeft, isBackup] : cases)
+    {
+        Folder f("melonade-tests-leftover-clock");
+        Folder::Write(f.Save, std::string(current, 'a'));
+        WriteOld(Leftover(f, DEAD_PROCESS), std::string(leftover, 'b'));
+        f.Backups.SettleLeftovers(f.Save);
+        CHECK(fs::exists(Leftover(f, DEAD_PROCESS)) == isLeft);
+        CHECK(f.Files().size() == (isBackup ? 1u : 0u));
+        CHECK(Folder::Read(f.Save) == std::string(current, 'a'));
+    }
+}
+
+TEST(SaveBackups, aLeftoverStaysWhileItsProcessRuns)
+{
+    Folder f("melonade-tests-leftover-running");
+    Folder::Write(f.Save, "12345678");
+    Process process;
+    CHECK(process.Id > 0);
+    WriteOld(Leftover(f, process.Id), "abc");
+    f.Backups.SettleLeftovers(f.Save);
+    CHECK(fs::exists(Leftover(f, process.Id)));
+    process.End();
+    f.Backups.SettleLeftovers(f.Save);
+    CHECK(!fs::exists(Leftover(f, process.Id)));
+}
+
+TEST(SaveBackups, aLeftoverStaysWhenItsBackupsNameIsTaken)
+{
+    Folder f("melonade-tests-leftover-taken");
+    Folder::Write(f.Save, "save");
+    fs::path leftover = Leftover(f, DEAD_PROCESS);
+    WriteOld(leftover, "more");
+    f.Backups.SettleLeftovers(f.Save);
+    std::string name = f.Files().at(0);
+    fs::file_time_type written = fs::last_write_time(f.Root / "save-backups" / name);
+    Folder::Write(leftover, "next");
+    fs::last_write_time(leftover, written);
+    f.Backups.SettleLeftovers(f.Save);
+    CHECK(Folder::Read(leftover) == "next");
+    CHECK(f.BackupText(name) == "more");
+}
+
+TEST(SaveBackups, otherFilesAreNoLeftovers)
+{
+    Folder f("melonade-tests-leftover-others");
+    Folder::Write(f.Save, "12345678");
+    std::string id = std::to_string(DEAD_PROCESS);
+    const Names names = {"Game.sav.tmp", "Game.sav..tmp", "Game.sav.0" + id + ".tmp", "Game.sav.-5.tmp", "Game.sav.0.tmp", "Game.sav.9999999999.tmp",
+        "Game.sav." + id + "a.tmp", "Game.sav." + id + ".tmp.bak", "Game.sav." + id, "Other.sav." + id + ".tmp", "MyGame.sav." + id + ".tmp",
+        "Game.sav.x." + id + ".tmp", "Game." + id + ".tmp"};
+    for (const std::string& name : names)
+        WriteOld(f.Root / name, "abc");
+    fs::create_directory(Leftover(f, DEAD_PROCESS));
+    fs::path target = f.Root / "target";
+    WriteOld(target, "abc");
+    bool hasLink = MakeLink(target, Leftover(f, DEAD_PROCESS - 1));
+    f.Backups.SettleLeftovers(f.Save);
+    for (const std::string& name : names)
+        CHECK(fs::exists(f.Root / name));
+    CHECK(fs::exists(Leftover(f, DEAD_PROCESS)));
+    CHECK(fs::exists(target));
+    CHECK(!hasLink || IsLink(Leftover(f, DEAD_PROCESS - 1)));
 }
 
 }

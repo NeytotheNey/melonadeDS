@@ -138,6 +138,10 @@ public:
 
     // Any thread: something the game saved, in its save or the firmware, is about to be written
     bool AreSavesPending();
+    // UI thread: the file of a save whose last write failed (UTF-8), empty when there is none
+    std::string FailedSavePath() const;
+    // UI thread, before the game ends: pauses it and writes what it saved; false when that failed, and the game goes on
+    bool WriteSaves();
     // UI thread, once the emulator thread ended without Stop: what the game changed in the firmware is written
     void CloseFirmware() { FirmwareChanges.Close(); }
 

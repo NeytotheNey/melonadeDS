@@ -4,12 +4,16 @@
 #include <windows.h>
 #else
 #include <cerrno>
+#include <csignal>
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <sys/vfs.h>
 #include <unistd.h>
 #endif
 
+#include <algorithm>
 #include <fstream>
+#include <iterator>
 #ifdef _WIN32
 #include <string>
 #endif
@@ -220,6 +224,40 @@ void MakeFolders(const fs::path& folder, std::error_code& error)
         MakeFolders(parent, error);
     if (!error)
         fs::create_directory(folder, error);
+}
+
+bool IsOnLocalDisk(const fs::path& path)
+{
+#ifdef _WIN32
+    if (IsNetworkPath(path))
+        return false;
+    std::wstring volume(32768, L'\0');
+    if (!GetVolumePathNameW(path.c_str(), volume.data(), (DWORD)volume.size()))
+        return false;
+    UINT type = GetDriveTypeW(volume.c_str());
+    return type == DRIVE_FIXED || type == DRIVE_REMOVABLE || type == DRIVE_RAMDISK;
+#else
+    // ext2 to ext4, btrfs, XFS, F2FS, bcachefs, ZFS, FAT, exFAT, NTFS, tmpfs and overlayfs
+    constexpr uint32_t LOCAL[] = {0xEF53, 0x9123683E, 0x58465342, 0xF2F52010, 0xCA451A4E, 0x2FC12FC1, 0x4D44, 0x2011BAB0, 0x7366746E, 0x01021994,
+        0x794C7630};
+    struct statfs info;
+    return statfs(path.c_str(), &info) == 0 && std::ranges::find(LOCAL, (uint32_t)info.f_type) != std::end(LOCAL);
+#endif
+}
+
+bool IsProcessRunning(int id)
+{
+#ifdef _WIN32
+    HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)id);
+    if (!process)
+        return GetLastError() != ERROR_INVALID_PARAMETER;
+    // one that ended is still there while someone holds it
+    bool hasEnded = WaitForSingleObject(process, 0) == WAIT_OBJECT_0;
+    CloseHandle(process);
+    return !hasEnded;
+#else
+    return kill(id, 0) == 0 || errno != ESRCH;
+#endif
 }
 
 uint64_t FileSize(const fs::path& path, std::error_code& error)

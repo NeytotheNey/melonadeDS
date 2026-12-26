@@ -82,5 +82,8 @@ std::unique_ptr<Screen> MakePanelScreen(const std::string& id, const std::string
     std::function<void(App&)> rows);
 // Says that [folder], the profile, can't be written to and what that loses (id "read-only").
 std::unique_ptr<Screen> MakeReadOnlyScreen(const std::string& folder);
+// The question before a game ends whose save [file] can't be written: another try, or leaving without it; Back goes on with a game that still runs.
+constexpr const char* SAVE_FAILED_ID = "save-failed";
+std::unique_ptr<Screen> MakeSaveFailedScreen(const std::string& file, std::function<void()> tryAgain, std::function<void()> leave);
 
 }

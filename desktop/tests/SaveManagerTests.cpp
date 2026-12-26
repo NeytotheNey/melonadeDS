@@ -221,12 +221,15 @@ TEST(SaveManager, aFullDiskKeepsTheOldSaveUntilThereIsRoom)
     fs::create_symlink("/dev/full", TempFile(file));
     SaveManager manager(PathToUtf8(file));
     Request(manager, Save(2));
+    CHECK(!manager.HasFailed());
     CHECK(!manager.FlushSecondaryBuffer());
+    CHECK(manager.HasFailed());
     CHECK(manager.IsPending());
     CHECK(ReadAll(file) == Save(1));
     CHECK(FileCount(folder.Root) == 1);
     CHECK(manager.FlushSecondaryBuffer());
     CHECK(!manager.IsPending());
+    CHECK(!manager.HasFailed());
     CHECK(ReadAll(file) == Save(2));
 }
 

@@ -8,6 +8,7 @@
 #include "NDS.h"
 #include "NDSCart.h"
 #include "OpenGLSupport.h"
+#include "Platform.h"
 #include "Args.h"
 #include "SPI_Firmware.h"
 
@@ -58,6 +59,15 @@ constexpr size_t kMaxRecent = 10;
 constexpr const char* RESTORING_TEXT = "Its save is being restored, try again in a moment";
 constexpr const char* DEAD_LINK_TEXT = "Its save is a link that leads to no file";
 constexpr const char* BIG_SAVE_TEXT = "Its save file is bigger than any GBA save, so the game doesn't start and the file stays as it is";
+constexpr const char* READ_ONLY_TEXT = "Its save can't be written: the file is read-only or locked";
+
+// Why no game can start with the save [path], in words for a toast; empty when the save isn't the reason.
+std::string SaveProblem(const std::string& path)
+{
+    if (IsDeadLink(PathFromUtf8(path)))
+        return DEAD_LINK_TEXT;
+    return !IsMissing(PathFromUtf8(path)) && !Platform::CheckFileWritable(path) ? READ_ONLY_TEXT : "";
+}
 
 void AddRecentRom(Frontend::Settings& settings, const std::string& path)
 {
@@ -687,17 +697,15 @@ bool GameSession::BootGba(const std::string& path, const std::string& romFile, b
     std::optional<std::string> savePath = PrepareSave(path, RomSystem::Gba, commandLine);
     if (!savePath)
         return FailBoot();
-    fs::path save = PathFromUtf8(*savePath);
     // no rewind yet
     auto core = std::make_unique<MelonDSAndroid::GbaCore>(ScreenshotBuffer.data(), false, 0, 0, MelonDSAndroid::frontendContext.eventMessenger);
-    // an empty save for a new game, as in the app
-    if (EnsureFile(save) && core->loadRom(romFile, *savePath))
+    // an empty save for a new game, as in the app; loadRom itself takes a read-only one
+    if (EnsureFile(PathFromUtf8(*savePath)) && Platform::CheckFileWritable(*savePath) && core->loadRom(romFile, *savePath))
     {
         StartSession(std::move(core), nullptr, path, romFile, commandLine, "");
         return true;
     }
-    else if (IsDeadLink(save))
-        BootError = DEAD_LINK_TEXT;
+    BootError = SaveProblem(*savePath);
     fprintf(stderr, "can't load GBA ROM %s with the save %s (%s)\n", romFile.c_str(), savePath->c_str(),
         BootError.empty() ? "not a ROM mGBA takes, or a file it can't read or write" : BootError.c_str());
     Backups.MarkStopped();
@@ -829,6 +837,36 @@ bool GameSession::AreSavesPending()
     return Emu && (Emu->areSavesPending() || FirmwareChanges.IsPending());
 }
 
+std::string GameSession::FailedSavePath() const
+{
+    return Emu ? Emu->getFailedSavePath() : "";
+}
+
+bool GameSession::WriteSaves()
+{
+    if (!Emu)
+        return true;
+    bool wasRunning = !emuThread.IsPaused();
+    emuThread.Pause();
+    bool areWritten = false;
+    std::atomic_bool isDone = false;
+    // on its thread, as a pause asked for just now may not have parked it, and a thread that parks touches the save too
+    emuThread.Post([&](MelonDSAndroid::EmulatorCore& core)
+    {
+        areWritten = core.writeSaves();
+        isDone = true;
+    });
+    while (!isDone)
+    {
+        // the thread may wait for this one meanwhile
+        messenger.Drain();
+        SDL_Delay(1);
+    }
+    if (!areWritten && wasRunning)
+        emuThread.Resume();
+    return areWritten;
+}
+
 RomConfig::GbaSlot GameSession::GbaSlotOf(const RomConfig& game, bool commandLine) const
 {
     if (!commandLine || opts.GbaRomPath.empty())
@@ -871,6 +909,8 @@ std::optional<std::string> GameSession::PrepareSave(const std::string& path, Rom
     // before the core has the .sav, so nothing writes it: the last game's writer ended with it
     if (settings.GetBool("save_backup_on_game_start", true))
         (void)Backups.BackUp(PathFromUtf8(savePath), SaveBackupsToKeep());
+    // after the backup, whose prune could take a kept one at once
+    Backups.SettleLeftovers(PathFromUtf8(savePath));
     return savePath;
 }
 
@@ -886,8 +926,7 @@ bool GameSession::LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const
     // an empty save for a new game, as in the app, since MelonInstance only loads a ROM with one there
     if (!EnsureFile(PathFromUtf8(savePath)) || !instance.loadRom(romFile, savePath))
     {
-        if (IsDeadLink(PathFromUtf8(savePath)))
-            BootError = DEAD_LINK_TEXT;
+        BootError = SaveProblem(savePath);
         fprintf(stderr, "can't load ROM %s with the save %s (%s)\n", romFile.c_str(), savePath.c_str(),
             BootError.empty() ? "not a DS ROM the core can parse, or a file it can't read or write" : BootError.c_str());
         Backups.MarkStopped();

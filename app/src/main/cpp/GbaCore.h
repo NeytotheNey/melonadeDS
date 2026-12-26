@@ -66,6 +66,8 @@ public:
     bool takeScreenshot(int& width, int& height) override;
     LuaEngine& getLuaEngine() override { return luaEngine; }
     bool areSavesPending() const override;
+    std::string getFailedSavePath() const override;
+    bool writeSaves() override;
     void setSavesHeld(bool held) override;
     /** Any thread, after loadRom(): the rewind manager hands the settings to the emulator thread before its next frame. */
     void setRewindSettings(bool enabled, int lengthSeconds, int captureSpacingSeconds);

@@ -26,6 +26,7 @@
 #include "RewindStates.h"
 #include "RomFile.h"
 #include "RunConfig.h"
+#include "SaveBindings.h"
 #include "ScreenWindows.h"
 #include "Secret.h"
 #include "Settings.h"
@@ -84,15 +85,17 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     host.HardcoreSession = [&] { return session.Emu != nullptr && session.HardcoreNow(); };
     host.HardcoreAtNextStart = [&] { return achievements.WouldStartHardcore(settings.GetBool("ra_hardcore_enabled", false)); };
     // the player stopping the game or quitting: asked first while an unlock or a score hasn't reached RetroAchievements yet
-    auto confirmStop = [&](std::function<void()> stop)
+    auto confirmStop = [&](std::function<void()> leave)
     {
+        // the save last, as the game may go on until then
+        auto stop = [&, leave = std::move(leave)] { LeaveGame(ui, session, leave); };
         if (!session.Emu || !achievements.HasPendingUnlocks())
         {
             stop();
             return;
         }
         if (!ui.HasScreen("ra/pending"))
-            ui.Push(Ui::MakePendingUnlocksQuestion(std::move(stop)));
+            ui.Push(Ui::MakePendingUnlocksQuestion(stop));
     };
     host.RaKeySource = [&] { return raKeySource; };
     host.SaveRaKey = [&](const std::string& key) -> bool

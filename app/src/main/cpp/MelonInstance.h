@@ -173,6 +173,8 @@ public:
     bool areSavesPending() const override;
     // Any thread: areSavesPending() for the DS game's own save, without the GBA slot's and the firmware's
     bool isNdsSavePending() const;
+    std::string getFailedSavePath() const override;
+    bool writeSaves() override;
     void setSavesHeld(bool held) override;
     void finishRewindScreenshot(bool wait) override;
     void savePipelineCache();

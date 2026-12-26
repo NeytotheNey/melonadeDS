@@ -630,6 +630,17 @@ bool GbaCore::areSavesPending() const
     return isSaveSettling.load(std::memory_order_acquire) || (saveWriter && saveWriter->IsPending());
 }
 
+std::string GbaCore::getFailedSavePath() const
+{
+    return saveWriter && saveWriter->HasFailed() ? saveWriter->GetPath() : "";
+}
+
+bool GbaCore::writeSaves()
+{
+    writePendingGameSave();
+    return saveWriter->FlushSecondaryBuffer();
+}
+
 void GbaCore::setSavesHeld(bool held)
 {
     if (saveWriter)

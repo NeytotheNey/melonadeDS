@@ -733,6 +733,15 @@ void App::OpenUrl(const std::string& url)
 #endif
 }
 
+void App::ShowWindow()
+{
+    if (Hidden)
+        return;
+    if (SDL_GetWindowFlags(Window) & SDL_WINDOW_MINIMIZED)
+        SDL_RestoreWindow(Window);
+    SDL_RaiseWindow(Window);
+}
+
 void App::DrawToasts()
 {
     if (Toasts.empty())

@@ -174,6 +174,7 @@ RUN sed '/^DBPath/d; /^CheckSpace/d' /host/pacman.conf > /etc/pacman.conf \\
         --volume /etc/pacman.d/mirrorlist:/host/mirrorlist:ro --volume /usr/share/pacman/keyrings:/host/keyrings:ro - <<< "$recipe"
     then
         echo "The build container's image couldn't be made; podman's error is above. It needs the network and 2 GB of free disk." >&2
+        echo "If a download broke off, running the same command again can help." >&2
         exit 1
     fi
     trap - INT
