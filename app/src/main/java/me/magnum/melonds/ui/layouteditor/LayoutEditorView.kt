@@ -229,6 +229,9 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
     }
 
     fun addLayoutComponent(component: LayoutComponent) {
+        // An undo on the other display can bring it back while the menu to add it is open
+        if (component in views) return
+
         val componentBuilder = viewBuilderFactory.getLayoutComponentViewBuilder(component)
         val componentHeight = defaultComponentWidth / componentBuilder.getAspectRatio()
         val componentView = addPositionedLayoutComponent(PositionedLayoutComponent(Rect(0, 0, defaultComponentWidth, componentHeight.toInt()), component))

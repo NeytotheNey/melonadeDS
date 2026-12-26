@@ -475,6 +475,8 @@ class LayoutEditorManagerView(
         nameInputDialogState.show(
             initialText = resources.getString(R.string.custom_layout_default_name),
             onConfirm = {
+                // The editor on the other display may have changed while the dialog was open
+                listener?.onStoreLayoutChanges()
                 viewModel.setCurrentLayoutName(it)
                 onNameSet()
             },

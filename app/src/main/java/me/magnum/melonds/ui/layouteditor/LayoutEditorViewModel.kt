@@ -284,25 +284,13 @@ class LayoutEditorViewModel @Inject constructor(
         return true
     }
 
-    /** This configuration with the shown variant's components replaced by the given ones, where null keeps those it has. */
     private fun LayoutConfiguration.withShownComponents(
         layoutComponents: List<PositionedLayoutComponent>?,
         secondaryDisplayLayoutComponents: List<PositionedLayoutComponent>?,
     ): LayoutConfiguration {
-        if (layoutComponents == null && secondaryDisplayLayoutComponents == null) return this
-        val currentVariant = currentLayoutVariant ?: return this
-
-        val storedLayout = layoutVariants[currentVariant]
-        val updatedLayout = if (storedLayout != null) {
-            storedLayout.copy(
-                mainScreenLayout = layoutComponents?.let { storedLayout.mainScreenLayout.copy(components = it) } ?: storedLayout.mainScreenLayout,
-                secondaryScreenLayout = secondaryDisplayLayoutComponents?.let { storedLayout.secondaryScreenLayout.copy(components = it) } ?: storedLayout.secondaryScreenLayout,
-            )
-        } else {
-            // A variant borrowed from a similar one shows its ratio, which is kept
-            UILayout(ScreenLayout(layoutComponents), ScreenLayout(secondaryDisplayLayoutComponents), _currentLayout.value?.layout?.wideAspect)
-        }
-        return copy(layoutVariants = layoutVariants + (currentVariant to updatedLayout))
+        val variant = currentLayoutVariant ?: return this
+        val shownLayout = _currentLayout.value?.layout ?: return this
+        return withComponents(variant, shownLayout, layoutComponents, secondaryDisplayLayoutComponents)
     }
 
     fun savePropertiesToCurrentConfiguration(name: String?, orientation: LayoutOrientation, useCustomOpacity: Boolean, layoutOpacity: Int) {
@@ -443,4 +431,20 @@ class LayoutEditorViewModel @Inject constructor(
     fun currentLayoutHasName(): Boolean {
         return !_currentLayoutConfiguration.value?.name.isNullOrEmpty()
     }
+}
+
+/** Puts the given components in [variant], where null keeps what it has; a variant with no layout of its own starts from [shownLayout]. */
+internal fun LayoutConfiguration.withComponents(
+    variant: UILayoutVariant,
+    shownLayout: UILayout,
+    mainScreenComponents: List<PositionedLayoutComponent>?,
+    secondaryScreenComponents: List<PositionedLayoutComponent>?,
+): LayoutConfiguration {
+    val baseLayout = layoutVariants[variant] ?: shownLayout
+    val updatedLayout = baseLayout.copy(
+        mainScreenLayout = mainScreenComponents?.let { baseLayout.mainScreenLayout.copy(components = it) } ?: baseLayout.mainScreenLayout,
+        secondaryScreenLayout = secondaryScreenComponents?.let { baseLayout.secondaryScreenLayout.copy(components = it) } ?: baseLayout.secondaryScreenLayout,
+    )
+    // A control dragged back to where it was is no change
+    return if (updatedLayout == baseLayout) this else copy(layoutVariants = layoutVariants + (variant to updatedLayout))
 }

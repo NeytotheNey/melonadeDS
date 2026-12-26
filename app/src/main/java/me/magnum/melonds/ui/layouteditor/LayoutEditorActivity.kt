@@ -134,6 +134,8 @@ class LayoutEditorActivity : AppCompatActivity() {
         }
 
         override fun onUndo() {
+            // A change still going on, like a held key's, is the one to take back
+            onLayoutChanged()
             if (viewModel.undo()) {
                 // The layout is shown again a moment later, and the undone change must not be stored or recorded until then
                 layoutEditorManager.layoutEditorView.discardChanges()
