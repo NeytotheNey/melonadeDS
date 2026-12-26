@@ -285,20 +285,25 @@ void GameSession::StartRewindAfterHardcore()
     PostDs([this](MelonDSAndroid::MelonInstance& instance) { UpdateConfiguration(instance); });
 }
 
-bool GameSession::LoadState(MelonDSAndroid::MelonInstance& instance, const std::string& file)
+bool GameSession::LoadState(MelonDSAndroid::EmulatorCore& core, const std::string& file)
 {
-    if (!LoadStateFile(opts, instance, file))
+    if (!(Ds ? LoadStateFile(opts, *Ds, file) : LoadGbaStateFile(core, file)))
         return false;
-    BackUpAfterStateLoad(instance);
+    BackUpAfterStateLoad(core);
     return true;
 }
 
-void GameSession::BackUpAfterStateLoad(MelonDSAndroid::MelonInstance& instance)
+bool GameSession::SaveState(MelonDSAndroid::EmulatorCore& core, const fs::path& file)
+{
+    return Ds ? SaveStateToPath(*Ds, file) : SaveGbaStateToPath(core, file);
+}
+
+void GameSession::BackUpAfterStateLoad(MelonDSAndroid::EmulatorCore& core)
 {
     if (!BacksUpOnStateLoad)
         return;
     // the load wrote what the game had saved; still pending, that write failed and is tried again while a backup would read it
-    if (instance.isNdsSavePending())
+    if (Ds ? Ds->isNdsSavePending() : core.areSavesPending())
         fprintf(stderr, "save backup: none after this state load, as the save is still to be written\n");
     else
         (void)Backups.BackUp(PathFromUtf8(RunningSave), KeptOnStateLoad);
@@ -941,9 +946,7 @@ void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::EmulatorCore> ins
     CommandLineGame = commandLine;
     // no sync while a game runs (one running stops), as the app's EmulatorViewModel
     metadata.GameStarted();
-    // a GBA game has no slots yet, and these names are a DS game's
-    if (Ds)
-        SetSlots(path, commandLine);
+    SetSlots(path, commandLine);
     ResetRun();
     AddRecentRom(settings, path);
     library.MarkPlayed(path);
@@ -976,7 +979,7 @@ void GameSession::SetSlots(const std::string& path, bool commandLine)
         std::error_code dirError;
         MakeFolders(stateDir, dirError);
     }
-    Slots.SetGame(Frontend::PathFromUtf8(path), stateDir, profileDir);
+    Slots.SetGame(Frontend::PathFromUtf8(path), Ds ? RomSystem::Ds : RomSystem::Gba, stateDir, profileDir);
 }
 
 void GameSession::ResetRun()

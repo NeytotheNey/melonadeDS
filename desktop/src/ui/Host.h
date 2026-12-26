@@ -69,7 +69,7 @@ struct Host
     std::function<bool()> HardcoreAtNextStart;
 
     std::function<bool()> GameRunning;
-    // the game running is a GBA one: one screen, and no save states, rewind, layouts or scripts
+    // the game running is a GBA one: one screen, and no rewind, layouts or scripts
     std::function<bool()> IsGba;
     // the game's name (its ROM's file name without the extension) and "Compute 4x", or "mGBA"
     std::function<std::string()> GameTitle;

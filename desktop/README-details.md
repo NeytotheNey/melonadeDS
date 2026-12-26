@@ -330,7 +330,7 @@ Open a menu screen at the start: `library` (or `start`), `library/details` or `l
 
 Syntax: `--state F`
 
-Load a savestate after the reset (DS-mode states only; point `--sav` at a copy, the state replaces the save). States from the app and from `--at F:save=` load the app's way (`MelonInstance::loadState`, which also sets the RTC again); older desktop states without the RetroAchievements section load as the core's part.
+Load a savestate after the reset (a DS game takes DS-mode states only; point `--sav` at a copy, the state replaces the save). A GBA game takes only GBA states of its own ROM (`GbaStateFile`), and its clock is always the computer's. States from the app and from `--at F:save=` load the app's way (`MelonInstance::loadState`, which also sets the RTC again); older desktop states without the RetroAchievements section load as the core's part.
 
 ### `--rom-config`
 
@@ -522,9 +522,10 @@ import in about a second on the ROG Ally, and only the rows in sight are drawn.
 
 **Save state / Load state** (the pause menu's States tab, `src/ui/StatesScreen.cpp`): the app's nine slots next to the ROM (`<rom>.ml0`, the quick slot, to
 `.ml8`, so states move between phone and PC), saved and loaded through `MelonInstance` on the
-emulator thread. Loading a state takes its save into memory only (`SaveManager::SyncFromState`), so
+emulator thread. A GBA game's slots are `<rom>.gba.ml0` to `.gba.ml8`, also the app's names and format (`GbaStateFile`), saved and loaded
+through `GbaCore`, so a DS and a GBA game with one name share no slot. Loading a state takes its save into memory only (`SaveManager::SyncFromState`), so
 the `.sav` on disk isn't touched until the game saves again. Each slot has a screenshot (a 256x384
-PNG, top over bottom, as the app's; the card shows the top screen), kept in the profile's `ss_screenshots` folder like the app keeps
+PNG, top over bottom, as the app's, or a GBA game's 240x160 frame), kept in the profile's `ss_screenshots` folder like the app keeps
 them in its own files; they don't travel with the states. The screenshot is read from the frame the
 game is paused on, since the app's `ScreenshotRenderer` only takes one as the next frame runs. The slots are listed again
 before each save, load and delete, in case a sync tool changed them while the menu was open. Saving over a used slot asks

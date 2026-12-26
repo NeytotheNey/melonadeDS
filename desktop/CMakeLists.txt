@@ -901,6 +901,7 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/PlayHistoryTests.cpp
     tests/SaveBackupsTests.cpp
     tests/SaveClashTests.cpp
+    tests/SaveSlotsTests.cpp
     src/ArtImage.cpp
     src/FileBrowser.cpp
     src/Http.cpp

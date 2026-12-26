@@ -90,7 +90,6 @@
 #include "Settings.h"
 #include "SleepHold.h"
 #include "SleepWatch.h"
-#include "StateFiles.h"
 #include "SystemBindings.h"
 #include "UiScript.h"
 #include "UiScriptRunner.h"
@@ -808,16 +807,14 @@ int main(int argc, char** argv)
         if (achievements.IsEnabled())
             instance.setAchievementsProgressHandler(&achievements);
     };
-    callbacks.OnStart = [&](MelonDSAndroid::EmulatorCore&)
+    callbacks.OnStart = [&](MelonDSAndroid::EmulatorCore& instance)
     {
         if (session.Ds)
             setUpDs(*session.Ds);
         if (session.CommandLineGame && !opts.StatePath.empty() && session.BootHardcore)
             fprintf(stderr, "ra: --state ignored in hardcore mode\n");
-        else if (session.CommandLineGame && !opts.StatePath.empty() && (!session.Ds || !session.LoadState(*session.Ds, opts.StatePath)))
+        else if (session.CommandLineGame && !opts.StatePath.empty() && !session.LoadState(instance, opts.StatePath))
         {
-            if (!session.Ds)
-                fprintf(stderr, "--state: only for a DS game\n");
             session.StartFailed = true;
             return false;
         }
@@ -885,15 +882,15 @@ int main(int argc, char** argv)
                     fprintf(stderr, "--at %u:state: no state to load\n", at.Frame);
                 else if (session.HardcoreNow())
                     fprintf(stderr, "ra: --at %u:state ignored in hardcore mode\n", at.Frame);
-                else if (!session.Ds || !session.LoadState(*session.Ds, opts.StatePath))
+                else if (!session.LoadState(instance, opts.StatePath))
                 {
                     fprintf(stderr, "--at %u:state: the state didn't load, stopping\n", at.Frame);
                     session.StateFailed = true;
                     return false;
                 }
             }
-            else if (session.Ds && at.Action.rfind("save=", 0) == 0)
-                SaveStateToPath(*session.Ds, Frontend::PathFromUtf8(at.Action.substr(5)));
+            else if (at.Action.rfind("save=", 0) == 0)
+                session.SaveState(instance, Frontend::PathFromUtf8(at.Action.substr(5)));
             else if (at.Action.rfind("shot=", 0) == 0)
             {
                 std::string path = at.Action.substr(5);
@@ -1480,11 +1477,11 @@ int main(int argc, char** argv)
         }
         if (host.IsGba())
         {
-            if (!ui.IsOpen() && (action == Action::QuickSave || action == Action::QuickLoad || action == Action::Rewind))
-                ui.Toast("Save states and rewind don't work in GBA games yet");
+            if (!ui.IsOpen() && action == Action::Rewind)
+                ui.Toast("Rewind doesn't work in GBA games yet");
             // what a second screen, a lid or a microphone is needed for
-            if (action == Action::QuickSave || action == Action::QuickLoad || action == Action::Rewind || action == Action::SwapScreens
-                || action == Action::DetachScreens || action == Action::ToggleLid || action == Action::ToggleMicrophone)
+            if (action == Action::Rewind || action == Action::SwapScreens || action == Action::DetachScreens
+                || action == Action::ToggleLid || action == Action::ToggleMicrophone)
                 return;
         }
         switch (action)

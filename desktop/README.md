@@ -193,8 +193,8 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--boot-screen` | boot through the firmware instead of directly (`show_bios`); needs `--bios` |
 | `--gba ROM\|rumble` | a GBA ROM in slot 2, or `rumble`: the Rumble Pak in the GBA slot for the command line's game, over its game settings (a game's own GBA slot setting does it from the menus) |
 | `--sav FILE` | the command line's game's save file (default: the ROM's path with `.sav`, or in a test run a copy of it in the profile). [more](README-details.md#save-file-and-bios) |
-| `--state F` | load a savestate after the reset (DS-mode states only; point `--sav` at a copy, the state replaces the save). [more](README-details.md#--state) |
-| `--state-dir DIR` | the command line's game's savestate slots (`.ml0`-`.ml8`) in DIR instead of next to the ROM, for tests (without it, a test run keeps them in its temporary profile) |
+| `--state F` | load a savestate after the reset (a DS game takes DS-mode states only; point `--sav` at a copy, the state replaces the save). [more](README-details.md#--state) |
+| `--state-dir DIR` | the command line's game's savestate slots (`.ml0`-`.ml8`, a GBA game's `.gba.ml0`-`.gba.ml8`) in DIR instead of next to the ROM, for tests (without it, a test run keeps them in its temporary profile) |
 | `--rom-config KEY=VALUE` | over the booted game's own settings for this run, never stored: `console`, `mic`, `gba-slot`, `gba-rom`, `name`, `layout` and the widescreen fields. Repeat it for more. The `--wide` flags beat it. [more](README-details.md#--rom-config) |
 | `--fixed-time [YYYY-MM-DD[THH:MM[:SS]]]` | the RTC starts at that date and time (2000-2099) instead of now, so runs can be compared. The bare flag starts it at 2026-01-01 12:00. [more](README-details.md#--fixed-time) |
 
@@ -347,7 +347,7 @@ Dear ImGui screens in `src/ui/`, one file each, on a small stack (`ui/Ui.cpp`): 
 | Pause menu | Esc, Guide, or Select + Start held: Resume and four tabs (L / R), Game, States, Tools and System, beside the frozen game. Start resumes from anywhere in it. [more](README-details.md#pause-menu) |
 | Mods | The Lua scripts on a game's Mods tab: the script folder, each script's switch and options. The pause menu's Mods starts or stops a script for this session only. [more](README-details.md#mods) |
 | Cheats | Action Replay codes for DS games: an XML or usrcheat.dat database, and your own cheats and folders. Settings > Cheats, and the pause menu's Tools tab for the running game. Off in hardcore. [more](README-details.md#cheats) |
-| Save state / Load state | The app's nine slots next to the ROM (`<rom>.ml0`, the quick slot, to `.ml8`), each with a screenshot, on the pause menu's States tab. Saving over a used slot asks first; Y, X or Delete deletes one. [more](README-details.md#save-state-and-load-state) |
+| Save state / Load state | The app's nine slots next to the ROM (`<rom>.ml0`, the quick slot, to `.ml8`; `<rom>.gba.ml0` to `.gba.ml8` for a GBA game), each with a screenshot, on the pause menu's States tab. Saving over a used slot asks first; Y, X or Delete deletes one. [more](README-details.md#save-state-and-load-state) |
 | Rewind | The states the game kept every few seconds, in a row at the bottom or top edge: pick one to go back to it. Off until Settings > Saves and rewind has it on. [more](README-details.md#rewind) |
 | Performance overlay | FPS, 1% low, CPU, GPU, memory and temperature over one of the DS screens, with a frame time graph. Settings > Performance, or the switch on the pause menu's Tools tab. [more](README-details.md#performance-overlay) |
 | Settings | A menu of eleven pages beside the open one, or one of them at a time in a narrow window. L / R steps through the pages and a change is saved at once. `--open settings/audio` opens a page. [more](README-details.md#settings-screen) |

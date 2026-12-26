@@ -118,9 +118,11 @@ public:
     // each pass: a game that booted in hardcore and fell back to softcore keeps rewind states from then on
     void StartRewindAfterHardcore();
     // Emulator thread: a savestate file into the running game, and its save's backup if that's on
-    bool LoadState(MelonDSAndroid::MelonInstance& instance, const std::string& file);
+    bool LoadState(MelonDSAndroid::EmulatorCore& core, const std::string& file);
+    // Emulator thread: the running game's state to [file]; a failure keeps the state that was there
+    bool SaveState(MelonDSAndroid::EmulatorCore& core, const std::filesystem::path& file);
     // Emulator thread, right after a state load and before the game runs on, so the save's writer is idle; a failed backup is only logged
-    void BackUpAfterStateLoad(MelonDSAndroid::MelonInstance& instance);
+    void BackUpAfterStateLoad(MelonDSAndroid::EmulatorCore& core);
     // the save backup settings as they are now, for the emulator thread's state loads: at each boot and change
     void ApplySaveBackupSettings();
     // UI thread: the "Backups to keep per game" setting
@@ -237,7 +239,7 @@ private:
     bool LoadCartAndSave(MelonDSAndroid::MelonInstance& instance, const std::string& path, const std::string& romFile, bool commandLine);
     // what's in the GBA slot; a GBA ROM that doesn't load leaves it empty
     void LoadGbaSlot(MelonDSAndroid::MelonInstance& instance, const RomConfig& game, bool commandLine);
-    // where the DS game's savestate slots are
+    // where the game's savestate slots are; Ds is set by now in a DS game
     void SetSlots(const std::string& path, bool commandLine);
     // [instance] becomes the game running now, on the emulator thread; [ds] is the same one in a DS game, null in a GBA game
     void StartSession(std::unique_ptr<MelonDSAndroid::EmulatorCore> instance, MelonDSAndroid::MelonInstance* ds, const std::string& path,

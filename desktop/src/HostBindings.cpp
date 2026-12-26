@@ -29,7 +29,6 @@
 #include "ScreenWindows.h"
 #include "Secret.h"
 #include "Settings.h"
-#include "StateFiles.h"
 #include "layout/Layouts.h"
 #include "lua/LuaSession.h"
 #include "render/Backgrounds.h"
@@ -187,16 +186,16 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     host.SlotFileNames = [&] { return session.Slots.FileNames(); };
     host.SaveSlot = [&](int slot, std::function<void(bool)> done)
     {
-        if (!session.Ds)
+        if (!session.Emu)
         {
             done(false);
             return;
         }
         fs::path file = session.Slots.StatePath(slot);
         // Saves the state between frames, then the slot screenshot from the newest pushed frame.
-        session.PostDs([&, slot, file, done](MelonDSAndroid::MelonInstance& instance)
+        emuThread.Post([&, slot, file, done](MelonDSAndroid::EmulatorCore& core)
         {
-            bool ok = SaveStateToPath(instance, file);
+            bool ok = session.SaveState(core, file);
             messenger->Post([&, slot, ok, done]
             {
                 if (ok && session.Emu)
@@ -212,8 +211,9 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
                         view = Frontend::FrameView::Of(*frame);
                         bool read = presenter.ReadFrame(view, pixels, w, h, LuaDrawingsInStatePictures(settings));
                         ReleaseFrame(frame);
-                        if (read
-                            && session.Slots.WriteScreenshot(slot, pixels, w, h, view.TopWidth, view.TopMargin, view.NativeLeft(), view.NativeTop()))
+                        bool written = read && (view.OneScreenHeight > 0 ? session.Slots.WriteOneScreenshot(slot, pixels, w, h)
+                            : session.Slots.WriteScreenshot(slot, pixels, w, h, view.TopWidth, view.TopMargin, view.NativeLeft(), view.NativeTop()));
+                        if (written)
                             printf("slot %d screenshot: %s\n", slot, Frontend::PathToUtf8(session.Slots.ScreenshotPath(slot)).c_str());
                         else
                             fprintf(stderr, "slot %d: no screenshot\n", slot);
@@ -226,7 +226,7 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     };
     host.LoadSlot = [&](int slot, std::function<void(bool)> done)
     {
-        if (!session.Ds)
+        if (!session.Emu)
         {
             done(false);
             return;
@@ -239,9 +239,9 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             return;
         }
         fs::path file = session.Slots.StatePath(slot);
-        session.PostDs([&, file, done](MelonDSAndroid::MelonInstance& instance)
+        emuThread.Post([&, file, done](MelonDSAndroid::EmulatorCore& core)
         {
-            bool ok = session.LoadState(instance, Frontend::PathToUtf8(file));
+            bool ok = session.LoadState(core, Frontend::PathToUtf8(file));
             // (the state brought its achievements' progress: the list shows it)
             messenger->Post([&, done, ok]
             {

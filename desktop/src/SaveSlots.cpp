@@ -101,15 +101,21 @@ std::string SlotName(int slot)
     return slot == 0 ? "Quick slot" : "Slot " + std::to_string(slot);
 }
 
-void SaveSlots::SetGame(const fs::path& rom, const fs::path& stateDir, const fs::path& profileDir)
+void SaveSlots::SetGame(const fs::path& rom, RomSystem system, const fs::path& stateDir, const fs::path& profileDir)
 {
     Rom = rom;
     Dir = stateDir.empty() ? rom.parent_path() : stateDir;
     if (Dir.empty())
         Dir = ".";
+    // a DS and a GBA game with one name share neither a slot nor a picture
+    fs::path name = rom.stem();
+    if (system == RomSystem::Gba)
+        name += ".gba";
+    Prefix = name;
+    Prefix += ".ml";
     // Per-ROM folder keyed by the resolved lowercase path, as Windows compares paths.
     std::error_code ec;
-    fs::path where = AbsolutePath(Dir / rom.stem(), ec);
+    fs::path where = AbsolutePath(Dir / name, ec);
     fs::path resolved = IsNetworkPath(where) ? where : fs::weakly_canonical(where, ec);
 #ifdef _WIN32
     std::wstring key = NormalPath(ec ? where : resolved).make_preferred().wstring();
@@ -128,8 +134,8 @@ void SaveSlots::SetGame(const fs::path& rom, const fs::path& stateDir, const fs:
 
 fs::path SaveSlots::StatePath(int slot) const
 {
-    fs::path name = Rom.stem();
-    name += ".ml" + std::to_string(std::clamp(slot, 0, kCount - 1));
+    fs::path name = Prefix;
+    name += std::to_string(std::clamp(slot, 0, kCount - 1));
     return Dir / name;
 }
 
@@ -140,7 +146,7 @@ fs::path SaveSlots::ScreenshotPath(int slot) const
 
 std::string SaveSlots::FileNames() const
 {
-    return PathToUtf8(Rom.stem()) + ".ml0 \xe2\x80\x93 .ml8";
+    return PathToUtf8(Prefix) + "0 \xe2\x80\x93 .ml8";
 }
 
 std::vector<SaveSlots::Slot> SaveSlots::List() const
@@ -215,9 +221,21 @@ bool SaveSlots::WriteScreenshot(int slot, const std::vector<u8>& frame, int widt
             out[3] = 255;
         }
     }
+    return WritePicture(slot, shot, kShotW, kShotH);
+}
+
+bool SaveSlots::WriteOneScreenshot(int slot, const std::vector<u8>& frame, int width, int height) const
+{
+    if (Rom.empty() || width <= 0 || height <= 0 || frame.size() < (size_t)width * height * 4)
+        return false;
+    return WritePicture(slot, frame, width, height);
+}
+
+bool SaveSlots::WritePicture(int slot, const std::vector<u8>& rgba, int width, int height) const
+{
     std::error_code ec;
     MakeFolders(ShotDir, ec);
-    return WritePng(ScreenshotPath(slot), shot, kShotW, kShotH);
+    return WritePng(ScreenshotPath(slot), rgba, width, height);
 }
 
 void SaveSlots::DeleteScreenshot(int slot) const

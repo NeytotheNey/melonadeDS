@@ -625,7 +625,7 @@ bool App::OpenPath(const std::string& path)
             return false;
         // a RetroAchievements hardcore session loads no states: pause/load is the pause menu alone
         bool hardcore = HostPtr->HardcoreSession && HostPtr->HardcoreSession();
-        bool canSave = !isGba && (!HostPtr->IsFirmware || !HostPtr->IsFirmware());
+        bool canSave = !HostPtr->IsFirmware || !HostPtr->IsFirmware();
         if (canSave && (path == "pause/save" || (path == "pause/load" && !hardcore)))
             Push(MakeStatesScreen(path == "pause/save"));
         else if (Stack.empty())
