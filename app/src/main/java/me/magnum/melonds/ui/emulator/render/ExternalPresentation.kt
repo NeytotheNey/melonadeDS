@@ -115,8 +115,8 @@ class ExternalPresentation(
 
     fun updateRendererScreenAreas() {
         val touchScreenArea = layoutView.applyScreenAreasTo(emulatorRenderer)
-        // On the window, since the layout view sets its own for the controls
-        window?.systemGestureExclusionRects = touchScreenArea
+        // Not on the layout view, which sets its own for the controls, nor on the window, which throws before the presentation is shown
+        container.systemGestureExclusionRects = touchScreenArea
     }
 
     fun setPauseOverlayVisibility(visible: Boolean) {
