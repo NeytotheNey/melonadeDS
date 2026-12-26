@@ -69,6 +69,7 @@ public:
     std::string getFailedSavePath() const override;
     bool writeSaves() override;
     void setSavesHeld(bool held) override;
+    void hurrySaves() override;
     /** Any thread, after loadRom(): the rewind manager hands the settings to the emulator thread before its next frame. */
     void setRewindSettings(bool enabled, int lengthSeconds, int captureSpacingSeconds);
     /** Any thread: [codes], one cheat each with lines split by '\n', replace the cheats before the emulator thread's next frame, since mGBA has no locks; the latest list wins. */

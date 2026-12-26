@@ -108,6 +108,8 @@ public:
     virtual std::string getFailedSavePath() const = 0;
     /** No save goes to its file while held (SaveManager::SetHeld). */
     virtual void setSavesHeld(bool held) = 0;
+    /** A save goes to its file sooner, until setSavesHeld(false) (SaveManager::SetHurried). */
+    virtual void hurrySaves() = 0;
 
 protected:
     /** loadRewindState() of either core: the state through deserializeState(), then its [frame] counter and [rewindManager]'s window go back to it. */

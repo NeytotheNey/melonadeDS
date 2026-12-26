@@ -60,13 +60,20 @@ constexpr const char* RESTORING_TEXT = "Its save is being restored, try again in
 constexpr const char* DEAD_LINK_TEXT = "Its save is a link that leads to no file";
 constexpr const char* BIG_SAVE_TEXT = "Its save file is bigger than any GBA save, so the game doesn't start and the file stays as it is";
 constexpr const char* READ_ONLY_TEXT = "Its save can't be written: the file is read-only or locked";
+constexpr const char* UNREADABLE_TEXT = "Its save is there but can't be read";
 
-// Why no game can start with the save [path], in words for a toast; empty when the save isn't the reason.
+// Why a game can't start with the save at [path], empty when that isn't the reason.
 std::string SaveProblem(const std::string& path)
 {
     if (IsDeadLink(PathFromUtf8(path)))
         return DEAD_LINK_TEXT;
-    return !IsMissing(PathFromUtf8(path)) && !Platform::CheckFileWritable(path) ? READ_ONLY_TEXT : "";
+    if (IsMissing(PathFromUtf8(path)))
+        return "";
+    std::unique_ptr<u8[]> data;
+    u32 length = 0;
+    if (!SaveManager::Read(path, data, length))
+        return UNREADABLE_TEXT;
+    return Platform::CheckFileWritable(path) ? "" : READ_ONLY_TEXT;
 }
 
 void AddRecentRom(Frontend::Settings& settings, const std::string& path)
@@ -967,11 +974,20 @@ void GameSession::LoadGbaSlot(MelonDSAndroid::MelonInstance& instance, const Rom
         {
             fprintf(stderr, "GBA slot: empty, as %s\n", clash.c_str());
             BootError = "The GBA slot is empty. " + clash;
+            return;
         }
-        else if (!EnsureFile(PathFromUtf8(gbaSave)))
+        // after the check, as they'd be another game's otherwise
+        Backups.SettleLeftovers(PathFromUtf8(gbaSave));
+        if (!EnsureFile(PathFromUtf8(gbaSave)))
             fprintf(stderr, "GBA slot: empty, as the save %s can't be made or is a link that leads to no file\n", gbaSave.c_str());
         else if (!instance.loadGbaRom(gbaRom, gbaSave))
-            fprintf(stderr, "%s isn't a GBA ROM the core can parse\n", gbaRom.c_str());
+        {
+            std::string problem = SaveProblem(gbaSave);
+            if (!problem.empty())
+                BootError = "The GBA slot is empty. " + problem;
+            fprintf(stderr, "GBA slot: empty, as %s can't be used (%s)\n", gbaRom.c_str(),
+                problem.empty() ? "not a GBA ROM the core can parse" : problem.c_str());
+        }
         else
             printf("GBA slot: %s\n", gbaRom.c_str());
     }

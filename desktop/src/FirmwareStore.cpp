@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <limits>
 
 #include <unistd.h>
 
@@ -67,6 +68,16 @@ bool ReadExactly(const fs::path& file, size_t size, std::vector<u8>& bytes)
     return true;
 }
 
+// false for a file that is there but gives an error; what it had would be lost under the next change
+bool IsReadable(const fs::path& file)
+{
+    if (IsMissing(file))
+        return true;
+    std::ifstream in(file, std::ios::binary);
+    in.ignore(std::numeric_limits<std::streamsize>::max());
+    return in.is_open() && !in.bad();
+}
+
 // another melonadeDS on the same profile may write the same file
 bool WriteFirmwareFile(const fs::path& file, const std::vector<u8>& bytes)
 {
@@ -79,7 +90,8 @@ fs::path PrepareGeneratedFirmwareFile(const fs::path& profileDir)
 {
     fs::path file = profileDir / "wfcsettings.bin";
     std::vector<u8> bytes;
-    if (!ReadExactly(file, ACCESS_POINTS_SIZE, bytes))
+    // (one that can't be read isn't a damaged one, and FirmwareStore::Open says so)
+    if (!IsReadable(file) || !ReadExactly(file, ACCESS_POINTS_SIZE, bytes))
         return file;
     constexpr size_t POINTS = 3;
     size_t damaged = bytes.empty() ? POINTS : 0;
@@ -140,6 +152,12 @@ bool ApplyFirmwareFile(const fs::path& file, Firmware& firmware)
 void FirmwareStore::Open(const fs::path& file, const Firmware& firmware)
 {
     Close();
+    if (!IsReadable(file))
+    {
+        fprintf(stderr, "firmware: %s is there but can't be read, so it stays as it is and changed settings hold for this run only\n",
+            PathToUtf8(file).c_str());
+        return;
+    }
     std::lock_guard guard(Lock);
     File = file;
     Latest = Saved = RegionBytes(firmware);

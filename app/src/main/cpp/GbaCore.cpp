@@ -647,6 +647,12 @@ void GbaCore::setSavesHeld(bool held)
         saveWriter->SetHeld(held);
 }
 
+void GbaCore::hurrySaves()
+{
+    if (saveWriter)
+        saveWriter->SetHurried();
+}
+
 std::optional<GbaCore::ClockData> GbaCore::readClockData()
 {
     static_assert(sizeof(struct GBASavedataRTCBuffer) == sizeof(ClockData), "GbaCore copies mGBA's clock data as 16 bytes");

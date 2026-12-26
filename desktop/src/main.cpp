@@ -2095,6 +2095,8 @@ int main(int argc, char** argv)
         using Step = Frontend::SleepHold::Step;
         if (step == Step::Mute || step == Step::Hold)
             audio.SetRunning(false);
+        if (step == Step::Mute && session.Emu)
+            emuThread.Post([](MelonDSAndroid::EmulatorCore& instance) { instance.hurrySaves(); });
         if (step == Step::Hold && !session.Emu)
             isGameHeld = true;
         else if (step == Step::Hold)

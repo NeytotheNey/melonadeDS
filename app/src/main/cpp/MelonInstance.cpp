@@ -133,7 +133,14 @@ MelonInstance::MelonInstance(int instanceId, std::shared_ptr<EmulatorConfigurati
     {
         std::filesystem::path firmwarePath = frontendContext.internalFilesDir;
         firmwarePath /= "wfcsettings.bin";
-        firmwareSave = std::make_unique<SaveManager>(firmwarePath.string());
+        // Settings that are there but can't be read stay as they are, as the game starts without them and would write over them
+        std::string settingsPath = firmwarePath.string();
+        std::unique_ptr<u8[]> settings;
+        u32 settingsLength = 0;
+        std::error_code error;
+        if (std::filesystem::exists(firmwarePath, error) && !SaveManager::Read(settingsPath, settings, settingsLength))
+            settingsPath.clear();
+        firmwareSave = std::make_unique<SaveManager>(settingsPath);
     }
     else
     {
@@ -193,22 +200,8 @@ bool MelonInstance::loadRom(std::string romPath, std::string sramPath)
     }
 
     // SRAM file loading
-    FileHandle* sramFile = Platform::OpenFile(sramPath, FileMode::Read);
-    if (!sramFile)
-    {
+    if (!SaveManager::Read(sramPath, sramData, sramFileLength) || !Platform::CheckFileWritable(sramPath))
         return false;
-    }
-    else if (!Platform::CheckFileWritable(sramPath))
-    {
-        return false;
-    }
-
-    sramFileLength = (u32) Platform::FileLength(sramFile);
-
-    FileRewind(sramFile);
-    sramData = std::make_unique<u8[]>(sramFileLength);
-    FileRead(sramData.get(), sramFileLength, 1, sramFile);
-    CloseFile(sramFile);
 
     // The CRC of the whole file identifies the dump, but it takes a moment for big ROMs, so it's only worked out for the debug log
     hasRomCrc32 = DebugLog::isEnabled();
@@ -265,25 +258,8 @@ bool MelonInstance::loadGbaRom(std::string romPath, std::string sramPath)
         return false;
     }
 
-    FileHandle* saveFile = Platform::OpenFile(sramPath, FileMode::Read);
-    if (!saveFile)
-    {
+    if (!SaveManager::Read(sramPath, sramData, sramFileLength) || !Platform::CheckFileWritable(sramPath))
         return false;
-    }
-    else if (!Platform::CheckFileWritable(sramPath))
-    {
-        return false;
-    }
-
-    sramFileLength = (u32) FileLength(saveFile);
-
-    if (sramFileLength > 0)
-    {
-        FileRewind(saveFile);
-        sramData = std::make_unique<u8[]>(sramFileLength);
-        FileRead(sramData.get(), sramFileLength, 1, saveFile);
-    }
-    CloseFile(saveFile);
 
     auto cart = GBACart::ParseROM(std::move(romData), romFileLength, std::move(sramData), sramFileLength, this);
     if (!cart)

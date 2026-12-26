@@ -8,6 +8,8 @@
 #include <thread>
 #include <vector>
 
+#include <unistd.h>
+
 #include "SPI_Firmware.h"
 
 #include "FirmwareStore.h"
@@ -161,6 +163,40 @@ TEST(FirmwareStore, aDamagedFileIsLeftOut)
     store.Open(file, broken);
     store.OnWrite(broken);
     CHECK(!store.IsPending());
+}
+
+TEST(FirmwareStore, aFileThatCannotBeReadIsNotReplaced)
+{
+#ifndef _WIN32
+    if (geteuid() == 0)
+        return;
+    Folder folder("melonade-tests-firmware-unreadable");
+    Firmware dump = MakeDump(), running = dump;
+    fs::path file = DumpFirmwareFile(folder.Path, dump);
+    const std::vector<u8> settings(100, 7);
+    WriteAll(file, settings);
+    fs::permissions(file, fs::perms::none);
+    CHECK(!ApplyFirmwareFile(file, running));
+    FirmwareStore store;
+    store.Open(file, running);
+    SetNickname(running, u'X');
+    store.OnWrite(running);
+    CHECK(!store.IsPending());
+    store.Close();
+    fs::permissions(file, fs::perms::owner_read | fs::perms::owner_write);
+    CHECK(ReadAll(file) == settings);
+#endif
+}
+
+TEST(FirmwareStore, wifiSettingsThatCannotBeReadAreNotDamaged)
+{
+    Folder folder("melonade-tests-firmware-wifi-unreadable");
+    // a folder in its place opens on Linux, but every read fails
+    fs::path file = folder.Path / "wfcsettings.bin";
+    fs::create_directory(file);
+    CHECK(PrepareGeneratedFirmwareFile(folder.Path) == file);
+    CHECK(fs::is_directory(file));
+    CHECK(!fs::exists(folder.Path / "wfcsettings.bin.bad"));
 }
 
 TEST(FirmwareStore, aFileThatCannotBeWrittenHoldsUpNothing)

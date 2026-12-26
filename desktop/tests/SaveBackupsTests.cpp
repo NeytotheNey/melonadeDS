@@ -527,6 +527,34 @@ TEST(SaveBackups, aLeftoverStaysWhenItsBackupsNameIsTaken)
     CHECK(f.BackupText(name) == "more");
 }
 
+TEST(SaveBackups, aBackupsLeftoverIsSettledToo)
+{
+    Folder f("melonade-tests-leftover-backup");
+    Folder::Write(f.Save, "12345678");
+    fs::path folder = f.Root / "save-backups";
+    fs::create_directories(folder);
+    const std::string backup = "Game.sav.20261119-1147";
+    WriteOld(folder / (backup + "00.bak.tmp"), "87654321");
+    // nothing new: the save's bytes, cut, empty
+    WriteOld(folder / (backup + "01.bak.tmp"), "12345678");
+    WriteOld(folder / (backup + "02.bak.tmp"), "abc");
+    WriteOld(folder / (backup + "03.bak.tmp"), "");
+    // maybe still being written, its backup already there, another save's, no backup's
+    WriteOld(folder / (backup + "04.bak.tmp"), "abc", std::chrono::minutes(9));
+    WriteOld(folder / (backup + "05.bak.tmp"), "87654321");
+    Folder::Write(folder / (backup + "05.bak"), "whole");
+    WriteOld(folder / "Other.sav.20261119-114706.bak.tmp", "abc");
+    WriteOld(folder / "Game.sav.tmp", "abc");
+    f.Backups.SettleLeftovers(f.Save);
+    Names names = f.Files();
+    std::sort(names.begin(), names.end());
+    CHECK(names == Names({"Game.sav.20261119-114700.bak", "Game.sav.20261119-114704.bak.tmp", "Game.sav.20261119-114705.bak",
+        "Game.sav.20261119-114705.bak.tmp", "Game.sav.tmp", "Other.sav.20261119-114706.bak.tmp"}));
+    CHECK(f.BackupText(backup + "00.bak") == "87654321");
+    CHECK(f.BackupText(backup + "05.bak") == "whole");
+    CHECK(Folder::Read(f.Save) == "12345678");
+}
+
 TEST(SaveBackups, otherFilesAreNoLeftovers)
 {
     Folder f("melonade-tests-leftover-others");
