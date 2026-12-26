@@ -874,7 +874,7 @@ the app's `peekDsMemory` reads them, nothing else. In a GBA game it reads the ap
 
 **Savestates** keep `rc_client`'s progress in the app's `RCHV` section, same format (`RetroAchievementsManager::SetProgressHandler`):
 a state from the app mostly carries over, a state without the section or with progress that doesn't fit resets it, and a reset
-(Ctrl+R) resets it too.
+(Ctrl+R) resets it too. A GBA state has the same section in its own file format (`GbaStateFile`), with the same rules.
 
 ### Hardcore rules
 

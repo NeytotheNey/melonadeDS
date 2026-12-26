@@ -801,14 +801,14 @@ int main(int argc, char** argv)
         instance.setFrontendLightTextures(opts.LightTextures);
         instance.setFrontendUiTextures(opts.UiTextures);
         instance.setFrontendFocusTextures(opts.FocusTextures);
-        // the savestates' achievement progress is rc_client's (before a --state loads, so its progress goes there)
-        if (achievements.IsEnabled())
-            instance.setAchievementsProgressHandler(&achievements);
     };
     callbacks.OnStart = [&](MelonDSAndroid::EmulatorCore& instance)
     {
         if (session.Ds)
             setUpDs(*session.Ds);
+        // the savestates' achievement progress is rc_client's (before a --state loads, so its progress goes there)
+        if (achievements.IsEnabled())
+            instance.setAchievementsProgressHandler(&achievements);
         if (session.CommandLineGame && !opts.StatePath.empty() && session.BootHardcore)
             fprintf(stderr, "ra: --state ignored in hardcore mode\n");
         else if (session.CommandLineGame && !opts.StatePath.empty() && !session.LoadState(instance, opts.StatePath))
@@ -1032,10 +1032,9 @@ int main(int argc, char** argv)
     // rc_client's timers (an unlock's retry, the pings) while the game is paused; without RetroAchievements the parked thread just waits
     if (achievements.IsEnabled())
         callbacks.OnIdle = [&](MelonDSAndroid::EmulatorCore&) { achievements.Idle(achievementsMemory()); };
-    callbacks.OnStop = [&](MelonDSAndroid::EmulatorCore&)
+    callbacks.OnStop = [&](MelonDSAndroid::EmulatorCore& instance)
     {
-        if (session.Ds)
-            session.Ds->setAchievementsProgressHandler(nullptr);
+        instance.setAchievementsProgressHandler(nullptr);
         OpenGL::ShaderCacheStats cacheStats;
         OpenGL::SaveShaderCache(cacheStats);
     };

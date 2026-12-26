@@ -89,6 +89,7 @@ public:
     /** The text the emulator thread formatted last, as reading game memory here could follow a save pointer mGBA has re-mapped. */
     std::string getRichPresenceStatus() override;
     std::vector<RetroAchievements::RARuntimeAchievement> getRuntimeAchievements() override;
+    void setAchievementsProgressHandler(RetroAchievements::ProgressHandler* handler) override { retroAchievementsManager.SetProgressHandler(handler); }
     /** The memory as it is now, for the desktop's own achievements client; emulator thread, and only until mGBA runs again. */
     const GbaMemoryView& refreshMemoryView();
 

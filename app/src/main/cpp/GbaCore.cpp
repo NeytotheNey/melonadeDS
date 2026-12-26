@@ -805,10 +805,12 @@ size_t GbaCore::writeAchievementsProgress(u8* buffer, size_t size, size_t coreLe
     size_t progressLength = retroAchievementsManager.SerializeProgress(buffer + withoutProgress, room);
     if (progressLength == 0)
     {
-        // Over MAX_PROGRESS_BYTES or not serialized; the state then goes without progress, which a load resets
-        if (!isProgressFailureLogged)
+        // Over MAX_PROGRESS_BYTES or not serialized; the state then goes without progress, which a load resets. Nothing failed with no game in the handler
+        if (!isProgressFailureLogged && retroAchievementsManager.IsSetLoaded())
+        {
             LOG_ERROR(LOG_TAG_CORE, "GBA: the achievement progress did not fit %zu bytes or failed, so states have none", room);
-        isProgressFailureLogged = true;
+            isProgressFailureLogged = true;
+        }
         return withoutProgress;
     }
     // Fits, as the serialize checked the same room; a refusal writes nothing, so the header stays the one without progress
