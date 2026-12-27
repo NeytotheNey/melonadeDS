@@ -37,7 +37,7 @@ The widescreen 3D view. Ours is ported from that branch and reworked.
 By Lidor Itzhari. <https://gitlab.com/pokedaisy/pokedaisy> (GPL-3.0)
 
 - EXPAND for DS games, which makes the wide view follow Pokémon games. The code that reads what the game is doing is copied from PokeDaisy. The camera's scene zoom, the wide Gen 4 battles and the 2D bars that carry on past the screen edge in the field follow its code and rules.
-- EXPAND for GBA games, which draws the Pokémon GBA games past the 240x160 screen. The code that draws it is copied from PokeDaisy (commit `821c0380`), with one small edit.
+- EXPAND for GBA games, which draws the Pokémon GBA games past the 240x160 screen. The code that draws it is copied from PokeDaisy (commit `821c0380`), with small edits.
 
 ### WatermelonDS
 

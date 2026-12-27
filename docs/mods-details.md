@@ -348,7 +348,7 @@ The player places the wide top screen in the normal layout editor. Each layout v
 
 ## EXPAND for GBA games
 
-- `cpp/gbawide/` is PokeDaisy's code, with one edit (its README). After each frame it reads the game's map, sprites and battle from RAM and VRAM and draws the view into a buffer of its own, with the game's 240×160 frame in the middle. It never writes to the game. `GbaWideView` is its only caller, `GbaCore::setWideView(enabled, sideMargin, rowMargin, offsetX, offsetY)` the switch.
+- `cpp/gbawide/` is PokeDaisy's code, with small edits (its README). After each frame it reads the game's map, sprites and battle from RAM and VRAM and draws the view into a buffer of its own, with the game's 240×160 frame in the middle. It never writes to the game. `GbaWideView` is its only caller, `GbaCore::setWideView(enabled, sideMargin, rowMargin, offsetX, offsetY)` the switch.
 - The drawn part is 240 + 2 · side margin wide and 160 + 2 · row margin tall, and its middle is the offset away from the middle of the game's screen. A frame carries it as `topScreenWidth`, `topScreenMargin`, `oneScreenHeight`, `viewOffsetX` and `viewOffsetY`; all 0 past the game's own size is the plain frame.
 - Look around: the core draws the view where the camera is, so a pan costs no more than the view at rest. The pan's limit is one view each way (`WideCamera.getPanLimit`), and `GbaExpandAreaPlanner` turns the camera's pan and zoom step into what to ask for, at most once per presented frame.
 - A frame shows a few frames after the camera asked for it. So the presenter places the camera's window by the offset the frame was drawn with, not by the newest one, and the picture stays steady.

@@ -2414,7 +2414,7 @@ static bool battleEdgeBroken(int side) {
 
 /** melonadeDS: Wishes of Tomorrow's battle background is one 256 px picture, and BG3's second 256 columns can hold
  * another one that its screen never shows. Set by pk_wide_configure; other hacks have real scenery with a hard step
- * there (Unbound's dark grid). */
+ * there (Unbound's dark grid). The picture is detailed up to its top row, so battleBars too. */
 static bool halfBattleBgs;
 
 /** Those second 256 columns don't go on from the first. A flash or fade hides the step, so once seen it holds for as
@@ -2838,6 +2838,18 @@ static void drawMenuRegion(int x0, int y0, int x1, int y1, bool skipFrame, uint3
         }
     }
     useLive();
+}
+
+/** melonadeDS: black over the rows of the window [v] above and below the screen, sprites there too. Nothing is drawn
+ * above a battle's background, and its top row carried on reads as streaks unless it is a plain sky. */
+static void battleBars(struct PkWideView v, uint32_t* dst, int stride, uint32_t alpha) {
+    for (int j = 0; j < v.h; j++) {
+        if (v.y + j >= 0 && v.y + j < PK_WIDE_H) continue;
+        for (int x = 0; x < v.w; x++) {
+            dst[j * stride + x] = alpha;
+            holeBuf[j][x] = 0;
+        }
+    }
 }
 
 // --- ambient edges -----------------------------------------------------------------------------------
@@ -5546,6 +5558,7 @@ static void fullDraw(const struct FullView* f) {
             if (!overlay) markBarRows(v.x, v.y, v.w, v.h);   // FireRed's map preview keeps its dimmed map around it
         } else if (battle) {
             drawBattleRegion(v.x, v.y, v.x + v.w, v.y + v.h, true, &raw[0][0], BUF_W, alpha);
+            if (halfBattleBgs) battleBars(v, &raw[0][0], BUF_W, alpha);   // melonadeDS
         } else if (menuBars) {
             drawMenuBars(v.x, v.y, v.x + v.w, v.y + v.h, &raw[0][0], BUF_W, alpha);
         } else {
