@@ -1092,13 +1092,13 @@ the phone; neither is remembered. A menu opening over the game, a pause or the w
 ### EXPAND in a window
 
 A GBA game's `mods.gbaExpand` (Game settings > Mods, only for a game `GbaWideView::isKnown` has), or `--wide` with any width but 256, turns
-it on as the game boots; `EXPAND:` lines on stdout say the view and the margins. `GbaExpandView` (`src/camera/GbaExpand.cpp`) makes the view
+it on as the game boots; `EXPAND:` lines on stdout say the view and the margins, which grow by 22 while the camera pans. `GbaExpandView` (`src/camera/GbaExpand.cpp`) makes the view
 from the window's drawable size, and `GameSession::FollowWindowShape` makes it again after a resize. So `--window 1720,800` shows
 344 x 160 and `--window 720,1280` 240 x 426. `--wide-camera`, `--wide-camera-zoom` and the camera's rows of the game's settings apply;
 `--wide-margin` and `--wide-camera-max` don't, as the widest view is 2x or what 768 x 640 leaves.
 
 `--screenshot`, F12 and `--at N:shot=` save the whole drawn frame, as for a wide DS game. The save slots' pictures and the
-picture beside the pause menu are its middle 240 x 160, rewind's the game's own frame. The Keep aspect fit fills the window, as the view has its shape to the
+picture beside the pause menu are the game's own 240 x 160, wherever the camera is, as rewind's. The Keep aspect fit fills the window, as the view has its shape to the
 nearest game pixel; Integer scale can leave bars.
 
 The Mods tab knows a game by the CRC32 the metadata sync stored, else it reads the ROM once in the background (`ReadRomCrc32`), so the
