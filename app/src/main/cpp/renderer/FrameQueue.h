@@ -42,7 +42,7 @@ struct Frame {
     u32 topScreenMargin = 0;
     // Sun guard band in DS pixels inside the width and margin: drawn and filtered but not shown; none on Compute and Software.
     MelonDSAndroid::FrameGuard topScreenGuard{};
-    // Rows of a one-screen frame, one topScreenWidth by oneScreenHeight screen filling the texture; 0 for the DS's two stacked screens.
+    // Rows of a one-screen frame's own screen, 0 for the DS's two stacked screens; one screen of topScreenWidth by these rows and both margins fills the texture.
     u32 oneScreenHeight = 0;
     // Lua drawings at 2x premultiplied in the frame texture's layout, created once a frame has drawings.
     GLuint overlayTexture{};

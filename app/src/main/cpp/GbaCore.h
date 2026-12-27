@@ -12,6 +12,7 @@
 #include "EmulatorCore.h"
 #include "GbaAudioResampler.h"
 #include "GbaMemoryPeek.h"
+#include "GbaWideView.h"
 #include "RewindManager.h"
 #include "SaveManager.h"
 #include "renderer/FrameQueue.h"
@@ -80,6 +81,10 @@ public:
     void setLuaDrawingsInScreenshots(bool enabled) { luaDrawingsInScreenshots.store(enabled, std::memory_order_relaxed); }
     /** The CRC32 of the whole ROM, which keys the game's cheats. */
     melonDS::u32 getRomCrc32() const { return romCrc32; }
+    /** EXPAND from the next frame, for a game GbaWideView::isKnown() knows: one-screen frames with [sideMargin] more columns at each side and [rowMargin] more rows above and below; any thread. */
+    void setWideView(bool enabled, int sideMargin, int rowMargin) { wideView.request(enabled, sideMargin, rowMargin); }
+    /** The GameState::Scene for the camera, GameState::Unknown while EXPAND is off; any thread. */
+    int getWideScene() const { return wideView.getScene(); }
     void setupAchievements(
         std::list<RetroAchievements::RAAchievement> achievements,
         std::list<RetroAchievements::RALeaderboard> leaderboards,
@@ -179,9 +184,11 @@ private:
     std::atomic_bool isSaveSettling = false;
 
     std::vector<melonDS::u32> videoBuffer;
-    // The frame in the presenter's BGRA order; mGBA keeps unchanged rows in videoBuffer, so that one stays untouched
+    // The game's own 240x160 in the presenter's BGRA order, for the screenshots too; mGBA keeps unchanged rows in videoBuffer, so that one stays untouched
     std::vector<melonDS::u32> uploadBuffer;
     FrameQueue frameQueue;
+    // Its request and scene from any thread; the rest on the emulator thread, or any thread while it is parked
+    GbaWideView wideView;
 
     // Pressed GBA keys, bit 0 A to bit 9 L as on the DS; any thread writes, the emulator thread applies them before a frame
     std::atomic<melonDS::u32> pressedKeys = 0;
