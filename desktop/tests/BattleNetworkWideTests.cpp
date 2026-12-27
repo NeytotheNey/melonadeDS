@@ -171,6 +171,20 @@ TEST(BattleNetworkWide, aBattleHasOnlyItsBackdropAtTheSides)
     CHECK_EQ(moment.color(7), moment.at(-1, 100));
     CHECK_EQ(moment.color(7), moment.at(240, 100));
     CHECK_EQ(FRAME_PIXEL, moment.at(0, 100));
+
+    // A backdrop that moves
+    moment.io[10] = 200;
+    moment.io[11] = 90;
+    CHECK_EQ((int) GameState::Battle, (int) moment.draw());
+}
+
+TEST(BattleNetworkWide, anEmptyScreenIsNotABattle)
+{
+    Moment moment(62, 44);
+    moment.show(100, 60);
+    std::fill_n(moment.vram.begin() + 0x1E * 0x400, 0x400, 9);
+    std::fill_n(moment.vram.begin() + 0x1D * 0x400, 0x400, 0);
+    CHECK_EQ((int) GameState::Menu, (int) moment.draw());
 }
 
 TEST(BattleNetworkWide, anotherScreenHasBlackSidesThatFollowAFlash)
@@ -194,10 +208,10 @@ TEST(BattleNetworkWide, theSidesFadeWithTheScreen)
     Moment moment(62, 44);
     moment.show(100, 60);
     moment.io[0x50 / 2] = 0xFF;
-    moment.io[0x54 / 2] = 16;
+    moment.io[0x54 / 2] = 8;
     CHECK_EQ((int) GameState::Fade, (int) moment.draw());
-    CHECK_EQ(0, moment.at(-1, 0));
-    CHECK_EQ(0, moment.at(240, 0));
+    int bright = moment.mapColor(99, 60);
+    CHECK_EQ((bright >> 1) & 0x7F7F7F, moment.at(-1, 0));
 }
 
 TEST(BattleNetworkWide, aSpritePastAnEdgeIsAtTheNearerOne)
@@ -214,11 +228,47 @@ TEST(BattleNetworkWide, aSpritePastAnEdgeIsAtTheNearerOne)
     CHECK_EQ(moment.mapColor(343, 100), moment.at(243, 40));
 }
 
+TEST(BattleNetworkWide, aViewBesideTheScreenIsAllMap)
+{
+    Moment moment(140, 94);
+    moment.show(296, 456);
+    BattleNetworkWide wide({ moment.io.data(), moment.palette.data(), moment.vram.data(), moment.oam.data(), moment.ram.data() });
+    for (auto [left, top] : { std::pair(-300, 20), std::pair(250, 20), std::pair(-20, -200), std::pair(-20, 170) })
+    {
+        wide.draw(moment.frame.data(), moment.view.data(), left, top, VIEW_WIDTH, 30);
+        int wrong = 0;
+        for (int y = 0; y < 30; y++)
+            for (int x = 0; x < VIEW_WIDTH; x++)
+                wrong += (int) moment.view[y * VIEW_WIDTH + x] != moment.mapColor(296 + left + x, 456 + top + y);
+        CHECK_EQ(0, wrong);
+    }
+}
+
+TEST(BattleNetworkWide, aClearSpritePixelInFrontGivesItsPriority)
+{
+    // The first sprite is behind BG2, the second one in front of it, but clear
+    Moment moment(62, 44);
+    moment.show(100, 60);
+    moment.setSprite(0, 244, 40, 4);
+    moment.oam[2] |= 3 << 10;
+    moment.draw();
+    CHECK_EQ(moment.mapColor(344, 100), moment.at(244, 40));
+    moment.setSprite(1, 244, 40, 0);
+    moment.draw();
+    CHECK_EQ(moment.color(256 + 4), moment.at(244, 40));
+}
+
 TEST(BattleNetworkWide, aBrokenMapHeaderIsNotRead)
 {
     Moment moment(62, 44);
     moment.show(100, 60);
     moment.ram[0x11001] = 255;
+    CHECK_EQ((int) GameState::Menu, (int) moment.draw());
+    // The largest map would end past the RAM
+    std::fill(moment.ram.begin(), moment.ram.end(), 0);
+    std::fill(moment.vram.begin(), moment.vram.end(), 0);
+    u32 header[4] = { 0xFFFF, 0x10, 0x10 + 255 * 255 * 2, 0x10 + 255 * 255 * 4 };
+    std::memcpy(&moment.ram[0x11000], header, sizeof(header));
     CHECK_EQ((int) GameState::Menu, (int) moment.draw());
     std::fill(moment.ram.begin(), moment.ram.end(), 0xFF);
     CHECK_EQ((int) GameState::Menu, (int) moment.draw());

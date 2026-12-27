@@ -44,6 +44,7 @@ static constexpr u16 FLIP_X = 1 << 10;
 static constexpr u16 FLIP_Y = 1 << 11;
 
 static constexpr u32 SPRITE_TILES = 0x10000;
+static constexpr int SPRITE_TILES_MASK = 0x7FFF;
 static constexpr int SPRITE_COLORS = 256;
 static constexpr int SPRITES = 128;
 static constexpr u8 SPRITE_LAYER = 4;
@@ -73,7 +74,7 @@ BattleNetworkWide::BattleNetworkWide(const GbaVideoMemory& memory) : memory(memo
         {
             for (int x = firstX; x < mapWidth * 8; x += ringSize)
             {
-                int missesHere = countMisses(2, 3, x, y, misses);
+                int missesHere = countMisses(2, 3, scrollX, scrollY, x, y, misses);
                 if (missesHere < misses)
                 {
                     isKnownScene = true;
@@ -88,7 +89,7 @@ BattleNetworkWide::BattleNetworkWide(const GbaVideoMemory& memory) : memory(memo
         {
             scene = isTextShown() ? GameState::Text : GameState::Field;
             // BG1 is the map's floor, or on the net a backdrop with a scroll of its own
-            bool isFloor = readIo(BG0HOFS + 4) == scrollX && readIo(BG0HOFS + 6) == scrollY && countMisses(1, 1, mapX, mapY, TOO_MANY_MISSES) < TOO_MANY_MISSES;
+            bool isFloor = readIo(BG0HOFS + 4) == scrollX && readIo(BG0HOFS + 6) == scrollY && countMisses(1, 1, scrollX, scrollY, mapX, mapY, TOO_MANY_MISSES) < TOO_MANY_MISSES;
             for (int i = 1; i < LAYERS; i++)
             {
                 layers[i].source = i > 1 || isFloor ? Source::Map : Source::Repeat;
@@ -97,9 +98,9 @@ BattleNetworkWide::BattleNetworkWide(const GbaVideoMemory& memory) : memory(memo
             }
         }
 
-        // A battle's map has only the backdrop, as BG1; its panels, BG2, end with the screen
-        const int backdropX = ((readIo(BG0HOFS + 4) & 0xFF) + mapWidth * 4 - SCREEN_WIDTH / 2), backdropY = ((readIo(BG0HOFS + 6) & 0xFF) + mapHeight * 4 - SCREEN_HEIGHT / 2);
-        if (!isKnownScene && isBackdropFull() && countMisses(1, 1, backdropX, backdropY, TOO_MANY_MISSES) < TOO_MANY_MISSES)
+        // A battle's map has only the backdrop, as BG1, put on the 32x32 tiles as for a scroll of 0; its panels, BG2, end with the screen
+        const int backdropX = mapWidth * 4 - SCREEN_WIDTH / 2, backdropY = mapHeight * 4 - SCREEN_HEIGHT / 2;
+        if (!isKnownScene && isBackdropFull() && countMisses(1, 1, 0, 0, backdropX, backdropY, TOO_MANY_MISSES) < TOO_MANY_MISSES)
         {
             isKnownScene = true;
             scene = GameState::Battle;
@@ -167,8 +168,9 @@ const u16* BattleNetworkWide::shownEntries(int layer) const
     return memory.vram + (LAYER_SETUP[layer] >> 8) * 0x400;
 }
 
-int BattleNetworkWide::countMisses(int first, int last, int x, int y, int limit) const
+int BattleNetworkWide::countMisses(int first, int last, int scrollX, int scrollY, int x, int y, int limit) const
 {
+    const int ringColumn = scrollX >> 3, ringRow = scrollY >> 3;
     const int mapColumn = x >> 3, mapRow = y >> 3;
     const int columns = ((x & 7) + SCREEN_WIDTH - 1) / 8 + 1, rows = ((y & 7) + SCREEN_HEIGHT - 1) / 8 + 1;
     int misses = 0;
@@ -177,7 +179,6 @@ int BattleNetworkWide::countMisses(int first, int last, int x, int y, int limit)
         for (int i = first; i <= last; i++)
         {
             const u16* shown = shownEntries(i);
-            const int ringColumn = readIo(BG0HOFS + i * 4) >> 3, ringRow = readIo(BG0HOFS + i * 4 + 2) >> 3;
             for (int column = 0; column < columns; column++)
             {
                 const int atColumn = mapColumn + column, atRow = mapRow + row;
@@ -332,19 +333,25 @@ void BattleNetworkWide::drawSprites(int y, int firstX, int endX, SpritePixel* ta
                 continue;
 
             const int spriteX = sprite.attributes[1] & 0x1000 ? sprite.width - 1 - (x - sprite.x) : x - sprite.x;
-            const u8* tile = tiles + ((tileRow + spriteX / 8 * tileUnits) & TILE_MASK) * 32;
+            const int tile = (tileRow + spriteX / 8 * tileUnits) * 32;
             int color;
             if (is256Color)
-                color = tile[(spriteY & 7) * 8 + (spriteX & 7)];
+                color = tiles[(tile + (spriteY & 7) * 8 + (spriteX & 7)) & SPRITE_TILES_MASK];
             else
             {
-                u8 pair = tile[(spriteY & 7) * 4 + (spriteX & 7) / 2];
+                u8 pair = tiles[(tile + (spriteY & 7) * 4 + (spriteX & 7) / 2) & SPRITE_TILES_MASK];
                 color = spriteX & 1 ? pair >> 4 : pair & 0xF;
                 if (color)
                     color |= sprite.attributes[2] >> 12 << 4;
             }
             if (color)
                 pixel = { (u16) (SPRITE_COLORS + color), priority, mode == 1 };
+            else if (pixel.color)
+            {
+                // As on the GBA, a clear pixel in front gives the one behind it its priority and blending
+                pixel.priority = priority;
+                pixel.isBlended = mode == 1;
+            }
         }
     }
 }

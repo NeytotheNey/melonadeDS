@@ -376,7 +376,7 @@ The player places the wide top screen in the normal layout editor. Each layout v
 
 (USA, CRC32 `1D347971`; `cpp/BattleNetworkWide.cpp`, called by `GbaWideView`.) Our own code, over plain memory: after each frame it draws only what is outside the game's 240×160 frame, from VRAM, OAM, the palette, the registers and the map in RAM. It hooks nothing.
 
-- **Map:** the game fills its 256x256 BGs only around the screen, but keeps the whole map at `0x02011000`: width and height in tiles (u8 each), the offsets of BG1's to BG3's entries (u32 each, from there), then text BG entries. The scroll is the screen's middle from the map's middle, but its high bits aren't reliable, so the places 256 pixels apart are compared with the tiles on the screen and the best one is taken. At least 7 of 8 have to match. Off the map the game shows the map's first tile, an empty one.
+- **Map:** the game fills its 256x256 BGs only around the screen, but keeps the whole map at `0x02011000`: width and height in tiles (u8 each), the offsets of BG1's to BG3's entries (u32 each, from there), then text BG entries. The scroll is the screen's middle from the map's middle, but its high bits aren't reliable, so the places 256 pixels apart are compared with the tiles on the screen and the best one is taken. At least 7 of 8 have to match. Off the map the game shows each layer's first tile, an empty one.
 - **Net:** BG1 is a backdrop with its own scroll, and repeats.
 - **Battle:** the map has only the backdrop, as BG1, which repeats. The panels, BG2, end with the screen.
 - **Sprites:** the game's own from OAM, each at the nearer edge, as their positions wrap. The game draws them up to about 60 pixels past the screen, so a wider view misses some. Rotated ones are left out.

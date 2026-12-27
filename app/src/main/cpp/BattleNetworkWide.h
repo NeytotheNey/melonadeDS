@@ -74,8 +74,8 @@ private:
 
     bool isUsualSetup() const;
     bool readMap();
-    // The tiles on the screen that aren't the map's in its layers [first] to [last], with the screen's first pixel at [x], [y] of the map; stops at [limit]
-    int countMisses(int first, int last, int x, int y, int limit) const;
+    // The tiles on the screen that aren't the map's in its layers [first] to [last], if they are scrolled so and the screen's first pixel is at [x], [y] of the map; stops at [limit]
+    int countMisses(int first, int last, int scrollX, int scrollY, int x, int y, int limit) const;
     // Whether BG1 isn't mostly the map's first tile, the empty one, which another screen can have there too
     bool isBackdropFull() const;
     bool isTextShown() const;
