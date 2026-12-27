@@ -315,6 +315,7 @@ PokeDaisy's auto zoom. For the carts PokeDaisy's field read knows (Platinum US r
 - **Overworld:** BG1 and BG2 are 512x256 rings that the game fills only around the screen. The whole map is in main RAM at `0x0218825C`: width and height in tiles (u8 each), the offsets of its two layers (u32 each, from there), then text BG entries. The scroll is the screen's middle from the map's middle, but its high bits aren't reliable, so before each frame `BattleNetworkRing::fill` compares the places 512 and 256 pixels apart with the tiles on the screen. At least 7 of 8 have to match. The hidden columns go into the shadow's own copy of the maps (`WideMap`), never into the game's VRAM. They reach 112 pixels past each edge.
 - **Battle:** known by BG0-2's control registers and the solid tile with which BG0 covers the screen's outer 8 columns. BG1, the backdrop, repeats into the wings, and the covered columns are drawn like the wings (`Wide_TrimEdges`).
 - **No layer on:** the wings show the backdrop color, as before a battle.
+- **Characters:** the game draws them past the edges too (seen at X -62 and 312). A sprite's X has 9 bits, so one past an edge can be read as either side; the shadow draws it at the nearer edge.
 - **Limits:** the camera zoomed out shows black above, below and past the 112 pixels; affine and mosaic sprites are left out of the wings; GAME OVER, a 256 wide picture, keeps black wings.
 
 ### Gen 5 notes
