@@ -261,6 +261,29 @@ class GbaLayoutTest {
     }
 
     @Test
+    fun theUtilityRowOfAnExpandedPictureIsAtTheBottomEdgeShownAndHidden() {
+        val utilityRow = listOf(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT, LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE, LayoutComponent.BUTTON_PAUSE)
+        listOf(
+            duoBuilder.buildGbaLayout(1280, 960, Insets.Zero, false, isExpanded = true) to duoBuilder.buildGbaLayout(1280, 960, Insets.Zero, true, isExpanded = true),
+            pixel8Builder.buildGbaLayout(1080, 2400, Insets(0, 132, 0, 0), false, isExpanded = true) to
+                pixel8Builder.buildGbaLayout(1080, 2400, Insets(0, 132, 0, 0), true, isExpanded = true),
+        ).forEach { (shown, hidden) ->
+            val bottom = shown.rectOf(LayoutComponent.DPAD).bottom
+            utilityRow.forEach {
+                assertEquals(bottom, shown.rectOf(it).bottom)
+                assertEquals(shown.rectOf(it), hidden.rectOf(it))
+            }
+            // No two buttons, nor one and the picture
+            assertNoOverlaps(shown)
+        }
+
+        // Too narrow for the row between the D-pad and A/B: it stays above them
+        val narrow = pixel8Builder.buildGbaLayout(1040, 2400, Insets.Zero, false, isExpanded = true)
+        assertEquals(narrow.rectOf(LayoutComponent.BUTTON_L).y, narrow.rectOf(LayoutComponent.BUTTON_PAUSE).y)
+        assertNoOverlaps(narrow)
+    }
+
+    @Test
     fun noButtonIsOnThePictureAndAllAreInTheSafeArea() {
         val cases = listOf(
             Triple(1080, 2400, Insets(0, 132, 0, 0)),

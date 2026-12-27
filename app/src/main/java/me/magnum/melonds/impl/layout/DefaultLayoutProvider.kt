@@ -388,13 +388,16 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         val canUseRows = stackedScreen.width * 2 >= fittedScreen.width
         val useRows = canUseRows && (!canUseColumns || stackedScreen.width >= columnsScreen.width)
 
+        val doesUtilityRowFitBetweenButtons = getButtonRowWidth(GBA_UTILITY_ROW.size, smallButtonsSize, spacing4dp) <= safeArea.width - largeButtonsSize * 2
         if (isExpanded) {
             val aboveButtons = safeArea.copy(height = heightAboveButtons)
+            // At the bottom edge, as with the buttons hidden the picture goes on below their place
+            val utilityRowTop = if (doesUtilityRowFitBetweenButtons) safeArea.bottom - smallButtonsSize else aboveButtons.bottom
             // The game's own screen is in the middle at the fitted one's size, and text starts near its edges
             val coveredWidth = safeArea.x + largeButtonsSize - fittedScreen.x
             val isGameClearOfColumns = coveredWidth * GBA_SCREEN_WIDTH <= MAX_COVERED_GAME_COLUMNS * fittedScreen.width
             val shownLayout = when {
-                useRows -> buildGbaRowsLayout(safeArea, aboveButtons, aboveButtons.bottom)
+                useRows -> buildGbaRowsLayout(safeArea, aboveButtons, aboveButtons.bottom, utilityRowTop)
                 canUseColumns -> buildGbaColumnsLayout(safeArea, if (isGameClearOfColumns) safeArea else betweenColumns)
                 else -> buildGbaRowsLayout(safeArea, safeArea, safeArea.y)
             }
@@ -402,8 +405,7 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         }
 
         val fullScreen = fittedScreen.copy(y = safeArea.y)
-        val doesUtilityRowFitBelowFullScreen = fullScreen.bottom + smallButtonsSize <= safeArea.bottom &&
-            getButtonRowWidth(GBA_UTILITY_ROW.size, smallButtonsSize, spacing4dp) <= safeArea.width - largeButtonsSize * 2
+        val doesUtilityRowFitBelowFullScreen = fullScreen.bottom + smallButtonsSize <= safeArea.bottom && doesUtilityRowFitBetweenButtons
         if (useRows && stackedScreen.width < fullScreen.width && doesUtilityRowFitBelowFullScreen) {
             // The same utility row in both states, so the controls toggle does not move under the finger that pressed it
             val screenRect = if (areGameButtonsHidden) fullScreen else stackedScreen
