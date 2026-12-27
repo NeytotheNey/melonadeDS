@@ -302,6 +302,13 @@ u32 GbaCore::runFrame(int64_t presentDueTimeNs)
     isSaveSettling.store(isSaveDirty, std::memory_order_release);
     // mGBA keeps the flag set until the game left its save alone for 15 frames
     saveWriter->CountFrame(isSaveDirty);
+    // A game that writes all the time never does, so its save is taken as it is now and then
+    dirtySaveFrames = isSaveDirty ? dirtySaveFrames + 1 : 0;
+    if (dirtySaveFrames > SaveManager::MAX_SAVE_FRAMES) [[unlikely]]
+    {
+        dirtySaveFrames = 0;
+        writePendingGameSave();
+    }
 
     if (isScreenshotRequested.load(std::memory_order_acquire)) [[unlikely]]
         writeScreenshot();

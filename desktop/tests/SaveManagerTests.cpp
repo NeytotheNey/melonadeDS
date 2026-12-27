@@ -11,8 +11,10 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "FileUtil.h"
@@ -262,6 +264,77 @@ TEST(SaveManager, aGameThatWritesAllTheTimeIsNotSaving)
     RunQuietFrames(manager, 15);
     Request(manager, Save(2));
     CHECK(manager.IsChanging());
+}
+
+TEST(SaveManager, aGameThatWritesAllTheTimeIsWrittenNowAndThen)
+{
+    TestFolder folder("overdue");
+    // a change every frame, one every 20 frames, whose pauses are too short for the normal wait, and one every frame while the saves are held
+    struct Game
+    {
+        fs::path File;
+        int Period;
+        SaveManager Manager;
+        int Writes = 0;
+        std::vector<u8> Last = Save(0);
+    };
+    std::vector<std::unique_ptr<Game>> games;
+    for (auto [name, period] : {std::pair("each.sav", 1), std::pair("some.sav", 20), std::pair("held.sav", 1)})
+    {
+        WriteAll(folder.Root / name, Save(0));
+        games.emplace_back(new Game {folder.Root / name, period, SaveManager(PathToUtf8(folder.Root / name))});
+    }
+    games[2]->Manager.SetHeld(true);
+    auto start = std::chrono::steady_clock::now();
+    // 100 frames a second for 9 s, so by the frames alone it would be two or more writes
+    for (int frame = 0; frame < 900; frame++)
+    {
+        for (auto& game : games)
+        {
+            if (frame % game->Period == 0)
+                Request(game->Manager, Save((u8)(1 + frame / game->Period % 250)));
+            else
+                game->Manager.CheckFlush();
+            if (frame % 10 != 0 || ReadAll(game->File) == game->Last)
+                continue;
+            game->Writes++;
+            game->Last = ReadAll(game->File);
+            CHECK(std::chrono::steady_clock::now() - start >= std::chrono::seconds(8));
+            CHECK(game->Last == Save(game->Last[0]));
+        }
+        std::this_thread::sleep_until(start + std::chrono::milliseconds(10 * (frame + 1)));
+    }
+    CHECK_EQ(1, games[0]->Writes);
+    CHECK_EQ(1, games[1]->Writes);
+    CHECK_EQ(0, games[2]->Writes);
+}
+
+TEST(SaveManager, aLongWaitCutsNoSaveInTwo)
+{
+    TestFolder folder("overdue-save");
+    fs::path file = folder.Root / "a.sav";
+    WriteAll(file, Save(0));
+    SaveManager manager(PathToUtf8(file));
+    auto start = std::chrono::steady_clock::now();
+    auto runFrame = [&, frame = 0](int seed) mutable
+    {
+        if (seed >= 0)
+            Request(manager, Save((u8)seed));
+        else
+            manager.CheckFlush();
+        std::this_thread::sleep_until(start + std::chrono::milliseconds(10 * ++frame));
+    };
+    // small saves for 7.8 s, then a long one that's still going on when the wait is over
+    for (int frame = 0; frame < 780; frame++)
+        runFrame(frame % 20 == 0 ? 1 : -1);
+    for (int frame = 0; frame < 200; frame++)
+        runFrame(frame % 5 == 0 ? 2 : -1);
+    CHECK(ReadAll(file) == Save(0));
+    // its last part, and the quiet that ends it
+    runFrame(3);
+    for (int frame = 0; frame < 40; frame++)
+        runFrame(-1);
+    CHECK(ReadAll(file) == Save(3));
 }
 
 TEST(SaveManager, aHeldSaveWaits)
