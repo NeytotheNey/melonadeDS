@@ -1,6 +1,7 @@
 // The WideMelon camera's pure logic: picks which window of the wide frame is shown; not thread-safe.
 #pragma once
 
+#include <algorithm>
 #include <limits>
 #include <optional>
 
@@ -19,6 +20,9 @@ struct WideWindow
     int FrameHeight = DS_SCREEN_HEIGHT;
     float Y = 0;
     float Height = (float)DS_SCREEN_HEIGHT;
+    // the rows shown at 1x: a DS top screen's 192, more in a GBA game's tall view
+    int ShowHeight = DS_SCREEN_HEIGHT;
+    CameraScreen Screen;
 
     // the window's offset from the frame's center in DS pixels, what melon.wide.camera() calls x
     float Offset() const { return X + Width / 2.f - FrameWidth / 2.f; }
@@ -26,16 +30,19 @@ struct WideWindow
     float OffsetY() const { return Y + Height / 2.f - FrameHeight / 2.f; }
     // 1 at the show width, more when zoomed out
     float Zoom() const { return Width / ShowWidth; }
-    // the frame's rows above (and below) the top screen's 192, so its DS line 0 is row Margin()
-    int Margin() const { return (FrameHeight - DS_SCREEN_HEIGHT) / 2; }
+    // the frame's rows above (and below) the game's own, so its line 0 is row Margin()
+    int Margin() const { return (FrameHeight - Screen.Height) / 2; }
 
     bool operator==(const WideWindow&) const = default;
 
-    // the middle [showWidth] columns and 192 rows, which looks exactly like a frame rendered at [showWidth] with no margin
-    static WideWindow Centered(int showWidth, int frameWidth, int frameHeight = DS_SCREEN_HEIGHT)
+    // the middle [showWidth] columns and [showHeight] rows, which looks exactly like a frame rendered at just those
+    static WideWindow Centered(int showWidth, int frameWidth, int frameHeight = DS_SCREEN_HEIGHT, int showHeight = DS_SCREEN_HEIGHT,
+        const CameraScreen& screen = {})
     {
-        return {showWidth, frameWidth, (frameWidth - showWidth) / 2.f, (float)showWidth, frameHeight,
-            (frameHeight - DS_SCREEN_HEIGHT) / 2.f, (float)DS_SCREEN_HEIGHT};
+        // a frame from before a taller view has fewer rows
+        int rows = std::min(showHeight, frameHeight);
+        return {showWidth, frameWidth, (frameWidth - showWidth) / 2.f, (float)showWidth, frameHeight, (frameHeight - rows) / 2.f, (float)rows,
+            showHeight, screen};
     }
 };
 
@@ -126,6 +133,9 @@ public:
     bool ReturnsToCenter = true;
     // known games: whether a text box (GameScene::TEXT) pulls in to 1x
     bool ZoomsInOnText = true;
+    // the rows shown at 1x and the screen the frame widens
+    int ShowHeight = DS_SCREEN_HEIGHT;
+    CameraScreen Screen;
 
     std::optional<WideWindow> Update(const WideCameraFrame& frame, WideCameraInput& input, const WideCameraRequest& request,
         float deltaSeconds);
@@ -155,10 +165,10 @@ public:
     static float GetRenderZoom(float zoom, float maxZoom);
     // how far a window at [zoom] can sit off center in a [frameWidth]-wide frame
     static float GetMaxPan(int showWidth, int frameWidth, float zoom);
-    // how far a window at [zoom] can sit off center vertically in a [frameHeight]-tall frame (none without a margin)
-    static float GetMaxPanY(int frameHeight, float zoom);
-    // Rows a window at [zoom] shows: keeps the DS pixel shape, at most the frame's height.
-    static float GetWindowHeight(int frameHeight, float zoom);
+    // how far a window at [zoom] of [showHeight] rows can sit off center vertically in a [frameHeight]-tall frame (none without a margin)
+    static float GetMaxPanY(int frameHeight, float zoom, int showHeight = DS_SCREEN_HEIGHT);
+    // Rows a window at [zoom] of [showHeight] rows shows: keeps the game's pixel shape, at most the frame's height.
+    static float GetWindowHeight(int frameHeight, float zoom, int showHeight = DS_SCREEN_HEIGHT);
 
 private:
     WideWindow Move(int showWidth, int frameWidth, int frameMargin, int topWingLines, bool areScreensSwapped, WideCameraInput& input,

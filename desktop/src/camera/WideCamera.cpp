@@ -107,7 +107,7 @@ std::optional<WideWindow> WideCamera::Update(int showWidth, int frameWidth, int 
         // A known range clamps the player's zoom even on frames that go no further.
         TargetZoom = CoerceIn(TargetZoom, 1.f, std::max(1.f, maxZoom));
     }
-    if (showWidth <= DS_SCREEN_WIDTH || frameWidth < showWidth || maxZoom <= 1.f)
+    if (showWidth < Screen.MinShowWidth || frameWidth < showWidth || maxZoom <= 1.f)
     {
         // A pre-wide frame or no room to zoom out: go back to the middle, keeping the player's zoom.
         Zoom = 1.f;
@@ -129,7 +129,7 @@ std::optional<WideWindow> WideCamera::Update(int showWidth, int frameWidth, int 
 WideWindow WideCamera::Move(int showWidth, int frameWidth, int frameMargin, int topWingLines, bool areScreensSwapped,
     WideCameraInput& input, const WideCameraRequest& request, float deltaSeconds, int gameScene, float maxZoom)
 {
-    int frameHeight = DS_SCREEN_HEIGHT + 2 * std::max(frameMargin, 0);
+    int frameHeight = Screen.Height + 2 * std::max(frameMargin, 0);
     float dt = CoerceIn(deltaSeconds, 0.f, MAX_DELTA_SECONDS);
     // the widest this frame can show, less than maxZoom while a wider frame is on its way
     float frameZoom = frameWidth / (float)showWidth;
@@ -158,14 +158,14 @@ WideWindow WideCamera::Move(int showWidth, int frameWidth, int frameMargin, int 
         TweenTarget = NOT_A_TARGET;
         IsCloseWanted = true;
         CloseFreeSeconds = 0.f;
-        return WideWindow::Centered(showWidth, frameWidth, frameHeight);
+        return WideWindow::Centered(showWidth, frameWidth, frameHeight, ShowHeight, Screen);
     }
     if (isKnownGame)
         return UpdateForScene(showWidth, frameWidth, frameHeight, scene, input, request, dt, maxZoom, frameZoom);
     TweenTarget = NOT_A_TARGET;
     FreeSeconds += dt;
     if (FreeSeconds < RESUME_SECONDS)
-        return WideWindow::Centered(showWidth, frameWidth, frameHeight);
+        return WideWindow::Centered(showWidth, frameWidth, frameHeight, ShowHeight, Screen);
 
     // zoom: the script's, or the player's pinches (the hotkey's steps are in above)
     if (request.Zoom)
@@ -196,23 +196,23 @@ WideWindow WideCamera::Move(int showWidth, int frameWidth, int frameMargin, int 
     {
         TargetPanY += GetStickPan(input.StickY, dt);
         // a drag is a fraction of the picture's height, which shows the window's rows
-        TargetPanY -= input.DragFractionY * GetWindowHeight(frameHeight, Zoom);
+        TargetPanY -= input.DragFractionY * GetWindowHeight(frameHeight, Zoom, ShowHeight);
         TargetPanY = ReturnToCenter(TargetPanY, returnFactor);
     }
     TargetPan = CoerceIn(TargetPan, -GetMaxPan(showWidth, frameWidth, TargetZoom), GetMaxPan(showWidth, frameWidth, TargetZoom));
-    TargetPanY = CoerceIn(TargetPanY, -GetMaxPanY(frameHeight, TargetZoom), GetMaxPanY(frameHeight, TargetZoom));
+    TargetPanY = CoerceIn(TargetPanY, -GetMaxPanY(frameHeight, TargetZoom, ShowHeight), GetMaxPanY(frameHeight, TargetZoom, ShowHeight));
     Pan = input.IsTouching && !request.Pan ? TargetPan : Approach(Pan, TargetPan, PAN_SECONDS, dt, PAN_SNAP);
     PanY = input.IsTouching && !request.PanY ? TargetPanY : Approach(PanY, TargetPanY, PAN_SECONDS, dt, PAN_SNAP);
     float maxPan = GetMaxPan(showWidth, frameWidth, Zoom);
     Pan = CoerceIn(Pan, -maxPan, maxPan);
-    float maxPanY = GetMaxPanY(frameHeight, Zoom);
+    float maxPanY = GetMaxPanY(frameHeight, Zoom, ShowHeight);
     PanY = CoerceIn(PanY, -maxPanY, maxPanY);
 
     float width = CoerceAtMost(showWidth * Zoom, (float)frameWidth);
     float x = CoerceIn((frameWidth - width) / 2.f + Pan, 0.f, frameWidth - width);
-    float height = GetWindowHeight(frameHeight, Zoom);
+    float height = GetWindowHeight(frameHeight, Zoom, ShowHeight);
     float y = CoerceIn((frameHeight - height) / 2.f + PanY, 0.f, frameHeight - height);
-    return {showWidth, frameWidth, x, width, frameHeight, y, height};
+    return {showWidth, frameWidth, x, width, frameHeight, y, height, ShowHeight, Screen};
 }
 
 WideWindow WideCamera::UpdateForScene(int showWidth, int frameWidth, int frameHeight, int gameScene, const WideCameraInput& input,
@@ -259,7 +259,7 @@ WideWindow WideCamera::UpdateForScene(int showWidth, int frameWidth, int frameHe
 
     // pan, each axis on its own
     float width = CoerceAtMost(showWidth * Zoom, (float)frameWidth);
-    float height = GetWindowHeight(frameHeight, Zoom);
+    float height = GetWindowHeight(frameHeight, Zoom, ShowHeight);
     float stickX = GetStickStrength(input.StickX);
     float stickY = GetStickStrength(input.StickY);
     bool isWalking = ReturnsToCenter && input.IsPlayerMoving && !input.IsTouching;
@@ -277,7 +277,7 @@ WideWindow WideCamera::UpdateForScene(int showWidth, int frameWidth, int frameHe
     else if (isWalking)
         springSeconds = WALK_RETURN_SECONDS;
     float maxPan = GetMaxPan(showWidth, frameWidth, Zoom);
-    float maxPanY = GetMaxPanY(frameHeight, Zoom);
+    float maxPanY = GetMaxPanY(frameHeight, Zoom, ShowHeight);
     // pulled in, the middle wins over a script's pan, as with hold_native; walking, a script's pan wins over the springs
     if (springSeconds > 0.f && (isClose || !request.Pan))
     {
@@ -306,7 +306,7 @@ WideWindow WideCamera::UpdateForScene(int showWidth, int frameWidth, int frameHe
 
     float x = CoerceIn((frameWidth - width) / 2.f + Pan, 0.f, frameWidth - width);
     float y = CoerceIn((frameHeight - height) / 2.f + PanY, 0.f, frameHeight - height);
-    return {showWidth, frameWidth, x, width, frameHeight, y, height};
+    return {showWidth, frameWidth, x, width, frameHeight, y, height, ShowHeight, Screen};
 }
 
 // Scene zoom: script's or the player's pinches, eased with smoothstep in log space; left alone while pulled in.
@@ -424,14 +424,14 @@ float WideCamera::GetMaxPan(int showWidth, int frameWidth, float zoom)
     return CoerceAtLeast((frameWidth - showWidth * zoom) / 2.f, 0.f);
 }
 
-float WideCamera::GetMaxPanY(int frameHeight, float zoom)
+float WideCamera::GetMaxPanY(int frameHeight, float zoom, int showHeight)
 {
-    return CoerceAtLeast((frameHeight - DS_SCREEN_HEIGHT * zoom) / 2.f, 0.f);
+    return CoerceAtLeast((frameHeight - showHeight * zoom) / 2.f, 0.f);
 }
 
-float WideCamera::GetWindowHeight(int frameHeight, float zoom)
+float WideCamera::GetWindowHeight(int frameHeight, float zoom, int showHeight)
 {
-    return CoerceAtMost(DS_SCREEN_HEIGHT * zoom, (float)frameHeight);
+    return CoerceAtMost(showHeight * zoom, (float)frameHeight);
 }
 
 }

@@ -71,6 +71,8 @@ void WideCameraController::ApplySettings(const std::optional<WideCameraSettings>
     Settings = newSettings;
     Camera.ReturnsToCenter = newSettings ? newSettings->ReturnsToCenter : true;
     Camera.ZoomsInOnText = newSettings ? newSettings->ZoomsInOnText : true;
+    Camera.ShowHeight = newSettings ? newSettings->ShowHeight : DS_SCREEN_HEIGHT;
+    Camera.Screen = newSettings ? newSettings->Screen : CameraScreen();
 }
 
 void WideCameraController::SetScriptRequest(const WideCameraRequest& request)

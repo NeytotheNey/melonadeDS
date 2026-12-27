@@ -19,6 +19,9 @@ struct WideCameraSettings
     bool ReturnsToCenter = true;
     bool ZoomsInOnText = true;
     int MaxWidth = 0;
+    // the rows shown at 1x and the screen the frame widens: a DS top screen unless a GBA game sets its own
+    int ShowHeight = DS_SCREEN_HEIGHT;
+    CameraScreen Screen;
 
     bool operator==(const WideCameraSettings&) const = default;
 };

@@ -110,8 +110,9 @@ ScreenRects RectsFor(const SurfaceScreens& screens, int frameTopWidth, int frame
     if (screens.AsPlaced)
     {
         ScreenRects placed {screens.Top ? screens.PlacedTop : Rect(), screens.Bottom ? screens.PlacedBottom : Rect()};
-        MelonDSAndroid::FrameGuard guard = CoercedFrameGuard(frameGuard, std::max(frameTopWidth, DS_SCREEN_WIDTH), frameMargin);
-        int shownWidth = std::max(frameTopWidth, DS_SCREEN_WIDTH) - guard.left - guard.right;
+        int frameWidth = std::max(frameTopWidth, wideWindow ? wideWindow->Screen.Width : DS_SCREEN_WIDTH);
+        MelonDSAndroid::FrameGuard guard = CoercedFrameGuard(frameGuard, frameWidth, frameMargin);
+        int shownWidth = frameWidth - guard.left - guard.right;
         const WideWindow* window = UsableWideWindow(wideWindow, shownWidth);
         if (window && screens.Top && placed.Top.W > 0 && placed.Top.H > 0)
             placed.Top = Rect::Of(GetWindowedScreenDrawing(RoundedRect(placed.Top), *window).DrawRect);
@@ -271,13 +272,30 @@ void ScreenRenderer::UpdateScreenCoordinates(bool isWindowOnly)
     const WideWindow* wideWindow = FrameWideWindow ? &*FrameWideWindow : nullptr;
     if (FrameOneScreenHeight > 0)
     {
-        // all of the texture where Presenter::Place puts it, whatever its width, under as many of the Lua drawings' columns and rows as it has
+        // all of the texture where Presenter::Place puts it, or EXPAND's camera window of it
         const Rect& r = Screens.PlacedTop;
-        if (r.W > 0 && r.H > 0)
+        const WideWindow* window = UsableWideWindow(wideWindow, FrameTopScreenWidth);
+        if (r.W > 0 && r.H > 0 && window)
         {
-            OverlayDrawing overlay {.Left = r.X, .Top = r.Y, .Right = r.X + r.W, .Bottom = r.Y + r.H,
-                .RightU = FrameTopScreenWidth / (float)SCREEN_WIDTH, .BottomV = FrameOneScreenHeight / (float)SCREEN_HEIGHT};
-            top = ScreenQuad {.Draw = r, .BottomRow = (float)FrameOneScreenHeight, .NativeW = r.W, .NativeH = r.H, .Overlay = overlay};
+            ScreenDrawing d = GetWindowedScreenDrawing(RoundedRect(r), *window);
+            top = ScreenQuad {Rect::Of(d.DrawRect), d.LeftU, d.RightU, d.TopRow, d.BottomRow, (float)d.NativeRectAt1x.W, (float)d.NativeRectAt1x.H, d.Overlay};
+        }
+        else if (r.W > 0 && r.H > 0)
+        {
+            // the Lua drawings stay on the game's own screen, in the middle
+            float nativeW = r.W * (GBA_CAMERA_SCREEN.Width / (float)FrameTopScreenWidth), nativeH = r.H * (FrameOneScreenHeight / (float)layout.TopScreenRows);
+            float left = r.X + (r.W - nativeW) / 2.f, topEdge = r.Y + (r.H - nativeH) / 2.f;
+            OverlayDrawing overlay {.Left = left, .Top = topEdge, .Right = left + nativeW, .Bottom = topEdge + nativeH};
+            top = ScreenQuad {.Draw = r, .BottomRow = (float)layout.TopScreenRows, .NativeW = nativeW, .NativeH = nativeH, .Overlay = overlay};
+        }
+        if (top)
+        {
+            // the drawings' texture is a DS top screen's, of which the game has the first columns and rows
+            float columns = GBA_CAMERA_SCREEN.Width / (float)SCREEN_WIDTH, rows = FrameOneScreenHeight / (float)SCREEN_HEIGHT;
+            top->Overlay.LeftU *= columns;
+            top->Overlay.RightU *= columns;
+            top->Overlay.TopV *= rows;
+            top->Overlay.BottomV *= rows;
         }
     }
     else if (Screens.AsPlaced)

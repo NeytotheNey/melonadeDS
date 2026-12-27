@@ -213,7 +213,9 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
                     {
                         PrepareFrame(frame);
                         view = Frontend::FrameView::Of(*frame);
-                        bool read = presenter.ReadFrame(view, pixels, w, h, LuaDrawingsInStatePictures(settings));
+                        // a GBA game's picture is its own screen, without what EXPAND draws around it
+                        bool hasDrawings = LuaDrawingsInStatePictures(settings);
+                        bool read = view.OneScreenHeight > 0 ? presenter.ReadScreens(view, 1, pixels, w, h, hasDrawings) : presenter.ReadFrame(view, pixels, w, h, hasDrawings);
                         ReleaseFrame(frame);
                         bool written = read && (view.OneScreenHeight > 0 ? session.Slots.WriteOneScreenshot(slot, pixels, w, h)
                             : session.Slots.WriteScreenshot(slot, pixels, w, h, view.TopWidth, view.TopMargin, view.NativeLeft(), view.NativeTop()));

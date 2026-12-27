@@ -21,9 +21,9 @@ struct FrameView
     GLuint Texture = 0;
     // the texture's size in texels
     int Width = 0, Height = 0;
-    // the top screen's width in DS pixels (wider than 256 with WideMelon), and its margin rows above and below (WideMelon camera stage 2)
+    // the top screen's width in game pixels (wider than its own with WideMelon or EXPAND), and its margin rows above and below
     int TopWidth = 256, TopMargin = 0;
-    // A one-screen frame's rows (a GBA game's: one TopWidth x OneScreenHeight screen fills the texture), 0 for the DS's two screens
+    // A one-screen frame's own rows (a GBA game's: one TopWidth x OneScreenHeight screen and its margin rows fill the texture), 0 for the DS's two
     int OneScreenHeight = 0;
     // The sun guard band: rendered and filtered but not shown; native screens sit in the middle.
     MelonDSAndroid::FrameGuard TopGuard {};
@@ -47,15 +47,16 @@ struct FrameView
     int OverlayScreens = 0;
 
     bool IsValid() const { return Texture != 0; }
-    // the top screen's half of the frame in DS pixels (192 plus the margin on both sides), and the whole frame's;
-    // both are the one screen's height in a one-screen frame
-    int TopScreenHeight() const { return OneScreenHeight > 0 ? OneScreenHeight : 192 + 2 * TopMargin; }
-    int FrameHeight() const { return OneScreenHeight > 0 ? OneScreenHeight : TopScreenHeight() + 2 + 192; }
+    // the game's own columns and rows of the top screen
+    CameraScreen NativeScreen() const { return OneScreenHeight > 0 ? GBA_CAMERA_SCREEN : CameraScreen(); }
+    // the top screen's half of the frame in game pixels (its own rows plus the margin on both sides), and the whole frame's; the same in a one-screen frame
+    int TopScreenHeight() const { return (OneScreenHeight > 0 ? OneScreenHeight : 192) + 2 * TopMargin; }
+    int FrameHeight() const { return OneScreenHeight > 0 ? TopScreenHeight() : TopScreenHeight() + 2 + 192; }
     // the top screen's shown width and margin rows: the guard band left out
     int ShownTopWidth() const { return TopWidth - TopGuard.left - TopGuard.right; }
     int ShownTopMargin() const { return TopMargin - (TopGuard.top + TopGuard.bottom) / 2; }
     // the frame's columns left of the native screens and the top half's rows above DS line 0
-    int NativeLeft() const { return TopGuard.left + (ShownTopWidth() - 256) / 2; }
+    int NativeLeft() const { return TopGuard.left + (ShownTopWidth() - NativeScreen().Width) / 2; }
     int NativeTop() const { return TopGuard.top + ShownTopMargin(); }
 
     static FrameView Of(const Frame& frame);

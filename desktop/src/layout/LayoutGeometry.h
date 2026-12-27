@@ -16,6 +16,17 @@ constexpr int DS_SCREEN_WIDTH = 256;
 constexpr int DS_SCREEN_HEIGHT = 192;
 constexpr float CONSOLE_ASPECT_RATIO = (float)DS_SCREEN_WIDTH / DS_SCREEN_HEIGHT;
 
+// The screen a camera widens: the game's own columns and rows, and the narrowest show width that has a camera (a DS one only when wide).
+struct CameraScreen
+{
+    int Width = DS_SCREEN_WIDTH;
+    int Height = DS_SCREEN_HEIGHT;
+    int MinShowWidth = DS_SCREEN_WIDTH + 1;
+
+    bool operator==(const CameraScreen&) const = default;
+};
+constexpr CameraScreen GBA_CAMERA_SCREEN {240, 160, 240};
+
 // Kotlin's roundToInt (halves up)
 int RoundToInt(float value);
 

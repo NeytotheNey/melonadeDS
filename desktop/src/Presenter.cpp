@@ -182,6 +182,22 @@ PixelRect NativeScreen(const FrameView& frame, int screen, int scale)
     return {frame.NativeLeft() * scale, top * scale, 256 * scale, 192 * scale};
 }
 
+// Leaves the game's own screen of a one-screen frame's whole picture; false when the picture isn't the frame's size
+bool CropToOneScreen(const FrameView& frame, std::vector<u8>& pixels, int& width, int& height)
+{
+    if (width != frame.TopWidth || height != frame.FrameHeight())
+        return false;
+    int columns = frame.NativeScreen().Width, rows = frame.OneScreenHeight;
+    if (width == columns && height == rows)
+        return true;
+    for (int y = 0; y < rows; y++)
+        memmove(&pixels[(size_t)y * columns * 4], &pixels[((size_t)(frame.TopMargin + y) * width + frame.NativeLeft()) * 4], (size_t)columns * 4);
+    width = columns;
+    height = rows;
+    pixels.resize((size_t)width * height * 4);
+    return true;
+}
+
 // Both native screens of [frame] at [scale], attached to [frameSource], into [out] of [width] x [height]; false without a target on the way.
 bool BlitScreens(const FrameView& frame, int scale, GLuint frameSource, BlitTargets& targets, GLuint out, int width, int height)
 {
@@ -411,13 +427,16 @@ bool Presenter::ReadFrame(const FrameView& frame, std::vector<u8>& pixels, int& 
         std::vector<u8> drawings;
         bool isOneScreen = frame.OneScreenHeight > 0;
         bool fits = drawingsScale >= 1 && drawingsScale * frame.FrameHeight() == height
-            && (isOneScreen ? frame.TopWidth : frame.NativeLeft() + 256) * drawingsScale <= width;
+            && (frame.NativeLeft() + frame.NativeScreen().Width) * drawingsScale <= width;
         if (!fits)
             fprintf(stderr, "frame readback: no Lua drawings on a %dx%d frame\n", width, height);
         else if (ReadDrawings(ReadFB, frame.OverlayTexture, drawings))
         {
             if (isOneScreen)
-                BlendDrawings(drawings, 0, drawingsScale, pixels.data(), width, frame.TopWidth, frame.OneScreenHeight);
+            {
+                size_t native = ((size_t)frame.TopMargin * width + frame.NativeLeft()) * drawingsScale;
+                BlendDrawings(drawings, 0, drawingsScale, &pixels[native * 4], width, frame.NativeScreen().Width, frame.OneScreenHeight);
+            }
             for (int screen = 0; !isOneScreen && screen < 2; screen++)
             {
                 if (frame.OverlayScreens & (1 << screen))
@@ -438,9 +457,9 @@ bool Presenter::ReadScreens(const FrameView& frame, int maxScale, std::vector<u8
 {
     if (!frame.Texture)
         return false;
-    // a one-screen frame is that picture, and always at 1x (GbaCore::pushFrame)
+    // a one-screen frame is that picture, always at 1x (GbaCore::pushFrame), in the middle of EXPAND's view
     if (frame.OneScreenHeight > 0)
-        return ReadFrame(frame, pixels, width, height, withDrawings);
+        return ReadFrame(frame, pixels, width, height, withDrawings) && CropToOneScreen(frame, pixels, width, height);
     // errors the core left behind aren't the readback's
     while (glGetError() != GL_NO_ERROR) {}
     int frameWidth = 0, frameHeight = 0;

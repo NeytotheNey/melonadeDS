@@ -82,29 +82,30 @@ float CoerceIn(float value, float minimum, float maximum)
 
 const WideWindow* UsableWideWindow(const WideWindow* window, int shownFrameWidth)
 {
-    return window && window->FrameWidth == shownFrameWidth && window->ShowWidth > DS_SCREEN_WIDTH && window->ShowWidth < shownFrameWidth
+    return window && window->FrameWidth == shownFrameWidth && window->ShowWidth >= window->Screen.MinShowWidth && window->ShowWidth < shownFrameWidth
         ? window : nullptr;
 }
 
 ScreenDrawing GetWindowedScreenDrawing(const IntRect& rect, const WideWindow& window)
 {
+    int nativeColumns = window.Screen.Width, nativeRows = window.Screen.Height;
     float frameWidth = (float)window.FrameWidth;
     float windowWidth = CoerceIn(window.Width, 1.f, frameWidth);
     float windowX = CoerceIn(window.X, 0.f, frameWidth - windowWidth);
-    float frameHeight = (float)std::max(window.FrameHeight, DS_SCREEN_HEIGHT);
+    float frameHeight = (float)std::max(window.FrameHeight, nativeRows);
     float windowHeight = CoerceIn(window.Height, 1.f, frameHeight);
     float windowY = CoerceIn(window.Y, 0.f, frameHeight - windowHeight);
-    // at the DS's pixel shape the rect's height shows 192 * zoom rows, so fewer rows than that leave bars above and below
-    float pictureHeight = rect.H * std::min(1.f, (windowHeight / DS_SCREEN_HEIGHT) * (window.ShowWidth / windowWidth));
+    // at the game's pixel shape the rect's height shows ShowHeight * zoom rows, so fewer rows than that leave bars above and below
+    float pictureHeight = rect.H * std::min(1.f, (windowHeight / window.ShowHeight) * (window.ShowWidth / windowWidth));
     IntRect drawRect = BuildCenteredRect(rect.X + rect.W / 2.f, rect.Y + (rect.H - pictureHeight) / 2.f, (float)rect.W, pictureHeight);
 
     float pixelsPerColumn = drawRect.W / windowWidth;
-    float nativeLeft = drawRect.X + ((frameWidth - DS_SCREEN_WIDTH) / 2.f - windowX) * pixelsPerColumn;
-    float nativeRight = nativeLeft + DS_SCREEN_WIDTH * pixelsPerColumn;
+    float nativeLeft = drawRect.X + ((frameWidth - nativeColumns) / 2.f - windowX) * pixelsPerColumn;
+    float nativeRight = nativeLeft + nativeColumns * pixelsPerColumn;
     // the native rows as fractions of the window's, so a window of just those (no margin, or 1x) lands on the picture's edges exactly
-    float margin = (frameHeight - DS_SCREEN_HEIGHT) / 2.f;
+    float margin = (frameHeight - nativeRows) / 2.f;
     float nativeTop = drawRect.Y + drawRect.H * ((margin - windowY) / windowHeight);
-    float nativeBottom = drawRect.Y + drawRect.H * ((margin + DS_SCREEN_HEIGHT - windowY) / windowHeight);
+    float nativeBottom = drawRect.Y + drawRect.H * ((margin + nativeRows - windowY) / windowHeight);
 
     ScreenDrawing d;
     d.DrawRect = drawRect;
@@ -120,7 +121,8 @@ ScreenDrawing GetWindowedScreenDrawing(const IntRect& rect, const WideWindow& wi
     o.RightU = (o.Right - nativeLeft) / (nativeRight - nativeLeft);
     o.TopV = (o.Top - nativeTop) / (nativeBottom - nativeTop);
     o.BottomV = (o.Bottom - nativeTop) / (nativeBottom - nativeTop);
-    d.NativeRectAt1x = GetNativeScreenRect(rect, window.ShowWidth);
+    float heightAt1x = rect.H * nativeRows / (float)window.ShowHeight;
+    d.NativeRectAt1x = BuildCenteredRect(rect.X + rect.W / 2.f, rect.Y + (rect.H - heightAt1x) / 2.f, rect.W * nativeColumns / (float)window.ShowWidth, heightAt1x);
     d.TopRow = windowY;
     d.BottomRow = windowY + windowHeight;
     return d;
