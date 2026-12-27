@@ -165,17 +165,15 @@ void SaveManager::CheckFlush()
     memcpy(SecondaryBuffer.get(), Buffer.get(), Length);
 
     FlushRequested = false;
-    FlushVersion++;
     TimeAtLastFlushRequest = time(nullptr);
     LastFlushRequest = std::chrono::steady_clock::now();
+    if (FlushVersion == PreviousFlushVersion)
+        RestartPendingTime();
+    FlushVersion++;
 
     Platform::Mutex_Unlock(SecondaryBufferLock);
 
-    // The writer thread reads TimeAtLastFlushRequest with WakeLock held, so this notify can't fall between its read and its wait.
-    {
-        std::lock_guard<std::mutex> lock(WakeLock);
-    }
-    WakeCondition.notify_one();
+    WakeWriter();
 }
 
 bool SaveManager::IsPending()
@@ -238,6 +236,34 @@ void SaveManager::CountFrame(bool isChanged)
 
     if (ChangingFrames <= MAX_SAVE_FRAMES)
         ChangingFrames++;
+
+    // Each change starts the two seconds over, so a game that never stops needs a limit, far above any save
+    Platform::Mutex_Lock(SecondaryBufferLock);
+    if (PendingFrames <= MAX_PENDING_FRAMES)
+        PendingFrames++;
+    bool wasOverdue = IsOverdue;
+    IsOverdue = FlushVersion != PreviousFlushVersion && PendingFrames > MAX_PENDING_FRAMES && !IsChanging()
+        && std::chrono::steady_clock::now() - PendingSince >= MIN_PENDING_TIME;
+    bool isNewlyOverdue = IsOverdue && !wasOverdue;
+    Platform::Mutex_Unlock(SecondaryBufferLock);
+    if (isNewlyOverdue)
+        WakeWriter();
+}
+
+void SaveManager::WakeWriter()
+{
+    // The writer thread reads what it waits for with WakeLock held, so this notify can't fall between its read and its wait.
+    {
+        std::lock_guard<std::mutex> lock(WakeLock);
+    }
+    WakeCondition.notify_one();
+}
+
+void SaveManager::RestartPendingTime()
+{
+    PendingFrames = 0;
+    PendingSince = std::chrono::steady_clock::now();
+    IsOverdue = false;
 }
 
 bool SaveManager::IsChanging() const
@@ -290,6 +316,7 @@ void SaveManager::run()
         Platform::Mutex_Lock(SecondaryBufferLock);
         time_t timeAtLastFlushRequest = TimeAtLastFlushRequest;
         auto hurriedTime = LastFlushRequest + HurriedWait;
+        bool isOverdue = IsOverdue;
         Platform::Mutex_Unlock(SecondaryBufferLock);
 
         // Nothing pending, or held: sleep until CheckFlush(), SetHeld() or the destructor wakes the thread.
@@ -301,15 +328,13 @@ void SaveManager::run()
 
         // Two seconds after the last flush request, so the game's write has ended; a request during the wait moves the time and the next pass waits on.
         // Whole seconds are counted, so that is 1 to 2 s; a hurried save always takes HurriedWait.
-        if (IsHurried)
+        // An overdue one doesn't wait for more.
+        if (!isOverdue && IsHurried && std::chrono::steady_clock::now() < hurriedTime)
         {
-            if (std::chrono::steady_clock::now() < hurriedTime)
-            {
-                WakeCondition.wait_until(wakeLock, hurriedTime);
-                continue;
-            }
+            WakeCondition.wait_until(wakeLock, hurriedTime);
+            continue;
         }
-        else if (difftime(time(nullptr), timeAtLastFlushRequest) < 2)
+        if (!isOverdue && !IsHurried && difftime(time(nullptr), timeAtLastFlushRequest) < 2)
         {
             WakeCondition.wait_until(wakeLock, std::chrono::system_clock::from_time_t(timeAtLastFlushRequest + 2));
             continue;
@@ -380,6 +405,7 @@ bool SaveManager::FlushSecondaryBuffer()
         PreviousFlushVersion = version;
         if (FlushVersion == version)
             TimeAtLastFlushRequest = 0;
+        RestartPendingTime();
         Platform::Mutex_Unlock(SecondaryBufferLock);
     }
     Failed = !flushed;

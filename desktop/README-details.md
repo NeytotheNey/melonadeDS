@@ -154,7 +154,8 @@ can't be judged stays too. The same goes for the GBA slot's save, and for the ne
 `save-backups`, judged by its age alone), which becomes the backup it was to be.
 
 A save that is there but can't be read stops the start with a message, or leaves the GBA slot empty with one: the game would take it for an
-empty save and write over it.
+empty save and write over it. A GBA slot that stays empty for another reason (its ROM is missing or damaged, or its save can't be made)
+says so too.
 
 A pause, loading a state, a rewind, a reset or the game's end in the middle of a save lets the game finish it first, at full speed and for 8 s at
 most; for all but a pause a toast tells when that takes over half a second (`EmulatorThread::PostAfterSave`). A `--ui-script` hold doesn't wait.
@@ -1178,7 +1179,16 @@ On Windows the same happens at `WM_POWERBROADCAST` with `PBT_APMSUSPEND`, which 
 thread of its own gets it, and doesn't answer until the game is held and its save is in the file, 1.95 s at most, as Windows waits about
 2 s. That window is also registered with `RegisterSuspendResumeNotification`, as modern standby only tells programs that ask. The game goes
 on at `PBT_APMRESUMEAUTOMATIC` or `PBT_APMRESUMESUSPEND`, or 30 s after the hold when neither came, since a timer that runs means that the
-computer is awake. Windows' shutdown and sign-out send other messages, which the watch doesn't handle.
+computer is awake.
+
+### Shutting down and signing out
+
+The app ends as with Quit, but without a question, and a save the game is in the middle of is finished first, at full speed. On Windows
+the hidden window above gets `WM_ENDSESSION` and answers once everything is written, after 4.5 s at most, as Windows may end the process
+after 5 s; a shutdown that is called off changes nothing. On Linux `SIGTERM` is a Quit, so it can stop at a question about an unlock that
+wasn't sent; the game is paused behind it and its save written. When the X server is gone first, Xlib would end the process at once, so
+the app (`src/DisplayLoss.cpp`) lets the game finish its save and writes the files before that, in 10 s at most.
+A lost Wayland compositor is a Quit.
 
 ### Microphone
 

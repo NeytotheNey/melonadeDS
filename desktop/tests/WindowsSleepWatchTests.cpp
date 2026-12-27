@@ -32,14 +32,14 @@ bool CanMakeWindows()
 // a watch whose hooks count their calls, and its window
 struct TestWatch
 {
-    std::atomic_int Sleeps = 0, Wakes = 0;
+    std::atomic_int Sleeps = 0, Wakes = 0, SessionEnds = 0;
     std::atomic_bool IsReady = true;
     SleepWatch Watch;
     HWND Window = nullptr;
 
     TestWatch()
     {
-        Watch.Start({[this] { Sleeps++; }, [this] { return IsReady.load(); }, [this] { Wakes++; }});
+        Watch.Start({[this] { Sleeps++; }, [this] { return IsReady.load(); }, [this] { Wakes++; }, [this] { SessionEnds++; }});
         for (auto start = Clock::now(); !Window && Clock::now() - start < std::chrono::seconds(10); Sleep(5))
             Window = FindOwnWindow();
     }
@@ -130,6 +130,56 @@ TEST(SleepWatch, aStopDuringASuspendEndsTheHold)
     test.Watch.Stop();
     CHECK(Clock::now() - start < std::chrono::seconds(1));
     CHECK(TestWatch::FindOwnWindow() == nullptr);
+}
+
+TEST(SleepWatch, aShutdownIsAnsweredOnceTheAppIsDone)
+{
+    if (!CanMakeWindows())
+        return;
+    TestWatch test;
+    CHECK(test.Window != nullptr);
+    CHECK(SendMessageW(test.Window, WM_QUERYENDSESSION, 0, 0) == TRUE);
+    CHECK_EQ(0, test.SessionEnds.load());
+    std::atomic_bool isDone = false;
+    std::thread app([&]
+    {
+        while (test.SessionEnds == 0)
+            Sleep(1);
+        Sleep(200);
+        isDone = true;
+        test.Watch.Stop();
+    });
+    SendMessageW(test.Window, WM_ENDSESSION, TRUE, 0);
+    bool wasDone = isDone;
+    app.join();
+    CHECK(wasDone);
+    CHECK_EQ(1, test.SessionEnds.load());
+    CHECK_EQ(0, test.Sleeps.load());
+}
+
+TEST(SleepWatch, aShutdownWaitsForNoAppThatHangs)
+{
+    if (!CanMakeWindows())
+        return;
+    TestWatch test;
+    CHECK(test.Window != nullptr);
+    auto start = Clock::now();
+    SendMessageW(test.Window, WM_ENDSESSION, TRUE, 0);
+    auto held = Clock::now() - start;
+    CHECK(held >= std::chrono::milliseconds(4500) && held < std::chrono::milliseconds(4950));
+}
+
+TEST(SleepWatch, aShutdownCalledOffChangesNothing)
+{
+    if (!CanMakeWindows())
+        return;
+    TestWatch test;
+    CHECK(test.Window != nullptr);
+    CHECK(SendMessageW(test.Window, WM_QUERYENDSESSION, 0, 0) == TRUE);
+    SendMessageW(test.Window, WM_ENDSESSION, FALSE, 0);
+    CHECK_EQ(0, test.SessionEnds.load());
+    test.Send(PBT_APMSUSPEND);
+    CHECK_EQ(1, test.Sleeps.load());
 }
 
 TEST(SleepWatch, aCloseOfEveryWindowLeavesTheWatch)

@@ -37,6 +37,10 @@ using namespace melonDS::Platform;
 class SaveManager
 {
 public:
+    // The save of a game that writes all the time waits for both, 60 s of game time and of real time, as some real saves take over 10 s.
+    static constexpr u32 MAX_PENDING_FRAMES = 3600;
+    static constexpr std::chrono::seconds MIN_PENDING_TIME {60};
+
     SaveManager(std::string path);
     ~SaveManager();
 
@@ -46,7 +50,7 @@ public:
     void RequestFlush(const u8* savedata, u32 savelen, u32 writeoffset, u32 writelen);
     // Emulator thread, after every DS frame; a GBA game's only when mGBA hands the save over.
     void CheckFlush();
-    // Emulator thread, after every frame, for IsChanging(); CheckFlush() does it for a DS game.
+    // Emulator thread, after every frame, for IsChanging() and the longest wait of a pending save; CheckFlush() does it for a DS game.
     void CountFrame(bool isChanged);
 
     // Takes the state's save image as the in-memory copy without writing it; a pending save is written first.
@@ -72,6 +76,9 @@ public:
 private:
 
     void run();
+    void WakeWriter();
+    // Under SecondaryBufferLock: the first change that isn't in the file is made now.
+    void RestartPendingTime();
 
     std::string Path;
 
@@ -107,6 +114,11 @@ private:
     time_t TimeAtLastFlushRequest;
     // the same moment, finer than a second
     std::chrono::steady_clock::time_point LastFlushRequest;
+
+    // Under SecondaryBufferLock: how long something has been pending, in frames (not counted past the limit) and since when, and whether it's written without more waiting.
+    u32 PendingFrames = 0;
+    std::chrono::steady_clock::time_point PendingSince;
+    bool IsOverdue = false;
 
     // Kept in case the app closes before a flush cycle is finished
     u32 PreviousFlushVersion;

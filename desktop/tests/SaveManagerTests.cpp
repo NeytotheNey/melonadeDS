@@ -7,12 +7,15 @@
 #endif
 #include <unistd.h>
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "FileUtil.h"
@@ -262,6 +265,50 @@ TEST(SaveManager, aGameThatWritesAllTheTimeIsNotSaving)
     RunQuietFrames(manager, 15);
     Request(manager, Save(2));
     CHECK(manager.IsChanging());
+}
+
+TEST(SaveManager, aLongSaveIsNeverHalfInTheFile)
+{
+    TestFolder folder("long-save");
+    // saves in parts with quiet frames between them, all over the 480 frames of MAX_SAVE_FRAMES and 8 s
+    struct Game
+    {
+        fs::path File;
+        int Parts, Gap;
+        SaveManager Manager;
+        std::vector<u8> Data = Save(1);
+    };
+    std::vector<std::unique_ptr<Game>> games;
+    for (auto [parts, gap] : {std::pair(66, 10), std::pair(32, 20), std::pair(40, 16), std::pair(10, 60)})
+    {
+        fs::path file = folder.Root / (std::to_string(gap) + ".sav");
+        WriteAll(file, Save(1));
+        games.emplace_back(new Game {file, parts, gap, SaveManager(PathToUtf8(file))});
+    }
+    const std::vector<u8> old = Save(1), whole = Save(2);
+    auto start = std::chrono::steady_clock::now();
+    // 60 frames a second, until the normal wait of the longest is over
+    for (int frame = 0; frame < 810; frame++)
+    {
+        for (auto& game : games)
+        {
+            int part = frame / game->Gap;
+            if (frame % game->Gap == 0 && part < game->Parts)
+            {
+                size_t from = SAVE_SIZE * part / game->Parts, to = SAVE_SIZE * (part + 1) / game->Parts;
+                std::copy(whole.begin() + from, whole.begin() + to, game->Data.begin() + from);
+                game->Manager.RequestFlush(game->Data.data(), (u32)SAVE_SIZE, (u32)from, (u32)(to - from));
+            }
+            game->Manager.CheckFlush();
+            if (frame % 5 != 0)
+                continue;
+            std::vector<u8> file = ReadAll(game->File);
+            CHECK(file == whole || file == old);
+        }
+        std::this_thread::sleep_until(start + std::chrono::microseconds(16667 * (frame + 1)));
+    }
+    for (auto& game : games)
+        CHECK(ReadAll(game->File) == whole);
 }
 
 TEST(SaveManager, aHeldSaveWaits)

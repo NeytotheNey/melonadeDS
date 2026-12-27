@@ -184,6 +184,9 @@ private:
     bool isSaveUpdated = false;
     // The game wrote to save memory and mGBA waits for more before it tells us; the emulator thread writes, areSavesPending() reads
     std::atomic_bool isSaveSettling = false;
+    // The frames in a row after which mGBA still waited, and the time of the first; emulator thread only
+    melonDS::u32 dirtySaveFrames = 0;
+    std::chrono::steady_clock::time_point saveDirtySince;
 
     std::vector<melonDS::u32> videoBuffer;
     // The game's own 240x160 in the presenter's BGRA order, for the screenshots too; mGBA keeps unchanged rows in videoBuffer, so that one stays untouched
