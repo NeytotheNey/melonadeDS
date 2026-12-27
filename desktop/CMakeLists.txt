@@ -774,6 +774,8 @@ target_sources(melonade-desktop-tests PRIVATE
 target_sources(melonade-desktop-tests PRIVATE
     tests/AdaptiveSharedWhyTests.cpp
     "${CORE_LIB}/src/GPU3D_Adaptive.h")
+# the core's precise depth rows (GPU3D_DepthRows.h), header-only
+target_sources(melonade-desktop-tests PRIVATE tests/DepthRowsTests.cpp)
 # the core's frame interpolation lock (GPU3D_HalfCamera.h's IsSwapRhythmSteady), an inline function with no emulator
 target_sources(melonade-desktop-tests PRIVATE
     tests/HalfCameraLockTests.cpp

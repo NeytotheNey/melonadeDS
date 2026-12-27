@@ -115,6 +115,7 @@ Facts about the code that you can't easily see from reading it.
 - Precise depth (`video_precise_depth`, `GPU::PreciseDepth`, desktop `--precise-depth`):
   - Z-buffered vertex depth is `(Z * 0x800000) / W + 0x7FFE00` instead of GBATEK's `((Z * 0x4000) / W + 0x3FFF) * 0x200`, computed once in `GPU3D::SubmitPolygon`, so soft and Compute get it through `Polygon::FinalZ`.
   - OpenGL packs depth into 16 bits plus a shift, which drops up to 8 low bits; with the setting on, `GLRenderer`'s `PackDepth` puts them in spare bits of the attribute word and `kRenderVS` adds them back.
+  - Vertices at one height and distance from the camera (clip space Y within 16, depth within 32) take the depth of the scene's first one there (`GPU3D_DepthRows.h`). Models side by side, like the trees in the Pokemon games, tie at the DS's 0x200 steps, so the first drawn stays in front; at full precision the matrix rounding (3 to 7 depth units) put another one in front at each camera position. Decals start at about 200 units.
   - Off is bit-exact with the old code on all three renderers.
   - Latched at the polygon RAM swap with the view width (`GPU3D::PreciseDepthOn`) and kept per polygon (`Polygon::PreciseDepth`), not in savestates.
   - Nobody knows if the DS keeps more precision, which is why it's an opt-in enhancement.
