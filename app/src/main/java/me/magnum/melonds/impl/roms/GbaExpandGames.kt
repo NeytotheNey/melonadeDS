@@ -21,13 +21,15 @@ class GbaExpandGames(
     private val romFileProcessorFactory: RomFileProcessorFactory,
     json: Json,
     cacheFile: File,
+    // A JVM test has no native library to ask
+    private val isExpandKnown: (crc32: Int) -> Boolean = { MelonEmulator.isExpandKnown(it) },
 ) {
     // As crc32Of writes it
     private val crc32Cache = GbaRomHashCache(json, cacheFile, Regex("[0-9A-F]{8}"))
 
     /** Whether EXPAND knows the GBA game [rom]; false for a ROM that can't be read. */
     suspend fun isKnown(rom: Rom): Boolean = withContext(Dispatchers.IO) {
-        readCrc32(rom)?.toLongOrNull(16)?.let { MelonEmulator.isExpandKnown(it.toInt()) } ?: false
+        readCrc32(rom)?.toLongOrNull(16)?.let { isExpandKnown(it.toInt()) } ?: false
     }
 
     private fun CoroutineScope.readCrc32(rom: Rom): String? {
