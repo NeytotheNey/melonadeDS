@@ -154,7 +154,8 @@ can't be judged stays too. The same goes for the GBA slot's save, and for the ne
 `save-backups`, judged by its age alone), which becomes the backup it was to be.
 
 A save that is there but can't be read stops the start with a message, or leaves the GBA slot empty with one: the game would take it for an
-empty save and write over it.
+empty save and write over it. A GBA slot that stays empty for another reason (its ROM is missing or damaged, or its save can't be made)
+says so too.
 
 A pause, loading a state, a rewind, a reset or the game's end in the middle of a save lets the game finish it first, at full speed and for 8 s at
 most; for all but a pause a toast tells when that takes over half a second (`EmulatorThread::PostAfterSave`). A `--ui-script` hold doesn't wait.

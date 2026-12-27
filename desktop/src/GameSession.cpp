@@ -1100,7 +1100,10 @@ void GameSession::LoadGbaSlot(MelonDSAndroid::MelonInstance& instance, const Rom
         printf("GBA slot: Memory expansion\n");
     }
     else if (slot == Slot::GbaRom && gbaRom.empty())
+    {
         fprintf(stderr, "GBA slot: no GBA ROM chosen, so it's empty\n");
+        BootError = "The GBA slot is empty. No GBA ROM is chosen for it";
+    }
     else if (slot == Slot::GbaRom)
     {
         // its save next to it, as --gba has always done
@@ -1118,18 +1121,24 @@ void GameSession::LoadGbaSlot(MelonDSAndroid::MelonInstance& instance, const Rom
         }
         // after the check, as they'd be another game's otherwise
         Backups.SettleLeftovers(PathFromUtf8(gbaSave));
-        if (!EnsureFile(PathFromUtf8(gbaSave)))
-            fprintf(stderr, "GBA slot: empty, as the save %s can't be made or is a link that leads to no file\n", gbaSave.c_str());
+        const char* reason = nullptr;
+        // (checked first, so no save is made beside a ROM that isn't there)
+        if (IsMissing(PathFromUtf8(gbaRom)))
+            reason = "Its ROM is missing";
+        else if (!EnsureFile(PathFromUtf8(gbaSave)))
+            reason = "Its save can't be made";
         else if (!instance.loadGbaRom(gbaRom, gbaSave))
+            reason = "Its ROM is damaged or can't be read";
+        if (!reason)
         {
-            std::string problem = SaveProblem(gbaSave);
-            if (!problem.empty())
-                BootError = "The GBA slot is empty. " + problem;
-            fprintf(stderr, "GBA slot: empty, as %s can't be used (%s)\n", gbaRom.c_str(),
-                problem.empty() ? "not a GBA ROM the core can parse" : problem.c_str());
-        }
-        else
             printf("GBA slot: %s\n", gbaRom.c_str());
+            return;
+        }
+        std::string problem = SaveProblem(gbaSave);
+        if (problem.empty())
+            problem = reason;
+        fprintf(stderr, "GBA slot: empty, as %s can't be used with the save %s (%s)\n", gbaRom.c_str(), gbaSave.c_str(), problem.c_str());
+        BootError = "The GBA slot is empty. " + problem;
     }
     else if (HasMotionPak)
     {
