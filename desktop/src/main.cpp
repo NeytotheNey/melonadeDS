@@ -60,6 +60,7 @@
 #include "Controls.h"
 #include "DebugDumps.h"
 #include "DesktopEventMessenger.h"
+#include "DisplayLoss.h"
 #include "EmulatorThread.h"
 #include "FileDialog.h"
 #include "FileUtil.h"
@@ -163,6 +164,8 @@ constexpr int PRESENT_VSYNC_TIMEOUT_MS = 50;
 constexpr int64_t UI_FRAME_NS = 16666667;
 // Silence on top of the sound card's buffer before the computer may sleep: what the sound server still holds between us and the card.
 constexpr int SOUND_SERVER_MS = 100;
+// How long a game may take to finish its save once the display is gone.
+constexpr int64_t MAX_LOST_DISPLAY_WAIT_MS = 5000;
 // Camera zoom per wheel notch, and the left stick threshold for player movement.
 constexpr float CAMERA_WHEEL_PINCH = 1.08f;
 constexpr float CAMERA_LEFT_STICK_MOVE_THRESHOLD = 0.3f;
@@ -2148,6 +2151,30 @@ int main(int argc, char** argv)
         },
         .IsReady = [&] { return isGameHeld && audio.SilentForMs() >= silenceMs; },
         .OnWake = [&] { messenger->Post(onWake); },
+        // the usual way out, but without a question
+        .OnSessionEnd = [&] { messenger->Post([&] { running = false; }); },
+    });
+    // The usual way out would use the window and GL, so this one only ends the game's save and writes what's kept.
+    Frontend::SetDisplayLostHandler([&, uiThread = std::this_thread::get_id()]
+    {
+        if (std::this_thread::get_id() != uiThread)
+            return;
+        fprintf(stderr, "the display is gone, so the app ends\n");
+        session.EndPlayTime();
+        if (session.Emu)
+        {
+            // a game that can't go on without the display leaves no half save
+            session.Emu->setSavesHeld(true);
+            emuThread.RequestFinish();
+            for (int64_t until = nowMs() + MAX_LOST_DISPLAY_WAIT_MS; !emuThread.IsFinished() && nowMs() < until; SDL_Delay(1))
+                messenger->Drain();
+            if (emuThread.IsFinished())
+                (void)session.WriteSaves(); // the log has a failure
+            session.CloseFirmware();
+        }
+        settings.SaveIfChanged();
+        (void)library.Close(std::chrono::seconds(1));
+        exitLeavingWorker(1);
     });
     steps = {};
     while (running)
@@ -2259,7 +2286,6 @@ int main(int argc, char** argv)
         steps.End("the rest of the pass");
     }
 
-    sleepWatch.Stop();
     mic.Update(false, nowMs());
     session.EndPlayTime();
     // Out of the frame loop first, still serving what the emulator thread may wait for, so the last frame stays for the shots below
@@ -2330,6 +2356,7 @@ int main(int argc, char** argv)
     vsyncSource.Stop();
     // what waited to be written (the library's last focused game)
     settings.SaveIfChanged();
+    Frontend::SetDisplayLostHandler(nullptr);
     ui.Shutdown();
     // all told to stop at once: the sync's requests cancelled, a scan stopped between two files, a cheat import rolled back
     metadata.Stop();
@@ -2352,6 +2379,8 @@ int main(int argc, char** argv)
     achievements.DrainEvents(achievementEvents);
     for (const Frontend::AchievementEvent& event : achievementEvents)
         printf("ra: %s\n", Frontend::DescribeEvent(event).c_str());
+    // now, as Windows may end the process at a shutdown once the watch lets go
+    sleepWatch.Stop();
     MelonDSAndroid::frontendContext.eventMessenger = nullptr;
     presenter.Free();
     // SDL's sound may be locked by a microphone that hangs as it opens

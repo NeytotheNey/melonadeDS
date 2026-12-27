@@ -33,6 +33,8 @@ namespace
 #ifdef _WIN32
 // Windows waits about 2 s for the answer, and SleepHold holds a save back at 1.9 s
 constexpr auto MAX_HOLD = std::chrono::milliseconds(1950);
+// it gives 5 s at a shutdown, then it may end the process
+constexpr auto MAX_SESSION_END_HOLD = std::chrono::milliseconds(4500);
 #else
 // logind itself stops waiting after 5 s by default
 constexpr auto MAX_HOLD = std::chrono::milliseconds(2000);
@@ -100,6 +102,16 @@ struct PowerSession
         KillTimer(window, 1);
         CallOnWake(Hooks);
     }
+    // the process may be ended any time after this returns
+    void OnSessionEnd() const
+    {
+        printf("sleep: Windows is shutting down or signing out\n");
+        fflush(stdout);
+        Hooks.OnSessionEnd();
+        auto until = std::chrono::steady_clock::now() + MAX_SESSION_END_HOLD;
+        while (!StopRequested && std::chrono::steady_clock::now() < until)
+            std::this_thread::sleep_for(READY_POLL);
+    }
 };
 
 LRESULT CALLBACK OnWindowMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
@@ -107,6 +119,12 @@ LRESULT CALLBACK OnWindowMessage(HWND window, UINT message, WPARAM wParam, LPARA
     auto* session = reinterpret_cast<PowerSession*>(GetWindowLongPtrW(window, GWLP_USERDATA));
     if (message == WM_CLOSE)
         return 0; // taskkill closes every window of a program, and this one goes with the watch
+    // WM_QUERYENDSESSION gets its yes from DefWindowProc, and a shutdown called off changes nothing
+    if (session && message == WM_ENDSESSION && wParam)
+    {
+        session->OnSessionEnd();
+        return 0;
+    }
     if (!session || (message != WM_POWERBROADCAST && message != WM_TIMER))
         return DefWindowProcW(window, message, wParam, lParam);
     if (message == WM_POWERBROADCAST && wParam == PBT_APMSUSPEND)

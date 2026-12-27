@@ -330,6 +330,8 @@ add_executable(melonade-desktop
     src/Settings.cpp
     src/Settings.h
     src/SleepHold.h
+    src/DisplayLoss.cpp
+    src/DisplayLoss.h
     src/SleepWatch.cpp
     src/SleepWatch.h
     src/StateFiles.cpp

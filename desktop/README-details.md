@@ -1178,7 +1178,15 @@ On Windows the same happens at `WM_POWERBROADCAST` with `PBT_APMSUSPEND`, which 
 thread of its own gets it, and doesn't answer until the game is held and its save is in the file, 1.95 s at most, as Windows waits about
 2 s. That window is also registered with `RegisterSuspendResumeNotification`, as modern standby only tells programs that ask. The game goes
 on at `PBT_APMRESUMEAUTOMATIC` or `PBT_APMRESUMESUSPEND`, or 30 s after the hold when neither came, since a timer that runs means that the
-computer is awake. Windows' shutdown and sign-out send other messages, which the watch doesn't handle.
+computer is awake.
+
+### Shutting down and signing out
+
+The app ends as with Quit, but without a question, and a save the game is in the middle of is finished first, at full speed. On Windows
+the hidden window above gets `WM_ENDSESSION` and answers once everything is written, after 4.5 s at most, as Windows may end the process
+after 5 s; a shutdown that is called off changes nothing. On Linux `SIGTERM` is a Quit, so it can stop at a question about an unlock that
+wasn't sent; the game is paused behind it and its save written. When the X server is gone first, Xlib would end the process at once, so
+the app (`src/DisplayLoss.cpp`) lets the game finish its save and writes the files before that. A lost Wayland compositor is a Quit.
 
 ### Microphone
 

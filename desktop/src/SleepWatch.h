@@ -1,4 +1,5 @@
 // The computer's sleep, announced ahead (systemd-logind on Linux, WM_POWERBROADCAST on Windows): the app gets a moment to go quiet first.
+// And on Windows its shutdown or a sign-out (WM_ENDSESSION), which waits for the app's end; on Linux that's SIGTERM, SDL's SDL_QUIT.
 #pragma once
 
 #include <atomic>
@@ -19,13 +20,15 @@ public:
         // asked every few milliseconds after OnSleep; the computer sleeps once it says true, or after MAX_HOLD
         std::function<bool()> IsReady;
         std::function<void()> OnWake;
+        // Windows: the process is ended after Stop(), or after MAX_SESSION_END_HOLD
+        std::function<void()> OnSessionEnd = {};
     };
 
     ~SleepWatch();
 
     // Does nothing without a system bus or logind (Linux).
     void Start(Hooks hooks);
-    // Ends the thread and lets go of a sleep it holds up.
+    // Ends the thread and lets go of a sleep or a shutdown it holds up.
     void Stop();
 
 #ifdef _WIN32
