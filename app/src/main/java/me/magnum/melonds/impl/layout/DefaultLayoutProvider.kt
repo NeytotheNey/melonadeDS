@@ -6,6 +6,7 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.core.content.getSystemService
 import me.magnum.melonds.domain.model.GBA_ASPECT_RATIO
+import me.magnum.melonds.domain.model.GBA_SCREEN_WIDTH
 import me.magnum.melonds.domain.model.Rect
 import me.magnum.melonds.domain.model.SCREEN_HEIGHT
 import me.magnum.melonds.domain.model.SCREEN_WIDTH
@@ -126,6 +127,9 @@ class DefaultLayoutProvider internal constructor(
         }
     }
 }
+
+// How many of a GBA game's own columns the buttons may lie over at each side with EXPAND
+private const val MAX_COVERED_GAME_COLUMNS = 10
 
 /** Geometry of the default layouts, free of Android for unit tests; sizes are in dp, see [dpToPixels]. */
 internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
@@ -386,10 +390,12 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
 
         if (isExpanded) {
             val aboveButtons = safeArea.copy(height = heightAboveButtons)
+            // The game's own screen is in the middle at the fitted one's size, and text starts near its edges
+            val coveredWidth = safeArea.x + largeButtonsSize - fittedScreen.x
+            val isGameClearOfColumns = coveredWidth * GBA_SCREEN_WIDTH <= MAX_COVERED_GAME_COLUMNS * fittedScreen.width
             val shownLayout = when {
                 useRows -> buildGbaRowsLayout(safeArea, aboveButtons, aboveButtons.bottom)
-                // Under the columns, as the game's own screen is in the middle and what EXPAND adds lies mostly under the buttons
-                canUseColumns -> buildGbaColumnsLayout(safeArea, safeArea)
+                canUseColumns -> buildGbaColumnsLayout(safeArea, if (isGameClearOfColumns) safeArea else betweenColumns)
                 else -> buildGbaRowsLayout(safeArea, safeArea, safeArea.y)
             }
             return if (areGameButtonsHidden) shownLayout.withScreen(safeArea) else shownLayout
