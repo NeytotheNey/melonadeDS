@@ -27,18 +27,25 @@ fun Display.find60HzMode(): Display.Mode? {
 /** A [Display.Mode] free of Android for unit tests. */
 internal data class DisplayMode(val id: Int, val width: Int, val height: Int, val refreshRate: Float)
 
-/** The mode that both windows of a GBA session ask for on two built-in panels, or null if there is none. */
-internal fun Display.findGbaPanelMode(): DisplayMode? {
-    return findGbaPanelMode(supportedModes.map { it.toDisplayMode() }, mode.toDisplayMode())
+/** The [modes] of a panel and the [current] one. */
+internal data class PanelModes(val modes: List<DisplayMode>, val current: DisplayMode)
+
+internal fun Display.getPanelModes() = PanelModes(supportedModes.map { it.toDisplayMode() }, mode.toDisplayMode())
+
+/** The mode of [own] for a GBA session's window, the game's or Rind's: at the fastest multiple of 60 Hz that both panels have, else at 60 Hz, null if [own] lacks that too. */
+internal fun findGbaPanelMode(own: PanelModes, other: PanelModes?): DisplayMode? {
+    val ownModes = own.groupByMultipleOf60Hz()
+    val otherMultiples = other?.groupByMultipleOf60Hz()?.keys.orEmpty()
+    val multiple = ownModes.keys.filter { it in otherMultiples }.maxOrNull() ?: 1
+    return ownModes[multiple]?.maxByOrNull { it.refreshRate }
 }
 
-/** The fastest of [modes] at the resolution of [current] that shows a 60 fps picture for a whole number of refreshes: with a slower one, other windows could still raise the rate. */
-internal fun findGbaPanelMode(modes: List<DisplayMode>, current: DisplayMode): DisplayMode? {
-    return modes.filter {
-        val multiple = (it.refreshRate / TARGET_REFRESH_RATE).roundToInt()
-        it.width == current.width && it.height == current.height &&
-            multiple >= 1 && abs(it.refreshRate - multiple * TARGET_REFRESH_RATE) <= multiple * TARGET_REFRESH_RATE_TOLERANCE
-    }.maxByOrNull { it.refreshRate }
+/** The modes at the current resolution that show a 60 fps picture for a whole number of refreshes, by that number. */
+private fun PanelModes.groupByMultipleOf60Hz(): Map<Int, List<DisplayMode>> {
+    return modes.filter { it.width == current.width && it.height == current.height }
+        .groupBy { (it.refreshRate / TARGET_REFRESH_RATE).roundToInt() }
+        .mapValues { (multiple, modes) -> modes.filter { abs(it.refreshRate - multiple * TARGET_REFRESH_RATE) <= multiple * TARGET_REFRESH_RATE_TOLERANCE } }
+        .filter { (multiple, modes) -> multiple >= 1 && modes.isNotEmpty() }
 }
 
 private fun Display.Mode.toDisplayMode() = DisplayMode(modeId, physicalWidth, physicalHeight, refreshRate)

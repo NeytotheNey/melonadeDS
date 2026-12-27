@@ -2,6 +2,7 @@ package me.magnum.melonds.impl.layout
 
 import me.magnum.melonds.domain.model.GbaGameScreen
 import me.magnum.melonds.domain.model.rom.RomSystem
+import me.magnum.melonds.impl.layout.GbaScreenPlacement.WindowModeRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -293,4 +294,36 @@ class GbaScreenPlacementTest {
         // The second screen went away
         assertNull(GbaScreenPlacement.otherDisplayId(gameDisplayId = 0, secondScreenId = null))
     }
+
+    @Test
+    fun aGbaGameOnTwoBuiltInPanelsHasItsOwnWindowModeRule() {
+        assertEquals(WindowModeRule.GBA_PANELS, windowModeRule(gameDisplayId = 0))
+        assertEquals(WindowModeRule.GBA_PANELS, windowModeRule(gameDisplayId = 2))
+        assertEquals(WindowModeRule.GBA_PANELS, windowModeRule(isLock60HzEnabled = false))
+    }
+
+    @Test
+    fun otherGamesFollowThe60HzLock() {
+        // A DS session, a monitor beside two built-in panels, and one panel
+        assertEquals(WindowModeRule.LOCK_60HZ, windowModeRule(isGbaSession = false))
+        assertEquals(WindowModeRule.LOCK_60HZ, windowModeRule(gameDisplayId = 5))
+        assertEquals(WindowModeRule.LOCK_60HZ, windowModeRule(bottomPanelId = null))
+        assertEquals(WindowModeRule.NONE, windowModeRule(isGbaSession = false, isLock60HzEnabled = false))
+        assertEquals(WindowModeRule.NONE, windowModeRule(gameDisplayId = 5, isLock60HzEnabled = false))
+        assertEquals(WindowModeRule.NONE, windowModeRule(bottomPanelId = null, isLock60HzEnabled = false))
+    }
+
+    @Test
+    fun fastForwardHasNoWindowMode() {
+        assertEquals(WindowModeRule.NONE, windowModeRule(isFastForwarding = true))
+        assertEquals(WindowModeRule.NONE, windowModeRule(isGbaSession = false, isFastForwarding = true))
+    }
+
+    private fun windowModeRule(
+        isGbaSession: Boolean = true,
+        gameDisplayId: Int = 0,
+        bottomPanelId: Int? = 2,
+        isLock60HzEnabled: Boolean = true,
+        isFastForwarding: Boolean = false,
+    ) = GbaScreenPlacement.windowModeRule(isGbaSession, gameDisplayId, bottomPanelId, isLock60HzEnabled, isFastForwarding)
 }

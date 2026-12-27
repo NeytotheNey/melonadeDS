@@ -70,7 +70,6 @@ import me.magnum.melonds.domain.model.rom.config.RomGbaSlotConfig
 import me.magnum.melonds.domain.model.ui.Orientation
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.extensions.find60HzMode
-import me.magnum.melonds.extensions.findGbaPanelMode
 import me.magnum.melonds.extensions.setLayoutOrientation
 import me.magnum.melonds.extensions.setupGameSystemBars
 import me.magnum.melonds.impl.diagnostics.DebugLog
@@ -971,25 +970,26 @@ class EmulatorActivity : AppCompatActivity() {
         performanceOverlay.applySettings(settings.performanceOverlay)
     }
 
-    /** Pins the window to a mode of the display while fast-forward is off: the GBA one on two built-in panels, else the 60 Hz one while the lock is on, as some devices ignore the hint. */
+    /** Pins the window to a mode of the display, as some devices ignore the surface's hint. */
     private fun updateDisplayModeLock(display: Display) {
-        val preferredModeId = when {
-            frontendInputHandler.isFastForwardActive -> 0
-            isGbaGameOnBuiltInPanel(display) -> display.findGbaPanelMode()?.id ?: 0
-            displayLock60HzEnabled -> display.find60HzMode()?.modeId ?: 0
-            else -> 0
-        }
+        val rule = GbaScreenPlacement.windowModeRule(
+            isGbaSession = keepsOtherScreenFree,
+            gameDisplayId = display.displayId,
+            bottomPanelId = builtInPanels.getBottomPanelId(),
+            isLock60HzEnabled = displayLock60HzEnabled,
+            isFastForwarding = frontendInputHandler.isFastForwardActive,
+        )
+        val preferredModeId = when (rule) {
+            GbaScreenPlacement.WindowModeRule.NONE -> null
+            GbaScreenPlacement.WindowModeRule.LOCK_60HZ -> display.find60HzMode()?.modeId
+            GbaScreenPlacement.WindowModeRule.GBA_PANELS -> builtInPanels.findGbaMode(display)?.id
+        } ?: 0
         val attributes = window.attributes
         // Only update the window when the mode changes, since that triggers onDisplayChanged() and so this again
         if (attributes.preferredDisplayModeId != preferredModeId) {
             attributes.preferredDisplayModeId = preferredModeId
             window.attributes = attributes
         }
-    }
-
-    /** Whether a GBA game runs on [display] and that is one of two built-in panels. */
-    private fun isGbaGameOnBuiltInPanel(display: Display): Boolean {
-        return keepsOtherScreenFree && GbaScreenPlacement.otherPanelId(display.displayId, builtInPanels.getBottomPanelId()) != null
     }
 
     private fun setupSoftInput(layoutConfiguration: RuntimeInputLayoutConfiguration?) {

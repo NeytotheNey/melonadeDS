@@ -10,6 +10,9 @@ object GbaScreenPlacement {
     /** A task with an activity of ours visible on a display; [canClose] false when its root is not ours or it holds a layout editor. */
     data class VisibleTask(val taskId: Int, val displayId: Int, val canClose: Boolean = true)
 
+    /** What decides the display mode that the game's window asks for. */
+    enum class WindowModeRule { NONE, LOCK_60HZ, GBA_PANELS }
+
     /** The display of the player's [choice] for GBA games, or null when the device does not have two built-in panels. */
     fun chosenDisplayId(choice: GbaGameScreen, bottomPanelId: Int?): Int? {
         return when (choice) {
@@ -31,6 +34,16 @@ object GbaScreenPlacement {
             gameDisplayId == Display.DEFAULT_DISPLAY -> bottomPanelId
             gameDisplayId == bottomPanelId -> Display.DEFAULT_DISPLAY
             else -> null
+        }
+    }
+
+    /** The rule for the game's window: a GBA game on one of two built-in panels has its own, whatever the 60 Hz lock says, and fast-forward has none. */
+    fun windowModeRule(isGbaSession: Boolean, gameDisplayId: Int, bottomPanelId: Int?, isLock60HzEnabled: Boolean, isFastForwarding: Boolean): WindowModeRule {
+        return when {
+            isFastForwarding -> WindowModeRule.NONE
+            isGbaSession && otherPanelId(gameDisplayId, bottomPanelId) != null -> WindowModeRule.GBA_PANELS
+            isLock60HzEnabled -> WindowModeRule.LOCK_60HZ
+            else -> WindowModeRule.NONE
         }
     }
 

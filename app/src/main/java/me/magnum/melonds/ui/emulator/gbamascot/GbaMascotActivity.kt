@@ -2,6 +2,7 @@ package me.magnum.melonds.ui.emulator.gbamascot
 
 import android.content.Intent
 import android.content.res.Configuration
+import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.view.Display
 import android.view.Gravity
@@ -11,6 +12,7 @@ import android.widget.FrameLayout
 import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.getSystemService
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -21,11 +23,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import me.magnum.melonds.R
-import me.magnum.melonds.domain.model.EMULATOR_TARGET_FPS
 import me.magnum.melonds.domain.repositories.SettingsRepository
-import me.magnum.melonds.extensions.findGbaPanelMode
 import me.magnum.melonds.extensions.isDeviceInUse
 import me.magnum.melonds.extensions.setupGameSystemBars
+import me.magnum.melonds.impl.layout.BuiltInPanels
 import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.ui.emulator.mascot.RindView
 import javax.inject.Inject
@@ -39,6 +40,16 @@ class GbaMascotActivity : AppCompatActivity() {
 
     @Inject
     lateinit var settingsRepository: SettingsRepository
+
+    @Inject
+    lateinit var builtInPanels: BuiltInPanels
+
+    // The rate depends on both panels, and the other one can come or change while he shows
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = askForGameRefreshRate()
+        override fun onDisplayRemoved(displayId: Int) = askForGameRefreshRate()
+        override fun onDisplayChanged(displayId: Int) = askForGameRefreshRate()
+    }
 
     private var closeButton: MascotCloseButton? = null
 
@@ -101,11 +112,11 @@ class GbaMascotActivity : AppCompatActivity() {
         }
     }
 
-    /** Asks for the same rate as the game's window, since Android picks both panels' rates from what is drawn on either. */
+    /** Asks for the same rate as the game's window, since Android picks both panels' rates from what is drawn on either; also in fast-forward, when the game's asks for none. */
     private fun askForGameRefreshRate() {
-        val mode = ContextCompat.getDisplayOrDefault(this).findGbaPanelMode()
+        val mode = builtInPanels.findGbaMode(ContextCompat.getDisplayOrDefault(this))
         val modeId = mode?.id ?: 0
-        val refreshRate = mode?.refreshRate ?: EMULATOR_TARGET_FPS.toFloat()
+        val refreshRate = mode?.refreshRate ?: 0f
         if (window.attributes.preferredDisplayModeId != modeId || window.attributes.preferredRefreshRate != refreshRate) {
             window.attributes = window.attributes.apply {
                 preferredDisplayModeId = modeId
@@ -125,11 +136,13 @@ class GbaMascotActivity : AppCompatActivity() {
         super.onStart()
         isCovered = false
         askForGameRefreshRate()
+        getSystemService<DisplayManager>()?.registerDisplayListener(displayListener, null)
         closeButton?.show()
     }
 
     override fun onStop() {
         super.onStop()
+        getSystemService<DisplayManager>()?.unregisterDisplayListener(displayListener)
         isCovered = GbaScreenPlacement.isMascotCovered(isDeviceInUse(), ContextCompat.getDisplayOrDefault(this).state == Display.STATE_ON)
     }
 

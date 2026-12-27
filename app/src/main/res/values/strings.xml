@@ -378,7 +378,7 @@
     <string name="frame_pacing_vsync">VSync</string>
     <string name="frame_pacing_vsync_summary">Times frames to the screen for smoother motion</string>
     <string name="frame_pacing_lock_60hz">Force 60 Hz</string>
-    <string name="frame_pacing_lock_60hz_summary">Stops refresh rate switches that cause stutter</string>
+    <string name="frame_pacing_lock_60hz_summary">Stops refresh rate switches that cause stutter. A GBA game on two built-in screens uses the highest rate that suits both instead</string>
     <string name="frame_pacing_buffer">Triple buffering</string>
     <string name="frame_pacing_buffer_summary">Smoother in heavy scenes, increases lag</string>
     <string name="frame_pacing_smooth_30fps">Frame interpolation</string>
