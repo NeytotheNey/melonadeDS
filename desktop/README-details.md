@@ -714,7 +714,7 @@ version 2, a `rom_config` table: each game's own settings by its `game` key, the
 refuses it), one row per field that differs from the default under the app's `RomConfigDto` names and values (`runtimeConsoleType` =
 `DS`/`DSi`, `customName`, `gbaSlotConfig.type` = `GbaRom`/`RumblePak`/`MemoryExpansion`/`MotionPakHomebrew`/`MotionPakRetail`, `gbaSlotConfig.gbaRomPath`, `layoutId`, and its
 `mods` widescreen fields: `mods.wideViewWidth`, `mods.wideOff`, `mods.wideCamera`, `mods.wideCameraMaxWidth`, `mods.wideCameraReturnToCenter`,
-`mods.wideCameraZoom`, `mods.wideCameraZoomOnText`, the desktop's own `mods.gbaExpand`, numbers and `true`/`false` as text, a value that doesn't read counting as the default;
+`mods.wideCameraZoom`, `mods.wideCameraZoomOnText`, `mods.gbaExpand`, numbers and `true`/`false` as text, a value that doesn't read counting as the default;
 rows with other keys are left alone). `runtimeMicSource` = `NONE`/`BLOW`/`DEVICE`, and
 `mods.wideOff` = `true` for a game switched off whatever `widescreen_default` says. The widescreen fields needed no new schema version. A game booted from outside the library is read for its hash before it boots.
 Schema version 3 adds the metadata sync's tables (see below). The version is `PRAGMA user_version`; a new version is a new entry in
