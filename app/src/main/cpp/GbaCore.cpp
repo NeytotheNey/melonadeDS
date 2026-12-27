@@ -304,7 +304,9 @@ u32 GbaCore::runFrame(int64_t presentDueTimeNs)
     saveWriter->CountFrame(isSaveDirty);
     // A game that writes all the time never does, so its save is taken as it is now and then
     dirtySaveFrames = isSaveDirty ? dirtySaveFrames + 1 : 0;
-    if (dirtySaveFrames > SaveManager::MAX_SAVE_FRAMES) [[unlikely]]
+    if (dirtySaveFrames == 1) [[unlikely]]
+        saveDirtySince = std::chrono::steady_clock::now();
+    if (dirtySaveFrames > SaveManager::MAX_PENDING_FRAMES && std::chrono::steady_clock::now() - saveDirtySince >= SaveManager::MIN_PENDING_TIME) [[unlikely]]
     {
         dirtySaveFrames = 0;
         writePendingGameSave();

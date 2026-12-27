@@ -35,8 +35,8 @@ static constexpr std::chrono::seconds HURRIED_WAIT(1);
 // A save with no change for this long is a whole one: the longest pause seen within a game's save is 36 ms, and mGBA waits 15 frames, the same time.
 static constexpr std::chrono::milliseconds SETTLED_WAIT(250);
 static const u32 SETTLED_FRAMES = 15;
-// MAX_SAVE_FRAMES in real time, which keeps such a game from writing its file more often in fast forward.
-static constexpr std::chrono::seconds MIN_OVERDUE_WAIT(8);
+// Changes that go on for longer, 8 s of game time, are no save but a game that writes all the time.
+static const u32 MAX_SAVE_FRAMES = 480;
 // A flush that keeps failing is logged on the first attempt and then every this many attempts.
 static const u32 FLUSH_FAILURE_LOG_INTERVAL = 10;
 
@@ -237,13 +237,13 @@ void SaveManager::CountFrame(bool isChanged)
     if (ChangingFrames <= MAX_SAVE_FRAMES)
         ChangingFrames++;
 
-    // Each change starts the two seconds over, so a game that never stops needs a limit; IsChanging() keeps a real save whole
+    // Each change starts the two seconds over, so a game that never stops needs a limit, far above any save
     Platform::Mutex_Lock(SecondaryBufferLock);
-    if (PendingFrames <= MAX_SAVE_FRAMES)
+    if (PendingFrames <= MAX_PENDING_FRAMES)
         PendingFrames++;
     bool wasOverdue = IsOverdue;
-    IsOverdue = FlushVersion != PreviousFlushVersion && PendingFrames > MAX_SAVE_FRAMES && !IsChanging()
-        && std::chrono::steady_clock::now() - PendingSince >= MIN_OVERDUE_WAIT;
+    IsOverdue = FlushVersion != PreviousFlushVersion && PendingFrames > MAX_PENDING_FRAMES && !IsChanging()
+        && std::chrono::steady_clock::now() - PendingSince >= MIN_PENDING_TIME;
     bool isNewlyOverdue = IsOverdue && !wasOverdue;
     Platform::Mutex_Unlock(SecondaryBufferLock);
     if (isNewlyOverdue)

@@ -37,8 +37,9 @@ using namespace melonDS::Platform;
 class SaveManager
 {
 public:
-    // Changes that go on for longer, 8 s of game time, are no save but a game that writes all the time.
-    static constexpr u32 MAX_SAVE_FRAMES = 480;
+    // The save of a game that writes all the time waits for both, 60 s of game time and of real time, as some real saves take over 10 s.
+    static constexpr u32 MAX_PENDING_FRAMES = 3600;
+    static constexpr std::chrono::seconds MIN_PENDING_TIME {60};
 
     SaveManager(std::string path);
     ~SaveManager();
