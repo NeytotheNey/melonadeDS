@@ -273,7 +273,10 @@ class AndroidEmulatorManager(
             LaunchStepLog.mark("ROM loaded")
             DebugLog.event { "GBA ROM load result: $isLoaded" }
             val launchReads = if (!isLoaded || !isActive) null else awaitLaunchReads(romLaunchInfo, luaScripts)?.takeIf { isActive }
-            if (launchReads == null) {
+            // On the calling thread as in awaitLaunchReads
+            val expandArea = if (launchReads == null) null else runBlocking { gbaWideView() }
+            // Asked once more, since the player may have left during that wait
+            if (launchReads == null || !isActive) {
                 MelonEmulator.stopEmulation()
                 endSramSession()
                 return RomLaunchResult.LaunchFailed(MelonEmulator.LoadResult.GBA_FAILED)
@@ -284,8 +287,8 @@ class AndroidEmulatorManager(
             // After the core exists and before start(), which loads the scripts
             luaScriptSession.setupLuaScripts(launchScripts, areLuaStateLoadsAllowed) { getLuaDataGameKey(launchInfo) }
             LaunchStepLog.mark("scripts set up")
-            // The core exists by now, and the first frame already takes this; on the calling thread as in awaitLaunchReads
-            runBlocking { gbaWideView() }?.let { applyGbaWideView(it) }
+            // The core exists by now, and the first frame already takes this
+            expandArea?.let { applyGbaWideView(it) }
             LaunchStepLog.mark("EXPAND area set")
             MelonEmulator.startEmulation()
             LaunchStepLog.mark("emulation started")
