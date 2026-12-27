@@ -1,16 +1,22 @@
 // A game's own settings, PLAY over the tabs Config and Mods (the app's romdetails); changes go to library.db at once and apply at the next boot.
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <future>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "imgui_internal.h"
+#include "GbaWideView.h"
 #include "Library.h"
 #include "LibraryCards.h"
 #include "LuaOptionControls.h"
+#include "RomFile.h"
 #include "Screens.h"
 #include "Settings.h"
 #include "SettingsRows.h"
@@ -75,6 +81,8 @@ public:
           Start(TabIndex == MODS_TAB ? FocusStart::ScriptFolder : FocusStart::Play)
     {
     }
+    // (the future waits for its thread)
+    ~GameSettingsScreen() override { IsClosing = true; }
 
     const char* Id() const override { return "library/game-settings"; }
     bool ShowsCovered() const override { return true; }
@@ -138,9 +146,11 @@ public:
             DrawConfig(app, config);
         else
         {
-            // WideMelon is for DS games
+            // WideMelon is for DS games, EXPAND for the GBA games it knows
             if (!IsGba)
                 DrawWidescreen(app, config);
+            else if (HasExpand())
+                DrawExpand(app, config);
             DrawLuaScripts(app);
         }
         ImGui::Dummy(ImVec2(1, app.Px(12)));
@@ -430,19 +440,58 @@ private:
             Store(app, config);
         }
 
-        if (ToggleRow(app, "##widecamera", 0, "Camera", "Look around with the right stick, zoom out with the zoom hotkey, or "
-                "drag and scroll the top screen. Applies when the game starts", config.WideCamera))
+        DrawCamera(app, config, "Look around with the right stick, zoom out with the zoom hotkey, or drag and scroll the top screen. Applies when the game starts");
+        if (!config.WideCamera)
+            return;
+        DrawCameraMaxWidth(app, config, *wideViewWidth);
+        DrawCameraMoves(app, config, "Pok\xc3\xa9mon Platinum, HG/SS and Gen 5 zoom back in for text boxes; battles and menus always do");
+    }
+
+    // Whether EXPAND knows this game: by the metadata sync's CRC32, or one read here while the tab shows
+    bool HasExpand()
+    {
+        if (Expand)
+            return *Expand;
+        if (!Entry.Crc32.empty())
+            Expand = MelonDSAndroid::GbaWideView::isKnown((uint32_t)strtoul(Entry.Crc32.c_str(), nullptr, 16));
+        else if (!RomCrc32.valid())
+            RomCrc32 = std::async(std::launch::async, [this, path = Frontend::PathFromUtf8(Entry.Path)] { return Frontend::ReadRomCrc32(path, IsClosing); });
+        else if (RomCrc32.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+        {
+            std::optional<uint32_t> crc = RomCrc32.get();
+            Expand = crc && MelonDSAndroid::GbaWideView::isKnown(*crc);
+        }
+        return Expand.value_or(false);
+    }
+
+    void DrawExpand(App& app, RomConfig config)
+    {
+        SectionLabel(app, "Widescreen");
+        if (ToggleRow(app, "##expand", 0, "EXPAND", "Draws the map and battles past the edges of the game's screen, to fill the window. Applies when the game starts",
+                config.GbaExpand, Start == FocusStart::FirstRow))
+        {
+            config.GbaExpand = !config.GbaExpand;
+            Store(app, config);
+        }
+        Track("expand");
+        if (!config.GbaExpand)
+            return;
+        DrawCamera(app, config, "Look around with the right stick, zoom out with the zoom hotkey, or drag and scroll the picture. Applies when the game starts");
+        if (config.WideCamera)
+            DrawCameraMoves(app, config, "Zooms back in for text boxes; battles and menus always do");
+    }
+
+    void DrawCamera(App& app, RomConfig& config, const char* detail)
+    {
+        if (ToggleRow(app, "##widecamera", 0, "Camera", detail, config.WideCamera))
         {
             config.WideCamera = !config.WideCamera;
             Store(app, config);
         }
         Track("widecamera");
-        if (!config.WideCamera)
-            return;
-        DrawCameraRows(app, config, *wideViewWidth);
     }
 
-    void DrawCameraRows(App& app, RomConfig config, int shownWidth)
+    void DrawCameraMaxWidth(App& app, RomConfig& config, int shownWidth)
     {
         // only widths past the shown one zoom out at all; a stored width that isn't one of them comes last, as it is
         int maxWidth = Frontend::ValidWideCameraMaxWidth(config.WideCameraMaxWidth);
@@ -467,6 +516,11 @@ private:
         }
         if (maxWidth <= shownWidth)
             NoteText(app, "That isn't wider than the screen is shown, so the camera stays off. Pick a wider one.");
+    }
+
+    // how the camera moves on its own
+    void DrawCameraMoves(App& app, RomConfig& config, const char* textDetail)
+    {
         if (ToggleRow(app, "##widecenter", 0, "Return to center when moving", "Eases the view back to the middle while you walk "
                 "with the D-pad or left stick", config.WideCameraReturnToCenter))
         {
@@ -474,8 +528,7 @@ private:
             Store(app, config);
         }
         Track("widecenter");
-        if (ToggleRow(app, "##widetext", 0, "Auto zoom in on text", "Pok\xc3\xa9mon Platinum, HG/SS and Gen 5 zoom back in for text "
-                "boxes; battles and menus always do", config.WideCameraZoomOnText))
+        if (ToggleRow(app, "##widetext", 0, "Auto zoom in on text", textDetail, config.WideCameraZoomOnText))
         {
             config.WideCameraZoomOnText = !config.WideCameraZoomOnText;
             Store(app, config);
@@ -497,7 +550,7 @@ private:
         if (LuaLocked)
             NoteText(app, "Lua scripts are off while hardcore mode is on.");
         std::string folder = config.LuaScriptFolder.empty() ? "None" : config.LuaScriptFolder;
-        if (DetailRow(app, "##luafolder", 0, "Script folder", folder.c_str(), (Start == FocusStart::ScriptFolder || (IsGba && Start == FocusStart::FirstRow)) && on, on))
+        if (DetailRow(app, "##luafolder", 0, "Script folder", folder.c_str(), (Start == FocusStart::ScriptFolder || (IsGba && !HasExpand() && Start == FocusStart::FirstRow)) && on, on))
             PickLuaFolder(app);
         Track("luafolder");
         if (!config.LuaScriptFolder.empty() && DangerRow(app, "##luaremove", "Remove folder", "The files stay", "Remove", false, on))
@@ -745,6 +798,10 @@ private:
 
     LibraryEntry Entry;
     const bool IsGba;
+    // whether EXPAND knows the game, once that's known, and the CRC32 read for it; closing the screen stops the read
+    std::optional<bool> Expand;
+    std::atomic<bool> IsClosing = false;
+    std::future<std::optional<uint32_t>> RomCrc32;
     CrestCache Crests;
     int TabIndex;
     // what takes the focus next; the script folder with --open library/settings/mods
