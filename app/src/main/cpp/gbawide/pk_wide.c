@@ -2388,56 +2388,28 @@ static int colourJump(uint16_t a, uint16_t b) {
     return d;
 }
 
-// melonadeDS: the comparison is a function of its own, for battleHalvesDiffer too. [out] is the first column past the
-// edge and [in] the way back inside, in screen columns or, [onMap], in the BG's own.
-static bool battleStepBroken(int out, int in, bool onMap) {
+/** BG3 doesn't go on past this edge (side 0 left, 1 right): over the scene rows, the step from the screen's last
+ * column to the first one past it is well beyond the steps between the columns inside (retail's scenery goes on
+ * with none; Route 29's trees in SoulGold end there, the sky past them). Summed in 5-bit colour steps. */
+static bool battleEdgeBroken(int side) {
+    int out = side ? PK_WIDE_W : -1, edge = side ? PK_WIDE_W - 1 : 0, in1 = side ? PK_WIDE_W - 2 : 1, in2 = side ? PK_WIDE_W - 3 : 2;
     int seam = 0, a = 0, b = 0;
     for (int y = 0; y < BATTLE_TEXT_TOP; y++) {
         useLine(y);
         if (!(io(0) & 0x0800)) continue;
-        int x = onMap ? out - (io(0x1C) & 0x1FF) : out;
-        uint16_t e = bg3Colour(x + in, y), i1 = bg3Colour(x + 2 * in, y);
-        seam += colourJump(bg3Colour(x, y), e);
+        uint16_t e = bg3Colour(edge, y), i1 = bg3Colour(in1, y);
+        seam += colourJump(bg3Colour(out, y), e);
         a += colourJump(e, i1);
-        b += colourJump(i1, bg3Colour(x + 3 * in, y));
+        b += colourJump(i1, bg3Colour(in2, y));
     }
     int inside = a < b ? a : b;
     return seam > 2 * inside + 4 * BATTLE_TEXT_TOP;
 }
 
-/** BG3 doesn't go on past this edge (side 0 left, 1 right): over the scene rows, the step from the screen's last
- * column to the first one past it is well beyond the steps between the columns inside (retail's scenery goes on
- * with none; Route 29's trees in SoulGold end there, the sky past them). Summed in 5-bit colour steps. */
-static bool battleEdgeBroken(int side) {
-    return battleStepBroken(side ? PK_WIDE_W : -1, side ? -1 : 1, false);
-}
-
-/** melonadeDS: Wishes of Tomorrow's battle background is one 256 px picture, and BG3's second 256 columns can hold
- * another one that its screen never shows. Set by pk_wide_configure; other hacks have real scenery with a hard step
- * there (Unbound's dark grid). The picture is detailed up to its top row, so battleBars too. */
+/** melonadeDS: Wishes of Tomorrow, set by pk_wide_configure. Its battle backgrounds are one 256 px picture: BG3's second
+ * 256 columns hold the strip of its battle intro (grass, rock), which the screen never shows. The picture is detailed up
+ * to its top row, so battleBars too. */
 static bool halfBattleBgs;
-
-/** Those second 256 columns don't go on from the first. A flash or fade hides the step, so once seen it holds for as
- * long as the tiles on both sides of it stay the same. */
-static bool battleHalvesDiffer(void) {
-    static uint32_t differing;   // the hash of the tiles it was last seen with
-    const uint8_t* vram = (const uint8_t*) G->video.vram;
-    uint32_t hash = 2166136261u;
-    for (int y = 0; y < BATTLE_TEXT_TOP; y += 8) {
-        useLine(y);
-        uint32_t chr = ((io(0x0E) >> 2) & 3) * 0x4000u;
-        for (int k = 255; k <= 256; k++) {
-            uint16_t e;
-            int bx, by;
-            if (!bgEntry(3, k - (io(0x1C) & 0x1FF), y - (io(0x1E) & 0x1FF), &e, &bx, &by)) return false;
-            hash = (hash ^ e) * 16777619u;
-            uint32_t off = chr + (e & 0x3FFu) * 32;
-            for (uint32_t t = 0; t < 32 && off + t < 0x10000; t++) hash = (hash ^ vram[off + t]) * 16777619u;
-        }
-    }
-    if (battleStepBroken(256, -1, true)) differing = hash;
-    return hash == differing;
-}
 
 /** Whether BG1 / BG2 ([n - 1]) can be mirrored in past each edge ([side]: 0 left, 1 right) this frame: it isn't a
  * window against that edge. A window or banner the game put there (the level-up stats and banner, GitHub #245) has
@@ -2546,10 +2518,10 @@ static void drawBattleRegion(int x0, int y0, int x1, int y1, bool skipFrame, uin
     if (x0 < 0 || x1 > PK_WIDE_W) findBattleBgScenery();
     bool offBg3 = (x0 < 0 || x1 > PK_WIDE_W) && battleSceneOffBg3();
     bool broken[2] = { x0 < 0 && battleEdgeBroken(0), x1 > PK_WIDE_W && battleEdgeBroken(1) };
+    if (halfBattleBgs) broken[0] = broken[1] = false;   // melonadeDS: always mirrored below, whatever a dark night or snow does to the colours
     if (x0 < 0 || x1 > PK_WIDE_W)
         lastBattleWays |= PK_WIDE_BATTLE_DRAWN | (offBg3 ? PK_WIDE_BATTLE_OFF_BG3 : 0)
             | (broken[0] ? PK_WIDE_BATTLE_BROKEN_LEFT : 0) | (broken[1] ? PK_WIDE_BATTLE_BROKEN_RIGHT : 0);
-    bool firstHalfOnly = halfBattleBgs && (x0 < 0 || x1 > PK_WIDE_W) && battleHalvesDiffer();   // melonadeDS
     uint32_t under[2][PK_WIDE_W];   // the first and last row's backdrop where a sprite touches them
     uint8_t underHas[2][PK_WIDE_W];
     if (y0 < 0) battleUnderSprites(0, under[0], underHas[0], alpha);
@@ -2609,7 +2581,7 @@ static void drawBattleRegion(int x0, int y0, int x1, int y1, bool skipFrame, uin
             }
             if ((disp & 0x0800) && (wl & 8) && !(outside && y >= BATTLE_TEXT_TOP)) {
                 int mx = (sx + hofs) & 511;
-                if (outside && firstHalfOnly && mx >= 256) mx = 511 - mx;   // melonadeDS: mirrored at the first half's ends
+                if (outside && halfBattleBgs && mx >= 256) mx = 511 - mx;   // melonadeDS: mirrored at the first half's ends
                 e = le16(vram + scr + (uint32_t) (mx >> 8) * 0x800 + 2 * (uint32_t) (((my >> 3) & 31) * 32 + ((mx >> 3) & 31)));
                 int px = mx & 7, py = my & 7;
                 if (e & 0x400) px = 7 - px;
