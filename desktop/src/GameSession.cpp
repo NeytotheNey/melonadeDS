@@ -224,10 +224,12 @@ WideCameraCallbacks GameSession::CameraCallbacks()
         if (Ds)
             Ds->updateWideCamera(x, zoom, y);
     };
-    cameraCallbacks.GameScene = [this] { return Ds ? Ds->pollGameScene() : Frontend::GameScene::UNKNOWN; };
+    cameraCallbacks.GameScene = [this] { return Ds ? Ds->pollGameScene() : Gba ? Gba->getWideScene() : Frontend::GameScene::UNKNOWN; };
     // Render width the camera's zoom needs; setWideView takes it from any thread before the next frame.
     cameraCallbacks.OnRenderZoomNeeded = [this](int session, float zoom)
     {
+        if (session == WideSession && Gba)
+            SetExpandMargins(*Gba, zoom);
         if (session != WideSession || !Ds)
             return;
         int width = WideLaunch.GetRenderWidth(WideShowWidth, zoom), margin = WideLaunch.GetRenderMargin(WideShowWidth, zoom);
@@ -287,6 +289,80 @@ void GameSession::StartWidescreen(const RomConfig& game)
     else
         printf("widescreen: %d wide, the camera on (up to %d, zoom %g: rendered %d wide, margin %d)\n", WideShowWidth, maxRenderWidth,
             WideStartZoom, WideRenderWidth, WideRenderMargin);
+}
+
+static_assert(Frontend::MAX_EXPAND_WIDTH == MelonDSAndroid::GbaWideView::MAX_WIDTH && Frontend::MAX_EXPAND_HEIGHT == MelonDSAndroid::GbaWideView::MAX_HEIGHT);
+
+void GameSession::StartExpand(MelonDSAndroid::GbaCore& core)
+{
+    ExpandConfig = library.GetConfig(GameConfigKey);
+    for (const auto& [key, value] : opts.RomConfigOverrides)
+    {
+        std::string error;
+        ExpandConfig.Apply(key, value, error);
+    }
+    bool isWanted = opts.WideWidthArg ? *opts.WideWidthArg != 256 : ExpandConfig.GbaExpand;
+    bool isKnown = MelonDSAndroid::GbaWideView::isKnown(core.getRomCrc32());
+    IsExpandOn = isWanted && isKnown;
+    if (!IsExpandOn)
+    {
+        printf("EXPAND: off%s\n", isWanted ? " (not a game it knows)" : "");
+        return;
+    }
+    ExpandConfig.WideCamera = opts.WideCameraArg.value_or(ExpandConfig.WideCamera);
+    WideStartZoom = opts.WideCameraZoomArg.value_or(ExpandConfig.ValidWideCameraZoom());
+    WideSession++;
+    LastWideWindow.reset();
+    Camera.SetState({WideSession, std::nullopt, WideStartZoom});
+    Camera.SetScriptRequest(Frontend::WideCameraRequest());
+    int width = 0, height = 0;
+    windows.SurfaceSize(0, width, height);
+    SetExpandView(core, width, height);
+    // the right stick pans the camera from the start of each game
+    RightStickCamera = true;
+    input.RightStickMovesCursor = !Camera.IsEnabled();
+}
+
+std::optional<WideCameraSettings> GameSession::ExpandCameraSettings() const
+{
+    int maxWidth = ExpandView.GetMaxWidth();
+    if (!ExpandConfig.WideCamera || maxWidth <= ExpandView.ShowWidth)
+        return std::nullopt;
+    return WideCameraSettings {.ShowWidth = ExpandView.ShowWidth, .ReturnsToCenter = ExpandConfig.WideCameraReturnToCenter,
+        .ZoomsInOnText = ExpandConfig.WideCameraZoomOnText, .MaxWidth = maxWidth, .ShowHeight = ExpandView.ShowHeight,
+        .Screen = Frontend::GBA_CAMERA_SCREEN};
+}
+
+void GameSession::SetExpandView(MelonDSAndroid::GbaCore& core, int width, int height)
+{
+    ExpandWindowW = width;
+    ExpandWindowH = height;
+    ExpandView = Frontend::GbaExpandView::ForBox(width, height);
+    std::optional<WideCameraSettings> settings = ExpandCameraSettings();
+    // a camera that's on keeps its zoom and asks for the margins of it with the next frame
+    bool wasOn = Camera.IsEnabled();
+    Camera.SetSettings(settings, WideStartZoom);
+    if (!settings || !wasOn)
+        SetExpandMargins(core, settings ? Frontend::WideCamera::GetRenderZoom(WideStartZoom, settings->MaxWidth / (float)settings->ShowWidth) : 1.f);
+    printf("EXPAND: %d x %d shown%s\n", ExpandView.ShowWidth, ExpandView.ShowHeight, settings ? ", the camera on" : "");
+}
+
+void GameSession::SetExpandMargins(MelonDSAndroid::GbaCore& core, float zoom)
+{
+    ExpandSideMargin = ExpandView.GetSideMargin(zoom);
+    ExpandRowMargin = ExpandView.GetRowMargin(zoom);
+    core.setWideView(true, ExpandSideMargin, ExpandRowMargin);
+    printf("EXPAND: zoom %g, %d columns at each side, %d rows above and below\n", zoom, ExpandSideMargin, ExpandRowMargin);
+}
+
+void GameSession::FollowWindowShape()
+{
+    if (!IsExpandOn || !Gba)
+        return;
+    int width = 0, height = 0;
+    windows.SurfaceSize(0, width, height);
+    if (width > 0 && height > 0 && (width != ExpandWindowW || height != ExpandWindowH))
+        SetExpandView(*Gba, width, height);
 }
 
 void GameSession::UpdateConfiguration(MelonDSAndroid::MelonInstance& instance)
@@ -505,6 +581,7 @@ void GameSession::ResetGameView()
     WideSession++;
     Camera.SetState({WideSession, std::nullopt, 1.f});
     LastWideWindow.reset();
+    IsExpandOn = false;
     CameraDragging = false;
     input.RightStickMovesCursor = true;
     Picks.GameLayoutId.clear();
@@ -751,6 +828,7 @@ bool GameSession::BootGba(const std::string& path, const std::string& romFile, b
     if (EnsureFile(PathFromUtf8(*savePath)) && Platform::CheckFileWritable(*savePath) && core->loadRom(romFile, *savePath))
     {
         MelonDSAndroid::GbaCore* gba = core.get();
+        StartExpand(*gba);
         StartSession(std::move(core), nullptr, gba, path, romFile, commandLine, raHash);
         return true;
     }
@@ -1120,6 +1198,14 @@ void GameSession::ResetRun()
     {
         planned.TopWidth = MelonDSAndroid::GbaCore::SCREEN_WIDTH;
         planned.OneScreenHeight = MelonDSAndroid::GbaCore::SCREEN_HEIGHT;
+        if (IsExpandOn)
+        {
+            planned.TopWidth += 2 * ExpandSideMargin;
+            planned.TopMargin = ExpandRowMargin;
+            if (Camera.IsEnabled())
+                planned.Window = Frontend::WideWindow::Centered(ExpandView.ShowWidth, planned.TopWidth, planned.TopScreenHeight(), ExpandView.ShowHeight,
+                    Frontend::GBA_CAMERA_SCREEN);
+        }
     }
     else
     {

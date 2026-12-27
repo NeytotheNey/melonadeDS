@@ -36,6 +36,8 @@ struct RomConfig
     bool WideCameraReturnToCenter = true;
     std::optional<float> WideCameraZoom;
     bool WideCameraZoomOnText = true;
+    // EXPAND, for a GBA game the core knows; its camera has the fields above, apart from the widest view
+    bool GbaExpand = false;
     // The app's RomModsConfig Lua fields: script folder and the scripts found in it.
     std::string LuaScriptFolder;
     std::vector<RomLuaScript> LuaScripts;
@@ -49,7 +51,7 @@ struct RomConfig
         return ConsoleType == o.ConsoleType && Mic == o.Mic && CustomName == o.CustomName && Gba == o.Gba && GbaRomPath == o.GbaRomPath
             && LayoutId == o.LayoutId && WideViewWidth == o.WideViewWidth && WideOff == o.WideOff && WideCamera == o.WideCamera
             && WideCameraMaxWidth == o.WideCameraMaxWidth && WideCameraReturnToCenter == o.WideCameraReturnToCenter
-            && WideCameraZoom == o.WideCameraZoom && WideCameraZoomOnText == o.WideCameraZoomOnText
+            && WideCameraZoom == o.WideCameraZoom && WideCameraZoomOnText == o.WideCameraZoomOnText && GbaExpand == o.GbaExpand
             && LuaScriptFolder == o.LuaScriptFolder && LuaScripts == o.LuaScripts;
     }
     bool operator!=(const RomConfig& o) const { return !(*this == o); }

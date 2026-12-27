@@ -1327,6 +1327,7 @@ int main(int argc, char** argv)
             Frontend::FrameView view = Frontend::FrameView::Of(*frame);
             // the WideMelon camera moves once per presented frame, here, so every window shows the same window (FrameRenderCoordinator)
             session.Camera.SetScreensSwapped(windows.IsBottomScreenWide());
+            session.FollowWindowShape();
             view.Window = session.Camera.OnFrame(monotonicNanos(), view.TopWidth, view.TopMargin, view.TopWingLines, view.TopGuard);
             session.LastWideWindow = view.Window;
             if (cameraShown && view.Sequence != cameraShownSequence)

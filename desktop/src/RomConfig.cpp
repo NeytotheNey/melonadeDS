@@ -28,6 +28,7 @@ constexpr const char* kWideCameraMaxWidthKey = "mods.wideCameraMaxWidth";
 constexpr const char* kWideCameraReturnToCenterKey = "mods.wideCameraReturnToCenter";
 constexpr const char* kWideCameraZoomKey = "mods.wideCameraZoom";
 constexpr const char* kWideCameraZoomOnTextKey = "mods.wideCameraZoomOnText";
+constexpr const char* kGbaExpandKey = "mods.gbaExpand";
 constexpr const char* kLuaScriptFolderKey = "mods.luaScriptFolder";
 // RomModsConfigDto.luaScripts as JSON: [{"fileName": ..., "enabled": ..., "options": {key: value}}]
 constexpr const char* kLuaScriptsKey = "mods.luaScripts";
@@ -207,8 +208,8 @@ const char* MicValue(RomConfig::MicSource s)
 const std::vector<std::string>& RomConfig::Keys()
 {
     static const std::vector<std::string> keys = {kConsoleKey, kMicKey, kNameKey, kGbaKey, kGbaRomKey, kLayoutKey, kWideViewWidthKey, kWideOffKey,
-        kWideCameraKey, kWideCameraMaxWidthKey, kWideCameraReturnToCenterKey, kWideCameraZoomKey, kWideCameraZoomOnTextKey, kLuaScriptFolderKey,
-        kLuaScriptsKey};
+        kWideCameraKey, kWideCameraMaxWidthKey, kWideCameraReturnToCenterKey, kWideCameraZoomKey, kWideCameraZoomOnTextKey, kGbaExpandKey,
+        kLuaScriptFolderKey, kLuaScriptsKey};
     return keys;
 }
 
@@ -247,6 +248,8 @@ std::map<std::string, std::string> RomConfig::ToFields() const
         fields[kWideCameraZoomKey] = ZoomText(*WideCameraZoom);
     if (!WideCameraZoomOnText)
         fields[kWideCameraZoomOnTextKey] = "false";
+    if (GbaExpand)
+        fields[kGbaExpandKey] = "true";
     if (!LuaScriptFolder.empty())
         fields[kLuaScriptFolderKey] = LuaScriptFolder;
     if (!LuaScripts.empty())
@@ -287,6 +290,7 @@ RomConfig RomConfig::FromFields(const std::map<std::string, std::string>& fields
     c.WideCameraReturnToCenter = get(kWideCameraReturnToCenterKey) != "false";
     c.WideCameraZoom = ParseZoom(get(kWideCameraZoomKey));
     c.WideCameraZoomOnText = get(kWideCameraZoomOnTextKey) != "false";
+    c.GbaExpand = get(kGbaExpandKey) == "true";
     c.LuaScriptFolder = get(kLuaScriptFolderKey);
     c.LuaScripts = ParseLuaScripts(get(kLuaScriptsKey));
     return c;
@@ -352,9 +356,10 @@ bool RomConfig::Apply(const std::string& key, const std::string& value, std::str
         }
         WideCameraZoom = value == "default" ? std::nullopt : zoom;
     }
-    else if (key == "wideCamera" || key == "wideCameraReturnToCenter" || key == "wideCameraZoomOnText")
+    else if (key == "wideCamera" || key == "wideCameraReturnToCenter" || key == "wideCameraZoomOnText" || key == "gbaExpand")
     {
-        bool& field = key == "wideCamera" ? WideCamera : key == "wideCameraReturnToCenter" ? WideCameraReturnToCenter : WideCameraZoomOnText;
+        bool& field = key == "wideCamera" ? WideCamera : key == "wideCameraReturnToCenter" ? WideCameraReturnToCenter
+            : key == "wideCameraZoomOnText" ? WideCameraZoomOnText : GbaExpand;
         if (!ParseSwitch(value, field))
         {
             error = key + " is on or off";
@@ -364,7 +369,7 @@ bool RomConfig::Apply(const std::string& key, const std::string& value, std::str
     else
     {
         error = "the keys are console, mic, gba-slot, gba-rom, name, layout, wideViewWidth, wideCamera, wideCameraMaxWidth, "
-                "wideCameraReturnToCenter, wideCameraZoom and wideCameraZoomOnText";
+                "wideCameraReturnToCenter, wideCameraZoom, wideCameraZoomOnText and gbaExpand";
         return false;
     }
     return true;
@@ -434,6 +439,8 @@ std::string RomConfig::Describe() const
         add("camera zoom " + ZoomText(*WideCameraZoom));
     if (!WideCameraZoomOnText)
         add("camera stays out on text");
+    if (GbaExpand)
+        add("EXPAND");
     if (!LuaScriptFolder.empty())
         add("Lua script folder " + LuaScriptFolder);
     if (!LuaScripts.empty())

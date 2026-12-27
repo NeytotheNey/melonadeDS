@@ -75,7 +75,7 @@ TEST(RomConfig, everyStoredRowIsOneAStoreReplaces)
     config.CustomName = config.GbaRomPath = config.LayoutId = config.LuaScriptFolder = "x";
     config.Gba = RomConfig::GbaSlot::MotionPakRetail;
     config.WideViewWidth = config.WideCameraMaxWidth = 342;
-    config.WideOff = config.WideCamera = true;
+    config.WideOff = config.WideCamera = config.GbaExpand = true;
     config.WideCameraReturnToCenter = config.WideCameraZoomOnText = false;
     config.WideCameraZoom = 1.5f;
     config.LuaScripts = {{"a.lua", true, {}}};
@@ -104,6 +104,18 @@ TEST(RomConfig, theCommandLineSwitchesWidescreenOffOrToTheDefault)
     CHECK(!config.Apply("wideViewWidth", "wide", error) && config.IsDefault());
     CHECK(config.Apply("wideCameraMaxWidth", "512", error) && config.Apply("wideCameraMaxWidth", "default", error) && config.IsDefault());
     CHECK(!config.Apply("wideCameraMaxWidth", "off", error));
+}
+
+TEST(RomConfig, expandIsOffUntilItIsTurnedOn)
+{
+    RomConfig config;
+    std::string error;
+    CHECK(!config.GbaExpand);
+    CHECK(config.Apply("gbaExpand", "on", error) && config.GbaExpand && !config.IsDefault());
+    CHECK(config.ToFields() == (std::map<std::string, std::string>({{"mods.gbaExpand", "true"}})));
+    CHECK(RomConfig::FromFields(config.ToFields()) == config);
+    CHECK(config.Apply("gbaExpand", "off", error) && config.IsDefault());
+    CHECK(!config.Apply("gbaExpand", "maybe", error) && config.IsDefault());
 }
 
 TEST(RomConfig, noScriptsStoresNoRows)
