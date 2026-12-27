@@ -41,6 +41,19 @@ class RomModsConfigDtoTest {
     }
 
     @Test
+    fun expandIsOffForOldConfigsAndStoredOnlyWhenOn() {
+        val gson = Gson()
+        val old = gson.fromJson("""{"wideCamera":true}""", RomModsConfigDto::class.java).toModel()
+        assertEquals(false, old.gbaExpand)
+        assertEquals(false, gson.toJson(RomModsConfigDto.fromModel(old)).contains("gbaExpand"))
+
+        val on = old.copy(gbaExpand = true)
+        val json = gson.toJson(RomModsConfigDto.fromModel(on))
+        assertTrue(json.contains("\"gbaExpand\":true"))
+        assertEquals(on, gson.fromJson(json, RomModsConfigDto::class.java).toModel())
+    }
+
+    @Test
     fun autoZoomOnTextIsOnForOldConfigsAndKeepsItsValue() {
         val gson = Gson()
         val old = gson.fromJson("""{"wideCamera":true}""", RomModsConfigDto::class.java).toModel()

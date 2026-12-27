@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "GPU3D_Vulkan.h"
+#include "GbaCore.h"
 #include "MelonInstance.h"
 #ifdef VKRENDERER_ENABLED
 #include "VulkanShared.h"
@@ -65,6 +66,25 @@ bool CanOpenGLShareWithVulkan()
 #else
     return false;
 #endif
+}
+
+// A GBA game's own screen as the core last drew it, wherever EXPAND's camera is; emulator thread.
+Ui::GamePicture GbaPicture(MelonDSAndroid::GbaCore& core, bool withDrawings)
+{
+    using MelonDSAndroid::GbaCore;
+    std::vector<u32> screen((size_t)GbaCore::SCREEN_WIDTH * GbaCore::SCREEN_HEIGHT);
+    core.copyScreen(screen.data(), withDrawings);
+    Ui::GamePicture picture {.Rgba = std::vector<u8>(screen.size() * 4), .Width = GbaCore::SCREEN_WIDTH, .Height = GbaCore::SCREEN_HEIGHT};
+    for (size_t i = 0; i < screen.size(); i++)
+    {
+        // BGRA, whose alpha isn't opacity
+        u32 pixel = screen[i];
+        picture.Rgba[i * 4] = (u8)(pixel >> 16);
+        picture.Rgba[i * 4 + 1] = (u8)(pixel >> 8);
+        picture.Rgba[i * 4 + 2] = (u8)pixel;
+        picture.Rgba[i * 4 + 3] = 255;
+    }
+    return picture;
 }
 
 }
@@ -168,6 +188,14 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     };
     host.CaptureGame = [&](std::function<void(Ui::GamePicture)> done)
     {
+        if (session.Gba)
+        {
+            emuThread.Post([&, gba = session.Gba, done = std::move(done)](MelonDSAndroid::EmulatorCore&)
+            {
+                messenger->Post([done, picture = GbaPicture(*gba, true)] { done(picture); });
+            });
+            return;
+        }
         // not at once: a pass that's drawing holds a frame, which taking another could give back to the emulator
         messenger->Post([&, done = std::move(done)]
         {
@@ -197,31 +225,34 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         }
         fs::path file = session.Slots.StatePath(slot);
         // Saves the state between frames, then the slot screenshot from the newest pushed frame.
-        emuThread.Post([&, slot, file, done](MelonDSAndroid::EmulatorCore& core)
+        bool hasDrawings = LuaDrawingsInStatePictures(settings);
+        emuThread.Post([&, slot, file, done, hasDrawings, gba = session.Gba](MelonDSAndroid::EmulatorCore& core)
         {
             bool ok = session.SaveState(core, file);
-            messenger->Post([&, slot, ok, done]
+            Ui::GamePicture gbaPicture = ok && gba ? GbaPicture(*gba, hasDrawings) : Ui::GamePicture();
+            messenger->Post([&, slot, ok, done, hasDrawings, gbaPicture = std::move(gbaPicture)]
             {
                 if (ok && session.Emu)
                 {
                     // the old picture goes first, as the app deletes it before it takes the new one
                     session.Slots.DeleteScreenshot(slot);
-                    std::vector<u8> pixels;
-                    int w = 0, h = 0;
-                    Frontend::FrameView view;
-                    if (Frame* frame = AcquireFrame(*session.Emu, std::nullopt))
+                    bool written = false;
+                    if (!gbaPicture.Rgba.empty())
+                        written = session.Slots.WriteOneScreenshot(slot, gbaPicture.Rgba, gbaPicture.Width, gbaPicture.Height);
+                    else if (Frame* frame = AcquireFrame(*session.Emu, std::nullopt))
                     {
                         PrepareFrame(frame);
-                        view = Frontend::FrameView::Of(*frame);
-                        bool read = presenter.ReadFrame(view, pixels, w, h, LuaDrawingsInStatePictures(settings));
+                        std::vector<u8> pixels;
+                        int w = 0, h = 0;
+                        Frontend::FrameView view = Frontend::FrameView::Of(*frame);
+                        bool read = presenter.ReadFrame(view, pixels, w, h, hasDrawings);
                         ReleaseFrame(frame);
-                        bool written = read && (view.OneScreenHeight > 0 ? session.Slots.WriteOneScreenshot(slot, pixels, w, h)
-                            : session.Slots.WriteScreenshot(slot, pixels, w, h, view.TopWidth, view.TopMargin, view.NativeLeft(), view.NativeTop()));
-                        if (written)
-                            printf("slot %d screenshot: %s\n", slot, Frontend::PathToUtf8(session.Slots.ScreenshotPath(slot)).c_str());
-                        else
-                            fprintf(stderr, "slot %d: no screenshot\n", slot);
+                        written = read && session.Slots.WriteScreenshot(slot, pixels, w, h, view.TopWidth, view.TopMargin, view.NativeLeft(), view.NativeTop());
                     }
+                    if (written)
+                        printf("slot %d screenshot: %s\n", slot, Frontend::PathToUtf8(session.Slots.ScreenshotPath(slot)).c_str());
+                    else
+                        fprintf(stderr, "slot %d: no screenshot\n", slot);
                 }
                 ui.SlotsChanged();
                 done(ok);

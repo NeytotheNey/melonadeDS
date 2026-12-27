@@ -73,7 +73,7 @@ fun RomModsUi(
     modifier: Modifier,
     contentPadding: PaddingValues,
     romConfigUiState: RomConfigUiState,
-    // False for a GBA game: WideMelon is a DS renderer feature
+    // False for a GBA game: WideMelon is a DS renderer feature, and a GBA game has EXPAND instead
     isWidescreenShown: Boolean,
     onConfigUpdate: (RomConfigUpdateEvent) -> Unit,
 ) {
@@ -102,6 +102,8 @@ private fun Content(
     DetailsPage(modifier, contentPadding) {
         if (isWidescreenShown) {
             WidescreenSection(romConfig, romMods, onConfigUpdate)
+        } else if (romMods.isExpandKnown) {
+            ExpandSection(romConfig.mods, onConfigUpdate)
         }
         LuaScriptsSection(romConfig, onConfigUpdate)
     }
@@ -168,6 +170,29 @@ private fun WidescreenSection(
     }
 }
 
+/** EXPAND for a GBA game that it knows, with the camera options it shares with WideMelon; its widest view follows the layout. */
+@Composable
+private fun ExpandSection(mods: RomModsConfig, onConfigUpdate: (RomConfigUpdateEvent) -> Unit) {
+    SettingGroupLabel(stringResource(id = R.string.widescreen))
+    SwitchItem(
+        name = stringResource(id = R.string.gba_expand),
+        caption = stringResource(id = R.string.gba_expand_description),
+        isOn = mods.gbaExpand,
+        onToggle = { onConfigUpdate(RomConfigUpdateEvent.GbaExpandUpdate(it)) },
+    )
+    if (mods.gbaExpand) {
+        SwitchItem(
+            name = stringResource(id = R.string.wide_camera),
+            caption = stringResource(id = R.string.gba_expand_camera_description),
+            isOn = mods.wideCamera,
+            onToggle = { onConfigUpdate(RomConfigUpdateEvent.WideCameraUpdate(it)) },
+        )
+        if (mods.wideCamera) {
+            CameraMoveItems(mods, stringResource(id = R.string.gba_expand_camera_zoom_on_text_description), onConfigUpdate)
+        }
+    }
+}
+
 @Composable
 private fun WideCameraItems(mods: RomModsConfig, shownWidth: Int?, onConfigUpdate: (RomConfigUpdateEvent) -> Unit) {
     SwitchItem(
@@ -194,19 +219,24 @@ private fun WideCameraItems(mods: RomModsConfig, shownWidth: Int?, onConfigUpdat
         if (shownWidth != null && maxWidth <= shownWidth) {
             SectionNote(stringResource(id = R.string.wide_camera_no_zoom_out))
         }
-        SwitchItem(
-            name = stringResource(id = R.string.wide_camera_return_to_center),
-            caption = stringResource(id = R.string.wide_camera_return_to_center_description),
-            isOn = mods.wideCameraReturnToCenter,
-            onToggle = { onConfigUpdate(RomConfigUpdateEvent.WideCameraReturnToCenterUpdate(it)) },
-        )
-        SwitchItem(
-            name = stringResource(id = R.string.wide_camera_zoom_on_text),
-            caption = stringResource(id = R.string.wide_camera_zoom_on_text_description),
-            isOn = mods.wideCameraZoomOnText,
-            onToggle = { onConfigUpdate(RomConfigUpdateEvent.WideCameraZoomOnTextUpdate(it)) },
-        )
+        CameraMoveItems(mods, stringResource(id = R.string.wide_camera_zoom_on_text_description), onConfigUpdate)
     }
+}
+
+@Composable
+private fun CameraMoveItems(mods: RomModsConfig, zoomOnTextCaption: String, onConfigUpdate: (RomConfigUpdateEvent) -> Unit) {
+    SwitchItem(
+        name = stringResource(id = R.string.wide_camera_return_to_center),
+        caption = stringResource(id = R.string.wide_camera_return_to_center_description),
+        isOn = mods.wideCameraReturnToCenter,
+        onToggle = { onConfigUpdate(RomConfigUpdateEvent.WideCameraReturnToCenterUpdate(it)) },
+    )
+    SwitchItem(
+        name = stringResource(id = R.string.wide_camera_zoom_on_text),
+        caption = zoomOnTextCaption,
+        isOn = mods.wideCameraZoomOnText,
+        onToggle = { onConfigUpdate(RomConfigUpdateEvent.WideCameraZoomOnTextUpdate(it)) },
+    )
 }
 
 @Composable

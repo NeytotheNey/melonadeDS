@@ -10,6 +10,8 @@ fun interface FrameRenderCallback {
         topScreenWidth: Int,
         topScreenMargin: Int,
         oneScreenHeight: Int,
+        viewOffsetX: Int,
+        viewOffsetY: Int,
         topScreenGuardLeft: Int,
         topScreenGuardRight: Int,
         topScreenGuardTop: Int,

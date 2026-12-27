@@ -883,6 +883,40 @@ std::unique_ptr<RomData> OpenArchiveRom(const fs::path& archive, const ArchiveEn
     return std::make_unique<SevenZipData>(archive, entry, cancel);
 }
 
+std::unique_ptr<RomData> OpenRomOrArchive(const fs::path& path, std::string& error, const std::atomic<bool>* cancel)
+{
+    if (!IsArchiveName(path))
+        return OpenRomFile(path);
+    ArchiveEntry entry;
+    return FindRomInArchive(path, entry, error) ? OpenArchiveRom(path, entry, cancel) : nullptr;
+}
+
+std::optional<uint32_t> ReadRomCrc32(const fs::path& path, const std::atomic<bool>& cancel)
+{
+    try
+    {
+        std::string error;
+        std::unique_ptr<RomData> data = OpenRomOrArchive(path, error, &cancel);
+        if (!data)
+            return std::nullopt;
+        uint32_t crc = MZ_CRC32_INIT;
+        std::vector<uint8_t> buffer(1 << 20);
+        for (uint64_t at = 0, size = data->Size(); at < size;)
+        {
+            size_t got = Cancelled(&cancel) ? 0 : data->Read(at, buffer.data(), (size_t)std::min<uint64_t>(buffer.size(), size - at));
+            if (got == 0)
+                return std::nullopt;
+            crc = (uint32_t)mz_crc32(crc, buffer.data(), got);
+            at += got;
+        }
+        return data->Failed() ? std::nullopt : std::optional(crc);
+    }
+    catch (const std::exception&)
+    {
+        return std::nullopt;
+    }
+}
+
 bool ExtractArchiveRom(const fs::path& archive, const ArchiveEntry& entry, const fs::path& dest, std::string& error,
     const std::atomic<bool>* cancel)
 {

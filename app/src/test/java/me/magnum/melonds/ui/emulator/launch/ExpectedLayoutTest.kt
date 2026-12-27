@@ -79,6 +79,20 @@ class ExpectedLayoutTest {
     }
 
     @Test
+    fun anExpandedGbaGameFillsTheTopScreensPlace() {
+        val areas = expected(listOf(top)).copy(isGbaExpanded = true).areas(RomSystem.GBA, false, size, null)
+
+        assertEquals(listOf(IntRect(0, 0, 640, 480)), areas.map { it.rect })
+    }
+
+    @Test
+    fun aGbaGamesScreenIsOnWhicheverDisplayHasIt() {
+        assertEquals(top.rect, UILayout(ScreenLayout(listOf(top)), ScreenLayout()).gbaScreenRect)
+        assertEquals(top.rect, UILayout(ScreenLayout(emptyList()), ScreenLayout(listOf(top))).gbaScreenRect)
+        assertEquals(null, UILayout(ScreenLayout(listOf(bottom)), ScreenLayout()).gbaScreenRect)
+    }
+
+    @Test
     fun aWideLayoutKeepsTheFramesShape() {
         val wide = expected(listOf(top.copy(rect = Rect(0, 0, 1280, 960))), isWide = true, viewWidth = 384)
 

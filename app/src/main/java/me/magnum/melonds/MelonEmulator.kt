@@ -295,6 +295,12 @@ object MelonEmulator {
     /** Sets the top screen's 3D view width and the WideMelon margin before the next frame (0 = normal width, no margin). */
     external fun setWideView(width: Int, margin: Int)
 
+    /** EXPAND in the running GBA game from its next frame: [sideMargin] more columns at each side, [rowMargin] more rows above and below; plain frames for a game it doesn't know. */
+    external fun setGbaWideView(enabled: Boolean, sideMargin: Int, rowMargin: Int, offsetX: Int, offsetY: Int)
+
+    /** Whether EXPAND knows the GBA game whose whole ROM has [romCrc32]; needs no running game, any thread. */
+    external fun isExpandKnown(romCrc32: Int): Boolean
+
     /** Sets the largest on-screen scale over every surface (0 when unknown) for the output cap; call only on change. */
     external fun setOutputScaleNeed(need: Int)
 

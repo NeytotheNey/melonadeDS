@@ -27,6 +27,8 @@ data class RomModsConfig(
     val wideCameraZoom: Float? = null,
     // Whether a text box pulls the camera in to 1x, in the Pokemon games the native field read knows
     val wideCameraZoomOnText: Boolean = true,
+    // Whether a GBA game that EXPAND knows draws past its screen; the camera options above are its too
+    val gbaExpand: Boolean = false,
 ) {
     // wideCameraZoom if it's a usable zoom (the camera clamps it to the game's range), otherwise 1
     val validWideCameraZoom: Float get() = wideCameraZoom?.takeIf { it.isFinite() && it >= 1f } ?: 1f

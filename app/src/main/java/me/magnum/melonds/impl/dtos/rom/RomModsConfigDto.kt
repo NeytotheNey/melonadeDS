@@ -30,6 +30,9 @@ data class RomModsConfigDto(
     // Missing in configs saved before the global widescreen default, which then follow it when they have no width
     @SerializedName("wideOff")
     val wideOff: Boolean? = null,
+    // Stored only when on
+    @SerializedName("gbaExpand")
+    val gbaExpand: Boolean? = null,
 ) {
 
     data class LuaScriptDto(
@@ -60,6 +63,7 @@ data class RomModsConfigDto(
             wideCameraZoom = wideCameraZoom,
             wideCameraZoomOnText = wideCameraZoomOnText ?: true,
             wideOff = wideOff ?: false,
+            gbaExpand = gbaExpand ?: false,
         )
     }
 
@@ -76,6 +80,7 @@ data class RomModsConfigDto(
                 wideCameraZoom = romModsConfig.wideCameraZoom,
                 wideCameraZoomOnText = romModsConfig.wideCameraZoomOnText,
                 wideOff = romModsConfig.wideOff,
+                gbaExpand = romModsConfig.gbaExpand.takeIf { it },
             )
         }
     }

@@ -214,6 +214,76 @@ class GbaLayoutTest {
     }
 
     @Test
+    fun anExpandedPictureTakesAllTheRoomAboveTheButtonsOrAllOfALongLandscapeScreen() {
+        val portrait = pixel8Builder.buildGbaLayout(1080, 2400, Insets(0, 132, 0, 0), false, isExpanded = true)
+        assertEquals(Rect(0, 132, 1080, 1770), portrait.rectOf(LayoutComponent.TOP_SCREEN))
+        assertEquals(1902, portrait.rectOf(LayoutComponent.BUTTON_L).y)
+        assertNoOverlaps(portrait)
+
+        // The buttons stay where they are without EXPAND
+        val landscape = pixel8Builder.buildGbaLayout(2400, 1080, Insets(132, 0, 0, 0), false, isExpanded = true)
+        val plainLandscape = pixel8Builder.buildGbaLayout(2400, 1080, Insets(132, 0, 0, 0), false)
+        assertEquals(Rect(132, 0, 2268, 1080), landscape.rectOf(LayoutComponent.TOP_SCREEN))
+        assertEquals(plainLandscape.components.orEmpty().drop(1), landscape.components.orEmpty().drop(1))
+
+        // On 16:9 the buttons would lie over the first 32 to 40 columns of the game's own screen, so the picture stays between them
+        listOf(pixel8Builder.buildGbaLayout(1920, 1080, Insets.Zero, false, isExpanded = true), DefaultLayoutBuilder { it * 2f }.buildGbaLayout(1280, 720, Insets.Zero, false, isExpanded = true)).forEach {
+            val screen = it.rectOf(LayoutComponent.TOP_SCREEN)
+            assertEquals(it.rectOf(LayoutComponent.DPAD).right, screen.x)
+            assertEquals(it.rectOf(LayoutComponent.BUTTONS_AB).x, screen.right)
+            assertNoOverlaps(it)
+        }
+
+        val nearSquare = pixel8Builder.buildGbaLayout(2184, 1968, Insets.Zero, false, isExpanded = true)
+        assertEquals(Rect(0, 0, 2184, 1470), nearSquare.rectOf(LayoutComponent.TOP_SCREEN))
+        assertNoOverlaps(nearSquare)
+
+        val duoLowerPanel = duoBuilder.buildGbaLayout(1280, 960, Insets.Zero, false, isExpanded = true)
+        assertEquals(Rect(0, 0, 1280, 523), duoLowerPanel.rectOf(LayoutComponent.TOP_SCREEN))
+        assertNoOverlaps(duoLowerPanel)
+    }
+
+    @Test
+    fun withTheButtonsHiddenAnExpandedPictureFillsTheSafeAreaAndTheToggleStays() {
+        val cases = listOf(
+            Triple(1080, 2400, Insets(0, 132, 0, 0)),
+            Triple(2400, 1080, Insets(132, 0, 0, 0)),
+            Triple(2184, 1968, Insets(0, 110, 0, 0)),
+            Triple(2400, 540, Insets(132, 0, 0, 0)),
+        )
+        cases.forEach { (width, height, insets) ->
+            val shown = pixel8Builder.buildGbaLayout(width, height, insets, false, isExpanded = true)
+            val hidden = pixel8Builder.buildGbaLayout(width, height, insets, true, isExpanded = true)
+
+            assertEquals(Rect(insets.left, insets.top, width - insets.left, height - insets.top), hidden.rectOf(LayoutComponent.TOP_SCREEN))
+            assertEquals(shown.rectOf(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT), hidden.rectOf(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT))
+        }
+    }
+
+    @Test
+    fun theUtilityRowOfAnExpandedPictureIsAtTheBottomEdgeShownAndHidden() {
+        val utilityRow = listOf(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT, LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE, LayoutComponent.BUTTON_PAUSE)
+        listOf(
+            duoBuilder.buildGbaLayout(1280, 960, Insets.Zero, false, isExpanded = true) to duoBuilder.buildGbaLayout(1280, 960, Insets.Zero, true, isExpanded = true),
+            pixel8Builder.buildGbaLayout(1080, 2400, Insets(0, 132, 0, 0), false, isExpanded = true) to
+                pixel8Builder.buildGbaLayout(1080, 2400, Insets(0, 132, 0, 0), true, isExpanded = true),
+        ).forEach { (shown, hidden) ->
+            val bottom = shown.rectOf(LayoutComponent.DPAD).bottom
+            utilityRow.forEach {
+                assertEquals(bottom, shown.rectOf(it).bottom)
+                assertEquals(shown.rectOf(it), hidden.rectOf(it))
+            }
+            // No two buttons, nor one and the picture
+            assertNoOverlaps(shown)
+        }
+
+        // Too narrow for the row between the D-pad and A/B: it stays above them
+        val narrow = pixel8Builder.buildGbaLayout(1040, 2400, Insets.Zero, false, isExpanded = true)
+        assertEquals(narrow.rectOf(LayoutComponent.BUTTON_L).y, narrow.rectOf(LayoutComponent.BUTTON_PAUSE).y)
+        assertNoOverlaps(narrow)
+    }
+
+    @Test
     fun noButtonIsOnThePictureAndAllAreInTheSafeArea() {
         val cases = listOf(
             Triple(1080, 2400, Insets(0, 132, 0, 0)),

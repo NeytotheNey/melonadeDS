@@ -27,6 +27,7 @@ import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.EmulatorConfiguration
 import me.magnum.melonds.domain.model.MicSource
 import me.magnum.melonds.domain.model.RomInfo
+import me.magnum.melonds.domain.model.camera.GbaExpandArea
 import me.magnum.melonds.domain.model.emulator.EmulatorEvent
 import me.magnum.melonds.domain.model.emulator.FirmwareLaunchResult
 import me.magnum.melonds.domain.model.emulator.LuaScriptStatus
@@ -127,6 +128,7 @@ class AndroidEmulatorManager(
         areLuaStateLoadsAllowed: Boolean,
         wideViewWidth: Int,
         wideViewMargin: Int,
+        gbaWideView: suspend () -> GbaExpandArea?,
     ): RomLaunchResult {
         romWideViewWidth = wideViewWidth
         romWideViewMargin = wideViewMargin
@@ -145,7 +147,7 @@ class AndroidEmulatorManager(
                 LuaScriptDataStore.getGameKey(info.gameCode ?: fileRomProcessor.getRomInfo(rom)?.gameCode, rom.uri.toString())
             }
             if (rom.system == RomSystem.GBA) {
-                return@withContext loadGbaRom(rom, romUri, romLaunchInfo, luaScripts, areLuaStateLoadsAllowed, getLuaDataGameKey)
+                return@withContext loadGbaRom(rom, romUri, romLaunchInfo, luaScripts, areLuaStateLoadsAllowed, gbaWideView, getLuaDataGameKey)
             }
 
             val configuration = getRomEmulatorConfiguration(rom)
@@ -236,6 +238,7 @@ class AndroidEmulatorManager(
         romLaunchInfo: Deferred<RomLaunchInfo>,
         luaScripts: Deferred<LuaScriptStorage.LaunchScripts>,
         areLuaStateLoadsAllowed: Boolean,
+        gbaWideView: suspend () -> GbaExpandArea?,
         getLuaDataGameKey: (RomLaunchInfo) -> String?,
     ): RomLaunchResult {
         val configuration = getRomEmulatorConfiguration(rom)
@@ -270,7 +273,10 @@ class AndroidEmulatorManager(
             LaunchStepLog.mark("ROM loaded")
             DebugLog.event { "GBA ROM load result: $isLoaded" }
             val launchReads = if (!isLoaded || !isActive) null else awaitLaunchReads(romLaunchInfo, luaScripts)?.takeIf { isActive }
-            if (launchReads == null) {
+            // On the calling thread as in awaitLaunchReads
+            val expandArea = if (launchReads == null) null else runBlocking { gbaWideView() }
+            // Asked once more, since the player may have left during that wait
+            if (launchReads == null || !isActive) {
                 MelonEmulator.stopEmulation()
                 endSramSession()
                 return RomLaunchResult.LaunchFailed(MelonEmulator.LoadResult.GBA_FAILED)
@@ -281,6 +287,9 @@ class AndroidEmulatorManager(
             // After the core exists and before start(), which loads the scripts
             luaScriptSession.setupLuaScripts(launchScripts, areLuaStateLoadsAllowed) { getLuaDataGameKey(launchInfo) }
             LaunchStepLog.mark("scripts set up")
+            // The core exists by now, and the first frame already takes this
+            expandArea?.let { applyGbaWideView(it) }
+            LaunchStepLog.mark("EXPAND area set")
             MelonEmulator.startEmulation()
             LaunchStepLog.mark("emulation started")
             playTimeTracker.start(rom)
@@ -330,6 +339,14 @@ class AndroidEmulatorManager(
         romWideViewMargin = margin
         MelonEmulator.setWideView(width, margin)
         DebugLog.event { "Wide view width: $width margin: $margin" }
+    }
+
+    // Off the main thread: the call takes the lock that a frame presentation holds while it waits
+    override suspend fun setGbaWideView(area: GbaExpandArea) = withContext(Dispatchers.IO) { applyGbaWideView(area) }
+
+    private fun applyGbaWideView(area: GbaExpandArea) {
+        MelonEmulator.setGbaWideView(true, area.side, area.rows, area.offsetX, area.offsetY)
+        DebugLog.event { "EXPAND area: ${area.side} columns ${area.rows} rows" }
     }
 
     override suspend fun updateRomEmulatorConfiguration(rom: Rom) {

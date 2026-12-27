@@ -35,7 +35,7 @@ class LibretroRomReader(private val romFileProcessorFactory: RomFileProcessorFac
 
     private fun readCrc32(rom: Rom, ensureActive: () -> Unit): String? {
         return try {
-            processorFor(rom)?.readRom(rom) { crc32Of(it, ensureActive) }
+            processorFor(rom)?.readRom(rom) { crc32Of(it, ensureActive = ensureActive) }
         } catch (e: Exception) {
             // A cancelled read ends here too, maybe as an error of the archive's
             ensureActive()
@@ -51,12 +51,12 @@ class LibretroRomReader(private val romFileProcessorFactory: RomFileProcessorFac
 // Twice the largest DS card, for an archive that never ends
 private const val MAX_ROM_BYTES = 1L shl 30
 
-/** The CRC32 of [input] as the DATs write it; past [MAX_ROM_BYTES] it is of the start only, which matches nothing. */
-internal fun crc32Of(input: InputStream, ensureActive: () -> Unit): String {
+/** The CRC32 of [input] as the DATs write it; past [maxBytes] it is of the start only, which matches nothing. */
+internal fun crc32Of(input: InputStream, maxBytes: Long = MAX_ROM_BYTES, ensureActive: () -> Unit): String {
     val crc32 = CRC32()
     val buffer = ByteArray(64 * 1024)
     var total = 0L
-    while (total < MAX_ROM_BYTES) {
+    while (total < maxBytes) {
         ensureActive()
         val read = input.read(buffer)
         if (read < 0) break

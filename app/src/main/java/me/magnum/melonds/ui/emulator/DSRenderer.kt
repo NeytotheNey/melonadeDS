@@ -168,8 +168,10 @@ class DSRenderer(context: Context) : EmulatorRenderer {
     @Volatile
     var frameShownTopScreenWidth = SCREEN_WIDTH
         private set
-    // The frame rows the quads were built for, taller by the camera's margin; GL thread only
-    private var frameLayout = FrameTextureLayout(0)
+    // The frame rows the quads were built for, taller by the camera's margin; GL thread writes, the layout view reads
+    @Volatile
+    var frameLayout = FrameTextureLayout(0)
+        private set
     // The WideMelon camera's window the quads were built for, null without one; GL thread writes, touch input reads
     @Volatile
     var frameWideWindow: WideWindow? = null
@@ -335,7 +337,9 @@ class DSRenderer(context: Context) : EmulatorRenderer {
         // Lay out both screens for the current frame width, swap and wide-layout flags (see getScreensDrawing)
         val drawing = if (layout.isOneScreen) {
             // The layout's top screen, which swapping hands to the bottom screen's slot
-            getOneScreenDrawing(if (areScreensSwapped) bottomScreenRect else topScreenRect, frameTopScreenWidth, layout.oneScreenHeight)
+            getOneScreenDrawing(
+                if (areScreensSwapped) bottomScreenRect else topScreenRect, frameTopScreenWidth, layout.oneScreenHeight, layout.topScreenMargin, frameWideWindow,
+            )
         } else {
             getScreensDrawing(
                 topScreenRect, bottomScreenRect, frameTopScreenWidth, isWideLayout, areScreensSwapped, width, frameWideWindow, layout.topScreenMargin,

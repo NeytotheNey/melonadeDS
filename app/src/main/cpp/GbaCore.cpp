@@ -157,6 +157,7 @@ GbaCore::~GbaCore()
     {
         // The game's last writes can still be in mGBA's dirty wait, and unloadROM() closes the in-memory save
         writePendingGameSave();
+        wideView.turnOff();
         core->unloadROM(core);
         mCoreConfigDeinit(&core->config);
         core->deinit(core);
@@ -236,6 +237,7 @@ bool GbaCore::loadRom(const std::string& romPath, const std::string& savePath)
 
     core = newCore;
     core->checksum(core, &romCrc32, mCHECKSUM_CRC32);
+    wideView.attach(core, romCrc32);
     saveFile = save;
     saveWriter = std::make_unique<SaveManager>(savePath);
 
@@ -267,6 +269,7 @@ u32 GbaCore::runFrame(int64_t presentDueTimeNs)
         rewindManager->ApplyPendingSettings();
     if (hasPendingCheats.load(std::memory_order_acquire)) [[unlikely]]
         applyPendingCheats();
+    wideView.applyRequest(videoBuffer.data());
 
     u32 keys = pressedKeys.load(std::memory_order_relaxed);
     bool hasLuaFrameRun = false;
@@ -324,6 +327,7 @@ void GbaCore::reset()
     // Settled first: the reset re-inits the clock and the frame counter, and mGBA's cleanup would then write a zeroed clock
     writePendingGameSave();
     core->reset(core);
+    wideView.reset();
     rewindManager->Reset();
     retroAchievementsManager.Reset();
     luaEngine.notifyReset();
@@ -575,23 +579,42 @@ int GbaCore::getAudioOutputBufferFill()
     return (audioWriteFrame - audioReadFrame + AUDIO_RING_FRAMES) % AUDIO_RING_FRAMES;
 }
 
+// The presenter reads frames as BGRA and blends with alpha; mGBA gives RGB with flags of its own in the alpha byte
+static void convertPixels(const u32* source, u32* target, size_t count)
+{
+    for (size_t i = 0; i < count; i++)
+    {
+        u32 pixel = source[i];
+        target[i] = 0xFF000000 | (pixel & 0x0000FF00) | ((pixel & 0x00FF0000) >> 16) | ((pixel & 0x000000FF) << 16);
+    }
+}
+
 void GbaCore::pushFrame(int64_t presentDueTimeNs)
 {
-    Frame* renderFrame = frameQueue.beginRenderFrame(SCREEN_WIDTH, SCREEN_HEIGHT, 0);
-    renderFrame->topScreenWidth = SCREEN_WIDTH;
-    renderFrame->topScreenMargin = 0;
+    convertPixels(videoBuffer.data(), uploadBuffer.data(), videoBuffer.size());
+    int width = SCREEN_WIDTH, height = SCREEN_HEIGHT;
+    const u32* pixels = uploadBuffer.data();
+    u32* widePixels = wideView.draw(videoBuffer.data());
+    bool isWide = widePixels != nullptr;
+    if (isWide) [[unlikely]]
+    {
+        width = wideView.getWidth();
+        height = wideView.getHeight();
+        convertPixels(widePixels, widePixels, (size_t) width * height);
+        pixels = widePixels;
+    }
+
+    Frame* renderFrame = frameQueue.beginRenderFrame(width, height, 0);
+    renderFrame->topScreenWidth = width;
+    renderFrame->topScreenMargin = (height - SCREEN_HEIGHT) / 2;
     renderFrame->topScreenGuard = {};
+    renderFrame->viewOffsetX = isWide ? wideView.getOffsetX() : 0;
+    renderFrame->viewOffsetY = isWide ? wideView.getOffsetY() : 0;
     renderFrame->oneScreenHeight = SCREEN_HEIGHT;
     renderFrame->setFlat();
 
-    // The presenter reads frames as BGRA and blends with alpha; mGBA gives RGB with the alpha byte 0
-    for (size_t i = 0; i < videoBuffer.size(); i++)
-    {
-        u32 pixel = videoBuffer[i];
-        uploadBuffer[i] = 0xFF000000 | (pixel & 0x0000FF00) | ((pixel & 0x00FF0000) >> 16) | ((pixel & 0x000000FF) << 16);
-    }
     glBindTexture(GL_TEXTURE_2D, renderFrame->frameTexture);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, uploadBuffer.data());
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
     glBindTexture(GL_TEXTURE_2D, 0);
 
     // Lua drawings in the DS overlay's top screen, before the fence so they're presented with this frame; the presenter shows its first 240x160
@@ -874,6 +897,7 @@ bool GbaCore::loadStateFile(const u8* data, size_t size)
     // An empty section keeps the current save memory
     if (sections.saveLength > 0)
         restoreStateSave(sections.save, sections.saveLength, sections.isSaveWhole, clock);
+    wideView.jump(videoBuffer.data());
 
     // mGBA has changed the game by now, so a missing, too big or refused progress resets the achievements and the load goes on
     const u8* progress = sections.progressLength <= MAX_PROGRESS_BYTES ? sections.progress : nullptr;
@@ -946,10 +970,15 @@ void GbaCore::writeScreenshot()
 
 void GbaCore::copyScreenshot(u32* pixels)
 {
+    copyScreen(pixels, luaDrawingsInScreenshots.load(std::memory_order_relaxed));
+}
+
+void GbaCore::copyScreen(u32* pixels, bool withDrawings)
+{
     // uploadBuffer holds the frame just presented, top row first, in the BGRA order the app's screenshot reader expects
     memcpy(pixels, uploadBuffer.data(), SCREENSHOT_BYTES);
     const LuaOverlay& luaOverlay = luaEngine.getOverlay();
-    if (luaDrawingsInScreenshots.load(std::memory_order_relaxed) && luaOverlay.hasDrawings())
+    if (withDrawings && luaOverlay.hasDrawings())
         blendOverlayScreen(luaOverlay, LuaOverlay::Top, pixels, SCREEN_WIDTH, SCREEN_HEIGHT);
 }
 

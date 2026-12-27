@@ -11,12 +11,8 @@ import androidx.core.graphics.createBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import me.magnum.melonds.domain.model.GBA_SCREEN_HEIGHT
-import me.magnum.melonds.domain.model.GBA_SCREEN_WIDTH
 import me.magnum.melonds.domain.model.SCREEN_WIDTH
 import me.magnum.melonds.domain.model.Rect as LayoutRect
-import me.magnum.melonds.domain.model.layout.LayoutComponent
-import me.magnum.melonds.domain.model.layout.getOneScreenDrawing
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.ui.emulator.RuntimeLayoutView
@@ -36,11 +32,7 @@ internal class ShownScreen(val surfaceView: SurfaceView, val area: Rect, val col
 /** The screens the player sees now, the DS's top one first, each from the first of [surfaces] that shows it; main thread. */
 internal fun findShownScreens(surfaces: List<GameSurface>, system: RomSystem?): List<ShownScreen> {
     if (system == RomSystem.GBA) {
-        return listOfNotNull(surfaces.firstNotNullOfOrNull { surface ->
-            // As DSRenderer draws a one-screen frame
-            val component = surface.layoutView.getLayoutComponentView(LayoutComponent.TOP_SCREEN)?.getRect()
-            surface.shownScreen(getOneScreenDrawing(component, GBA_SCREEN_WIDTH, GBA_SCREEN_HEIGHT).topScreen?.drawRect, GBA_SCREEN_WIDTH)
-        })
+        return listOfNotNull(surfaces.firstNotNullOfOrNull { it.shownScreen(it.layoutView.getDsScreenRect(isTopScreen = true), it.layoutView.getShownGbaColumns()) })
     }
     return listOf(true, false).mapNotNull { isTopScreen ->
         surfaces.firstNotNullOfOrNull { it.shownScreen(it.layoutView.getDsScreenRect(isTopScreen), SCREEN_WIDTH) }

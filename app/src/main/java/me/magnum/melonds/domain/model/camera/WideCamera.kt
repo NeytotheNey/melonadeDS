@@ -1,5 +1,7 @@
 package me.magnum.melonds.domain.model.camera
 
+import me.magnum.melonds.domain.model.GBA_SCREEN_HEIGHT
+import me.magnum.melonds.domain.model.GBA_SCREEN_WIDTH
 import me.magnum.melonds.domain.model.SCREEN_HEIGHT
 import me.magnum.melonds.domain.model.SCREEN_WIDTH
 import kotlin.math.abs
@@ -10,7 +12,24 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sign
 
-/** The part of the frame the wide screen shows: columns and rows of the top screen's half, in DS pixels. */
+/** The screen a camera widens: the game's own columns and rows, and the narrowest show width that has a camera. */
+data class CameraScreen(
+    val width: Int,
+    val height: Int,
+    val minShowWidth: Int,
+    // The widest zoom follows the layout's shape, so the player's zoom comes back once there is room for it again
+    val keepsPlayerZoom: Boolean = false,
+    // The core draws the frame around the camera, so the view can leave the game's own screen, at 1x too
+    val isDrawnAroundCamera: Boolean = false,
+) {
+    companion object {
+        // A DS game has a camera only when it's shown wide
+        val DS = CameraScreen(SCREEN_WIDTH, SCREEN_HEIGHT, SCREEN_WIDTH + 1)
+        val GBA = CameraScreen(GBA_SCREEN_WIDTH, GBA_SCREEN_HEIGHT, GBA_SCREEN_WIDTH, keepsPlayerZoom = true, isDrawnAroundCamera = true)
+    }
+}
+
+/** The part of the frame the wide screen shows: columns and rows of the top screen's half, in the game's pixels. */
 data class WideWindow(
     val showWidth: Int,
     val frameWidth: Int,
@@ -19,31 +38,57 @@ data class WideWindow(
     val frameHeight: Int = SCREEN_HEIGHT,
     val y: Float = 0f,
     val height: Float = SCREEN_HEIGHT.toFloat(),
+    // The rows shown at 1x: a DS top screen's, more in a GBA game's tall view
+    val showHeight: Int = SCREEN_HEIGHT,
+    val screen: CameraScreen = CameraScreen.DS,
+    // How far the frame's middle is right of and below the middle of the game's own screen, for CameraScreen.isDrawnAroundCamera
+    val frameOffsetX: Int = 0,
+    val frameOffsetY: Int = 0,
 ) {
 
-    // The window's offset from the frame's center in DS pixels, what melon.wide.camera() calls x
-    val offset get() = x + width / 2f - frameWidth / 2f
+    // The window's offset from the middle of the game's screen in DS pixels, what melon.wide.camera() calls x
+    val offset get() = x + width / 2f - frameWidth / 2f + frameOffsetX
 
     // The same down the frame (down is positive), melon.wide.camera()'s y
-    val offsetY get() = y + height / 2f - frameHeight / 2f
+    val offsetY get() = y + height / 2f - frameHeight / 2f + frameOffsetY
+
+    // The frame's columns left of the game's own screen and its rows above it, negative where that is cut off
+    val nativeLeft get() = (frameWidth - screen.width) / 2f - frameOffsetX
+    val nativeTop get() = (frameHeight - screen.height) / 2f - frameOffsetY
 
     // 1 at the show width, more when zoomed out
     val zoom get() = width / showWidth
 
-    // The frame's rows above (and below) the top screen's SCREEN_HEIGHT, so its DS line 0 is row margin
-    val margin get() = (frameHeight - SCREEN_HEIGHT) / 2
+    // The frame's rows above (and below) the game's own, so its line 0 is row margin
+    val margin get() = (frameHeight - screen.height) / 2
+
+    /** Whether this is a window of a frame [shownFrameWidth] wide, not of one from before a width change. */
+    fun fits(shownFrameWidth: Int): Boolean {
+        val isPartOfFrame = showWidth < shownFrameWidth || frameOffsetX != 0 || frameOffsetY != 0
+        return frameWidth == shownFrameWidth && showWidth >= screen.minShowWidth && isPartOfFrame
+    }
 
     companion object {
-        /** The middle [showWidth] columns and SCREEN_HEIGHT rows, as a frame rendered at [showWidth] without margin. */
-        fun centered(showWidth: Int, frameWidth: Int, frameHeight: Int = SCREEN_HEIGHT): WideWindow {
+        /** The middle [showWidth] columns and [showHeight] rows, as a frame rendered at just those. */
+        fun centered(
+            showWidth: Int,
+            frameWidth: Int,
+            frameHeight: Int = SCREEN_HEIGHT,
+            showHeight: Int = SCREEN_HEIGHT,
+            screen: CameraScreen = CameraScreen.DS,
+        ): WideWindow {
+            // A frame from before a taller view has fewer rows
+            val rows = minOf(showHeight, frameHeight)
             return WideWindow(
                 showWidth,
                 frameWidth,
                 (frameWidth - showWidth) / 2f,
                 showWidth.toFloat(),
                 frameHeight,
-                (frameHeight - SCREEN_HEIGHT) / 2f,
-                SCREEN_HEIGHT.toFloat(),
+                (frameHeight - rows) / 2f,
+                rows.toFloat(),
+                showHeight,
+                screen,
             )
         }
     }
@@ -84,6 +129,8 @@ data class WideCameraFrame(
     val frameMargin: Int = 0,
     val gameScene: Int = GameScene.UNKNOWN,
     val maxWidth: Int = 0,
+    val frameOffsetX: Int = 0,
+    val frameOffsetY: Int = 0,
 )
 
 /** The player's camera input since the last frame; mutable so WideCameraController can reuse one. */
@@ -103,6 +150,8 @@ class WideCamera {
 
     // The player's zoom and pan, which the shown ones ease toward; a script's request replaces them while it lasts.
     private var targetZoom = 1f
+    // The player's zoom before a narrower range clamped it, for CameraScreen.keepsPlayerZoom
+    private var keptZoom = 1f
     private var targetPan = 0f
     private var targetPanY = 0f
     // What's shown
@@ -123,6 +172,9 @@ class WideCamera {
     private var tweenSeconds = 0f
     // Known games: the last known scene, used while the read gives UNKNOWN for a frame; reset() clears it.
     private var lastKnownScene = GameScene.UNKNOWN
+    // Where the core drew the frame being shown, for CameraScreen.isDrawnAroundCamera
+    private var frameOffsetX = 0
+    private var frameOffsetY = 0
     // The last window handed out, handed out again while nothing moves
     private var lastWindow: WideWindow? = null
 
@@ -133,6 +185,10 @@ class WideCamera {
 
     // Known games: whether a text box (GameScene.TEXT) pulls in to 1x
     var zoomsInOnText = true
+
+    // The rows shown at 1x and the screen the frame widens
+    var showHeight = SCREEN_HEIGHT
+    var screen = CameraScreen.DS
 
     fun update(frame: WideCameraFrame, input: WideCameraInput, request: WideCameraRequest, deltaSeconds: Float): WideWindow? {
         return update(
@@ -146,6 +202,8 @@ class WideCamera {
             deltaSeconds,
             frame.gameScene,
             frame.maxWidth,
+            frame.frameOffsetX,
+            frame.frameOffsetY,
         )
     }
 
@@ -161,24 +219,38 @@ class WideCamera {
         deltaSeconds: Float,
         gameScene: Int = GameScene.UNKNOWN,
         maxWidth: Int = 0,
+        frameOffsetX: Int = 0,
+        frameOffsetY: Int = 0,
     ): WideWindow? {
+        this.frameOffsetX = frameOffsetX
+        this.frameOffsetY = frameOffsetY
         val maxZoom = getMaxZoom(showWidth, frameWidth, maxWidth)
+        if (screen.keepsPlayerZoom) {
+            targetZoom = keptZoom
+        }
         if (maxWidth > 0 && showWidth > 0) {
             // A known range clamps the player's zoom even on frames that go no further, so playerZoom stays in range.
             targetZoom = targetZoom.coerceIn(1f, max(1f, maxZoom))
         }
-        if (showWidth <= SCREEN_WIDTH || frameWidth < showWidth || maxZoom <= 1f) {
+        if (showWidth < screen.minShowWidth || frameWidth < showWidth || (maxZoom <= 1f && !screen.isDrawnAroundCamera)) {
             // A frame from before the wide one, or no room to zoom out: back to the middle, keeping the zoom.
             zoom = 1f
-            resetPan()
+            // A core that draws around the camera has the view where it was looking in its next frames
+            if (!screen.isDrawnAroundCamera) {
+                resetPan()
+            }
             freeSeconds = 0f
             tweenTarget = Float.NaN
-            return null
+            return getWholeFrameWindow(frameWidth, frameMargin)
         }
 
-        val window = move(showWidth, frameWidth, frameMargin, topWingLines, areScreensSwapped, input, request, deltaSeconds, gameScene, maxZoom)
+        val zoomInRange = targetZoom
+        val window = move(showWidth, frameWidth, frameMargin, topWingLines, areScreensSwapped, input, request, deltaSeconds, gameScene, max(1f, maxZoom))
+        if (targetZoom != zoomInRange) {
+            keptZoom = targetZoom
+        }
         // At 1x the core renders the show width, which is drawn as without a camera
-        return if (frameWidth > showWidth) window else null
+        return if (frameWidth > showWidth) window else getWholeFrameWindow(frameWidth, frameMargin)
     }
 
     // update once the frame is at least the show width and there's room to zoom out
@@ -194,12 +266,12 @@ class WideCamera {
         gameScene: Int,
         maxZoom: Float,
     ): WideWindow {
-        val frameHeight = SCREEN_HEIGHT + 2 * frameMargin.coerceAtLeast(0)
+        val frameHeight = screen.height + 2 * frameMargin.coerceAtLeast(0)
         val dt = deltaSeconds.coerceIn(0f, MAX_DELTA_SECONDS)
         // The widest this frame can show, less than maxZoom while a wider frame is on its way
-        val frameZoom = frameWidth / showWidth.toFloat()
+        val frameZoom = getFrameZoom(showWidth, frameWidth, frameHeight)
         // Hotkey presses count even while 1x is held, so the step shows once it ends; a script's zoom drops them.
-        if (input.zoomPresses > 0) {
+        if (input.zoomPresses > 0 && maxZoom > 1f) {
             if (request.zoom == null) {
                 repeat(input.zoomPresses) { targetZoom = cycleZoom(targetZoom.coerceIn(1f, maxZoom), maxZoom) }
                 pickedZoom = targetZoom
@@ -261,22 +333,24 @@ class WideCamera {
         } else {
             targetPanY += getStickPan(input.stickY, dt)
             // A drag is a fraction of the picture's height, which shows the window's rows
-            targetPanY -= input.dragFractionY * getWindowHeight(frameHeight, zoom)
+            targetPanY -= input.dragFractionY * getWindowHeight(frameHeight, zoom, showHeight)
             targetPanY = returnToCenter(targetPanY, returnFactor)
         }
-        targetPan = targetPan.coerceIn(-getMaxPan(showWidth, frameWidth, targetZoom), getMaxPan(showWidth, frameWidth, targetZoom))
-        targetPanY = targetPanY.coerceIn(-getMaxPanY(frameHeight, targetZoom), getMaxPanY(frameHeight, targetZoom))
+        val maxTargetPan = getPanLimit(showWidth, frameWidth, targetZoom)
+        targetPan = targetPan.coerceIn(-maxTargetPan, maxTargetPan)
+        val maxTargetPanY = getPanLimitY(frameHeight, targetZoom)
+        targetPanY = targetPanY.coerceIn(-maxTargetPanY, maxTargetPanY)
         pan = if (input.isTouching && request.pan == null) targetPan else approach(pan, targetPan, PAN_SECONDS, dt, PAN_SNAP)
         panY = if (input.isTouching && request.panY == null) targetPanY else approach(panY, targetPanY, PAN_SECONDS, dt, PAN_SNAP)
-        val maxPan = getMaxPan(showWidth, frameWidth, zoom)
+        val maxPan = getPanLimit(showWidth, frameWidth, zoom)
         pan = pan.coerceIn(-maxPan, maxPan)
-        val maxPanY = getMaxPanY(frameHeight, zoom)
+        val maxPanY = getPanLimitY(frameHeight, zoom)
         panY = panY.coerceIn(-maxPanY, maxPanY)
 
         val width = (showWidth * zoom).coerceAtMost(frameWidth.toFloat())
-        val x = ((frameWidth - width) / 2f + pan).coerceIn(0f, frameWidth - width)
-        val height = getWindowHeight(frameHeight, zoom)
-        val y = ((frameHeight - height) / 2f + panY).coerceIn(0f, frameHeight - height)
+        val x = placeInFrame(frameWidth, width, pan, frameOffsetX)
+        val height = getWindowHeight(frameHeight, zoom, showHeight)
+        val y = placeInFrame(frameHeight, height, panY, frameOffsetY)
         return getWindow(showWidth, frameWidth, x, width, frameHeight, y, height)
     }
 
@@ -364,7 +438,7 @@ class WideCamera {
 
         // Pan, each axis on its own
         val width = (showWidth * zoom).coerceAtMost(frameWidth.toFloat())
-        val height = getWindowHeight(frameHeight, zoom)
+        val height = getWindowHeight(frameHeight, zoom, showHeight)
         val stickX = getStickStrength(input.stickX)
         val stickY = getStickStrength(input.stickY)
         val isWalking = returnsToCenter && input.isPlayerMoving && !input.isTouching
@@ -382,8 +456,8 @@ class WideCamera {
             isWalking -> WALK_RETURN_SECONDS
             else -> 0f
         }
-        val maxPan = getMaxPan(showWidth, frameWidth, zoom)
-        val maxPanY = getMaxPanY(frameHeight, zoom)
+        val maxPan = getPanLimit(showWidth, frameWidth, zoom)
+        val maxPanY = getPanLimitY(frameHeight, zoom)
         // Pulled in, the middle wins over a script's pan, as with hold_native; walking, a script's pan wins over the springs
         if (springSeconds > 0f && (isClose || request.pan == null)) {
             pan = spring(pan, springX, dt, springSeconds).coerceIn(-maxPan, maxPan)
@@ -404,14 +478,15 @@ class WideCamera {
         pan = pan.coerceIn(-maxPan, maxPan)
         panY = panY.coerceIn(-maxPanY, maxPanY)
 
-        val x = ((frameWidth - width) / 2f + pan).coerceIn(0f, frameWidth - width)
-        val y = ((frameHeight - height) / 2f + panY).coerceIn(0f, frameHeight - height)
+        val x = placeInFrame(frameWidth, width, pan, frameOffsetX)
+        val y = placeInFrame(frameHeight, height, panY, frameOffsetY)
         return getWindow(showWidth, frameWidth, x, width, frameHeight, y, height)
     }
 
     /** Starts the player's zoom at [zoom], the step remembered for the game, clamped once the frame is known. */
     fun setPlayerZoom(zoom: Float) {
         targetZoom = zoom.coerceAtLeast(1f)
+        keptZoom = targetZoom
     }
 
     /** The player's zoom without pull-ins; the core's render width follows it, so a pull-in never resizes. */
@@ -419,6 +494,10 @@ class WideCamera {
 
     /** The zoom shown on the last frame (1 while pulled in); it eases toward the player's zoom. */
     val shownZoom: Float get() = zoom
+
+    /** The pan shown on the last frame, in DS pixels from the middle of the game's screen: where a frame drawn around the camera goes. */
+    val shownPan: Float get() = pan
+    val shownPanY: Float get() = panY
 
     /** The zoom the last hotkey press picked, once, or null if none since the last call. */
     fun takePickedZoom(): Float? {
@@ -432,15 +511,41 @@ class WideCamera {
         targetPanY = 0f
     }
 
+    // The widest zoom whose columns, and rows if the core draws them for the camera, the frame has
+    private fun getFrameZoom(showWidth: Int, frameWidth: Int, frameHeight: Int): Float {
+        val columnsZoom = frameWidth / showWidth.toFloat()
+        return if (screen.isDrawnAroundCamera) max(1f, minOf(columnsZoom, frameHeight / showHeight.toFloat())) else columnsZoom
+    }
+
+    // How far the view may go off center: within the frame, or by a whole view where the core draws the frame around the camera
+    private fun getPanLimit(showWidth: Int, frameWidth: Int, zoom: Float): Float {
+        return if (screen.isDrawnAroundCamera) max(showWidth * zoom, screen.width.toFloat()) else getMaxPan(showWidth, frameWidth, zoom)
+    }
+
+    private fun getPanLimitY(frameHeight: Int, zoom: Float): Float {
+        return if (screen.isDrawnAroundCamera) max(showHeight * zoom, screen.height.toFloat()) else getMaxPanY(frameHeight, zoom, showHeight)
+    }
+
+    // A frame no wider than the layout is drawn without a camera, but one drawn off center has to say where the game's screen is
+    private fun getWholeFrameWindow(frameWidth: Int, frameMargin: Int): WideWindow? {
+        if (frameOffsetX == 0 && frameOffsetY == 0) {
+            return null
+        }
+        val rows = screen.height + 2 * frameMargin.coerceAtLeast(0)
+        return WideWindow(frameWidth, frameWidth, 0f, frameWidth.toFloat(), rows, 0f, rows.toFloat(), rows, screen, frameOffsetX, frameOffsetY)
+    }
+
+    // WideWindow.centered's numbers through the last window's reuse
     private fun getCenteredWindow(showWidth: Int, frameWidth: Int, frameHeight: Int): WideWindow {
+        val rows = minOf(showHeight, frameHeight).toFloat()
         return getWindow(
             showWidth,
             frameWidth,
-            (frameWidth - showWidth) / 2f,
+            placeInFrame(frameWidth, showWidth.toFloat(), 0f, frameOffsetX),
             showWidth.toFloat(),
             frameHeight,
-            (frameHeight - SCREEN_HEIGHT) / 2f,
-            SCREEN_HEIGHT.toFloat(),
+            placeInFrame(frameHeight, rows, 0f, frameOffsetY),
+            rows,
         )
     }
 
@@ -448,16 +553,18 @@ class WideCamera {
     private fun getWindow(showWidth: Int, frameWidth: Int, x: Float, width: Float, frameHeight: Int, y: Float, height: Float): WideWindow {
         val last = lastWindow
         if (last != null && last.showWidth == showWidth && last.frameWidth == frameWidth && last.x == x && last.width == width &&
-            last.frameHeight == frameHeight && last.y == y && last.height == height) {
+            last.frameHeight == frameHeight && last.y == y && last.height == height && last.showHeight == showHeight && last.screen == screen &&
+            last.frameOffsetX == frameOffsetX && last.frameOffsetY == frameOffsetY) {
             return last
         }
-        return WideWindow(showWidth, frameWidth, x, width, frameHeight, y, height).also { lastWindow = it }
+        return WideWindow(showWidth, frameWidth, x, width, frameHeight, y, height, showHeight, screen, frameOffsetX, frameOffsetY).also { lastWindow = it }
     }
 
     /** Back to 1x in the middle, for a camera that is off or a new session. */
     fun reset() {
         pickedZoom = null
         targetZoom = 1f
+        keptZoom = 1f
         zoom = 1f
         resetPan()
         freeSeconds = 0f
@@ -527,14 +634,19 @@ class WideCamera {
             return ((frameWidth - showWidth * zoom) / 2f).coerceAtLeast(0f)
         }
 
-        /** How far a window at [zoom] can sit off center vertically in a [frameHeight]-tall frame. */
-        fun getMaxPanY(frameHeight: Int, zoom: Float): Float {
-            return ((frameHeight - SCREEN_HEIGHT * zoom) / 2f).coerceAtLeast(0f)
+        /** How far a window at [zoom] of [showHeight] rows can sit off center vertically in a [frameHeight]-tall frame. */
+        fun getMaxPanY(frameHeight: Int, zoom: Float, showHeight: Int = SCREEN_HEIGHT): Float {
+            return ((frameHeight - showHeight * zoom) / 2f).coerceAtLeast(0f)
         }
 
-        /** The rows a window at [zoom] shows: as many as keep the DS pixel shape, at most the frame's. */
-        fun getWindowHeight(frameHeight: Int, zoom: Float): Float {
-            return (SCREEN_HEIGHT * zoom).coerceAtMost(frameHeight.toFloat())
+        /** The rows a window at [zoom] of [showHeight] rows shows: as many as keep the pixel shape, at most the frame's. */
+        fun getWindowHeight(frameHeight: Int, zoom: Float, showHeight: Int = SCREEN_HEIGHT): Float {
+            return (showHeight * zoom).coerceAtMost(frameHeight.toFloat())
+        }
+
+        // Where a window [shown] wide goes in a frame drawn at [frameOffset]: at the frame's edge while the camera is ahead of what's drawn
+        private fun placeInFrame(frameSize: Int, shown: Float, pan: Float, frameOffset: Int): Float {
+            return ((frameSize - shown) / 2f + pan - frameOffset).coerceIn(0f, frameSize - shown)
         }
 
         // DS pixels the stick moves the pan by over dt, 0 inside the dead zone

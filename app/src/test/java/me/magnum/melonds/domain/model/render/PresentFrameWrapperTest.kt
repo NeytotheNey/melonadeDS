@@ -16,6 +16,14 @@ class PresentFrameWrapperTest {
     }
 
     @Test
+    fun anExpandedFrameHasItsMarginRowsToo() {
+        val frame = PresentFrameWrapper(topScreenWidth = 284, topScreenMargin = 20, oneScreenHeight = 160)
+
+        assertEquals(200, frame.topScreenHeight)
+        assertEquals(200, frame.frameHeight)
+    }
+
+    @Test
     fun theDsFrameIsBothScreensAndTheGap() {
         val frame = PresentFrameWrapper(topScreenWidth = 256, topScreenMargin = 48)
 

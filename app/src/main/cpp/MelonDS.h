@@ -61,6 +61,8 @@ namespace MelonDSAndroid {
     extern void updateMotionData(float ax, float ay, float az, float rx, float ry, float rz);
     /** New width and margin for the top screen's 3D view during play. */
     extern void setWideView(int width, int margin);
+    /** EXPAND of the running GBA game (GbaCore::setWideView); any thread. */
+    extern void setGbaWideView(bool enabled, int sideMargin, int rowMargin, int offsetX, int offsetY);
     /** Gives the instance the game's Lua scripts, modules and images; [areStateLoadsAllowed] is false in hardcore. */
     extern void setLuaScripts(std::vector<LuaScriptSource> scripts, std::shared_ptr<const LuaFolderContent> folderContent, bool areStateLoadsAllowed);
     /** Switches a Lua script off until the player switches it on; any thread. */

@@ -356,7 +356,7 @@ const ScreenWindows::SurfacePlan& ScreenWindows::Plan(int surface, int w, int h)
     // a camera window's show width shapes the desktop's own placements (Presenter::Place), not its moves
     const WideWindow* window = UsableWideWindow(Shape.Window ? &*Shape.Window : nullptr, Shape.ShownTopWidth());
     PlanKey key {detached, top, Swap, w, h, FitTop, FitBottom, Shape.TopWidth, Shape.TopMargin, Shape.OneScreenHeight, Shape.TopGuard,
-        Version, window ? window->ShowWidth : 0};
+        Version, window ? window->ShowWidth : 0, window ? window->ShowHeight : 0};
     if (!(key == PlanKeys[i]))
     {
         Plans[i] = Preview && Preview->Surface == i ? MakePreviewPlan(detached, top) : MakePlan(detached, top, w, h);
@@ -883,7 +883,7 @@ Rect ScreenWindows::TopRect() const
 bool ScreenWindows::IsBottomScreenWide() const
 {
     // The app puts the top screen in the bottom rect when swapped; desktop placements keep it wide.
-    return Swap && !IsDetached() && !Preview && ArrangementOf(Choice.BuiltIn) == Layout::Count;
+    return Swap && !OneScreen && !IsDetached() && !Preview && ArrangementOf(Choice.BuiltIn) == Layout::Count;
 }
 
 void ScreenWindows::SetDetached(bool detached)

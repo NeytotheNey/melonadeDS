@@ -7,6 +7,9 @@
 namespace Frontend
 {
 
+// EXPAND's view has the box's shape to an even number of columns or rows, and nearly 2 rows too many in a view 240 wide leave nearly 3 columns
+constexpr float MAX_STRETCHED_PIXELS = 3.f;
+
 ScreenRects Presenter::Place(const FrameView& frame, int windowW, int windowH, Layout layout, Fit fit, bool swap)
 {
     if (swap && layout == Layout::TopOnly)
@@ -14,12 +17,12 @@ ScreenRects Presenter::Place(const FrameView& frame, int windowW, int windowH, L
     else if (swap && layout == Layout::BottomOnly)
         layout = Layout::TopOnly;
     int margin = frame.ShownTopMargin();
-    // The frame size in DS pixels as shown; the WideMelon camera window uses its show width and 192 rows.
-    float topW = (float)frame.ShownTopWidth(), botW = 256.f, h = 192.f, topH = frame.OneScreenHeight > 0 ? (float)frame.OneScreenHeight : 192.f + 2.f * margin;
+    // The frame size in game pixels as shown; the camera window uses its show width and the rows shown with it.
+    float topW = (float)frame.ShownTopWidth(), botW = 256.f, h = 192.f, topH = (frame.OneScreenHeight > 0 ? frame.OneScreenHeight : 192) + 2.f * margin;
     if (const WideWindow* window = UsableWideWindow(frame.Window ? &*frame.Window : nullptr, frame.ShownTopWidth()))
     {
         topW = (float)window->ShowWidth;
-        topH = h;
+        topH = (float)window->ShowHeight;
     }
     float boxW, boxH;
     switch (layout)
@@ -31,8 +34,11 @@ ScreenRects Presenter::Place(const FrameView& frame, int windowW, int windowH, L
     }
     // the box's scale across (sx) and down (sy), which only the stretch fit makes differ
     float sx = std::min(windowW / boxW, windowH / boxH), sy = sx;
+    // what EXPAND's view is short of the box's shape is stretched away, not left as a thin bar
+    bool isExpanded = frame.OneScreenHeight > 0 && (topW > GBA_CAMERA_SCREEN.Width || topH > GBA_CAMERA_SCREEN.Height);
+    bool fillsBox = isExpanded && fit == Fit::Aspect && windowW - boxW * sx <= MAX_STRETCHED_PIXELS * sx && windowH - boxH * sy <= MAX_STRETCHED_PIXELS * sy;
     float x0, y0;
-    if (fit == Fit::Stretch)
+    if (fit == Fit::Stretch || fillsBox)
     {
         sx = windowW / boxW;
         sy = windowH / boxH;

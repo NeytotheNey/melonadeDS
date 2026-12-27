@@ -11,6 +11,12 @@ const val GBA_SCREEN_WIDTH = 240
 const val GBA_SCREEN_HEIGHT = 160
 const val GBA_ASPECT_RATIO = GBA_SCREEN_WIDTH.toFloat() / GBA_SCREEN_HEIGHT
 
+// EXPAND's largest view of a GBA game, the screen included; must match GbaWideView.h
+const val MAX_EXPAND_WIDTH = 768
+const val MAX_EXPAND_HEIGHT = 640
+// Drawn around the view while its camera is on: 5 frames, from asking for one to the last time it shows, of 5 pixels at WideCamera.PAN_SPEED, and 3 to spare
+const val EXPAND_BORDER = 28
+
 // Base emulator frame rate; must match EMULATOR_TARGET_FPS in Configuration.h
 const val EMULATOR_TARGET_FPS = 60
 

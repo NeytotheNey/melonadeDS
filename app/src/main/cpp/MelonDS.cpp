@@ -325,6 +325,16 @@ namespace MelonDSAndroid
             instance->setWideView(width, margin);
     }
 
+    void setGbaWideView(bool enabled, int sideMargin, int rowMargin, int offsetX, int offsetY)
+    {
+        // The app asks at launch, on a layout change and while the camera moves, any time against the core's end
+        std::lock_guard lock(presentationMutex);
+        if (!core || instance)
+            return;
+
+        static_cast<GbaCore*>(core.get())->setWideView(enabled, sideMargin, rowMargin, offsetX, offsetY);
+    }
+
     void setLuaScripts(std::vector<LuaScriptSource> scripts, std::shared_ptr<const LuaFolderContent> folderContent, bool areStateLoadsAllowed)
     {
         if (core)
@@ -520,10 +530,10 @@ namespace MelonDSAndroid
     {
         // The render thread asks while presenting a frame, which already holds the (recursive) lock
         std::lock_guard lock(presentationMutex);
-        if (!instance)
+        if (!core)
             return GameState::Unknown;
 
-        return instance->pollGameScene();
+        return instance ? instance->pollGameScene() : static_cast<GbaCore*>(core.get())->getWideScene();
     }
 
     void pause()

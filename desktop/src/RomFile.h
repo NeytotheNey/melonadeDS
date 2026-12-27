@@ -73,6 +73,10 @@ bool FindRomInArchive(const std::filesystem::path& archive, ArchiveEntry& entry,
 // Reads the entry on demand; [cancel] stops a decompression partway.
 std::unique_ptr<RomData> OpenArchiveRom(const std::filesystem::path& archive, const ArchiveEntry& entry,
     const std::atomic<bool>* cancel = nullptr);
+// The ROM at [path], plain or in an archive; null when it can't be read ([error] says why, if anything does)
+std::unique_ptr<RomData> OpenRomOrArchive(const std::filesystem::path& path, std::string& error, const std::atomic<bool>* cancel = nullptr);
+// The whole ROM's CRC32, which names a GBA game for cheats and EXPAND; none when it can't be read or [cancel] is set. Any thread
+std::optional<uint32_t> ReadRomCrc32(const std::filesystem::path& path, const std::atomic<bool>& cancel);
 // the entry unpacked into [dest] (through a temporary file next to it, so a failed unpack leaves nothing)
 bool ExtractArchiveRom(const std::filesystem::path& archive, const ArchiveEntry& entry, const std::filesystem::path& dest, std::string& error,
     const std::atomic<bool>* cancel = nullptr);

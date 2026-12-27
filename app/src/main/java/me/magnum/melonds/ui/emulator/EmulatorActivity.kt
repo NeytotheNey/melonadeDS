@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.magnum.melonds.MelonEmulator
@@ -258,6 +259,8 @@ class EmulatorActivity : AppCompatActivity() {
         gameScene = { MelonEmulator.getGameScene() },
         // Asked for on the render thread, turned into the core's render width from the main one
         onRenderZoomNeeded = { session, zoom -> runOnUiThread { viewModel.onWideCameraRenderZoomNeeded(session, zoom) } },
+        // Straight from the render thread, as every core frame later is a frame more the picture trails the camera
+        onGbaAreaNeeded = { MelonEmulator.setGbaWideView(true, it.side, it.rows, it.offsetX, it.offsetY) },
     )
     // Whether the right stick is free to pan the camera, which it isn't while it's mapped to an input
     private var isRightStickFreeForCamera = true
@@ -450,6 +453,7 @@ class EmulatorActivity : AppCompatActivity() {
             setSystemInputHandler(melonTouchHandler)
             setFrameWidthProvider { mainScreenRenderer.frameShownTopScreenWidth }
             setWideWindowProvider { mainScreenRenderer.frameWideWindow }
+            setFrameLayoutProvider { mainScreenRenderer.frameLayout }
             onGameButtonsHiddenChanged = { viewModel.setGameButtonsHidden(it) }
             // A recreated activity's views start unswapped, so put back the shown swap before any Lua event is handled
             if (viewModel.areScreensSwapped) {
@@ -539,6 +543,9 @@ class EmulatorActivity : AppCompatActivity() {
             permissionRequestLauncher.launch(arrayOf(it))
         }
 
+        collectWhile(Lifecycle.State.STARTED, viewModel.expectedLayout.filterNotNull()) {
+            binding.viewLayoutControls.expectSoftInputBehaviour(it.softInputBehaviour)
+        }
         collectLatestWhile(Lifecycle.State.STARTED, viewModel.runtimeLayout) {
             setupSoftInput(it)
         }

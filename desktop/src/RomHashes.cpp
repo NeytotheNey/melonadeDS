@@ -144,14 +144,7 @@ void MetadataSync::HashRoms()
         std::string error;
         try
         {
-            if (IsArchiveName(path))
-            {
-                ArchiveEntry entry;
-                if (FindRomInArchive(path, entry, error))
-                    data = OpenArchiveRom(path, entry, &Abort);
-            }
-            else
-                data = OpenRomFile(path);
+            data = OpenRomOrArchive(path, error, &Abort);
         }
         catch (const std::exception& x)
         {

@@ -1,10 +1,13 @@
 package me.magnum.melonds.domain.model.layout
 
 import me.magnum.melonds.domain.model.Rect
+import me.magnum.melonds.domain.model.camera.CameraScreen
+import me.magnum.melonds.domain.model.camera.GbaExpandView
 import me.magnum.melonds.domain.model.camera.WideWindow
 import me.magnum.melonds.domain.model.render.FrameGuard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Rects are the DS top screen's then the bottom's as the renderer gets them, and a 16:9 frame is 342 DS pixels wide. */
@@ -442,6 +445,98 @@ class ScreensDrawingTest {
 
         assertNull(drawing.topScreen)
         assertNull(drawing.bottomScreen)
+    }
+
+    @Test
+    fun anExpandedFrameFillsABoxOfItsShape() {
+        // 284x160 in 1920x1080: 1.775 against 1.778
+        val wideBox = Rect(0, 0, 1920, 1080)
+        val wide = getOneScreenDrawing(wideBox, 284, 160).topScreen!!
+        assertEquals(wideBox, wide.drawRect)
+        assertEquals(Rect(149, 0, 1622, 1080), wide.nativeRect)
+        assertRows(wide, 0f, 160f)
+
+        val tallBox = Rect(0, 100, 1080, 1920)
+        val tall = getOneScreenDrawing(tallBox, 240, 160, frameMargin = 133).topScreen!!
+        assertEquals(tallBox, tall.drawRect)
+        assertEquals(Rect(0, 699, 1080, 722), tall.nativeRect)
+        assertRows(tall, 0f, 426f)
+    }
+
+    @Test
+    fun anExpandedFrameFromBeforeALayoutChangeKeepsItsShape() {
+        val drawing = getOneScreenDrawing(Rect(0, 0, 1080, 1920), 284, 160).topScreen!!
+
+        assertEquals(Rect(0, 656, 1080, 608), drawing.drawRect)
+    }
+
+    @Test
+    fun anExpandedFramesLuaDrawingsStayOnTheGamesOwnScreen() {
+        val drawing = getOneScreenDrawing(Rect(0, 0, 1920, 1080), 284, 160).topScreen!!
+
+        assertEquals(OverlayDrawing(drawing.nativeRect).copy(rightU = 240f / 256f, bottomV = 160f / 192f), drawing.overlay)
+    }
+
+    @Test
+    fun theCameraShowsItsWindowOfAnExpandedFrame() {
+        val box = Rect(0, 0, 1136, 640)
+        val window = WideWindow.centered(284, 568, 320, 160, CameraScreen.GBA)
+        val drawing = getOneScreenDrawing(box, 568, 160, 80, window).topScreen!!
+
+        assertScreen(drawing, box, Rect(88, 0, 960, 640), 142f / 568f, 426f / 568f)
+        assertEquals(Rect(88, 0, 960, 640), drawing.nativeRectAt1x)
+        assertRows(drawing, 80f, 240f)
+    }
+
+    @Test
+    fun aTallViewsCameraHasTheGamesScreenInTheMiddle() {
+        val window = WideWindow.centered(240, 360, 640, 426, CameraScreen.GBA)
+        val drawing = getOneScreenDrawing(Rect(0, 0, 480, 852), 360, 160, 240, window).topScreen!!
+
+        assertEquals(Rect(0, 266, 480, 320), drawing.nativeRect)
+        assertEquals(Rect(0, 266, 480, 320), drawing.nativeRectAt1x)
+    }
+
+    @Test
+    fun aZoomedInWindowCutsTheLuaDrawingsAtThePicturesEdge() {
+        // Panned right by 40 columns: the first 18 of the game's 240 are past the left edge
+        val window = WideWindow(284, 568, 182f, 284f, 320, 80f, 160f, 160, CameraScreen.GBA)
+        val overlay = getOneScreenDrawing(Rect(0, 0, 1136, 640), 568, 160, 80, window).topScreen!!.overlay
+
+        assertEquals(0f, overlay.left, 0.001f)
+        assertEquals(18f / 256f, overlay.leftU, 0.0001f)
+        assertEquals(240f / 256f, overlay.rightU, 0.0001f)
+    }
+
+    @Test
+    fun anExpandedPictureFillsABoxOfAnyShape() {
+        for (width in 300..2700 step 7) {
+            for (height in 200..2700 step 11) {
+                // Past these shapes the core's largest view leaves bars
+                if (width * 160 > height * 768 || height * 240 > width * 640) continue
+                val box = Rect(0, 0, width, height)
+                val view = GbaExpandView.forBox(width, height)
+                val drawing = getOneScreenDrawing(box, view.showWidth, 160, view.getArea(1f).rows).topScreen!!
+                // A 3:2 box to the pixel has the plain picture, as without EXPAND
+                val missing = if (view == GbaExpandView()) 1 else 0
+                assertTrue("$box has $view at ${drawing.drawRect}", width - drawing.drawRect.width <= missing && height - drawing.drawRect.height <= missing)
+            }
+        }
+    }
+
+    @Test
+    fun theLuaDrawingsMoveOutOfTheViewWithTheGamesOwnScreen() {
+        val box = Rect(0, 0, 1136, 640)
+        // 142 columns right and 80 rows down: the screen's lower right part is left at the top left
+        val window = WideWindow(284, 286, 1f, 284f, 162, 1f, 160f, 160, CameraScreen.GBA, 142, 80)
+        val drawing = getOneScreenDrawing(box, 286, 160, 1, window).topScreen!!
+        assertEquals(Rect(-480, -320, 960, 640), drawing.nativeRect)
+        assertEquals(Rect(88, 0, 960, 640), drawing.nativeRectAt1x)
+        assertEquals(OverlayDrawing(0f, 0f, 480f, 320f, 120f / 256f, 240f / 256f, 80f / 192f, 160f / 192f), drawing.overlay)
+
+        // A whole view away nothing of it shows
+        val away = getOneScreenDrawing(box, 286, 160, 1, window.copy(frameOffsetX = 284)).topScreen!!.overlay
+        assertEquals(away.left, away.right, 0f)
     }
 
     // The same places on the surface: rects and Lua drawings

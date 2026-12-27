@@ -70,6 +70,7 @@ class ExternalPresentation(
         // Touches on this display go where its own renderer draws the bottom screen
         layoutView.setFrameWidthProvider { emulatorRenderer.frameShownTopScreenWidth }
         layoutView.setWideWindowProvider { emulatorRenderer.frameWideWindow }
+        layoutView.setFrameLayoutProvider { emulatorRenderer.frameLayout }
 
         container.addView(surfaceView)
         container.addView(layoutView)

@@ -6,6 +6,7 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.core.content.getSystemService
 import me.magnum.melonds.domain.model.GBA_ASPECT_RATIO
+import me.magnum.melonds.domain.model.GBA_SCREEN_WIDTH
 import me.magnum.melonds.domain.model.Rect
 import me.magnum.melonds.domain.model.SCREEN_HEIGHT
 import me.magnum.melonds.domain.model.SCREEN_WIDTH
@@ -101,10 +102,10 @@ class DefaultLayoutProvider internal constructor(
         return UILayout(mainScreenLayout, secondaryScreenLayout)
     }
 
-    /** The built-in GBA layout on the game's display, with no background. */
-    fun buildDefaultGbaLayout(variant: UILayoutVariant, areGameButtonsHidden: Boolean): UILayout {
+    /** The built-in GBA layout on the game's display, with no background; [isExpanded] for a game with EXPAND. */
+    fun buildDefaultGbaLayout(variant: UILayoutVariant, areGameButtonsHidden: Boolean, isExpanded: Boolean): UILayout {
         // The main layout is for the display the game runs on; a GBA game leaves the other display free
-        val mainComponents = builder.buildGbaLayout(variant.uiSize.x, variant.uiSize.y, variant.uiInsets, areGameButtonsHidden).components
+        val mainComponents = builder.buildGbaLayout(variant.uiSize.x, variant.uiSize.y, variant.uiInsets, areGameButtonsHidden, isExpanded).components
         val secondaryComponents = if (variant.displays.secondaryScreenDisplay != null) emptyList<PositionedLayoutComponent>() else null
         return UILayout(ScreenLayout(mainComponents), ScreenLayout(secondaryComponents))
     }
@@ -126,6 +127,9 @@ class DefaultLayoutProvider internal constructor(
         }
     }
 }
+
+// How many of a GBA game's own columns the buttons may lie over at each side with EXPAND
+private const val MAX_COVERED_GAME_COLUMNS = 10
 
 /** Geometry of the default layouts, free of Android for unit tests; sizes are in dp, see [dpToPixels]. */
 internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
@@ -362,8 +366,8 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         )
     }
 
-    /** One 3:2 GBA screen (as [LayoutComponent.TOP_SCREEN]) with the GBA's buttons off it: buttons below or in side columns, whichever leaves the larger picture; with [areGameButtonsHidden], the largest picture. */
-    fun buildGbaLayout(width: Int, height: Int, insets: Insets, areGameButtonsHidden: Boolean): ScreenLayout {
+    /** One 3:2 GBA screen (as [LayoutComponent.TOP_SCREEN]) with the GBA's buttons off it: buttons below or in side columns, whichever leaves the larger picture; with [areGameButtonsHidden], the largest picture; with [isExpanded], the same buttons and all the room they leave as the screen. */
+    fun buildGbaLayout(width: Int, height: Int, insets: Insets, areGameButtonsHidden: Boolean, isExpanded: Boolean = false): ScreenLayout {
         val safeArea = Rect(insets.left, insets.top, width - insets.left - insets.right, height - insets.top - insets.bottom)
         val largeButtonsSize = dpToPixels(140f).toInt()
         val lrButtonsSize = dpToPixels(50f).toInt()
@@ -384,9 +388,24 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         val canUseRows = stackedScreen.width * 2 >= fittedScreen.width
         val useRows = canUseRows && (!canUseColumns || stackedScreen.width >= columnsScreen.width)
 
+        val doesUtilityRowFitBetweenButtons = getButtonRowWidth(GBA_UTILITY_ROW.size, smallButtonsSize, spacing4dp) <= safeArea.width - largeButtonsSize * 2
+        if (isExpanded) {
+            val aboveButtons = safeArea.copy(height = heightAboveButtons)
+            // At the bottom edge, as with the buttons hidden the picture goes on below their place
+            val utilityRowTop = if (doesUtilityRowFitBetweenButtons) safeArea.bottom - smallButtonsSize else aboveButtons.bottom
+            // The game's own screen is in the middle at the fitted one's size, and text starts near its edges
+            val coveredWidth = safeArea.x + largeButtonsSize - fittedScreen.x
+            val isGameClearOfColumns = coveredWidth * GBA_SCREEN_WIDTH <= MAX_COVERED_GAME_COLUMNS * fittedScreen.width
+            val shownLayout = when {
+                useRows -> buildGbaRowsLayout(safeArea, aboveButtons, aboveButtons.bottom, utilityRowTop)
+                canUseColumns -> buildGbaColumnsLayout(safeArea, if (isGameClearOfColumns) safeArea else betweenColumns)
+                else -> buildGbaRowsLayout(safeArea, safeArea, safeArea.y)
+            }
+            return if (areGameButtonsHidden) shownLayout.withScreen(safeArea) else shownLayout
+        }
+
         val fullScreen = fittedScreen.copy(y = safeArea.y)
-        val doesUtilityRowFitBelowFullScreen = fullScreen.bottom + smallButtonsSize <= safeArea.bottom &&
-            getButtonRowWidth(GBA_UTILITY_ROW.size, smallButtonsSize, spacing4dp) <= safeArea.width - largeButtonsSize * 2
+        val doesUtilityRowFitBelowFullScreen = fullScreen.bottom + smallButtonsSize <= safeArea.bottom && doesUtilityRowFitBetweenButtons
         if (useRows && stackedScreen.width < fullScreen.width && doesUtilityRowFitBelowFullScreen) {
             // The same utility row in both states, so the controls toggle does not move under the finger that pressed it
             val screenRect = if (areGameButtonsHidden) fullScreen else stackedScreen
@@ -403,6 +422,11 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
             return buildGbaHiddenControlsLayout(safeArea, fittedScreen, shownToggleRect)
         }
         return shownLayout
+    }
+
+    // The utility buttons stay where they are, over the picture, so the controls toggle does not move under the finger that pressed it
+    private fun ScreenLayout.withScreen(screenRect: Rect): ScreenLayout {
+        return copy(components = components.orEmpty().map { if (it.component == LayoutComponent.TOP_SCREEN) it.copy(rect = screenRect) else it })
     }
 
     // D-pad, A/B, Select and Start along the bottom; L and R at [rowTop]; the utility row there too, or lower at [utilityRowTop]

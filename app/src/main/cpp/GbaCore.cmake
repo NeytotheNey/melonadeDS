@@ -1,4 +1,4 @@
-# GBA games for the Android app (app/CMakeLists.txt) and the desktop (desktop/CMakeLists.txt): GbaCore and the mGBA library it runs, once,
+# GBA games for the Android app (app/CMakeLists.txt) and the desktop (desktop/CMakeLists.txt): GbaCore, EXPAND (gbawide/) and the mGBA library they run, once,
 # because with other compile definitions struct mCore has another layout and the program breaks without a compiler message.
 
 set(GBA_CORE_DIR "${CMAKE_CURRENT_LIST_DIR}")
@@ -9,7 +9,10 @@ function(add_gba_core target)
             "${GBA_CORE_DIR}/GbaAudioResampler.cpp"
             "${GBA_CORE_DIR}/GbaCore.cpp"
             "${GBA_CORE_DIR}/GbaMemoryPeek.cpp"
-            "${GBA_CORE_DIR}/GbaStateFile.cpp")
+            "${GBA_CORE_DIR}/GbaStateFile.cpp"
+            "${GBA_CORE_DIR}/GbaWideView.cpp"
+            "${GBA_CORE_DIR}/gbawide/NoGameBoy.c"
+            "${GBA_CORE_DIR}/gbawide/pk_wide.c")
 
     # EXCLUDE_FROM_ALL selects mGBA's library-only path, which reads plain variables; they end with this function
     set(BINARY_NAME mgba)
@@ -33,5 +36,13 @@ function(add_gba_core target)
     # mGBA's headers need the definitions it keeps to its own directory and target (ENABLE_DIRECTORIES changes struct mCore), so the files that include them get the same
     get_directory_property(MGBA_DIRECTORY_DEFINITIONS DIRECTORY "${GBA_CORE_DIR}/mgba" COMPILE_DEFINITIONS)
     get_target_property(MGBA_TARGET_DEFINITIONS mgba COMPILE_DEFINITIONS)
-    set_source_files_properties("${GBA_CORE_DIR}/GbaCore.cpp" PROPERTIES COMPILE_DEFINITIONS "${MGBA_DIRECTORY_DEFINITIONS};${MGBA_TARGET_DEFINITIONS}")
+    set(MGBA_DEFINITIONS ${MGBA_DIRECTORY_DEFINITIONS} ${MGBA_TARGET_DEFINITIONS})
+    # EXPAND's largest view with GbaWideView::MAX_BORDER around it, which sizes PokeDaisy's static buffers, and mGBA constants with the names PokeDaisy's mGBA version has
+    set(GBA_WIDE_DEFINITIONS PK_WIDE_MAX_VIEW_W=824 PK_WIDE_MAX_VIEW_H=696
+            SIZE_WORKING_RAM=GBA_SIZE_EWRAM SIZE_WORKING_IRAM=GBA_SIZE_IWRAM BASE_PALETTE_RAM=GBA_BASE_PALETTE_RAM)
+    set_source_files_properties("${GBA_CORE_DIR}/GbaCore.cpp" PROPERTIES COMPILE_DEFINITIONS "${MGBA_DEFINITIONS}")
+    set_source_files_properties("${GBA_CORE_DIR}/GbaWideView.cpp" "${GBA_CORE_DIR}/gbawide/pk_wide.c" "${GBA_CORE_DIR}/gbawide/NoGameBoy.c"
+            PROPERTIES COMPILE_DEFINITIONS "${MGBA_DEFINITIONS};${GBA_WIDE_DEFINITIONS}")
+    # A copied file, so its warnings are not ours to fix
+    set_source_files_properties("${GBA_CORE_DIR}/gbawide/pk_wide.c" PROPERTIES COMPILE_OPTIONS "-w")
 endfunction()

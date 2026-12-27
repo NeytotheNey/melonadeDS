@@ -6,6 +6,7 @@
 #include <mutex>
 #include <optional>
 
+#include "camera/GbaExpand.h"
 #include "camera/WideCamera.h"
 #include "renderer/SunGuard.h"
 
@@ -19,6 +20,9 @@ struct WideCameraSettings
     bool ReturnsToCenter = true;
     bool ZoomsInOnText = true;
     int MaxWidth = 0;
+    // the rows shown at 1x and the screen the frame widens: a DS top screen unless a GBA game sets its own
+    int ShowHeight = DS_SCREEN_HEIGHT;
+    CameraScreen Screen;
 
     bool operator==(const WideCameraSettings&) const = default;
 };
@@ -41,6 +45,7 @@ struct WideCameraCallbacks
     std::function<void(float x, float zoom, float y)> OnCameraChanged;
     std::function<int()> GameScene;
     std::function<void(int session, float zoom)> OnRenderZoomNeeded;
+    std::function<void(const GbaExpandArea& area)> OnGbaAreaNeeded;
 };
 
 class WideCameraController
@@ -74,9 +79,10 @@ public:
     // forgets the sticks, the D-pad and a touch, for when their releases won't come (a menu opened over the game, the window lost focus)
     void ReleaseHeldInput();
 
-    // Moves the camera for a presented frame and returns its window; the shown frame excludes the sun guard.
+    // Moves the camera for a presented frame and returns its window; the shown frame excludes the sun guard, and the offsets say how far
+    // off center the core drew it.
     std::optional<WideWindow> OnFrame(int64_t nowNanos, int frameWidth, int frameMargin, int topWingLines,
-        const MelonDSAndroid::FrameGuard& frameGuard = {});
+        const MelonDSAndroid::FrameGuard& frameGuard = {}, int frameOffsetX = 0, int frameOffsetY = 0);
 
 private:
     void ApplySettings(const std::optional<WideCameraSettings>& newSettings);
@@ -108,6 +114,8 @@ private:
     float RenderZoom = std::numeric_limits<float>::quiet_NaN();
     // frames in a row a narrower render zoom has been ready to ask for
     int ShrinkFrames = 0;
+    // what the core draws for a GBA game's camera
+    GbaExpandAreaPlanner AreaPlanner;
     // reused for every frame
     WideCameraInput Input;
 

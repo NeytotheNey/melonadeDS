@@ -96,6 +96,11 @@ std::string Show(const Frontend::WideCameraRequest& r)
     return "Request(zoom " + Show(r.Zoom) + ", pan " + Show(r.Pan) + ", holdNative " + Show(r.HoldNative) + ", panY " + Show(r.PanY) + ")";
 }
 
+std::string Show(const Frontend::GbaExpandArea& a)
+{
+    return "GbaExpandArea(" + Join({Show(a.Side), Show(a.Rows), Show(a.OffsetX), Show(a.OffsetY)}) + ")";
+}
+
 std::string Show(const Frontend::OverlayDrawing& o)
 {
     return "Overlay(" + Join({Show(o.Left), Show(o.Top), Show(o.Right), Show(o.Bottom), Show(o.LeftU), Show(o.RightU), Show(o.TopV),

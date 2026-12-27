@@ -126,7 +126,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 
 | Flag | What it does |
 |---|---|
-| `--wide W` | WideMelon top screen width (256 = off), over the game's own widescreen setting for the run (every game booted in it) |
+| `--wide W` | WideMelon top screen width (256 = off), over the game's own widescreen setting for the run (every game booted in it). For a GBA game any other width turns [EXPAND](#expand) on, 256 off |
 | `--wide-margin M` | with `--wide` and the camera off, M more 3D rows above and below the top screen (camera stage 2, 0-128) |
 | `--wide-camera on\|off`, `--wide-camera-max W\|max`, `--wide-camera-zoom Z` | the [WideMelon camera](#widemelon-camera) for the run, never stored: on or off, its widest view (even 256-768, `max` 768) and the zoom it starts at (1-3). [more](README-details.md#--wide-camera) |
 | `--wide-shift X,Y` | debug, OpenGL only: the native 256 x 192 moved X columns right and Y rows down inside the `--wide` / `--wide-margin` view (`GLRenderer::SetViewShift`). Check the whole of it with `--screenshot` or `--depth-raw`. [more](README-details.md#--wide-shift) |
@@ -195,7 +195,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--sav FILE` | the command line's game's save file (default: the ROM's path with `.sav`, or in a test run a copy of it in the profile). [more](README-details.md#save-file-and-bios) |
 | `--state F` | load a savestate after the reset (a DS game takes DS-mode states only; point `--sav` at a copy, the state replaces the save). [more](README-details.md#--state) |
 | `--state-dir DIR` | the command line's game's savestate slots (`.ml0`-`.ml8`, a GBA game's `.gba.ml0`-`.gba.ml8`) in DIR instead of next to the ROM, for tests (without it, a test run keeps them in its temporary profile) |
-| `--rom-config KEY=VALUE` | over the booted game's own settings for this run, never stored: `console`, `mic`, `gba-slot`, `gba-rom`, `name`, `layout` and the widescreen fields. Repeat it for more. The `--wide` flags beat it. [more](README-details.md#--rom-config) |
+| `--rom-config KEY=VALUE` | over the booted game's own settings for this run, never stored: `console`, `mic`, `gba-slot`, `gba-rom`, `name`, `layout`, `gbaExpand` and the widescreen fields. Repeat it for more. The `--wide` flags beat it. [more](README-details.md#--rom-config) |
 | `--fixed-time [YYYY-MM-DD[THH:MM[:SS]]]` | the RTC starts at that date and time (2000-2099) instead of now, so runs can be compared. The bare flag starts it at 2026-01-01 12:00. [more](README-details.md#--fixed-time) |
 
 #### Library and metadata sync
@@ -344,7 +344,7 @@ Dear ImGui screens in `src/ui/`, one file each, on a small stack (`ui/Ui.cpp`): 
 | Menu input | Keyboard, mouse and controllers. While a menu is open the game is paused and gets no input. The F-key hotkeys still work in the menus. [more](README-details.md#menu-input) |
 | Library | No game running: see [Game library](#game-library). |
 | Game details | Select or a click on DETAILS in the library: the game's art and title, Play and Game settings, and its facts (codes, size, file, when it was last played and for how long, its game settings that aren't the default). [more](README-details.md#game-details) |
-| Game settings | The game with PLAY, over two tabs (L / R): Configuration (display name, boot system, layout, microphone, GBA slot, save backups) and Mods (widescreen and Lua scripts). A GBA game has fewer rows, and no widescreen. They're kept by the ROM's RetroAchievements hash and apply the next time the game starts. [more](README-details.md#game-settings) |
+| Game settings | The game with PLAY, over two tabs (L / R): Configuration (display name, boot system, layout, microphone, GBA slot, save backups) and Mods (widescreen and Lua scripts). A GBA game has fewer rows, and [EXPAND](#expand). They're kept by the ROM's RetroAchievements hash and apply the next time the game starts. [more](README-details.md#game-settings) |
 | Launch card | A starting game's crest on its color, which splits into the two screens (Effects on Full). [more](README-details.md#launch-card) |
 | Pause menu | Esc, Guide, or Select + Start held: Resume and four tabs (L / R), Game, States, Tools and System, beside the frozen game. Start resumes from anywhere in it. [more](README-details.md#pause-menu) |
 | Mods | The Lua scripts on a game's Mods tab: the script folder, each script's switch and options. The pause menu's Mods starts or stops a script for this session only. [more](README-details.md#mods) |
@@ -488,6 +488,10 @@ The app's WideMelon camera (`src/camera/`), set up when a game boots from its wi
 | Mouse on the top screen | the left button drags, the wheel zooms; neither is remembered |
 
 The camera eases in wall-clock time, so a short unthrottled run shows only part of a move. Only `--window-shot` shows the camera's window. [more](README-details.md#camera-input)
+
+### EXPAND
+
+A known Pokemon GBA game's scene past its 240x160 screen ([MODS.md](../MODS.md#expand-for-gba-games)), off until its settings or `--wide` turn it on. The window's shape gives the view, also while you resize it, and the camera above works on it. [more](README-details.md#expand-in-a-window)
 
 ### Lua scripts
 

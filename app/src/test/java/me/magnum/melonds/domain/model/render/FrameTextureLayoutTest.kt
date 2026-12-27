@@ -65,8 +65,13 @@ class FrameTextureLayoutTest {
     }
 
     @Test
-    fun aOneScreenFrameHasNoMargin() {
-        assertEquals(FrameTextureLayout(0, 160).topScreenRows, FrameTextureLayout(48, 160).topScreenRows)
+    fun aOneScreenFramesMarginIsRowsOfTheSameTexture() {
+        val layout = FrameTextureLayout(20, oneScreenHeight = 160)
+
+        assertEquals(200, layout.topScreenRows)
+        assertEquals(200f, layout.frameRows, 0f)
+        assertEquals(20f / 200f, layout.topScreenV(20f), 0f)
+        assertEquals(1f, layout.topScreenV(200f), 0f)
     }
 
     @Test

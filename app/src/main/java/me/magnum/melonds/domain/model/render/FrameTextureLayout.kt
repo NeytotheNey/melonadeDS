@@ -9,7 +9,7 @@ data class FrameTextureLayout(val topScreenMargin: Int, val oneScreenHeight: Int
     // A one-screen frame's only screen is its top screen and fills the texture
     val isOneScreen get() = oneScreenHeight > 0
 
-    val topScreenRows = if (isOneScreen) oneScreenHeight else SCREEN_HEIGHT + 2 * topScreenMargin.coerceAtLeast(0)
+    val topScreenRows = (if (isOneScreen) oneScreenHeight else SCREEN_HEIGHT) + 2 * topScreenMargin.coerceAtLeast(0)
     val frameRows = (if (isOneScreen) topScreenRows else topScreenRows + SCREEN_GAP + SCREEN_HEIGHT).toFloat()
     private val bottomScreenStartRow = topScreenRows + SCREEN_GAP
 

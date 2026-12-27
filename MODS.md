@@ -1,8 +1,9 @@
 # Per-game mods (WideMelon + Lua)
 
-Two mods, both set per game in ROM details → Mods tab, and stored in `RomConfig.mods` (`RomModsConfig`). Nothing runs unless it is switched on for that game.
+Three mods, all set per game in ROM details → Mods tab, and stored in `RomConfig.mods` (`RomModsConfig`). Nothing runs unless it is switched on for that game.
 
 - **WideMelon** widens the 3D view past the DS's 256 columns.
+- **EXPAND** draws the Pokemon GBA games past the edges of their 240×160 screen.
 - **Lua scripts** read and change input and memory, draw on the screens, add screen effects and control a few emulator settings.
 
 New to scripts? Start with [docs/lua-guide.md](docs/lua-guide.md). This file is the quick reference. Exact rules, limits, edge cases and how the code works are in [docs/mods-details.md](docs/mods-details.md), linked as "more". Paths are under `app/src/main/` unless they start with `melonDS-android-lib/`.
@@ -10,7 +11,7 @@ New to scripts? Start with [docs/lua-guide.md](docs/lua-guide.md). This file is 
 ## Decisions to keep
 
 - Our own Lua API, no compatibility. MelonMix and DraStic scripts are not supported; port them by hand.
-- RetroAchievements hardcore turns Lua fully off, read-only scripts too. WideMelon stays allowed: RA exempts widescreen hacks.
+- RetroAchievements hardcore turns Lua fully off, read-only scripts too. WideMelon and EXPAND stay allowed: RA exempts widescreen hacks.
 - One linked folder per game. The app reads it and never writes to it or deletes from it.
 - Lua 5.4.9 from lua.org, unchanged except `cpp/lua/patched/lstrlib.c`.
 - WideMelon is from pruefsumme's `widemelon` branch (GPL-3.0-or-later), reworked. OpenGL and Compute only.
@@ -24,7 +25,7 @@ New to scripts? Start with [docs/lua-guide.md](docs/lua-guide.md). This file is 
 - A script in a subfolder loads its modules and images from its own folder, so a mod folder is self-contained.
 - `require("lib.util")` loads `lib/util.lua` (or `lib/util/init.lua`). Scripts can't be required. [more](docs/mods-details.md#require)
 - The pause menu's Mods entry switches scripts off and on for this session only, and opens each script's options.
-- A GBA game's Mods tab has only the scripts. WideMelon is for DS games.
+- A GBA game's Mods tab has the scripts and, for the games it knows, [EXPAND](#expand-for-gba-games). WideMelon is for DS games.
 
 [more](docs/mods-details.md#which-files-are-scripts)
 
@@ -296,6 +297,17 @@ For the Pokemon games the app knows (Gen 4 and Gen 5), WideMelon follows the gam
 | Field edge carry | On the overworld, 2D bars that reach the screen edge carry on into the wings. Debug switch `widefield`. [more](docs/mods-details.md#field-edge-carry) |
 
 The list of known games is in [Pokemon game state](docs/mods-details.md#pokemon-game-state).
+
+## EXPAND for GBA games
+
+EXPAND shows more of a Pokemon GBA game than its 240×160 screen: the map goes on past the edges, and a battle's background and boxes spread to the sides. The code that draws it is PokeDaisy's (GPL-3.0). Credits are in [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md).
+
+- It is off until you turn it on in the game's Mods tab. The row shows only for a game it knows: Ruby, Sapphire, Emerald, FireRed, LeafGreen and some ROM hacks, Pokemon Unbound among them. A game is known by the CRC32 of its whole ROM, so a patched ROM counts as another game.
+- The view takes the shape of the window, or on Android of the layout's screen. The built-in GBA layouts then give the screen all the room above the buttons, or in landscape all of it, under the buttons. Wider than 3:2 adds columns at the sides, taller adds rows above and below.
+- The camera is WideMelon's, with the same controls: Camera, Return to center when moving and Auto zoom in on text. It zooms out to 2x, or less when the view reaches 768×640. The right stick and a drag look around at every zoom, 1x too, up to one whole view away from the player. Text (unless its auto zoom is off), battles and menus go back to 1x in the middle.
+- The game itself doesn't change: save states, the save and achievements are the same with EXPAND on or off. The 240×160 of the game's own screen are its own picture, except while FireRed shows its preview of a forest or cave, which EXPAND dims. Script drawings stay on those 240×160: they move with them, and are cut off where the view ends.
+
+[more](docs/mods-details.md#expand-for-gba-games)
 
 ## Testing
 

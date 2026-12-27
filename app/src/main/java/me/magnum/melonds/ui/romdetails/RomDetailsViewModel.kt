@@ -9,12 +9,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -31,6 +33,7 @@ import me.magnum.melonds.domain.model.emulator.toLuaLayoutChoices
 import me.magnum.melonds.domain.model.layout.LayoutConfiguration
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
+import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.domain.model.rom.config.RomGbaSlotConfig
 import me.magnum.melonds.domain.model.rom.config.RomLuaScript
@@ -42,6 +45,7 @@ import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.lua.LuaScriptDataStore
 import me.magnum.melonds.impl.lua.LuaScriptFolderSync
 import me.magnum.melonds.impl.lua.LuaScriptStorage
+import me.magnum.melonds.impl.roms.GbaExpandGames
 import me.magnum.melonds.impl.roms.RomIconProvider
 import me.magnum.melonds.impl.emulator.SaveBackup
 import me.magnum.melonds.impl.emulator.SaveBackupManager
@@ -70,6 +74,7 @@ class RomDetailsViewModel @Inject constructor(
     private val romFileProcessorFactory: RomFileProcessorFactory,
     private val layoutsRepository: LayoutsRepository,
     private val saveBackupManager: SaveBackupManager,
+    private val gbaExpandGames: GbaExpandGames,
     romMetadataRepository: RomMetadataRepository,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
@@ -118,16 +123,16 @@ class RomDetailsViewModel @Inject constructor(
                 .map<List<LayoutConfiguration>, List<LayoutConfiguration>?> { it }
                 .onStart { emit(null) }
             // For the widescreen section, grouped with the config since combine() takes up to 5 flows
-            val romConfigAndWidescreen = combine(_romConfig, settingsRepository.getVideoRenderer(), settingsRepository.getDefaultWidescreenAspect(), ::Triple)
-            combine(romConfigAndWidescreen, _luaScriptFolderState, _areLuaScriptsBlockedByHardcore, _luaScriptDataSizes, allLayouts) { (romConfig, renderer, defaultWideAspect), folderState, areLuaScriptsBlocked, dataSizes, layouts ->
+            val romConfigAndWidescreen = combine(
+                _romConfig, settingsRepository.getVideoRenderer(), settingsRepository.getDefaultWidescreenAspect(), observeIsExpandKnown(),
+            ) { romConfig, renderer, defaultWideAspect, isExpandKnown ->
+                romConfig to RomModsUiModel(renderer != VideoRenderer.SOFTWARE, defaultWideAspect = defaultWideAspect, isExpandKnown = isExpandKnown)
+            }
+            combine(romConfigAndWidescreen, _luaScriptFolderState, _areLuaScriptsBlockedByHardcore, _luaScriptDataSizes, allLayouts) { (romConfig, widescreen), folderState, areLuaScriptsBlocked, dataSizes, layouts ->
                 val romConfigUiModel = romDetailsUiMapper.mapRomConfigToUi(romConfig)
                 // What was read from the previous folder says nothing about the new one
                 val currentFolderState = folderState?.takeIf { it.folderUri == romConfig.mods.luaScriptFolder }
-                val romModsUiModel = RomModsUiModel(
-                    isWidescreenSupported = renderer != VideoRenderer.SOFTWARE,
-                    defaultWideAspect = defaultWideAspect,
-                    wideLayouts = layouts?.filter { it.isWide },
-                )
+                val romModsUiModel = widescreen.copy(wideLayouts = layouts?.filter { it.isWide })
                 val romConfigWithScripts = romConfigUiModel.copy(
                     luaScripts = romConfigUiModel.luaScripts.copy(
                         isFolderMissing = currentFolderState?.isReadable == false,
@@ -145,6 +150,15 @@ class RomDetailsViewModel @Inject constructor(
         }
 
         uiStateFlow.asStateFlow()
+    }
+
+    // False first, as a ROM seen for the first time is read in full
+    private fun observeIsExpandKnown(): Flow<Boolean> = flow {
+        emit(false)
+        val rom = _rom.value
+        if (rom.system == RomSystem.GBA && gbaExpandGames.isKnown(rom)) {
+            emit(true)
+        }
     }
 
     /** Reads the hardcore setting again whenever the screen resumes, since it can change in between. */
@@ -195,6 +209,7 @@ class RomDetailsViewModel @Inject constructor(
             is RomConfigUpdateEvent.WideCameraReturnToCenterUpdate -> {
                 currentRomConfig.copy(mods = currentRomConfig.mods.copy(wideCameraReturnToCenter = event.enabled))
             }
+            is RomConfigUpdateEvent.GbaExpandUpdate -> currentRomConfig.copy(mods = currentRomConfig.mods.copy(gbaExpand = event.enabled))
             is RomConfigUpdateEvent.WideCameraZoomOnTextUpdate -> {
                 currentRomConfig.copy(mods = currentRomConfig.mods.copy(wideCameraZoomOnText = event.enabled))
             }

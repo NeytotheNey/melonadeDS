@@ -8,15 +8,15 @@
 namespace Frontend
 {
 
-// The top screen's half is 192 + 2 * margin rows; a one-screen frame's only screen is its top screen and fills the texture.
+// The top screen's half is 192 + 2 * margin rows; a one-screen frame's only screen, [oneScreenHeight] + 2 * margin rows, fills the texture.
 struct FrameTextureLayout
 {
     // the empty rows between the DS's screens (domain/model/NDS.kt)
     static constexpr int SCREEN_GAP = 2;
 
     explicit FrameTextureLayout(int topScreenMargin, int oneScreenHeight = 0)
-        : TopScreenRows(oneScreenHeight > 0 ? oneScreenHeight : DS_SCREEN_HEIGHT + 2 * std::max(topScreenMargin, 0)),
-          FrameRows((float)(oneScreenHeight > 0 ? oneScreenHeight : TopScreenRows + SCREEN_GAP + DS_SCREEN_HEIGHT)),
+        : TopScreenRows((oneScreenHeight > 0 ? oneScreenHeight : DS_SCREEN_HEIGHT) + 2 * std::max(topScreenMargin, 0)),
+          FrameRows((float)(oneScreenHeight > 0 ? TopScreenRows : TopScreenRows + SCREEN_GAP + DS_SCREEN_HEIGHT)),
           BottomScreenStartRow(TopScreenRows + SCREEN_GAP)
     {
         if (oneScreenHeight > 0)

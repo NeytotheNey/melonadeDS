@@ -155,7 +155,7 @@ private:
         int TopWidth = 0, TopMargin = 0, OneScreenHeight = 0;
         MelonDSAndroid::FrameGuard TopGuard {};
         int Version = -1;
-        int WindowShowWidth = 0;
+        int WindowShowWidth = 0, WindowShowHeight = 0;
 
         bool operator==(const PlanKey&) const = default;
     };

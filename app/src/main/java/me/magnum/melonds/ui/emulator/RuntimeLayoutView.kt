@@ -19,8 +19,11 @@ import me.magnum.melonds.ui.emulator.camera.WideCameraController
 import me.magnum.melonds.ui.emulator.camera.WideCameraTouchHandler
 import me.magnum.melonds.domain.model.input.SoftInputBehaviour
 import me.magnum.melonds.domain.model.layout.LayoutComponent
+import me.magnum.melonds.domain.model.layout.ScreensDrawing
 import me.magnum.melonds.domain.model.layout.UILayout
+import me.magnum.melonds.domain.model.layout.getOneScreenDrawing
 import me.magnum.melonds.domain.model.layout.getScreensDrawing
+import me.magnum.melonds.domain.model.render.FrameTextureLayout
 import me.magnum.melonds.ui.common.LayoutComponentView
 import me.magnum.melonds.ui.common.LayoutView
 import me.magnum.melonds.ui.common.view.RaisedButtonView
@@ -35,6 +38,7 @@ import me.magnum.melonds.ui.emulator.model.ConnectedControllersState
 import me.magnum.melonds.ui.emulator.model.RuntimeInputLayoutConfiguration
 import me.magnum.melonds.ui.layouteditor.model.LayoutTarget
 import javax.inject.Inject
+import kotlin.math.roundToInt
 
 @AndroidEntryPoint
 class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutView(context, attrs) {
@@ -50,12 +54,16 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
     private var areGameButtonsHidden: Boolean? = null
     // Told when the game's buttons all hide or one shows again, which a GBA layout gives its room to the picture for
     var onGameButtonsHiddenChanged: ((Boolean) -> Unit)? = null
+    // Until the first layout, the behavior of the one that will come
+    private var expectedSoftInputBehaviour: SoftInputBehaviour? = null
     private var areScreensSwapped = false
     private var connectedControllersState: ConnectedControllersState = ConnectedControllersState.NoControllers
     // The shown frame width in DS pixels without the sun's guard band, for touch placement
     private var frameWidthProvider: () -> Int = { SCREEN_WIDTH }
     // The WideMelon camera's window the renderer draws with (DSRenderer.frameWideWindow), for where touches go when it's the touch screen
     private var wideWindowProvider: () -> WideWindow? = { null }
+    // The rows of the frame the renderer draws, which also tell a GBA game's one screen from the DS's two
+    private var frameLayoutProvider: () -> FrameTextureLayout = { FrameTextureLayout.OVERLAY }
     // The WideMelon camera that drags and pinches on the DS top screen go to, or null while it's off
     private var wideCamera: WideCameraController? = null
     // What the DS top screen's view has for the camera now, null for nothing
@@ -91,6 +99,11 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
     /** Sets where the WideMelon camera's window comes from; it moves the touch screen when that is the wide one. */
     fun setWideWindowProvider(provider: () -> WideWindow?) {
         wideWindowProvider = provider
+    }
+
+    /** Sets where the frame's rows come from, for where a GBA game's one screen is drawn. */
+    fun setFrameLayoutProvider(provider: () -> FrameTextureLayout) {
+        frameLayoutProvider = provider
     }
 
     /** Sets the camera that top-screen drags and pinches go to while it is drawn wide, or null for none. */
@@ -368,15 +381,16 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
     }
 
     private fun updateScreenInputs() {
-        val (nonTouchScreenComponent, touchScreenComponent) = getDrawnScreens()
+        val camera = wideCamera
+        val isOneScreen = camera?.isOnForOneScreen == true
+        val (nonTouchScreenComponent, touchScreenComponent) = if (isOneScreen) LayoutComponent.TOP_SCREEN to LayoutComponent.BOTTOM_SCREEN else getDrawnScreens()
         systemInputHandler?.let {
             getLayoutComponentView(touchScreenComponent)?.view?.setOnTouchListener(TouchscreenInputHandler(it, ::getTouchScreenArea))
         }
         // The top screen takes no DS touch, so it can steer the camera while wide, except where it overlaps the touch screen
         val nonTouchScreenView = getLayoutComponentView(nonTouchScreenComponent)
         val touchScreenRect = getLayoutComponentView(touchScreenComponent)?.getRect()
-        val camera = wideCamera
-        val canSteerCamera = camera != null && !areScreensSwapped && nonTouchScreenView != null &&
+        val canSteerCamera = camera != null && (isOneScreen || !areScreensSwapped) && nonTouchScreenView != null &&
                 (touchScreenRect == null || !nonTouchScreenView.getRect().overlaps(touchScreenRect))
         val previousHandler = installedCameraTouchHandler
         val handler = if (canSteerCamera) {
@@ -394,17 +408,7 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
 
     /** How big the top screen's picture is drawn while wide, so a drag follows the finger; must match the renderer. */
     private fun getWideScreenPictureSize(): WideCameraTouchHandler.PictureSize? {
-        val (topScreen, bottomScreen) = getDrawnScreens()
-        val drawing = getScreensDrawing(
-            getLayoutComponentView(topScreen)?.getRect(),
-            getLayoutComponentView(bottomScreen)?.getRect(),
-            frameWidthProvider(),
-            currentRuntimeLayout?.isWideLayout == true,
-            areScreensSwapped,
-            width.toFloat(),
-            wideWindowProvider(),
-        )
-        val drawRect = drawing.topScreen?.drawRect ?: return null
+        val drawRect = getShownDrawing().topScreen?.drawRect ?: return null
         return WideCameraTouchHandler.PictureSize(drawRect.width.toFloat(), drawRect.height.toFloat())
     }
 
@@ -431,9 +435,20 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
 
     /** Where the renderer draws the DS top screen's picture (or bottom with [isTopScreen] false), or null if this layout doesn't show it. */
     fun getDsScreenRect(isTopScreen: Boolean): Rect? {
-        val (topScreen, bottomScreen) = getDrawnScreens()
         // A wide layout or the WideMelon camera can draw the picture smaller than its component, so the component's rect isn't enough
-        val drawing = getScreensDrawing(
+        val drawing = getShownDrawing()
+        return (if (isTopScreen) drawing.topScreen else drawing.bottomScreen)?.drawRect
+    }
+
+    /** How the renderer draws this layout's screens from its last frame. */
+    private fun getShownDrawing(): ScreensDrawing {
+        val frameLayout = frameLayoutProvider()
+        if (frameLayout.isOneScreen) {
+            val rect = getLayoutComponentView(LayoutComponent.TOP_SCREEN)?.getRect()
+            return getOneScreenDrawing(rect, frameWidthProvider(), frameLayout.oneScreenHeight, frameLayout.topScreenMargin, wideWindowProvider())
+        }
+        val (topScreen, bottomScreen) = getDrawnScreens()
+        return getScreensDrawing(
             getLayoutComponentView(topScreen)?.getRect(),
             getLayoutComponentView(bottomScreen)?.getRect(),
             frameWidthProvider(),
@@ -442,8 +457,10 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
             width.toFloat(),
             wideWindowProvider(),
         )
-        return (if (isTopScreen) drawing.topScreen else drawing.bottomScreen)?.drawRect
     }
+
+    /** The GBA game's columns the player sees now, for a copy of the picture at the game's own size. */
+    fun getShownGbaColumns(): Int = wideWindowProvider()?.width?.roundToInt() ?: frameWidthProvider()
 
     /** The layout components the DS top and bottom screens are drawn in, in that order. */
     private fun getDrawnScreens(): Pair<LayoutComponent, LayoutComponent> {
@@ -456,18 +473,7 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
 
     /** Where the renderer draws the bottom screen's middle columns in [touchScreenView]; must match the renderer. */
     private fun getTouchScreenArea(touchScreenView: View): Rect? {
-        val (topScreen, bottomScreen) = getDrawnScreens()
-        val bottomScreenRect = getLayoutComponentView(bottomScreen)?.getRect() ?: return null
-        val drawing = getScreensDrawing(
-            getLayoutComponentView(topScreen)?.getRect(),
-            bottomScreenRect,
-            frameWidthProvider(),
-            currentRuntimeLayout?.isWideLayout == true,
-            areScreensSwapped,
-            width.toFloat(),
-            wideWindowProvider(),
-        )
-        val area = drawing.touchScreenRect ?: return null
+        val area = getShownDrawing().touchScreenRect ?: return null
         return Rect(area.x - touchScreenView.x.toInt(), area.y - touchScreenView.y.toInt(), area.width, area.height)
     }
 
@@ -476,8 +482,14 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
         return hidesGbaGameButtons(getHiddenComponents(softInputBehaviour, connectedControllersState, isSoftInputVisible))
     }
 
+    /** A game starts whose layout will have [softInputBehaviour], so whether its buttons hide is told ahead of its first frame. */
+    fun expectSoftInputBehaviour(softInputBehaviour: SoftInputBehaviour) {
+        expectedSoftInputBehaviour = softInputBehaviour
+        updateVisibility()
+    }
+
     private fun updateVisibility() {
-        val hiddenComponents = getHiddenComponents(currentRuntimeLayout?.softInputBehaviour, connectedControllersState, isSoftInputVisible)
+        val hiddenComponents = getHiddenComponents(currentRuntimeLayout?.softInputBehaviour ?: expectedSoftInputBehaviour, connectedControllersState, isSoftInputVisible)
         val visibleComponents = LayoutComponent.entries.filter { !hiddenComponents.contains(it) }
         val gameButtonsHidden = hidesGbaGameButtons(hiddenComponents)
         if (gameButtonsHidden != areGameButtonsHidden) {
