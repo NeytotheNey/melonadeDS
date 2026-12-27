@@ -1,6 +1,8 @@
 package me.magnum.melonds.ui.emulator.camera
 
 import me.magnum.melonds.domain.model.Input
+import me.magnum.melonds.domain.model.SCREEN_HEIGHT
+import me.magnum.melonds.domain.model.camera.CameraScreen
 import me.magnum.melonds.domain.model.camera.GameScene
 import me.magnum.melonds.domain.model.camera.WideCamera
 import me.magnum.melonds.domain.model.camera.WideCameraInput
@@ -9,8 +11,15 @@ import me.magnum.melonds.domain.model.camera.WideWindow
 import me.magnum.melonds.domain.model.render.FrameGuard
 import kotlin.math.abs
 
-/** The camera's settings for the shown layout: [showWidth] is the layout width, [maxWidth] the widest frame (0 = frame width). */
-data class WideCameraSettings(val showWidth: Int, val returnsToCenter: Boolean, val zoomsInOnText: Boolean = true, val maxWidth: Int = 0)
+/** The camera's settings for the shown layout: [showWidth] is the layout width, [maxWidth] the widest frame (0 = frame width), [showHeight] the rows at 1x. */
+data class WideCameraSettings(
+    val showWidth: Int,
+    val returnsToCenter: Boolean,
+    val zoomsInOnText: Boolean = true,
+    val maxWidth: Int = 0,
+    val showHeight: Int = SCREEN_HEIGHT,
+    val screen: CameraScreen = CameraScreen.DS,
+)
 
 /** The camera's state: [session] tells game sessions apart, [settings] is null while off, [startZoom] is the last picked zoom. */
 data class WideCameraState(val session: Int, val settings: WideCameraSettings?, val startZoom: Float)
@@ -58,6 +67,10 @@ class WideCameraController(
     val isEnabled: Boolean
         get() = synchronized(lock) { settings != null }
 
+    /** Whether it is on for a GBA game, whose only screen is the layout's top one, swapped or not. */
+    val isOnForOneScreen: Boolean
+        get() = synchronized(lock) { settings?.screen == CameraScreen.GBA }
+
     /** Sets the camera state from the view model; a new session starts over, null settings switch it off, a change drops held input. */
     fun setState(state: WideCameraState) = synchronized(lock) {
         if (state.session != session) {
@@ -94,6 +107,8 @@ class WideCameraController(
         settings = newSettings
         camera.returnsToCenter = newSettings?.returnsToCenter ?: true
         camera.zoomsInOnText = newSettings?.zoomsInOnText ?: true
+        camera.showHeight = newSettings?.showHeight ?: SCREEN_HEIGHT
+        camera.screen = newSettings?.screen ?: CameraScreen.DS
     }
 
     fun setScriptRequest(newRequest: WideCameraRequest) = synchronized(lock) {
@@ -186,7 +201,8 @@ class WideCameraController(
                     shownWidth,
                     shownMargin,
                     topWingLines,
-                    areScreensSwapped,
+                    // A GBA game has one screen, which a script's swap leaves as it is
+                    areScreensSwapped && currentSettings.screen == CameraScreen.DS,
                     input,
                     request,
                     deltaSeconds,

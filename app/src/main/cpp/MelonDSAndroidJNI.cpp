@@ -18,6 +18,7 @@
 #include "MelonDSAndroidCameraHandler.h"
 #include "RetroAchievementsMapper.h"
 #include "EmulatorThread.h"
+#include "GbaWideView.h"
 #include "PerfJNI.h"
 #include "debug/DebugLog.h"
 #include "PlatformAndroid.h"
@@ -644,6 +645,18 @@ JNIEXPORT void JNICALL
 Java_me_magnum_melonds_MelonEmulator_setWideView(JNIEnv* env, jobject thiz, jint width, jint margin)
 {
     MelonDSAndroid::setWideView(width, margin);
+}
+
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_MelonEmulator_setGbaWideView(JNIEnv* env, jobject thiz, jboolean enabled, jint sideMargin, jint rowMargin)
+{
+    MelonDSAndroid::setGbaWideView(enabled, sideMargin, rowMargin);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_me_magnum_melonds_MelonEmulator_isExpandKnown(JNIEnv* env, jobject thiz, jint romCrc32)
+{
+    return MelonDSAndroid::GbaWideView::isKnown((u32) romCrc32);
 }
 
 JNIEXPORT void JNICALL

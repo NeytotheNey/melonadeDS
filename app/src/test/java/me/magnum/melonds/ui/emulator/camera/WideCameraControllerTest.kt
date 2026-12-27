@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.emulator.camera
 
 import me.magnum.melonds.domain.model.Input
+import me.magnum.melonds.domain.model.camera.CameraScreen
 import me.magnum.melonds.domain.model.camera.GameScene
 import me.magnum.melonds.domain.model.camera.WideCamera
 import me.magnum.melonds.domain.model.camera.WideCameraRequest
@@ -10,6 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.roundToInt
 
 class WideCameraControllerTest {
 
@@ -37,6 +39,63 @@ class WideCameraControllerTest {
         assertNull(frames(30))
         // Once, on the first frame, so scripts never keep a recreated activity's old camera
         assertEquals(listOf(atRest), sent)
+    }
+
+    @Test
+    fun aGbaGamesCameraIgnoresASwapOfTheScreens() {
+        val known = WideCameraController(onCameraChanged = { _, _, _ -> }, gameScene = { GameScene.FIELD })
+        known.setSettings(WideCameraSettings(284, returnsToCenter = true, maxWidth = 568, showHeight = 160, screen = CameraScreen.GBA), newStartZoom = 2f)
+        known.setScreensSwapped(true)
+
+        val window = (1..120).map { known.onFrame(it * 16_666_667L, 568, 80, 0) }.last()!!
+
+        assertTrue(known.isOnForOneScreen)
+        assertEquals(2f, window.zoom, 0.001f)
+        assertEquals(320f, window.height, 0.01f)
+    }
+
+    @Test
+    fun aGbaGamesZoomComesBackAfterAShapeWithLessRoom() {
+        val asked = mutableListOf<Float>()
+        val picks = mutableListOf<Float>()
+        val known = WideCameraController(
+            onZoomPicked = { _, zoom -> picks += zoom },
+            onCameraChanged = { _, _, _ -> },
+            gameScene = { GameScene.FIELD },
+            onRenderZoomNeeded = { _, zoom -> asked += zoom },
+        )
+        val wide = WideCameraSettings(284, returnsToCenter = true, maxWidth = 568, showHeight = 160, screen = CameraScreen.GBA)
+        val tall = WideCameraSettings(240, returnsToCenter = true, maxWidth = 264, showHeight = 580, screen = CameraScreen.GBA)
+        var now = 0L
+        fun play(frameWidth: Int, frameMargin: Int) = (1..120).map { now += 16_666_667L; known.onFrame(now, frameWidth, frameMargin, 0) }.last()!!
+        known.setSettings(wide, newStartZoom = 2f)
+        assertEquals(2f, play(568, 80).zoom, 0.001f)
+
+        known.setSettings(tall)
+        assertEquals(1.1f, play(264, 239).zoom, 0.001f)
+        // No room at all
+        known.setSettings(WideCameraSettings(768, returnsToCenter = true, maxWidth = 768, showHeight = 160, screen = CameraScreen.GBA))
+        assertNull(known.onFrame(now, 768, 0, 0))
+        known.setSettings(wide)
+
+        assertEquals(2f, play(568, 80).zoom, 0.001f)
+        assertEquals(listOf(2f, 1.1f, 1f, 2f), asked.map { (it * 1000).roundToInt() / 1000f })
+        assertEquals(emptyList<Float>(), picks)
+    }
+
+    @Test
+    fun aPinchInAShapeWithLessRoomIsTheNewZoom() {
+        val known = WideCameraController(onCameraChanged = { _, _, _ -> }, gameScene = { GameScene.FIELD })
+        var now = 0L
+        fun play(frameWidth: Int, frameMargin: Int) = (1..120).map { now += 16_666_667L; known.onFrame(now, frameWidth, frameMargin, 0) }.last()!!
+        known.setSettings(WideCameraSettings(240, returnsToCenter = true, maxWidth = 360, showHeight = 426, screen = CameraScreen.GBA), newStartZoom = 2f)
+        play(360, 240)
+
+        known.onTouchMove(0f, pinchScale = 1.2f)
+        play(360, 240)
+        known.setSettings(WideCameraSettings(284, returnsToCenter = true, maxWidth = 568, showHeight = 160, screen = CameraScreen.GBA))
+
+        assertEquals(1.25f, play(568, 80).zoom, 0.001f)
     }
 
     @Test

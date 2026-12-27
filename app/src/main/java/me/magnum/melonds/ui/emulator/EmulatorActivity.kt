@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.magnum.melonds.MelonEmulator
@@ -450,6 +451,7 @@ class EmulatorActivity : AppCompatActivity() {
             setSystemInputHandler(melonTouchHandler)
             setFrameWidthProvider { mainScreenRenderer.frameShownTopScreenWidth }
             setWideWindowProvider { mainScreenRenderer.frameWideWindow }
+            setFrameLayoutProvider { mainScreenRenderer.frameLayout }
             onGameButtonsHiddenChanged = { viewModel.setGameButtonsHidden(it) }
             // A recreated activity's views start unswapped, so put back the shown swap before any Lua event is handled
             if (viewModel.areScreensSwapped) {
@@ -539,6 +541,9 @@ class EmulatorActivity : AppCompatActivity() {
             permissionRequestLauncher.launch(arrayOf(it))
         }
 
+        collectWhile(Lifecycle.State.STARTED, viewModel.expectedLayout.filterNotNull()) {
+            binding.viewLayoutControls.expectSoftInputBehaviour(it.softInputBehaviour)
+        }
         collectLatestWhile(Lifecycle.State.STARTED, viewModel.runtimeLayout) {
             setupSoftInput(it)
         }

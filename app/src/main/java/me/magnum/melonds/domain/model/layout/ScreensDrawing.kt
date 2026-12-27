@@ -1,5 +1,7 @@
 package me.magnum.melonds.domain.model.layout
 
+import me.magnum.melonds.domain.model.GBA_SCREEN_HEIGHT
+import me.magnum.melonds.domain.model.GBA_SCREEN_WIDTH
 import me.magnum.melonds.domain.model.Rect
 import me.magnum.melonds.domain.model.SCREEN_HEIGHT
 import me.magnum.melonds.domain.model.SCREEN_WIDTH
@@ -72,18 +74,45 @@ fun getScreensDrawing(
     return ScreensDrawing(inFrame(shown.topScreen, guard.top.toFloat()), inFrame(shown.bottomScreen, 0f))
 }
 
-/** How a one-screen frame of [frameWidth] x [frameHeight] is drawn: all of it at its own shape in the layout's top screen [rect]. */
-fun getOneScreenDrawing(rect: Rect?, frameWidth: Int, frameHeight: Int): ScreensDrawing {
+/** How a one-screen frame of [screenHeight] rows and [frameMargin] more above and below is drawn in the layout's top screen [rect]: all of it, or [wideWindow]. */
+fun getOneScreenDrawing(rect: Rect?, frameWidth: Int, screenHeight: Int, frameMargin: Int = 0, wideWindow: WideWindow? = null): ScreensDrawing {
     val screen = rect?.let {
-        val drawRect = getLetterboxedRect(it, frameWidth / frameHeight.coerceAtLeast(1).toFloat())
-        // The Lua drawings are the DS top screen's, of which the frame's own size in DS pixels shows
-        val overlay = OverlayDrawing(drawRect).copy(
-            rightU = (frameWidth / SCREEN_WIDTH.toFloat()).coerceIn(0f, 1f),
-            bottomV = (frameHeight / SCREEN_HEIGHT.toFloat()).coerceIn(0f, 1f),
+        val window = wideWindow?.takeIf { window -> window.fits(frameWidth) }
+        val drawing = if (window != null) {
+            getWindowedScreenDrawing(getExpandedRect(it, window.showWidth, window.showHeight), window)
+        } else {
+            getWholeFrameDrawing(it, frameWidth, screenHeight, frameMargin.coerceAtLeast(0))
+        }
+        // The Lua drawings are the DS top screen's, of which the game's own screen shows the first columns and rows
+        val shownU = GBA_SCREEN_WIDTH / SCREEN_WIDTH.toFloat()
+        val shownV = (screenHeight / SCREEN_HEIGHT.toFloat()).coerceIn(0f, 1f)
+        val overlay = drawing.overlay
+        drawing.copy(
+            overlay = overlay.copy(leftU = overlay.leftU * shownU, rightU = overlay.rightU * shownU, topV = overlay.topV * shownV, bottomV = overlay.bottomV * shownV),
         )
-        ScreenDrawing(drawRect, drawRect, 0f, 1f, overlay = overlay, topRow = 0f, bottomRow = frameHeight.toFloat())
     }
     return ScreensDrawing(screen, null)
+}
+
+// A one-screen frame without a camera's window, with the game's own screen in its middle
+private fun getWholeFrameDrawing(rect: Rect, frameWidth: Int, screenHeight: Int, frameMargin: Int): ScreenDrawing {
+    val frameHeight = (screenHeight + 2 * frameMargin).coerceAtLeast(1)
+    val drawRect = getExpandedRect(rect, frameWidth, frameHeight)
+    val nativeRect = buildCenteredRect(
+        drawRect.x + drawRect.width / 2f,
+        drawRect.y + drawRect.height * frameMargin / frameHeight.toFloat(),
+        drawRect.width * GBA_SCREEN_WIDTH / frameWidth.toFloat(),
+        drawRect.height * screenHeight / frameHeight.toFloat(),
+    )
+    return ScreenDrawing(drawRect, nativeRect, 0f, 1f, topRow = 0f, bottomRow = frameHeight.toFloat())
+}
+
+/** Where [columns] x [rows] of a GBA game go in [rect]: letterboxed, or for EXPAND all of it when only a part of a game pixel is missing. */
+private fun getExpandedRect(rect: Rect, columns: Int, rows: Int): Rect {
+    val isExpanded = columns > GBA_SCREEN_WIDTH || rows > GBA_SCREEN_HEIGHT
+    val scale = minOf(rect.width / columns.toFloat(), rect.height / rows.toFloat())
+    val fillsRect = rect.width - columns * scale <= scale && rect.height - rows * scale <= scale
+    return if (isExpanded && fillsRect) rect else getLetterboxedRect(rect, columns / rows.toFloat())
 }
 
 // getScreensDrawing for a frame without a guard band: the shown one
@@ -99,7 +128,7 @@ private fun getShownScreensDrawing(
 ): ScreensDrawing {
     val (wideScreenRect, narrowScreenRect) = if (areScreensSwapped) bottomScreenRect to topScreenRect else topScreenRect to bottomScreenRect
     // A window for another frame width (one presented before a width change) is left out
-    val window = wideWindow?.takeIf { it.frameWidth == frameWidth && it.showWidth in (SCREEN_WIDTH + 1) until frameWidth }
+    val window = wideWindow?.takeIf { it.fits(frameWidth) }
     // The DS top screen's native rows, which a screen shows without a window
     val topScreenRows = frameMargin.coerceAtLeast(0).toFloat()
 
@@ -142,23 +171,25 @@ private fun getWideScreenDrawRect(rect: Rect, otherRect: Rect?, frameWidth: Int,
 
 /** How a screen shaped for [window]'s show width shows that window of its frame at [rect]. */
 private fun getWindowedScreenDrawing(rect: Rect, window: WideWindow): ScreenDrawing {
+    val nativeColumns = window.screen.width
+    val nativeRows = window.screen.height
     val frameWidth = window.frameWidth.toFloat()
     val windowWidth = window.width.coerceIn(1f, frameWidth)
     val windowX = window.x.coerceIn(0f, frameWidth - windowWidth)
-    val frameHeight = window.frameHeight.coerceAtLeast(SCREEN_HEIGHT).toFloat()
+    val frameHeight = window.frameHeight.coerceAtLeast(nativeRows).toFloat()
     val windowHeight = window.height.coerceIn(1f, frameHeight)
     val windowY = window.y.coerceIn(0f, frameHeight - windowHeight)
-    // At the DS's pixel shape the rect's height shows SCREEN_HEIGHT * zoom rows, so fewer rows than that leave bars above and below
-    val pictureHeight = rect.height * minOf(1f, (windowHeight / SCREEN_HEIGHT) * (window.showWidth / windowWidth))
+    // At the game's pixel shape the rect's height shows showHeight * zoom rows, so fewer rows than that leave bars above and below
+    val pictureHeight = rect.height * minOf(1f, (windowHeight / window.showHeight) * (window.showWidth / windowWidth))
     val drawRect = buildCenteredRect(rect.x + rect.width / 2f, rect.y + (rect.height - pictureHeight) / 2f, rect.width.toFloat(), pictureHeight)
 
     val pixelsPerColumn = drawRect.width / windowWidth
-    val nativeLeft = drawRect.x + ((frameWidth - SCREEN_WIDTH) / 2f - windowX) * pixelsPerColumn
-    val nativeRight = nativeLeft + SCREEN_WIDTH * pixelsPerColumn
+    val nativeLeft = drawRect.x + ((frameWidth - nativeColumns) / 2f - windowX) * pixelsPerColumn
+    val nativeRight = nativeLeft + nativeColumns * pixelsPerColumn
     // The native rows as fractions of the window's, so a window of just those (no margin, or 1x) lands on the picture's edges exactly
-    val margin = (frameHeight - SCREEN_HEIGHT) / 2f
+    val margin = (frameHeight - nativeRows) / 2f
     val nativeTop = drawRect.y + drawRect.height * ((margin - windowY) / windowHeight)
-    val nativeBottom = drawRect.y + drawRect.height * ((margin + SCREEN_HEIGHT - windowY) / windowHeight)
+    val nativeBottom = drawRect.y + drawRect.height * ((margin + nativeRows - windowY) / windowHeight)
     val nativeRect = buildCenteredRect((nativeLeft + nativeRight) / 2f, nativeTop, nativeRight - nativeLeft, nativeBottom - nativeTop)
 
     val overlayLeft = nativeLeft.coerceIn(drawRect.x.toFloat(), drawRect.right.toFloat())
@@ -175,13 +206,20 @@ private fun getWindowedScreenDrawing(rect: Rect, window: WideWindow): ScreenDraw
         topV = (overlayTop - nativeTop) / (nativeBottom - nativeTop),
         bottomV = (overlayBottom - nativeTop) / (nativeBottom - nativeTop),
     )
+    val heightAt1x = rect.height * nativeRows / window.showHeight.toFloat()
+    val nativeRectAt1x = buildCenteredRect(
+        rect.x + rect.width / 2f,
+        rect.y + (rect.height - heightAt1x) / 2f,
+        rect.width * nativeColumns / window.showWidth.toFloat(),
+        heightAt1x,
+    )
     return ScreenDrawing(
         drawRect,
         nativeRect,
         windowX / frameWidth,
         (windowX + windowWidth) / frameWidth,
         overlay,
-        getNativeScreenRect(rect, window.showWidth),
+        nativeRectAt1x,
         windowY,
         windowY + windowHeight,
     )

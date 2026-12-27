@@ -24,11 +24,11 @@ data class PresentFrameWrapper(
     var textureHeight: Int = 0,
     // Top screen width in DS pixels; wider than SCREEN_WIDTH when widescreen is on
     var topScreenWidth: Int = 0,
-    // The WideMelon camera's margin: 3D rows above and below the top screen in DS pixels; 0 is the old layout.
+    // The WideMelon camera's or EXPAND's margin: rows above and below the top screen in DS pixels; 0 is the old layout.
     var topScreenMargin: Int = 0,
     // The sun shadows' guard band in DS pixels, included in both of the above: drawn and filtered, not shown.
     var topScreenGuard: FrameGuard = FrameGuard.NONE,
-    // A one-screen frame's rows (one topScreenWidth by oneScreenHeight screen filling the texture), 0 for the DS's two screens
+    // A one-screen frame's rows (one topScreenWidth wide screen filling the texture, topScreenMargin more rows above and below), 0 for the DS's two screens
     var oneScreenHeight: Int = 0,
     // Lua drawing overlay texture (2x, premultiplied) and the OVERLAY_SCREEN_* bits saying which screens use it
     var overlayTextureId: Int = 0,
@@ -55,9 +55,9 @@ data class PresentFrameWrapper(
     var wideWindow: WideWindow? = null,
 ) {
     val isOneScreen get() = oneScreenHeight > 0
-    // The top screen's half of the frame in DS pixels (SCREEN_HEIGHT plus the margin on both sides), and the whole frame's
-    val topScreenHeight get() = if (isOneScreen) oneScreenHeight else SCREEN_HEIGHT + 2 * topScreenMargin
-    val frameHeight get() = if (isOneScreen) oneScreenHeight else topScreenHeight + SCREEN_GAP + SCREEN_HEIGHT
+    // The top screen's half of the frame in DS pixels (its own rows plus the margin on both sides), and the whole frame's
+    val topScreenHeight get() = (if (isOneScreen) oneScreenHeight else SCREEN_HEIGHT) + 2 * topScreenMargin
+    val frameHeight get() = if (isOneScreen) topScreenHeight else topScreenHeight + SCREEN_GAP + SCREEN_HEIGHT
 
     // Made again only when the frame's shape changes, as the presenter reads it every frame; GL thread only
     private var cachedLayout = FrameTextureLayout(0)

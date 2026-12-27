@@ -251,8 +251,8 @@ class FrameRenderCoordinator {
                     this.frameSequence = frameSequence
                     this.topPictureId = topPictureId
                     this.bottomPictureId = bottomPictureId
-                    // Moved once per presented frame, here, so every surface shows the same window; a one-screen frame has no WideMelon camera
-                    this.wideWindow = if (isValidFrame && !isOneScreen) {
+                    // Moved once per presented frame, here, so every surface shows the same window
+                    this.wideWindow = if (isValidFrame) {
                         wideCameraController?.onFrame(renderStart, topScreenWidth, topScreenMargin, topWingLines, this.topScreenGuard)
                     } else {
                         null
