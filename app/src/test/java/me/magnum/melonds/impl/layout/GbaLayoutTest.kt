@@ -214,6 +214,44 @@ class GbaLayoutTest {
     }
 
     @Test
+    fun anExpandedPictureTakesAllTheRoomOffTheButtons() {
+        // Above the buttons, or between their columns
+        val portrait = pixel8Builder.buildGbaLayout(1080, 2400, Insets(0, 132, 0, 0), false, isExpanded = true)
+        assertEquals(Rect(0, 132, 1080, 1770), portrait.rectOf(LayoutComponent.TOP_SCREEN))
+        assertEquals(1902, portrait.rectOf(LayoutComponent.BUTTON_L).y)
+        assertNoOverlaps(portrait)
+
+        val landscape = pixel8Builder.buildGbaLayout(2400, 1080, Insets(132, 0, 0, 0), false, isExpanded = true)
+        assertEquals(Rect(499, 0, 1534, 1080), landscape.rectOf(LayoutComponent.TOP_SCREEN))
+        assertNoOverlaps(landscape)
+
+        val nearSquare = pixel8Builder.buildGbaLayout(2184, 1968, Insets.Zero, false, isExpanded = true)
+        assertEquals(Rect(0, 0, 2184, 1470), nearSquare.rectOf(LayoutComponent.TOP_SCREEN))
+        assertNoOverlaps(nearSquare)
+
+        val duoLowerPanel = duoBuilder.buildGbaLayout(1280, 960, Insets.Zero, false, isExpanded = true)
+        assertEquals(Rect(0, 0, 1280, 523), duoLowerPanel.rectOf(LayoutComponent.TOP_SCREEN))
+        assertNoOverlaps(duoLowerPanel)
+    }
+
+    @Test
+    fun withTheButtonsHiddenAnExpandedPictureFillsTheSafeAreaAndTheToggleStays() {
+        val cases = listOf(
+            Triple(1080, 2400, Insets(0, 132, 0, 0)),
+            Triple(2400, 1080, Insets(132, 0, 0, 0)),
+            Triple(2184, 1968, Insets(0, 110, 0, 0)),
+            Triple(2400, 540, Insets(132, 0, 0, 0)),
+        )
+        cases.forEach { (width, height, insets) ->
+            val shown = pixel8Builder.buildGbaLayout(width, height, insets, false, isExpanded = true)
+            val hidden = pixel8Builder.buildGbaLayout(width, height, insets, true, isExpanded = true)
+
+            assertEquals(Rect(insets.left, insets.top, width - insets.left, height - insets.top), hidden.rectOf(LayoutComponent.TOP_SCREEN))
+            assertEquals(shown.rectOf(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT), hidden.rectOf(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT))
+        }
+    }
+
+    @Test
     fun noButtonIsOnThePictureAndAllAreInTheSafeArea() {
         val cases = listOf(
             Triple(1080, 2400, Insets(0, 132, 0, 0)),

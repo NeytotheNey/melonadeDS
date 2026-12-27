@@ -95,6 +95,23 @@ class UILayoutProviderTest {
     }
 
     @Test
+    fun expandChangesOnlyTheBuiltInGbaLayout() = runBlocking {
+        val expanded = builder.buildGbaLayout(width, height, Insets.Zero, areGameButtonsHidden = false, isExpanded = true).components
+        val builtIn = provider(configuration(RomSystem.GBA)).apply { setGbaExpanded(true) }
+        assertNotEquals(builtInComponents(false), expanded)
+        assertEquals(expanded, builtIn.layout().mainScreenLayout.components)
+
+        val components = listOf(PositionedLayoutComponent(Rect(10, 20, 300, 200), LayoutComponent.TOP_SCREEN))
+        val saved = UILayout(ScreenLayout(backgroundId, BackgroundMode.STRETCH, components), ScreenLayout())
+        assertEquals(saved, provider(configuration(RomSystem.GBA, saved)).apply { setGbaExpanded(true) }.layout())
+
+        val ds = provider(configuration(RomSystem.DS))
+        val dsLayout = ds.layout()
+        ds.setGbaExpanded(true)
+        assertEquals(dsLayout, ds.layout())
+    }
+
+    @Test
     fun savedGbaVariantIsShownAsSaved() = runBlocking {
         val components = listOf(PositionedLayoutComponent(Rect(10, 20, 300, 200), LayoutComponent.TOP_SCREEN))
         val saved = UILayout(ScreenLayout(backgroundId, BackgroundMode.STRETCH, components), ScreenLayout())

@@ -101,10 +101,10 @@ class DefaultLayoutProvider internal constructor(
         return UILayout(mainScreenLayout, secondaryScreenLayout)
     }
 
-    /** The built-in GBA layout on the game's display, with no background. */
-    fun buildDefaultGbaLayout(variant: UILayoutVariant, areGameButtonsHidden: Boolean): UILayout {
+    /** The built-in GBA layout on the game's display, with no background; [isExpanded] for a game with EXPAND. */
+    fun buildDefaultGbaLayout(variant: UILayoutVariant, areGameButtonsHidden: Boolean, isExpanded: Boolean): UILayout {
         // The main layout is for the display the game runs on; a GBA game leaves the other display free
-        val mainComponents = builder.buildGbaLayout(variant.uiSize.x, variant.uiSize.y, variant.uiInsets, areGameButtonsHidden).components
+        val mainComponents = builder.buildGbaLayout(variant.uiSize.x, variant.uiSize.y, variant.uiInsets, areGameButtonsHidden, isExpanded).components
         val secondaryComponents = if (variant.displays.secondaryScreenDisplay != null) emptyList<PositionedLayoutComponent>() else null
         return UILayout(ScreenLayout(mainComponents), ScreenLayout(secondaryComponents))
     }
@@ -362,8 +362,8 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         )
     }
 
-    /** One 3:2 GBA screen (as [LayoutComponent.TOP_SCREEN]) with the GBA's buttons off it: buttons below or in side columns, whichever leaves the larger picture; with [areGameButtonsHidden], the largest picture. */
-    fun buildGbaLayout(width: Int, height: Int, insets: Insets, areGameButtonsHidden: Boolean): ScreenLayout {
+    /** One 3:2 GBA screen (as [LayoutComponent.TOP_SCREEN]) with the GBA's buttons off it: buttons below or in side columns, whichever leaves the larger picture; with [areGameButtonsHidden], the largest picture; with [isExpanded], the same buttons and all the room they leave as the screen. */
+    fun buildGbaLayout(width: Int, height: Int, insets: Insets, areGameButtonsHidden: Boolean, isExpanded: Boolean = false): ScreenLayout {
         val safeArea = Rect(insets.left, insets.top, width - insets.left - insets.right, height - insets.top - insets.bottom)
         val largeButtonsSize = dpToPixels(140f).toInt()
         val lrButtonsSize = dpToPixels(50f).toInt()
@@ -384,6 +384,16 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
         val canUseRows = stackedScreen.width * 2 >= fittedScreen.width
         val useRows = canUseRows && (!canUseColumns || stackedScreen.width >= columnsScreen.width)
 
+        if (isExpanded) {
+            val aboveButtons = safeArea.copy(height = heightAboveButtons)
+            val shownLayout = when {
+                useRows -> buildGbaRowsLayout(safeArea, aboveButtons, aboveButtons.bottom)
+                canUseColumns -> buildGbaColumnsLayout(safeArea, betweenColumns)
+                else -> buildGbaRowsLayout(safeArea, safeArea, safeArea.y)
+            }
+            return if (areGameButtonsHidden) shownLayout.withScreen(safeArea) else shownLayout
+        }
+
         val fullScreen = fittedScreen.copy(y = safeArea.y)
         val doesUtilityRowFitBelowFullScreen = fullScreen.bottom + smallButtonsSize <= safeArea.bottom &&
             getButtonRowWidth(GBA_UTILITY_ROW.size, smallButtonsSize, spacing4dp) <= safeArea.width - largeButtonsSize * 2
@@ -403,6 +413,11 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
             return buildGbaHiddenControlsLayout(safeArea, fittedScreen, shownToggleRect)
         }
         return shownLayout
+    }
+
+    // The utility buttons stay where they are, over the picture, so the controls toggle does not move under the finger that pressed it
+    private fun ScreenLayout.withScreen(screenRect: Rect): ScreenLayout {
+        return copy(components = components.orEmpty().map { if (it.component == LayoutComponent.TOP_SCREEN) it.copy(rect = screenRect) else it })
     }
 
     // D-pad, A/B, Select and Start along the bottom; L and R at [rowTop]; the utility row there too, or lower at [utilityRowTop]
