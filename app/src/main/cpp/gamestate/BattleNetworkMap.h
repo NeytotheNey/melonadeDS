@@ -10,7 +10,7 @@ namespace melonDS { class NDS; }
 namespace MelonDSAndroid
 {
 
-/** MegaMan Battle Network 5 DS (USA): its 2D overworld in the wide view's wings, from the whole map the game keeps in main RAM. */
+/** MegaMan Battle Network 5 DS (USA) in the wide view's wings: its 2D overworld, from the whole map the game keeps in main RAM, and the backdrop of its battles. */
 class BattleNetworkMap
 {
 public:
@@ -24,6 +24,7 @@ public:
 private:
     // Finds the camera on the map from the scroll and what is on the screen, and fills [map] and [mapSet]; false if it isn't the map.
     bool readMap(melonDS::NDS* nds);
+    static bool isBattle(const melonDS::NDS* nds);
 
     std::atomic_bool isKnown = false;
     // Emulator thread only: the entries for BG1's and BG2's maps in VRAM, and which of them are ours
