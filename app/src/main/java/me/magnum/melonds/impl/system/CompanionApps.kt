@@ -30,6 +30,9 @@ class CompanionApps @Inject constructor(@ApplicationContext private val context:
     }
 
     companion object {
+        /** The setting's value for the mascot in place of an app; no package name can have an @. */
+        const val MASCOT = "@rind"
+
         /** One entry for each app in [launcherEntries] by name, without our own. */
         fun toChoices(launcherEntries: List<App>, ownPackageName: String): List<App> {
             return launcherEntries.filter { it.packageName != ownPackageName }

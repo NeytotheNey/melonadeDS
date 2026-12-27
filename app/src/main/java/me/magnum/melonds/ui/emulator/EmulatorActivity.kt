@@ -92,6 +92,8 @@ import me.magnum.melonds.ui.emulator.component.EmulatorAudioFocusManager
 import me.magnum.melonds.ui.emulator.component.EmulatorOverlayTracker
 import me.magnum.melonds.ui.emulator.cover.CoverMascotSession
 import me.magnum.melonds.ui.emulator.cover.CoverRequestLimiter
+import me.magnum.melonds.ui.emulator.gbamascot.GbaMascotHost
+import me.magnum.melonds.ui.emulator.gbamascot.GbaMascotStage
 import me.magnum.melonds.ui.emulator.input.ConnectedControllerManager
 import me.magnum.melonds.ui.emulator.input.EmulatorMotionManager
 import me.magnum.melonds.ui.emulator.input.EmulatorRumbleManager
@@ -103,6 +105,7 @@ import me.magnum.melonds.ui.emulator.input.InputProcessor
 import me.magnum.melonds.ui.emulator.launch.GameTaskStarter
 import me.magnum.melonds.ui.emulator.launch.LaunchCardHost
 import me.magnum.melonds.ui.emulator.launch.StopQuestion
+import me.magnum.melonds.ui.emulator.mascot.RindMood
 import me.magnum.melonds.ui.emulator.mascot.rindMoodFlow
 import me.magnum.melonds.ui.emulator.input.MelonTouchHandler
 import me.magnum.melonds.ui.emulator.model.EmulatorOverlay
@@ -183,6 +186,9 @@ class EmulatorActivity : AppCompatActivity() {
 
     @Inject
     lateinit var companionApps: CompanionApps
+
+    @Inject
+    lateinit var gbaMascotStage: GbaMascotStage
 
     @Inject
     lateinit var permissionHandler: PermissionHandler
@@ -303,6 +309,7 @@ class EmulatorActivity : AppCompatActivity() {
     private val isGamePausedByOverlay = MutableStateFlow(false)
     private val isFastForwarding = MutableStateFlow(false)
     private var coverMascotSession: CoverMascotSession? = null
+    private var gbaMascotHost: GbaMascotHost? = null
     private val activeOverlays = EmulatorOverlayTracker(
         onOverlaysCleared = {
             frameRenderCoordinator.setPausedByOverlay(false)
@@ -514,7 +521,10 @@ class EmulatorActivity : AppCompatActivity() {
         pauseMenuHost.restorePauseMenu()
         overlays = EmulatorOverlays(viewModel, activeOverlays, ::returnToSession)
         stopQuestion = StopQuestion(this, viewModel, activeOverlays, pauseMenuHost::coverPauseMenu, ::returnToSession, { gbaScreenMover.scheduleFreeScreenReport() }, ::switchToNewGame)
-        gbaScreenMover = GbaScreenMover(this, handler, viewModel, settingsRepository, builtInPanels, companionApps, dualScreenLayoutController, stopQuestion) { isActivityStarted }
+        val rindMoods = createRindMoodFlow()
+        val mascotHost = GbaMascotHost(this, viewModel, settingsRepository, builtInPanels, gbaMascotStage, rindMoods)
+        gbaMascotHost = mascotHost
+        gbaScreenMover = GbaScreenMover(this, handler, viewModel, settingsRepository, builtInPanels, companionApps, dualScreenLayoutController, stopQuestion, mascotHost, gbaMascotStage) { isActivityStarted }
         binding.layoutCompose.setContent {
             MelonTheme {
                 val achievementsViewModel = viewModels<EmulatorRetroAchievementsViewModel>().value
@@ -756,24 +766,36 @@ class EmulatorActivity : AppCompatActivity() {
         collectWhile(Lifecycle.State.CREATED, appForegroundStateObserver.onAppMovedToBackgroundEvent) {
             emulatorDisplays.dismissPresentation()
         }
-        coverMascotSession = createCoverMascotSession().also { it.register() }
+        coverMascotSession = createCoverMascotSession(rindMoods).also { it.register() }
         LaunchStepLog.mark("activity onCreate end")
     }
 
-    private fun createCoverMascotSession(): CoverMascotSession {
-        // Not the emulator's own pause, which a save state uses too
+    private fun createRindMoodFlow(): Flow<RindMood> {
+        // Not the emulator's own pause, which a save state uses too; the game stays resumed while the player uses the other screen
         val isPaused = combine(isGamePausedByOverlay, lifecycle.currentStateFlow) { isPausedByOverlay, state ->
             isPausedByOverlay || !state.isAtLeast(Lifecycle.State.RESUMED)
         }
+        return rindMoodFlow(applicationContext, isPaused, viewModel.stateSavedEvent, isFastForwarding)
+    }
+
+    private fun createCoverMascotSession(moods: Flow<RindMood>): CoverMascotSession {
         return CoverMascotSession(
             activity = this,
             secondaryDisplaySelector = secondaryDisplaySelector,
             requestLimiter = coverRequestLimiter,
             gameRunning = viewModel.emulatorState.map { it.isRunning() },
-            moods = rindMoodFlow(applicationContext, isPaused, viewModel.stateSavedEvent, isFastForwarding),
+            moods = moods,
             settingsRepository = settingsRepository,
             onDisplaysChanged = ::updateDisplays,
         )
+    }
+
+    /** Whether another app or the launcher is over the mascot beside this game. */
+    fun isMascotCovered() = gbaMascotHost?.isCovered() == true
+
+    /** Called by DualScreenLayoutController when the player left a GBA game for the launcher or another app. */
+    fun onGameLeft(wasMascotCovered: Boolean) {
+        gbaMascotHost?.onGameLeft(wasMascotCovered)
     }
 
     /** Collects [flow] in [lifecycleScope] while the screen is at least in [state], from the start again each time it gets there. */
@@ -816,7 +838,7 @@ class EmulatorActivity : AppCompatActivity() {
         val currentDisplay = ContextCompat.getDisplayOrDefault(this)
         keepsOtherScreenFree = getSessionKeepsOtherScreenFree()
         val secondaryDisplay = if (keepsOtherScreenFree) null else secondaryDisplaySelector.getSecondaryDisplay(this)
-        // Mode IDs are per display (e.g. a foldable's inner and cover screens), so the 60 Hz mode must be picked again when displays change
+        // Mode IDs are per display (e.g. a foldable's inner and cover screens), so the mode must be picked again when displays change
         updateDisplayModeLock(currentDisplay)
 
         val displays = deviceLayoutDisplayMapper.mapDisplaysToLayoutDisplays(currentDisplay, secondaryDisplay)
@@ -948,10 +970,20 @@ class EmulatorActivity : AppCompatActivity() {
         performanceOverlay.applySettings(settings.performanceOverlay)
     }
 
-    /** Pins the window to the display's 60 Hz mode while the lock is on and fast-forward is off, as some devices ignore the hint. */
+    /** Pins the window to a mode of the display, as some devices ignore the surface's hint. */
     private fun updateDisplayModeLock(display: Display) {
-        val lockActive = displayLock60HzEnabled && !frontendInputHandler.isFastForwardActive
-        val preferredModeId = if (lockActive) (display.find60HzMode()?.modeId ?: 0) else 0
+        val rule = GbaScreenPlacement.windowModeRule(
+            isGbaSession = keepsOtherScreenFree,
+            gameDisplayId = display.displayId,
+            bottomPanelId = if (keepsOtherScreenFree) builtInPanels.getBottomPanelId() else null,
+            isLock60HzEnabled = displayLock60HzEnabled,
+            isFastForwarding = frontendInputHandler.isFastForwardActive,
+        )
+        val preferredModeId = when (rule) {
+            GbaScreenPlacement.WindowModeRule.NONE -> null
+            GbaScreenPlacement.WindowModeRule.LOCK_60HZ -> display.find60HzMode()?.modeId
+            GbaScreenPlacement.WindowModeRule.GBA_PANELS -> builtInPanels.findGbaMode(display)?.id
+        } ?: 0
         val attributes = window.attributes
         // Only update the window when the mode changes, since that triggers onDisplayChanged() and so this again
         if (attributes.preferredDisplayModeId != preferredModeId) {
@@ -1223,6 +1255,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun finish() {
         coverMascotSession?.onFinishing()
+        gbaMascotHost?.close()
         super.finish()
     }
 
@@ -1249,6 +1282,9 @@ class EmulatorActivity : AppCompatActivity() {
         pauseMenuHost.release()
         handler.removeCallbacks(refreshAfterResume)
         gbaScreenMover.release()
+        if (!isChangingConfigurations) {
+            gbaMascotHost?.close()
+        }
         audioFocusManager.abandonFocus()
         emulatorMotionManager.stop()
         frameRenderCoordinator.stop()

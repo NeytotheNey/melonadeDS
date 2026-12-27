@@ -22,19 +22,21 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import me.magnum.melonds.domain.model.AppIcon
 import me.magnum.melonds.domain.repositories.SettingsRepository
+import me.magnum.melonds.extensions.isDeviceInUse
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
 import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.impl.layout.SecondaryDisplaySelector
 import me.magnum.melonds.impl.system.launcherClassName
 import me.magnum.melonds.ui.emulator.EmulatorActivity
+import me.magnum.melonds.ui.emulator.gbamascot.GbaMascotActivity
 import me.magnum.melonds.ui.emulator.model.LaunchArgs
 import me.magnum.melonds.ui.layouteditor.LayoutEditorActivity
 import me.magnum.melonds.ui.romlist.RomListActivity
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Applies the dual-screen layout setting on a device with two built-in panels, and keeps the other screen free of our menus during a GBA game. */
+/** Applies the dual-screen layout setting on a device with two built-in panels, and keeps the other screen free of our menus during a GBA game; the mascot there counts as another app. */
 @Singleton
 class DualScreenLayoutController @Inject constructor(
     private val settingsRepository: SettingsRepository,
@@ -93,6 +95,9 @@ class DualScreenLayoutController @Inject constructor(
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+        if (activity is GbaMascotActivity) {
+            return
+        }
         createdActivities.add(activity)
         if (activity.ownsSecondDisplay()) {
             createdOwnerCount++
@@ -101,6 +106,9 @@ class DualScreenLayoutController @Inject constructor(
     }
 
     override fun onActivityStarted(activity: Activity) {
+        if (activity is GbaMascotActivity) {
+            return
+        }
         startedActivities.add(activity)
         if (activity.ownsSecondDisplay()) {
             // The emulator adds its presentation once, so a splash shown by an activity it opened (cheats, settings) would stay above it
@@ -118,6 +126,9 @@ class DualScreenLayoutController @Inject constructor(
     }
 
     override fun onActivityResumed(activity: Activity) {
+        if (activity is GbaMascotActivity) {
+            return
+        }
         resumedActivities.add(activity)
         otherAppOpened = false
         if (activity !is DualScreenNameActivity) {
@@ -133,6 +144,9 @@ class DualScreenLayoutController @Inject constructor(
     }
 
     override fun onActivityPaused(activity: Activity) {
+        if (activity is GbaMascotActivity) {
+            return
+        }
         resumedActivities.remove(activity)
         // The earliest step of a game exit: the name activity covers display 0 before the launcher shows there
         if (activity.ownsSecondDisplay() && activity.isFinishing && (activity as? EmulatorActivity)?.isReplacedByNewGame != true) {
@@ -148,6 +162,9 @@ class DualScreenLayoutController @Inject constructor(
     }
 
     override fun onActivityStopped(activity: Activity) {
+        if (activity is GbaMascotActivity) {
+            return
+        }
         startedActivities.remove(activity)
         focusListeners.remove(activity)?.let { activity.window.decorView.viewTreeObserver.removeOnWindowFocusChangeListener(it) }
         dismiss(activity)
@@ -317,7 +334,16 @@ class DualScreenLayoutController @Inject constructor(
     /** Checks after [LEAVE_CHECK_DELAY_MS] whether the user left the app from the panel of [activity]. */
     private fun scheduleLeaveCheck(activity: Activity) {
         // A GBA game leaves the other screen to other apps; a check queued now could fire after a switch to DS and hide that game
-        if (gbaGameKeepsScreenFree()) {
+        val gbaGame = getGbaGame()
+        if (gbaGame != null) {
+            // Settings and Cheats opened from the game are in its task
+            if (activity.taskId == gbaGame.taskId) {
+                // Now, since Home can send both screens to the launcher
+                val wasMascotCovered = gbaGame.isMascotCovered()
+                // A panel can still read as on more than 700 ms after sleep paused its activities (seen on the Duo)
+                val wasDeviceInUse = activity.isDeviceInUse()
+                handler.postDelayed({ reportGameLeft(gbaGame, wasDeviceInUse, wasMascotCovered) }, LEAVE_CHECK_DELAY_MS)
+            }
             return
         }
         val lowerPanel = getLowerPanel(activity) ?: return
@@ -331,6 +357,22 @@ class DualScreenLayoutController @Inject constructor(
                 leaveIfUserLeftFromPanel(activity, taskId, panelId, otherPanelId)
             }
         }, LEAVE_CHECK_DELAY_MS)
+    }
+
+    /** Tells [emulator] when the player left its GBA game for the launcher or another app. */
+    private fun reportGameLeft(emulator: EmulatorActivity, wasDeviceInUse: Boolean, wasMascotCovered: Boolean) {
+        if (emulator !in createdActivities || emulator.isFinishing) {
+            return
+        }
+        val isLeft = GbaScreenPlacement.isGameLeft(
+            isTaskResumed = isTaskResumed(emulator.taskId),
+            wasDeviceInUse = wasDeviceInUse,
+            isPanelOn = emulator.getSystemService<DisplayManager>()?.getDisplay(emulator.currentDisplayId)?.state == Display.STATE_ON,
+            isOtherAppOpened = otherAppOpened || hasOtherAppOnTop(emulator, emulator.taskId),
+        )
+        if (isLeft) {
+            emulator.onGameLeft(wasMascotCovered)
+        }
     }
 
     /** Moves the app away from [otherPanelId] when none is resumed on [panelId] but one is started there. */
@@ -477,8 +519,13 @@ class DualScreenLayoutController @Inject constructor(
     /** Whether an emulator or a layout editor is created and not finishing. */
     private fun ownerAlive() = createdActivities.any { it.ownsSecondDisplay() && !it.isFinishing }
 
-    /** Whether a GBA game is created and not finishing, and so keeps the other screen free for other apps. */
-    private fun gbaGameKeepsScreenFree() = createdActivities.any { it is EmulatorActivity && !it.isFinishing && it.keepsOtherScreenFree }
+    /** The GBA game that is created and not finishing, and so keeps the other screen free for other apps. */
+    private fun getGbaGame() = createdActivities.lastOrNull { it is EmulatorActivity && !it.isFinishing && it.keepsOtherScreenFree } as EmulatorActivity?
+
+    private fun gbaGameKeepsScreenFree() = getGbaGame() != null
+
+    /** Whether one of our activities in task [taskId] is resumed. */
+    fun isTaskResumed(taskId: Int) = resumedActivities.any { it.taskId == taskId }
 
     /** Whether the root of task [taskId] is one of our activities. */
     private fun isOwnTask(taskId: Int) = createdActivities.any { it.taskId == taskId && it.isTaskRoot }

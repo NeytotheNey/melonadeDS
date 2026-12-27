@@ -37,6 +37,7 @@ import me.magnum.melonds.domain.model.layout.WidescreenAspect
 import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.impl.backup.SettingsBackupFormat
 import me.magnum.melonds.impl.input.ControllerConfigurationFactory
+import me.magnum.melonds.impl.system.CompanionApps
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -87,6 +88,15 @@ class SharedPreferencesSettingsRepositoryTest {
         assertEquals(null, repository(FakeSharedPreferences(emptyMap())).getCompanionApp())
         assertEquals(null, repository(FakeSharedPreferences(mapOf(PreferenceKeys.COMPANION_APP to ""))).getCompanionApp())
         assertEquals("com.example.dex", repository(FakeSharedPreferences(mapOf(PreferenceKeys.COMPANION_APP to "com.example.dex"))).getCompanionApp())
+    }
+
+    @Test
+    fun rindAsTheCompanionIsNeverAPackage() {
+        val withRind = repository(FakeSharedPreferences(mapOf(PreferenceKeys.COMPANION_APP to CompanionApps.MASCOT)))
+        assertEquals(true, withRind.isMascotCompanion())
+        assertEquals(null, withRind.getCompanionApp())
+        assertEquals(false, repository(FakeSharedPreferences(emptyMap())).isMascotCompanion())
+        assertEquals(false, repository(FakeSharedPreferences(mapOf(PreferenceKeys.COMPANION_APP to "com.example.dex"))).isMascotCompanion())
     }
 
     @Test

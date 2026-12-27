@@ -23,8 +23,10 @@ interface SettingsRepository {
     fun getAppIcon(): AppIcon
     fun isDualScreenLayoutEnabled(): Boolean
     fun getGbaGameScreen(): GbaGameScreen
-    /** The package of the app that changes places with a GBA game, or null for none. */
+    /** The package of the app that changes places with a GBA game, or null for none or the mascot. */
     fun getCompanionApp(): String?
+    /** Whether Rind idles beside a GBA game on a dual-screen handheld, in place of a companion app. */
+    fun isMascotCompanion(): Boolean
     /** Whether Rind idles on a foldable's cover screen while a game runs on the inner one. */
     fun isCoverMascotEnabled(): Boolean
     fun getFastForwardSpeedMultiplier(): Float

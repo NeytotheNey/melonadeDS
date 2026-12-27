@@ -10,6 +10,9 @@ object GbaScreenPlacement {
     /** A task with an activity of ours visible on a display; [canClose] false when its root is not ours or it holds a layout editor. */
     data class VisibleTask(val taskId: Int, val displayId: Int, val canClose: Boolean = true)
 
+    /** What decides the display mode that the game's window asks for. */
+    enum class WindowModeRule { NONE, LOCK_60HZ, GBA_PANELS }
+
     /** The display of the player's [choice] for GBA games, or null when the device does not have two built-in panels. */
     fun chosenDisplayId(choice: GbaGameScreen, bottomPanelId: Int?): Int? {
         return when (choice) {
@@ -34,6 +37,16 @@ object GbaScreenPlacement {
         }
     }
 
+    /** The rule for the game's window: a GBA game on one of two built-in panels has its own, whatever the 60 Hz lock says, and fast-forward has none. */
+    fun windowModeRule(isGbaSession: Boolean, gameDisplayId: Int, bottomPanelId: Int?, isLock60HzEnabled: Boolean, isFastForwarding: Boolean): WindowModeRule {
+        return when {
+            isFastForwarding -> WindowModeRule.NONE
+            isGbaSession && otherPanelId(gameDisplayId, bottomPanelId) != null -> WindowModeRule.GBA_PANELS
+            isLock60HzEnabled -> WindowModeRule.LOCK_60HZ
+            else -> WindowModeRule.NONE
+        }
+    }
+
     /** The panel a new GBA session moves to, or null when it already runs on the chosen one or not on one of two built-in panels. */
     fun newSessionMoveDisplayId(choice: GbaGameScreen, gameDisplayId: Int, bottomPanelId: Int?): Int? {
         return otherPanelId(gameDisplayId, bottomPanelId)?.takeIf { it == chosenDisplayId(choice, bottomPanelId) }
@@ -44,9 +57,44 @@ object GbaScreenPlacement {
         return !isSessionChecked && isResumed && !isStopQuestionPending
     }
 
-    /** The app that starts on the screen a GBA game leaves, or null: only for the player's own move, not for a new session's move to its screen. */
-    fun companionAppToStart(isPlayerMove: Boolean, companionApp: String?): String? {
-        return companionApp.takeIf { isPlayerMove }
+    /** The app that starts on the screen a GBA game leaves, or null: only for the player's own move, not for a new session's move to its screen, and not with the mascot, who goes there himself. */
+    fun companionAppToStart(isPlayerMove: Boolean, isMascotChosen: Boolean, companionApp: String?): String? {
+        return companionApp.takeIf { isPlayerMove && !isMascotChosen }
+    }
+
+    /** Whether to look for the mascot's place now: while the game is in use, stays on its screen and does not ask to stop. */
+    fun placesMascot(isMoving: Boolean, isResumed: Boolean, isStopQuestionPending: Boolean): Boolean {
+        return !isMoving && isResumed && !isStopQuestionPending
+    }
+
+    /** The built-in panel beside a GBA game where the mascot belongs, or null when he has none; an external monitor never is one. */
+    fun mascotDisplayId(isChosen: Boolean, isClosedByPlayer: Boolean, gameDisplayId: Int, bottomPanelId: Int?): Int? {
+        return otherPanelId(gameDisplayId, bottomPanelId).takeIf { isChosen && !isClosedByPlayer }
+    }
+
+    /** Whether the mascot starts on [displayId]; [shownDisplayId] is where this session opened him last, since another app may cover him there. */
+    fun opensMascot(shownDisplayId: Int?, displayId: Int, isPanelOn: Boolean): Boolean {
+        return isPanelOn && shownDisplayId != displayId
+    }
+
+    /** Whether the game takes the keys back from the mascot: he is the app in use, or he just closed and what was under him is; any other app in front is the player's choice. */
+    fun takesFocusFromMascot(isMascotInFront: Boolean, hasMascotJustClosed: Boolean, isGameInFront: Boolean, isGameTaskResumed: Boolean, isMoving: Boolean): Boolean {
+        return isGameTaskResumed && !isMoving && (isMascotInFront || (hasMascotJustClosed && !isGameInFront))
+    }
+
+    /** Whether activities stop for the player's own doing; sleep stops them after the device is no longer interactive, and a lock screen keeps them stopped after the wake. */
+    fun isDeviceInUse(isInteractive: Boolean, isLocked: Boolean): Boolean {
+        return isInteractive && !isLocked
+    }
+
+    /** Whether the mascot's activity, as it stops, was covered by another app or the launcher; sleep and the lock screen stop it too. */
+    fun isMascotCovered(isDeviceInUse: Boolean, isPanelOn: Boolean): Boolean {
+        return isDeviceInUse && isPanelOn
+    }
+
+    /** Whether the player left a GBA game, some time after an activity in its task paused: for the launcher or another app, not for our own screens, a file picker, sleep or the lock screen. */
+    fun isGameLeft(isTaskResumed: Boolean, wasDeviceInUse: Boolean, isPanelOn: Boolean, isOtherAppOpened: Boolean): Boolean {
+        return !isTaskResumed && wasDeviceInUse && isPanelOn && !isOtherAppOpened
     }
 
     /** Whether the game takes the focus back now from the app that started beside it; not when the player left the game or answers a stop question. */

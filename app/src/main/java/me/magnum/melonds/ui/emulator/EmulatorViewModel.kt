@@ -68,6 +68,7 @@ import me.magnum.melonds.impl.layout.UILayoutProvider
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncScheduler
 import me.magnum.melonds.impl.roms.MovedRomUris
 import me.magnum.melonds.ui.emulator.component.RetroAchievementsSubmissionHandler
+import me.magnum.melonds.ui.emulator.gbamascot.GbaMascotPlace
 import me.magnum.melonds.ui.emulator.pause.FirmwarePauseMenuOption
 import me.magnum.melonds.ui.emulator.lua.LuaSessionRequests
 import me.magnum.melonds.ui.emulator.model.EmulatorScreenSettings
@@ -200,6 +201,12 @@ class EmulatorViewModel @Inject constructor(
 
     /** The GBA session whose screen was checked against the setting, kept here so that a recreated activity does not undo the player's own move. */
     var screenCheckedSession: EmulatorState.RunningRom? = null
+
+    /** Where the mascot idles beside a GBA game, or null when he is not open; kept here like the checked session. */
+    var mascotPlace: GbaMascotPlace? = null
+
+    /** The GBA session whose player closed the mascot, so he stays away until the next one. */
+    var mascotClosedSession: EmulatorState.RunningRom? = null
 
     val luaTiltShift = luaSessionRequests.tiltShift
     val luaBloom = luaSessionRequests.bloom
