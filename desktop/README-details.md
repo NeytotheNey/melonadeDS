@@ -1097,12 +1097,12 @@ from the window's drawable size, and `GameSession::FollowWindowShape` makes it a
 344 x 160 and `--window 720,1280` 240 x 426. `--wide-camera`, `--wide-camera-zoom` and the camera's rows of the game's settings apply;
 `--wide-margin` and `--wide-camera-max` don't, as the widest view is 2x or what 768 x 640 leaves.
 
-`--screenshot`, F12 and `--at N:shot=` save the whole drawn frame, as for a wide DS game. The save slots' pictures, rewind's and the
-picture beside the pause menu are the game's own 240 x 160. The Keep aspect fit fills the window, as the view has its shape to the
+`--screenshot`, F12 and `--at N:shot=` save the whole drawn frame, as for a wide DS game. The save slots' pictures and the
+picture beside the pause menu are its middle 240 x 160, rewind's the game's own frame. The Keep aspect fit fills the window, as the view has its shape to the
 nearest game pixel; Integer scale can leave bars.
 
 The Mods tab knows a game by the CRC32 the metadata sync stored, else it reads the ROM once in the background (`ReadRomCrc32`), so the
-row can come a moment after the tab.
+row can come a moment after the tab. An online-only file isn't read, so its row waits until the library has read the game.
 
 ## Lua scripts
 

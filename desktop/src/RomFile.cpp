@@ -911,7 +911,7 @@ std::optional<uint32_t> ReadRomCrc32(const fs::path& path, const std::atomic<boo
         }
         return data->Failed() ? std::nullopt : std::optional(crc);
     }
-    catch (const std::bad_alloc&)
+    catch (const std::exception&)
     {
         return std::nullopt;
     }

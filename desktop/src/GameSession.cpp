@@ -315,6 +315,8 @@ void GameSession::StartExpand(MelonDSAndroid::GbaCore& core)
     LastWideWindow.reset();
     Camera.SetState({WideSession, std::nullopt, WideStartZoom});
     Camera.SetScriptRequest(Frontend::WideCameraRequest());
+    // no margins of this core yet, so its first ones are always sent
+    ExpandSideMargin = ExpandRowMargin = -1;
     int width = 0, height = 0;
     windows.SurfaceSize(0, width, height);
     SetExpandView(core, width, height);
@@ -325,11 +327,10 @@ void GameSession::StartExpand(MelonDSAndroid::GbaCore& core)
 
 std::optional<WideCameraSettings> GameSession::ExpandCameraSettings() const
 {
-    int maxWidth = ExpandView.GetMaxWidth();
-    if (!ExpandConfig.WideCamera || maxWidth <= ExpandView.ShowWidth)
+    if (!ExpandConfig.WideCamera)
         return std::nullopt;
     return WideCameraSettings {.ShowWidth = ExpandView.ShowWidth, .ReturnsToCenter = ExpandConfig.WideCameraReturnToCenter,
-        .ZoomsInOnText = ExpandConfig.WideCameraZoomOnText, .MaxWidth = maxWidth, .ShowHeight = ExpandView.ShowHeight,
+        .ZoomsInOnText = ExpandConfig.WideCameraZoomOnText, .MaxWidth = ExpandView.GetMaxWidth(), .ShowHeight = ExpandView.ShowHeight,
         .Screen = Frontend::GBA_CAMERA_SCREEN};
 }
 
@@ -349,8 +350,11 @@ void GameSession::SetExpandView(MelonDSAndroid::GbaCore& core, int width, int he
 
 void GameSession::SetExpandMargins(MelonDSAndroid::GbaCore& core, float zoom)
 {
-    ExpandSideMargin = ExpandView.GetSideMargin(zoom);
-    ExpandRowMargin = ExpandView.GetRowMargin(zoom);
+    int sideMargin = ExpandView.GetSideMargin(zoom), rowMargin = ExpandView.GetRowMargin(zoom);
+    if (sideMargin == ExpandSideMargin && rowMargin == ExpandRowMargin)
+        return;
+    ExpandSideMargin = sideMargin;
+    ExpandRowMargin = rowMargin;
     core.setWideView(true, ExpandSideMargin, ExpandRowMargin);
     printf("EXPAND: zoom %g, %d columns at each side, %d rows above and below\n", zoom, ExpandSideMargin, ExpandRowMargin);
 }

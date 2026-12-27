@@ -181,6 +181,8 @@ private:
 
     // The player's zoom and pan; a script's request replaces them only while it lasts.
     float TargetZoom = 1;
+    // the player's zoom before a narrower range clamped it, for CameraScreen::KeepsPlayerZoom
+    float KeptZoom = 1;
     float TargetPan = 0;
     float TargetPanY = 0;
     // what's shown

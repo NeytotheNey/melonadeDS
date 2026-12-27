@@ -102,6 +102,8 @@ std::optional<WideWindow> WideCamera::Update(int showWidth, int frameWidth, int 
     WideCameraInput& input, const WideCameraRequest& request, float deltaSeconds, int gameScene, int maxWidth)
 {
     float maxZoom = GetMaxZoom(showWidth, frameWidth, maxWidth);
+    if (Screen.KeepsPlayerZoom)
+        TargetZoom = KeptZoom;
     if (maxWidth > 0 && showWidth > 0)
     {
         // A known range clamps the player's zoom even on frames that go no further.
@@ -117,8 +119,11 @@ std::optional<WideWindow> WideCamera::Update(int showWidth, int frameWidth, int 
         return std::nullopt;
     }
 
+    float zoomInRange = TargetZoom;
     WideWindow window = Move(showWidth, frameWidth, frameMargin, topWingLines, areScreensSwapped, input, request, deltaSeconds, gameScene,
         maxZoom);
+    if (TargetZoom != zoomInRange)
+        KeptZoom = TargetZoom;
     // at 1x the core renders the show width, which is drawn as without a camera
     if (frameWidth > showWidth)
         return window;
@@ -365,6 +370,7 @@ void WideCamera::UpdateSceneZoom(bool isClose, const WideCameraInput& input, con
 void WideCamera::SetPlayerZoom(float zoom)
 {
     TargetZoom = CoerceAtLeast(zoom, 1.f);
+    KeptZoom = TargetZoom;
 }
 
 std::optional<float> WideCamera::TakePickedZoom()
@@ -385,7 +391,7 @@ void WideCamera::ResetPan()
 void WideCamera::Reset()
 {
     PickedZoom.reset();
-    TargetZoom = 1.f;
+    SetPlayerZoom(1.f);
     Zoom = 1.f;
     ResetPan();
     FreeSeconds = 0.f;

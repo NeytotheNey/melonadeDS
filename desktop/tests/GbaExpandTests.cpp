@@ -151,6 +151,23 @@ TEST(GbaExpandCamera, aTallViewShowsItsOwnRowsAt1xAndMoreZoomedOut)
     CHECK_NEAR(532.5f, window.Height, 0.01f);
 }
 
+TEST(GbaExpandCamera, thePlayersZoomComesBackAfterAWindowWithLessRoom)
+{
+    GbaExpandView view = GbaExpandView::ForBox(1920, 1080), flat = GbaExpandView::ForBox(1920, 440), flattest = GbaExpandView::ForBox(1920, 200);
+    WideCamera camera = CameraFor(view);
+    camera.SetPlayerZoom(2.f);
+    CHECK_NEAR(2.f, SOME(Play(camera, FrameFor(view, 2.f, GameScene::FIELD), 2.f)).Zoom(), 0.001f);
+    CHECK_NEAR(1.1f, SOME(Play(camera, FrameFor(flat, 2.f, GameScene::FIELD), 2.f)).Zoom(), 0.01f);
+    CHECK_NONE(Play(camera, FrameFor(flattest, 2.f, GameScene::FIELD), 1.f));
+    CHECK_NEAR(2.f, SOME(Play(camera, FrameFor(view, 2.f, GameScene::FIELD), 2.f)).Zoom(), 0.001f);
+
+    // a zoom picked in the flat window is the player's from then on
+    Play(camera, FrameFor(flat, 2.f, GameScene::FIELD), 2.f);
+    WideCameraInput press {.ZoomPresses = 1};
+    camera.Update(FrameFor(flat, 2.f, GameScene::FIELD), press, {}, FRAME_SECONDS);
+    CHECK_NEAR(1.f, SOME(Play(camera, FrameFor(view, 2.f, GameScene::FIELD), 2.f)).Zoom(), 0.001f);
+}
+
 TEST(GbaExpandCamera, theStickStopsAtTheFramesEdges)
 {
     GbaExpandView view = View(284, 160);

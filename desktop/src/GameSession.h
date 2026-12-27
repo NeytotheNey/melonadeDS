@@ -246,7 +246,7 @@ private:
     void SetExpandView(MelonDSAndroid::GbaCore& core, int width, int height);
     // the margins the core draws for the camera's [zoom]
     void SetExpandMargins(MelonDSAndroid::GbaCore& core, float zoom);
-    // the camera's settings for EXPAND's view, none while it's off or has no room to zoom out
+    // the camera's settings for EXPAND's view, none while it's off
     std::optional<WideCameraSettings> ExpandCameraSettings() const;
     // Scripts for a boot: --lua-script files, else the game's enabled scripts from its linked folder.
     LuaLaunch MakeLuaLaunch(bool commandLine, MelonDSAndroid::LuaHost& host);

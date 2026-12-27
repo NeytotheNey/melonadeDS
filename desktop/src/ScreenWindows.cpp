@@ -883,7 +883,7 @@ Rect ScreenWindows::TopRect() const
 bool ScreenWindows::IsBottomScreenWide() const
 {
     // The app puts the top screen in the bottom rect when swapped; desktop placements keep it wide.
-    return Swap && !IsDetached() && !Preview && ArrangementOf(Choice.BuiltIn) == Layout::Count;
+    return Swap && !OneScreen && !IsDetached() && !Preview && ArrangementOf(Choice.BuiltIn) == Layout::Count;
 }
 
 void ScreenWindows::SetDetached(bool detached)

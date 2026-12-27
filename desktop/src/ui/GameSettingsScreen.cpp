@@ -447,13 +447,15 @@ private:
         DrawCameraMoves(app, config, "Pok\xc3\xa9mon Platinum, HG/SS and Gen 5 zoom back in for text boxes; battles and menus always do");
     }
 
-    // Whether EXPAND knows this game: by the metadata sync's CRC32, or one read here while the tab shows
+    // Whether EXPAND knows this game: by the metadata sync's CRC32, or one read here while the tab shows, which never downloads an online-only file
     bool HasExpand()
     {
         if (Expand)
             return *Expand;
         if (!Entry.Crc32.empty())
             Expand = MelonDSAndroid::GbaWideView::isKnown((uint32_t)strtoul(Entry.Crc32.c_str(), nullptr, 16));
+        else if (Entry.State != LibraryEntry::kRead)
+            return false;
         else if (!RomCrc32.valid())
             RomCrc32 = std::async(std::launch::async, [this, path = Frontend::PathFromUtf8(Entry.Path)] { return Frontend::ReadRomCrc32(path, IsClosing); });
         else if (RomCrc32.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
