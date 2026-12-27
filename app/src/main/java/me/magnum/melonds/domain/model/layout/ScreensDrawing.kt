@@ -107,11 +107,15 @@ private fun getWholeFrameDrawing(rect: Rect, frameWidth: Int, screenHeight: Int,
     return ScreenDrawing(drawRect, nativeRect, 0f, 1f, topRow = 0f, bottomRow = frameHeight.toFloat())
 }
 
-/** Where [columns] x [rows] of a GBA game go in [rect]: letterboxed, or for EXPAND all of it when only a part of a game pixel is missing. */
+// EXPAND's view has the box's shape to an even number of columns or rows, and nearly 2 rows too many in a view 240 wide leave nearly 3 columns
+private const val MAX_STRETCHED_PIXELS = 3f
+
+/** Where [columns] x [rows] of a GBA game go in [rect]: letterboxed, or for EXPAND all of it when at most [MAX_STRETCHED_PIXELS] are missing. */
 private fun getExpandedRect(rect: Rect, columns: Int, rows: Int): Rect {
     val isExpanded = columns > GBA_SCREEN_WIDTH || rows > GBA_SCREEN_HEIGHT
     val scale = minOf(rect.width / columns.toFloat(), rect.height / rows.toFloat())
-    val fillsRect = rect.width - columns * scale <= scale && rect.height - rows * scale <= scale
+    val stretched = MAX_STRETCHED_PIXELS * scale
+    val fillsRect = rect.width - columns * scale <= stretched && rect.height - rows * scale <= stretched
     return if (isExpanded && fillsRect) rect else getLetterboxedRect(rect, columns / rows.toFloat())
 }
 

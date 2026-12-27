@@ -12,10 +12,10 @@ namespace
 // at rest off center: for the part of a pixel between the camera and the whole pixels the core draws at
 constexpr int REST_BORDER = 1;
 
-// [native] grown to about [wanted] by the same whole number on both sides, up to [most]
+// [native] grown to about [wanted] by the same whole number on both sides, at least 1, up to [most]
 int Grown(int native, float wanted, int most)
 {
-    return std::clamp(native + 2 * RoundToInt((wanted - native) / 2.f), native, most);
+    return std::clamp(native + 2 * RoundToInt((wanted - native) / 2.f), native + 2, most);
 }
 
 // what each side needs beyond [native] to hold [shown] at [zoom]; less a little, so a zoom that lands on a pixel isn't rounded up by float error
@@ -33,10 +33,11 @@ GbaExpandView GbaExpandView::ForBox(int boxWidth, int boxHeight)
     if (boxWidth <= 0 || boxHeight <= 0)
         return view;
     const CameraScreen& screen = GBA_CAMERA_SCREEN;
-    float aspect = boxWidth / (float)boxHeight;
-    if (aspect >= screen.Width / (float)screen.Height)
+    float aspect = boxWidth / (float)boxHeight, screenAspect = screen.Width / (float)screen.Height;
+    // a window 3:2 to the pixel stays 240x160
+    if (boxWidth - boxHeight * screenAspect >= screenAspect)
         view.ShowWidth = Grown(screen.Width, std::min(screen.Height * aspect, (float)MAX_EXPAND_WIDTH), MAX_EXPAND_WIDTH);
-    else
+    else if (boxHeight - boxWidth / screenAspect >= 1.f)
         view.ShowHeight = Grown(screen.Height, std::min(screen.Width / aspect, (float)MAX_EXPAND_HEIGHT), MAX_EXPAND_HEIGHT);
     return view;
 }

@@ -117,6 +117,10 @@ TEST(GbaExpand, aWiderBoxAddsColumnsAndATallerOneRows)
     CHECK_VIEW(568, 160, 1136, 320);
     CHECK_VIEW(240, 180, 1600, 1200);
     CHECK_VIEW(240, 426, 1080, 1920);
+    // nearly 3:2, or 3:2 to the pixel
+    CHECK_VIEW(240, 162, 900, 602);
+    CHECK_VIEW(242, 160, 902, 600);
+    CHECK_VIEW(240, 160, 901, 600);
 }
 
 TEST(GbaExpand, theViewStopsAtWhatTheCoreDraws)
@@ -398,6 +402,25 @@ TEST(GbaExpandPlace, theWholeFrameFillsAWindowOfItsShape)
     rects = Presenter::Place(ExpandedFrame(22, 0), 1080, 1920, Layout::TopOnly, Fit::Aspect);
     CHECK_NEAR(1080.f, rects.Top.W, 0.01f);
     CHECK_NEAR(608.45f, rects.Top.H, 0.01f);
+}
+
+TEST(GbaExpandPlace, theViewFillsAWindowOfAnyShape)
+{
+    for (int width = 300; width < 2700; width += 7)
+    {
+        for (int height = 200; height < 2700; height += 11)
+        {
+            // past these shapes the core's largest view leaves bars
+            if (width * 160 > height * 768 || height * 240 > width * 640)
+                continue;
+            GbaExpandArea area = GbaExpandView::ForBox(width, height).GetArea(1.f);
+            ScreenRects rects = Presenter::Place(ExpandedFrame(area.Side, area.Rows), width, height, Layout::TopOnly, Fit::Aspect);
+            // a 3:2 window to the pixel has the plain picture, as without EXPAND
+            float missing = area == GbaExpandArea() ? 1.5f : 0.01f;
+            CHECK_NEAR((float)width, rects.Top.W, missing);
+            CHECK_NEAR((float)height, rects.Top.H, missing);
+        }
+    }
 }
 
 TEST(GbaExpandPlace, aCameraWindowIsPlacedByWhatItShows)

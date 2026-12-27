@@ -2,10 +2,12 @@ package me.magnum.melonds.domain.model.layout
 
 import me.magnum.melonds.domain.model.Rect
 import me.magnum.melonds.domain.model.camera.CameraScreen
+import me.magnum.melonds.domain.model.camera.GbaExpandView
 import me.magnum.melonds.domain.model.camera.WideWindow
 import me.magnum.melonds.domain.model.render.FrameGuard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Rects are the DS top screen's then the bottom's as the renderer gets them, and a 16:9 frame is 342 DS pixels wide. */
@@ -504,6 +506,22 @@ class ScreensDrawingTest {
         assertEquals(0f, overlay.left, 0.001f)
         assertEquals(18f / 256f, overlay.leftU, 0.0001f)
         assertEquals(240f / 256f, overlay.rightU, 0.0001f)
+    }
+
+    @Test
+    fun anExpandedPictureFillsABoxOfAnyShape() {
+        for (width in 300..2700 step 7) {
+            for (height in 200..2700 step 11) {
+                // Past these shapes the core's largest view leaves bars
+                if (width * 160 > height * 768 || height * 240 > width * 640) continue
+                val box = Rect(0, 0, width, height)
+                val view = GbaExpandView.forBox(width, height)
+                val drawing = getOneScreenDrawing(box, view.showWidth, 160, view.getArea(1f).rows).topScreen!!
+                // A 3:2 box to the pixel has the plain picture, as without EXPAND
+                val missing = if (view == GbaExpandView()) 1 else 0
+                assertTrue("$box has $view at ${drawing.drawRect}", width - drawing.drawRect.width <= missing && height - drawing.drawRect.height <= missing)
+            }
+        }
     }
 
     @Test

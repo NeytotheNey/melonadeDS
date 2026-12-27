@@ -38,16 +38,17 @@ data class GbaExpandView(val showWidth: Int = GBA_SCREEN_WIDTH, val showHeight: 
                 return GbaExpandView()
             }
             val aspect = boxWidth / boxHeight.toFloat()
-            return if (aspect >= GBA_ASPECT_RATIO) {
-                GbaExpandView(showWidth = grown(GBA_SCREEN_WIDTH, GBA_SCREEN_HEIGHT * aspect, MAX_EXPAND_WIDTH))
-            } else {
-                GbaExpandView(showHeight = grown(GBA_SCREEN_HEIGHT, GBA_SCREEN_WIDTH / aspect, MAX_EXPAND_HEIGHT))
+            return when {
+                // A box 3:2 to the surface pixel, as the built-in layouts' without EXPAND, stays 240x160
+                boxWidth - boxHeight * GBA_ASPECT_RATIO >= GBA_ASPECT_RATIO -> GbaExpandView(showWidth = grown(GBA_SCREEN_WIDTH, GBA_SCREEN_HEIGHT * aspect, MAX_EXPAND_WIDTH))
+                boxHeight - boxWidth / GBA_ASPECT_RATIO >= 1f -> GbaExpandView(showHeight = grown(GBA_SCREEN_HEIGHT, GBA_SCREEN_WIDTH / aspect, MAX_EXPAND_HEIGHT))
+                else -> GbaExpandView()
             }
         }
 
-        // [native] grown to about [wanted] by the same whole number on both sides, up to [most]
+        // [native] grown to about [wanted] by the same whole number on both sides, at least 1, up to [most]
         private fun grown(native: Int, wanted: Float, most: Int): Int {
-            return native + 2 * ((wanted.coerceAtMost(most.toFloat()) - native) / 2f).roundToInt().coerceIn(0, (most - native) / 2)
+            return native + 2 * ((wanted.coerceAtMost(most.toFloat()) - native) / 2f).roundToInt().coerceIn(1, (most - native) / 2)
         }
 
         // Less a little, so a zoom that lands on a pixel isn't rounded up by float error
