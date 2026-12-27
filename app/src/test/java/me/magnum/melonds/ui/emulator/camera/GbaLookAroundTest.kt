@@ -19,6 +19,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.roundToInt
 
 /** The camera of a GBA game with EXPAND, whose core draws what the camera asks for a few frames later. */
 class GbaLookAroundTest {
@@ -141,6 +142,22 @@ class GbaLookAroundTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun aTurnToAWiderViewKeepsLookingThere() {
+        val core = LateCore(GbaExpandView(240, 394), 1f)
+        core.present(2f)
+        core.camera.onSticks(1f, 0f, false)
+        core.present(0.8f)
+        core.camera.onSticks(0f, 0f, false)
+        val offset = core.present(1f)!!.offset
+        assertTrue(offset > 150f)
+
+        // The last frames of the tall view are narrower than the new one
+        core.showView(GbaExpandView(336, 160), 1f)
+        assertAt(offset, 0f, core.present(1f))
+        assertEquals(GbaExpandArea(48 + EXPAND_BORDER, EXPAND_BORDER, offset.roundToInt()), core.shown)
     }
 
     @Test

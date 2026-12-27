@@ -235,7 +235,10 @@ class WideCamera {
         if (showWidth < screen.minShowWidth || frameWidth < showWidth || (maxZoom <= 1f && !screen.isDrawnAroundCamera)) {
             // A frame from before the wide one, or no room to zoom out: back to the middle, keeping the zoom.
             zoom = 1f
-            resetPan()
+            // A core that draws around the camera has the view where it was looking in its next frames
+            if (!screen.isDrawnAroundCamera) {
+                resetPan()
+            }
             freeSeconds = 0f
             tweenTarget = Float.NaN
             return getWholeFrameWindow(frameWidth, frameMargin)

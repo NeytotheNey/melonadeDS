@@ -122,7 +122,9 @@ std::optional<WideWindow> WideCamera::Update(int showWidth, int frameWidth, int 
     {
         // A pre-wide frame or no room to zoom out: go back to the middle, keeping the player's zoom.
         Zoom = 1.f;
-        ResetPan();
+        // a core that draws around the camera has the view where it was looking in its next frames
+        if (!Screen.IsDrawnAroundCamera)
+            ResetPan();
         FreeSeconds = 0.f;
         TweenTarget = NOT_A_TARGET;
         return GetWholeFrameWindow(frameWidth, frameMargin);

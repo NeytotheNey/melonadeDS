@@ -309,6 +309,21 @@ TEST(GbaExpandCamera, aPanAtFullSpeedStartsAtOnceAndNeverJumps)
     }
 }
 
+TEST(GbaExpandCamera, aTurnToAWiderViewKeepsLookingThere)
+{
+    LateCore core(View(240, 394));
+    core.Present(2.f);
+    core.Camera.OnSticks(1.f, 0.f, false);
+    core.Present(0.8f);
+    core.Camera.OnSticks(0.f, 0.f, false);
+    float offset = SOME(core.Present(1.f)).Offset();
+    CHECK(offset > 150.f);
+    // the last frames of the tall view are narrower than the new one
+    core.ShowView(View(336, 160), 1.f);
+    CHECK_NEAR(offset, SOME(core.Present(1.f)).Offset(), 0.01f);
+    CHECK_EQ(48 + EXPAND_BORDER, core.Shown.Side);
+}
+
 TEST(GbaExpandCamera, aMoveFasterThanTheBorderStopsAtTheDrawnEdge)
 {
     LateCore core(View(284, 160), 1.f);
