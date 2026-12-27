@@ -975,7 +975,7 @@ class EmulatorActivity : AppCompatActivity() {
         val rule = GbaScreenPlacement.windowModeRule(
             isGbaSession = keepsOtherScreenFree,
             gameDisplayId = display.displayId,
-            bottomPanelId = builtInPanels.getBottomPanelId(),
+            bottomPanelId = if (keepsOtherScreenFree) builtInPanels.getBottomPanelId() else null,
             isLock60HzEnabled = displayLock60HzEnabled,
             isFastForwarding = frontendInputHandler.isFastForwardActive,
         )
