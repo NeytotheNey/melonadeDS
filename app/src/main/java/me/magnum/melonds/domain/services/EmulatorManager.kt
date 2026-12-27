@@ -23,7 +23,7 @@ interface EmulatorManager {
 
     val emulatorEvents: Flow<EmulatorEvent>
 
-    /** Launch parameters: the cheats and the enabled Lua scripts, which may still be read while the ROM loads, whether scripts may load states, wide width and margin; [gbaWideView] gives EXPAND's area just before a GBA game starts. */
+    /** Launch parameters: the cheats and the enabled Lua scripts, which may still be read while the ROM loads, whether scripts may load states, wide width and margin; [gbaWideView] gives EXPAND's area just before a GBA game starts, and may wait for it. */
     suspend fun loadRom(
         rom: Rom,
         romLaunchInfo: Deferred<RomLaunchInfo>,
@@ -31,7 +31,7 @@ interface EmulatorManager {
         areLuaStateLoadsAllowed: Boolean,
         wideViewWidth: Int,
         wideViewMargin: Int = 0,
-        gbaWideView: () -> GbaExpandArea? = { null },
+        gbaWideView: suspend () -> GbaExpandArea? = { null },
     ): RomLaunchResult
 
     /** Whether any Lua script sent at launch is still running; safe to call from any thread. */

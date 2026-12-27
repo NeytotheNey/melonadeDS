@@ -128,7 +128,7 @@ class AndroidEmulatorManager(
         areLuaStateLoadsAllowed: Boolean,
         wideViewWidth: Int,
         wideViewMargin: Int,
-        gbaWideView: () -> GbaExpandArea?,
+        gbaWideView: suspend () -> GbaExpandArea?,
     ): RomLaunchResult {
         romWideViewWidth = wideViewWidth
         romWideViewMargin = wideViewMargin
@@ -238,7 +238,7 @@ class AndroidEmulatorManager(
         romLaunchInfo: Deferred<RomLaunchInfo>,
         luaScripts: Deferred<LuaScriptStorage.LaunchScripts>,
         areLuaStateLoadsAllowed: Boolean,
-        gbaWideView: () -> GbaExpandArea?,
+        gbaWideView: suspend () -> GbaExpandArea?,
         getLuaDataGameKey: (RomLaunchInfo) -> String?,
     ): RomLaunchResult {
         val configuration = getRomEmulatorConfiguration(rom)
@@ -284,8 +284,9 @@ class AndroidEmulatorManager(
             // After the core exists and before start(), which loads the scripts
             luaScriptSession.setupLuaScripts(launchScripts, areLuaStateLoadsAllowed) { getLuaDataGameKey(launchInfo) }
             LaunchStepLog.mark("scripts set up")
-            // The core exists by now, and the first frame already takes this
-            gbaWideView()?.let { applyGbaWideView(it) }
+            // The core exists by now, and the first frame already takes this; on the calling thread as in awaitLaunchReads
+            runBlocking { gbaWideView() }?.let { applyGbaWideView(it) }
+            LaunchStepLog.mark("EXPAND area set")
             MelonEmulator.startEmulation()
             LaunchStepLog.mark("emulation started")
             playTimeTracker.start(rom)

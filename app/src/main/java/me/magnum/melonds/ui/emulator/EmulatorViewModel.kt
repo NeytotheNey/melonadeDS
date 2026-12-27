@@ -402,9 +402,6 @@ class EmulatorViewModel @Inject constructor(
         LaunchStepLog.mark("observers started")
         // Before the scripts run, so their requests come after it
         luaSessionRequests.send(LuaUiEvent.SessionStarted(screensSwapped))
-        if (isGbaExpanded) {
-            wideViewSession.awaitGbaExpandArea()
-        }
         LaunchStepLog.mark("before loadRom")
         val result = emulatorManager.loadRom(
             rom,
@@ -414,7 +411,7 @@ class EmulatorViewModel @Inject constructor(
             // With the camera zoomed out the core renders wider (and taller) than the layout shows
             widescreenLaunch.getRenderWidth(widescreenLaunch.viewWidth, launchRenderZoom),
             widescreenLaunch.getRenderMargin(widescreenLaunch.viewWidth, launchRenderZoom),
-            wideViewSession::getGbaExpandArea,
+            { if (isGbaExpanded) wideViewSession.awaitGbaExpandArea() else null },
         )
         when (result) {
             is RomLaunchResult.LaunchFailedRomNotFound,

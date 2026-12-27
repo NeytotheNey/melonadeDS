@@ -145,12 +145,9 @@ class WideViewSession(
         }
     }
 
-    /** EXPAND's area for a launch now, or null without it; any thread. */
-    fun getGbaExpandArea(): GbaExpandArea? = gbaExpandArea.value
-
-    /** Waits until the layout the game will show in gave the area, so the first frame already has the right size. */
-    suspend fun awaitGbaExpandArea() {
-        withTimeoutOrNull(MAX_LAYOUT_WAIT_MILLIS) { gbaExpandArea.filterNotNull().first() }
+    /** EXPAND's area for the launch, once the layout the game will show in gave it, so the first frame already has the right size; null if that takes too long. */
+    suspend fun awaitGbaExpandArea(): GbaExpandArea? {
+        return withTimeoutOrNull(MAX_LAYOUT_WAIT_MILLIS) { gbaExpandArea.filterNotNull().first() }
     }
 
     /** The camera's settings for a GBA game shown as [view], or null while off; with no room to zoom out they keep the zoom. */
