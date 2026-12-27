@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
-import me.magnum.melonds.domain.model.MAX_EXPAND_BORDER
 import me.magnum.melonds.domain.model.Rect
 import me.magnum.melonds.domain.model.camera.GameScene
 import me.magnum.melonds.domain.model.camera.GbaExpandArea
@@ -197,18 +196,17 @@ class WideViewSessionTest {
         showLandscape()
         val game = Session(this, mods = RomModsConfig(gbaExpand = true, wideCamera = true, wideCameraZoom = 1.5f))
 
-        // 336x160 at 1.5
+        // 336x160 at 1.5 is 132 and 40, and 28 around it to move in
         val launchArea = game.launchGame()!!
-        assertEquals(GbaExpandArea(132, 40), launchArea)
+        assertEquals(GbaExpandArea(160, 68), launchArea)
         game.showGame()
         game.present(60, launchArea)
         assertEquals(launchArea, game.cameraAreas.last())
 
         game.camera.onSticks(1f, 0f, false)
         game.present(60, launchArea)
-        // Off center, with the moving view's border
         val pannedArea = game.cameraAreas.last()
-        assertEquals(GbaExpandArea(launchArea.side + MAX_EXPAND_BORDER, launchArea.rows + MAX_EXPAND_BORDER, pannedArea.offsetX), pannedArea)
+        assertEquals(launchArea.copy(offsetX = pannedArea.offsetX), pannedArea)
         assertTrue(pannedArea.offsetX > 240)
         game.camera.onSticks(0f, 0f, false)
 
@@ -216,7 +214,7 @@ class WideViewSessionTest {
         showPortrait()
         settle()
         game.present(120, launchArea)
-        assertEquals(GbaExpandArea(61, 217, offsetX = 240), game.cameraAreas.last())
+        assertEquals(GbaExpandArea(88, 244, offsetX = 240), game.cameraAreas.last())
         // Only the camera knows where it looks, so nothing else may ask the core
         assertEquals(emptyList<GbaExpandArea>(), sentAreas)
         game.end()

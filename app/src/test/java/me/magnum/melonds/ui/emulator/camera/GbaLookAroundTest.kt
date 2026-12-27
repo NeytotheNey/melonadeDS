@@ -1,7 +1,7 @@
 package me.magnum.melonds.ui.emulator.camera
 
+import me.magnum.melonds.domain.model.EXPAND_BORDER
 import me.magnum.melonds.domain.model.Input
-import me.magnum.melonds.domain.model.MAX_EXPAND_BORDER
 import me.magnum.melonds.domain.model.Rect
 import me.magnum.melonds.domain.model.camera.CameraScreen
 import me.magnum.melonds.domain.model.camera.GameScene
@@ -24,25 +24,35 @@ import org.junit.Test
 class GbaLookAroundTest {
     private val wide = GbaExpandView(284, 160)
 
-    // Shows what the camera asked for LATENCY presented frames ago, as the frame queue at 60 frames a second
-    private class LateCore(view: GbaExpandView, startZoom: Float) {
+    // Draws 60 frames a second and shows each [delay] of its frames after the camera asked for it
+    private class LateCore(view: GbaExpandView, startZoom: Float, delay: Int = 4, private val presentsPerFrame: Int = 1) {
         var scene = GameScene.FIELD
-        var asked = view.getArea(startZoom)
+        var asked = view.getCameraArea(startZoom)
         var shown = asked
         val camera = WideCameraController(onCameraChanged = { _, _, _ -> }, gameScene = { scene }, onGbaAreaNeeded = { asked = it })
-        private val queue = ArrayDeque(List(LATENCY) { asked })
+        private val queue = ArrayDeque(List(delay) { asked })
         private var now = 1L
+        private var presents = 0
 
         init {
+            showView(view, startZoom)
+        }
+
+        fun showView(view: GbaExpandView, startZoom: Float) {
             val settings = WideCameraSettings(view.showWidth, returnsToCenter = true, maxWidth = view.maxWidth, showHeight = view.showHeight, screen = CameraScreen.GBA)
             camera.setSettings(settings, startZoom)
         }
 
         fun present(): WideWindow? {
-            shown = queue.removeFirst()
-            now += 16_666_667L
+            val isNewFrame = presents++ % presentsPerFrame == 0
+            if (isNewFrame) {
+                shown = queue.removeFirst()
+            }
+            now += 16_666_667L / presentsPerFrame
             val window = camera.onFrame(now, 240 + 2 * shown.side, shown.rows, 0, frameOffsetX = shown.offsetX, frameOffsetY = shown.offsetY)
-            queue.addLast(asked)
+            if (isNewFrame) {
+                queue.addLast(asked)
+            }
             return window
         }
 
@@ -75,7 +85,7 @@ class GbaLookAroundTest {
         assertAt(240f, 426f, tall.present(4f))
 
         val widest = LateCore(GbaExpandView(768, 160), 1f)
-        assertNull(widest.present(2f))
+        assertAt(0f, 0f, widest.present(2f))
         widest.camera.onSticks(1f, 0f, false)
         assertAt(768f, 0f, widest.present(4f))
     }
@@ -99,13 +109,36 @@ class GbaLookAroundTest {
             core.camera.onSticks(1f, 0f, false)
             core.present(0.5f)
             var last = core.present()!!.offset
-            assertEquals(wide.getArea(zoom).side + MAX_EXPAND_BORDER, core.shown.side)
+            assertEquals(wide.getArea(zoom).side + EXPAND_BORDER, core.shown.side)
             repeat(20) {
                 val window = core.present()!!
                 // 5 pixels each frame, never held back by the drawn frame's edge
                 assertEquals(WideCamera.PAN_SPEED / 60f, window.offset - last, 0.02f)
                 assertTrue(window.x + window.width < window.frameWidth)
                 last = window.offset
+            }
+        }
+    }
+
+    @Test
+    fun aPanAtFullSpeedStartsAtOnceAndNeverJumps() {
+        listOf(1f, 2f).forEach { zoom ->
+            listOf(3, 4).forEach { delay ->
+                listOf(1, 2).forEach { presentsPerFrame ->
+                    val core = LateCore(wide, zoom, delay, presentsPerFrame)
+                    core.present(4f)
+                    core.camera.onSticks(1f, 1f, false)
+                    val steadyStep = WideCamera.PAN_SPEED / (60 * presentsPerFrame)
+                    var last = 0f
+                    repeat(30 * presentsPerFrame) { frame ->
+                        val window = core.present()!!
+                        val step = window.offset - last
+                        val case = "zoom $zoom, delay $delay, $presentsPerFrame presents a frame, frame $frame: $step"
+                        assertTrue(case, step > 0f && step <= steadyStep + 1f)
+                        assertEquals(case, window.offset, window.offsetY, 0.01f)
+                        last = window.offset
+                    }
+                }
             }
         }
     }
@@ -118,7 +151,7 @@ class GbaLookAroundTest {
         var last = 0f
         repeat(20) {
             core.camera.onTouchMove(-0.1f, 1f, -0.05f)
-            val window = core.present() ?: return@repeat
+            val window = core.present()!!
             assertTrue(window.x >= 0f && window.x + window.width <= window.frameWidth)
             assertTrue(window.y >= 0f && window.y + window.height <= window.frameHeight)
             assertEquals(284f, window.width, 0.01f)
@@ -141,8 +174,8 @@ class GbaLookAroundTest {
             core.scene = scene
             core.present(2f)
 
-            assertEquals(GbaExpandArea(22, 0), core.shown)
-            assertNull(core.present())
+            assertEquals(GbaExpandArea(22 + EXPAND_BORDER, EXPAND_BORDER), core.shown)
+            assertAt(0f, 0f, core.present())
             // And the stick has a say again once it's over
             core.scene = GameScene.FIELD
             assertTrue(core.present(2f)!!.offset < -100f)
@@ -159,7 +192,7 @@ class GbaLookAroundTest {
         assertAt(284f / 2f - WideCamera.PLAYER_KEEP, 0f, core.present(2f))
 
         core.camera.onSticks(0f, 0f, false)
-        assertNull(core.present(3f))
+        assertAt(0f, 0f, core.present(3f))
     }
 
     @Test
@@ -199,24 +232,15 @@ class GbaLookAroundTest {
     }
 
     @Test
-    fun theBorderIsThereOnlyWhileTheCameraMoves() {
+    fun theBorderIsTheSameAtRestAndOnTheMove() {
         val planner = GbaExpandAreaPlanner()
-        assertEquals(GbaExpandArea(22, 0), planner.update(wide, 1f, 0f, 0f))
+        assertEquals(GbaExpandArea(22 + 28, 28), planner.update(wide, 1f, 0f, 0f))
         assertNull(planner.update(wide, 1f, 0f, 0f))
-        assertEquals(GbaExpandArea(44, 22, 3, -1), planner.update(wide, 1f, 2.6f, -1.2f))
-        // At rest off center: a pixel for the fraction
-        repeat(GbaExpandAreaPlanner.STILL_FRAMES - 1) { assertNull(planner.update(wide, 1f, 2.6f, -1.2f)) }
-        assertEquals(GbaExpandArea(23, 1, 3, -1), planner.update(wide, 1f, 2.6f, -1.2f))
-        // Zoomed out, and back in the middle: the plain view
-        assertEquals(GbaExpandArea(165, 81, 3, -1), planner.update(wide, 2f, 2.6f, -1.2f))
-        repeat(GbaExpandAreaPlanner.STILL_FRAMES) { planner.update(wide, 2f, 0f, 0f) }
-        assertEquals(GbaExpandArea(164, 80), planner.update(wide, 2f, 0f, 0f))
+        assertEquals(GbaExpandArea(22 + 28, 28, 3, -1), planner.update(wide, 1f, 2.6f, -1.2f))
+        assertNull(planner.update(wide, 1f, 2.6f, -1.2f))
+        assertEquals(GbaExpandArea(164 + 28, 80 + 28, 3, -1), planner.update(wide, 2f, 2.6f, -1.2f))
         // Another session asks again
         planner.reset()
-        assertEquals(GbaExpandArea(164, 80), planner.update(wide, 2f, 0f, 0f))
-    }
-
-    companion object {
-        const val LATENCY = 4
+        assertEquals(GbaExpandArea(164 + 28, 80 + 28, 3, -1), planner.update(wide, 2f, 2.6f, -1.2f))
     }
 }

@@ -1,7 +1,6 @@
 // EXPAND's view of a GBA game: the shape of the box it is shown in, and what the core draws for a zoom and a camera; plain logic.
 #pragma once
 
-#include <limits>
 #include <optional>
 
 #include "layout/LayoutGeometry.h"
@@ -13,9 +12,9 @@ namespace Frontend
 constexpr int MAX_EXPAND_WIDTH = 768;
 constexpr int MAX_EXPAND_HEIGHT = 640;
 constexpr float MAX_EXPAND_ZOOM = 2.f;
-// The most drawn around the view while its camera moves: 4 frames, from asking for one to showing it, of 5 pixels at
-// WideCamera::PAN_SPEED, and 2 for parts of pixels.
-constexpr int MAX_EXPAND_BORDER = 22;
+// Drawn around the view while its camera is on: 5 frames, from asking for one to the last time it shows, of 5 pixels at
+// WideCamera::PAN_SPEED, and 3 to spare.
+constexpr int EXPAND_BORDER = 28;
 
 // What the core draws: Side more columns at each side of the game's screen's size and Rows more above and below, moved right and down by the offsets.
 struct GbaExpandArea
@@ -40,19 +39,19 @@ struct GbaExpandView
     // the columns at each side, and the rows above and below, that the core draws for [zoom]
     int GetSideMargin(float zoom) const;
     int GetRowMargin(float zoom) const;
-    // both of them, for a view in the middle
-    GbaExpandArea GetArea(float zoom) const { return {GetSideMargin(zoom), GetRowMargin(zoom)}; }
+    // both of them, for a view in the middle, with [border] more on every side
+    GbaExpandArea GetArea(float zoom, int border = 0) const { return {GetSideMargin(zoom) + border, GetRowMargin(zoom) + border}; }
+    // what the core draws while the player's camera is at [playerZoom] in the middle, as a pinch resizes only across the hotkey's steps
+    GbaExpandArea GetCameraArea(float playerZoom) const;
 
     bool operator==(const GbaExpandView&) const = default;
 };
 
-// Works out what the core draws for the camera: the view where the camera is, with a border while it moves; not thread-safe.
+// Works out what the core draws for the camera: the view where the camera is, with a border it can move in until the
+// next frame comes; not thread-safe.
 class GbaExpandAreaPlanner
 {
 public:
-    // presented frames without a move before the border goes, so a short stop doesn't resize the picture
-    static constexpr int STILL_FRAMES = 30;
-
     // for a new session or another view: the next frame's area is asked for in any case
     void Reset() { *this = {}; }
     // The area to ask for with [view] at [renderZoom] and the camera at [pan] and [panY], none while the last one holds; once per presented frame.
@@ -61,10 +60,6 @@ public:
 private:
     // the area last asked for, none to ask again
     std::optional<GbaExpandArea> Area;
-    // NaN until the first frame, which isn't a move
-    float LastPan = std::numeric_limits<float>::quiet_NaN();
-    float LastPanY = std::numeric_limits<float>::quiet_NaN();
-    int StillFrames = STILL_FRAMES;
 };
 
 }

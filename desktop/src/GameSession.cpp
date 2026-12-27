@@ -295,7 +295,7 @@ void GameSession::StartWidescreen(const RomConfig& game)
 }
 
 static_assert(Frontend::MAX_EXPAND_WIDTH == MelonDSAndroid::GbaWideView::MAX_WIDTH && Frontend::MAX_EXPAND_HEIGHT == MelonDSAndroid::GbaWideView::MAX_HEIGHT
-    && Frontend::MAX_EXPAND_BORDER == MelonDSAndroid::GbaWideView::MAX_BORDER);
+    && Frontend::EXPAND_BORDER == MelonDSAndroid::GbaWideView::MAX_BORDER);
 
 void GameSession::StartExpand(MelonDSAndroid::GbaCore& core)
 {
@@ -346,7 +346,7 @@ void GameSession::SetExpandView(MelonDSAndroid::GbaCore& core, int width, int he
     bool wasOn = Camera.IsEnabled();
     Camera.SetSettings(settings, WideStartZoom);
     if (!settings || !wasOn)
-        SetExpandArea(core, ExpandView.GetArea(settings ? Frontend::WideCamera::GetRenderZoom(WideStartZoom, settings->MaxWidth / (float)settings->ShowWidth) : 1.f));
+        SetExpandArea(core, settings ? ExpandView.GetCameraArea(WideStartZoom) : ExpandView.GetArea(1.f));
     printf("EXPAND: %d x %d shown%s\n", ExpandView.ShowWidth, ExpandView.ShowHeight, settings ? ", the camera on" : "");
 }
 

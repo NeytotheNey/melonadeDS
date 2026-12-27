@@ -3,14 +3,13 @@
 #include <algorithm>
 #include <cmath>
 
+#include "camera/WideCamera.h"
+
 namespace Frontend
 {
 
 namespace
 {
-
-// at rest off center: for the part of a pixel between the camera and the whole pixels the core draws at
-constexpr int REST_BORDER = 1;
 
 // [native] grown to about [wanted] by the same whole number on both sides, at least 1, up to [most]
 int Grown(int native, float wanted, int most)
@@ -58,21 +57,14 @@ int GbaExpandView::GetRowMargin(float zoom) const
     return MarginFor(GBA_CAMERA_SCREEN.Height, ShowHeight, zoom, MAX_EXPAND_HEIGHT);
 }
 
+GbaExpandArea GbaExpandView::GetCameraArea(float playerZoom) const
+{
+    return GetArea(WideCamera::GetRenderZoom(playerZoom, GetMaxWidth() / (float)ShowWidth), EXPAND_BORDER);
+}
+
 std::optional<GbaExpandArea> GbaExpandAreaPlanner::Update(const GbaExpandView& view, float renderZoom, float pan, float panY)
 {
-    bool hasMoved = !std::isnan(LastPan) && (pan != LastPan || panY != LastPanY);
-    LastPan = pan;
-    LastPanY = panY;
-    StillFrames = hasMoved ? 0 : std::min(StillFrames + 1, STILL_FRAMES);
-
-    int border = 0;
-    if (StillFrames < STILL_FRAMES)
-        border = MAX_EXPAND_BORDER;
-    else if (pan != 0.f || panY != 0.f)
-        border = REST_BORDER;
-    GbaExpandArea area = view.GetArea(renderZoom);
-    area.Side += border;
-    area.Rows += border;
+    GbaExpandArea area = view.GetArea(renderZoom, EXPAND_BORDER);
     area.OffsetX = RoundToInt(pan);
     area.OffsetY = RoundToInt(panY);
     if (Area == area)

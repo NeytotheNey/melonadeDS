@@ -62,9 +62,9 @@ class GbaExpandViewTest {
     fun aPinchedZoomIsDrawnForTheNextStepUpToTheWidest() {
         val view = GbaExpandView(284, 160)
 
-        assertEquals(view.getArea(1.25f), view.getCameraArea(1.1f))
-        assertEquals(view.getArea(2f), view.getCameraArea(5f))
-        assertEquals(view.getArea(1f), view.getCameraArea(1f))
+        assertEquals(view.getArea(1.25f, border = 28), view.getCameraArea(1.1f))
+        assertEquals(view.getArea(2f, border = 28), view.getCameraArea(5f))
+        assertEquals(view.getArea(1f, border = 28), view.getCameraArea(1f))
     }
 
     private fun cameraFor(view: GbaExpandView) = WideCamera().apply {

@@ -47,30 +47,37 @@ std::optional<WideWindow> Play(WideCamera& camera, const WideCameraFrame& frame,
     return window;
 }
 
-// A core that shows what the camera asks for [LATENCY] presented frames later, as the frame queue at 60 frames a second.
+// A core that draws 60 frames a second and shows each [delay] of its frames after the camera asked for it.
 class LateCore
 {
 public:
-    static constexpr int LATENCY = 4;
-
-    explicit LateCore(const GbaExpandView& view, float startZoom = 1.f) : Camera(WideCameraCallbacks {
+    explicit LateCore(const GbaExpandView& view, float startZoom = 1.f, int delay = 4, int presentsPerFrame = 1) : Camera(WideCameraCallbacks {
         .OnZoomPicked = {}, .OnCameraChanged = {}, .GameScene = [this] { return Scene; }, .OnRenderZoomNeeded = {},
-        .OnGbaAreaNeeded = [this](const GbaExpandArea& area) { Asked = area; }})
+        .OnGbaAreaNeeded = [this](const GbaExpandArea& area) { Asked = area; }}), PresentsPerFrame(presentsPerFrame)
+    {
+        ShowView(view, startZoom);
+        Asked = view.GetCameraArea(startZoom);
+        Queue.assign(delay, Asked);
+    }
+
+    void ShowView(const GbaExpandView& view, float startZoom)
     {
         Camera.SetSettings(WideCameraSettings {.ShowWidth = view.ShowWidth, .MaxWidth = view.GetMaxWidth(), .ShowHeight = view.ShowHeight,
             .Screen = GBA_CAMERA_SCREEN}, startZoom);
-        Asked = view.GetArea(startZoom);
-        Queue.assign(LATENCY, Asked);
     }
 
-    // presents one frame, which was asked for LATENCY frames ago
     std::optional<WideWindow> Present()
     {
-        Shown = Queue.front();
-        Queue.pop_front();
-        Now += 16666667;
+        bool isNewFrame = Presents++ % PresentsPerFrame == 0;
+        if (isNewFrame)
+        {
+            Shown = Queue.front();
+            Queue.pop_front();
+        }
+        Now += 16666667 / PresentsPerFrame;
         std::optional<WideWindow> window = Camera.OnFrame(Now, 240 + 2 * Shown.Side, Shown.Rows, 0, {}, Shown.OffsetX, Shown.OffsetY);
-        Queue.push_back(Asked);
+        if (isNewFrame)
+            Queue.push_back(Asked);
         return window;
     }
     std::optional<WideWindow> Present(float seconds)
@@ -87,6 +94,7 @@ public:
 
 private:
     std::deque<GbaExpandArea> Queue;
+    int PresentsPerFrame, Presents = 0;
     int64_t Now = 1;
 };
 
@@ -127,7 +135,7 @@ TEST(GbaExpand, theViewStopsAtWhatTheCoreDraws)
 {
     CHECK_EQ(MelonDSAndroid::GbaWideView::MAX_WIDTH, MAX_EXPAND_WIDTH);
     CHECK_EQ(MelonDSAndroid::GbaWideView::MAX_HEIGHT, MAX_EXPAND_HEIGHT);
-    CHECK_EQ(MelonDSAndroid::GbaWideView::MAX_BORDER, MAX_EXPAND_BORDER);
+    CHECK_EQ(MelonDSAndroid::GbaWideView::MAX_BORDER, EXPAND_BORDER);
     CHECK_VIEW(768, 160, 10000, 100);
     CHECK_VIEW(240, 640, 100, 10000);
     // a window with no size yet
@@ -250,7 +258,7 @@ TEST(GbaExpandCamera, aTallViewMovesByAWholeViewToo)
 TEST(GbaExpandCamera, aViewWithNoRoomToZoomOutStillMoves)
 {
     LateCore core(View(768, 160), 1.f);
-    CHECK_NONE(core.Present(2.f));
+    CHECK_NEAR(0.f, SOME(core.Present(2.f)).Offset(), 0.01f);
     core.Camera.OnSticks(1.f, 0.f, false);
     CHECK_NEAR(768.f, SOME(core.Present(4.f)).Offset(), 0.01f);
 }
@@ -264,7 +272,7 @@ TEST(GbaExpandCamera, theBorderKeepsUpWithTheStickAtFullSpeed)
         core.Camera.OnSticks(1.f, 0.f, false);
         core.Present(0.5f);
         float last = SOME(core.Present()).Offset();
-        CHECK_EQ(View(284, 160).GetSideMargin(zoom) + MAX_EXPAND_BORDER, core.Shown.Side);
+        CHECK_EQ(View(284, 160).GetSideMargin(zoom) + EXPAND_BORDER, core.Shown.Side);
         for (int i = 0; i < 20; i++)
         {
             WideWindow window = SOME(core.Present());
@@ -272,6 +280,31 @@ TEST(GbaExpandCamera, theBorderKeepsUpWithTheStickAtFullSpeed)
             CHECK_NEAR(WideCamera::PAN_SPEED / 60.f, window.Offset() - last, 0.02f);
             CHECK(window.X + window.Width < window.FrameWidth);
             last = window.Offset();
+        }
+    }
+}
+
+TEST(GbaExpandCamera, aPanAtFullSpeedStartsAtOnceAndNeverJumps)
+{
+    for (float zoom : {1.f, 2.f})
+    {
+        for (int delay : {3, 4})
+        {
+            for (int presentsPerFrame : {1, 2})
+            {
+                LateCore core(View(284, 160), zoom, delay, presentsPerFrame);
+                core.Present(4.f);
+                core.Camera.OnSticks(1.f, 1.f, false);
+                float last = 0.f;
+                for (int i = 0; i < 30 * presentsPerFrame; i++)
+                {
+                    WideWindow window = SOME(core.Present());
+                    float step = window.Offset() - last;
+                    CHECK(step > 0.f && step <= WideCamera::PAN_SPEED / (60 * presentsPerFrame) + 1.f);
+                    CHECK_NEAR(window.Offset(), window.OffsetY(), 0.01f);
+                    last = window.Offset();
+                }
+            }
         }
     }
 }
@@ -285,15 +318,13 @@ TEST(GbaExpandCamera, aMoveFasterThanTheBorderStopsAtTheDrawnEdge)
     for (int i = 0; i < 20; i++)
     {
         core.Camera.OnTouchMove(-0.1f, 1.f, -0.05f);
-        std::optional<WideWindow> window = core.Present();
-        if (!window)
-            continue;
-        CHECK(window->X >= 0.f && window->X + window->Width <= window->FrameWidth);
-        CHECK(window->Y >= 0.f && window->Y + window->Height <= window->FrameHeight);
-        CHECK_NEAR(284.f, window->Width, 0.01f);
-        CHECK_NEAR(160.f, window->Height, 0.01f);
-        CHECK(window->Offset() >= last);
-        last = window->Offset();
+        WideWindow window = SOME(core.Present());
+        CHECK(window.X >= 0.f && window.X + window.Width <= window.FrameWidth);
+        CHECK(window.Y >= 0.f && window.Y + window.Height <= window.FrameHeight);
+        CHECK_NEAR(284.f, window.Width, 0.01f);
+        CHECK_NEAR(160.f, window.Height, 0.01f);
+        CHECK(window.Offset() >= last);
+        last = window.Offset();
     }
     // the fingers rest: the view catches up
     WideWindow window = SOME(core.Present(0.2f));
@@ -335,8 +366,8 @@ TEST(GbaExpandCamera, aCloseUpSpringsBackToTheMiddle)
         core.Present(3.f);
         core.Scene = scene;
         core.Present(2.f);
-        CHECK_EQ(GbaExpandArea({22, 0, 0, 0}), core.Shown);
-        CHECK_NONE(core.Present());
+        CHECK_EQ(GbaExpandArea({22 + EXPAND_BORDER, EXPAND_BORDER, 0, 0}), core.Shown);
+        CHECK_NEAR(0.f, SOME(core.Present()).Offset(), 0.01f);
         // and the stick has no say until it's over
         core.Scene = GameScene::FIELD;
         CHECK(SOME(core.Present(2.f)).Offset() < -100.f);
@@ -352,30 +383,21 @@ TEST(GbaExpandCamera, walkingEasesBackAndTheStickKeepsThePlayerInView)
     core.Camera.OnKey(WideCameraDirection::Left, true);
     CHECK_NEAR(284.f / 2.f - WideCamera::PLAYER_KEEP, SOME(core.Present(2.f)).Offset(), 0.01f);
     core.Camera.OnSticks(0.f, 0.f, false);
-    CHECK_NONE(core.Present(3.f));
+    CHECK_NEAR(0.f, SOME(core.Present(3.f)).Offset(), 0.01f);
 }
 
-TEST(GbaExpandArea, theBorderIsThereOnlyWhileTheCameraMoves)
+TEST(GbaExpandArea, theBorderIsTheSameAtRestAndOnTheMove)
 {
     GbaExpandView view = View(284, 160);
     GbaExpandAreaPlanner planner;
-    CHECK_EQ(GbaExpandArea({22, 0, 0, 0}), SOME(planner.Update(view, 1.f, 0.f, 0.f)));
+    CHECK_EQ(GbaExpandArea({22 + 28, 28, 0, 0}), SOME(planner.Update(view, 1.f, 0.f, 0.f)));
     CHECK_NONE(planner.Update(view, 1.f, 0.f, 0.f));
-    CHECK_EQ(GbaExpandArea({44, 22, 3, -1}), SOME(planner.Update(view, 1.f, 2.6f, -1.2f)));
-    // at rest off center: a pixel for the fraction
-    for (int i = 1; i < GbaExpandAreaPlanner::STILL_FRAMES; i++)
-        CHECK_NONE(planner.Update(view, 1.f, 2.6f, -1.2f));
-    CHECK_EQ(GbaExpandArea({23, 1, 3, -1}), SOME(planner.Update(view, 1.f, 2.6f, -1.2f)));
+    CHECK_EQ(GbaExpandArea({22 + 28, 28, 3, -1}), SOME(planner.Update(view, 1.f, 2.6f, -1.2f)));
     CHECK_NONE(planner.Update(view, 1.f, 2.6f, -1.2f));
-    // zoomed out, and back in the middle: the plain view
-    CHECK_EQ(GbaExpandArea({165, 81, 3, -1}), SOME(planner.Update(view, 2.f, 2.6f, -1.2f)));
-    planner.Update(view, 2.f, 0.f, 0.f);
-    for (int i = 1; i < GbaExpandAreaPlanner::STILL_FRAMES; i++)
-        planner.Update(view, 2.f, 0.f, 0.f);
-    CHECK_EQ(GbaExpandArea({164, 80, 0, 0}), SOME(planner.Update(view, 2.f, 0.f, 0.f)));
+    CHECK_EQ(GbaExpandArea({164 + 28, 80 + 28, 3, -1}), SOME(planner.Update(view, 2.f, 2.6f, -1.2f)));
     // another session asks again
     planner.Reset();
-    CHECK_EQ(GbaExpandArea({164, 80, 0, 0}), SOME(planner.Update(view, 2.f, 0.f, 0.f)));
+    CHECK_EQ(GbaExpandArea({164 + 28, 80 + 28, 3, -1}), SOME(planner.Update(view, 2.f, 2.6f, -1.2f)));
 }
 
 TEST(GbaExpandCamera, aFrameNoWiderThanTheViewHasNoWindow)

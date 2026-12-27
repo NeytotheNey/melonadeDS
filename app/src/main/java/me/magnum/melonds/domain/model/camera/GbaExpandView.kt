@@ -1,9 +1,9 @@
 package me.magnum.melonds.domain.model.camera
 
+import me.magnum.melonds.domain.model.EXPAND_BORDER
 import me.magnum.melonds.domain.model.GBA_ASPECT_RATIO
 import me.magnum.melonds.domain.model.GBA_SCREEN_HEIGHT
 import me.magnum.melonds.domain.model.GBA_SCREEN_WIDTH
-import me.magnum.melonds.domain.model.MAX_EXPAND_BORDER
 import me.magnum.melonds.domain.model.MAX_EXPAND_HEIGHT
 import me.magnum.melonds.domain.model.MAX_EXPAND_WIDTH
 import kotlin.math.ceil
@@ -19,14 +19,14 @@ data class GbaExpandView(val showWidth: Int = GBA_SCREEN_WIDTH, val showHeight: 
             return (showWidth * zoom + 0.01f).toInt()
         }
 
-    /** What the core draws past the screen for [zoom]. */
-    fun getArea(zoom: Float) = GbaExpandArea(
-        side = marginFor(GBA_SCREEN_WIDTH, showWidth, zoom, MAX_EXPAND_WIDTH),
-        rows = marginFor(GBA_SCREEN_HEIGHT, showHeight, zoom, MAX_EXPAND_HEIGHT),
+    /** What the core draws past the screen for [zoom], with [border] more on every side. */
+    fun getArea(zoom: Float, border: Int = 0) = GbaExpandArea(
+        side = marginFor(GBA_SCREEN_WIDTH, showWidth, zoom, MAX_EXPAND_WIDTH) + border,
+        rows = marginFor(GBA_SCREEN_HEIGHT, showHeight, zoom, MAX_EXPAND_HEIGHT) + border,
     )
 
-    /** What the core draws while the player's camera is at [playerZoom], as a pinch resizes only across the hotkey's steps. */
-    fun getCameraArea(playerZoom: Float) = getArea(WideCamera.getRenderZoom(playerZoom, maxWidth / showWidth.toFloat()))
+    /** What the core draws while the player's camera is at [playerZoom] in the middle, as a pinch resizes only across the hotkey's steps. */
+    fun getCameraArea(playerZoom: Float) = getArea(WideCamera.getRenderZoom(playerZoom, maxWidth / showWidth.toFloat()), EXPAND_BORDER)
 
     companion object {
         // The widest zoom where the core's largest view leaves room
@@ -61,58 +61,32 @@ data class GbaExpandView(val showWidth: Int = GBA_SCREEN_WIDTH, val showHeight: 
 /** What EXPAND draws of a GBA game: [side] more columns at each side of its screen's size and [rows] more above and below, moved right and down by the offsets. */
 data class GbaExpandArea(val side: Int, val rows: Int, val offsetX: Int = 0, val offsetY: Int = 0)
 
-/** Works out what the core draws of a GBA game for its camera: the view where the camera is, with a border while it moves; not thread-safe. */
+/** Works out what the core draws of a GBA game for its camera: the view where the camera is, with a border it can move in until the next frame comes; not thread-safe. */
 class GbaExpandAreaPlanner {
     // The area last asked for, null to ask again
     private var area: GbaExpandArea? = null
     // The view's size at sizeZoom, NaN to work it out again
     private var size = GbaExpandArea(0, 0)
     private var sizeZoom = Float.NaN
-    // NaN until the first frame, which isn't a move
-    private var lastPan = Float.NaN
-    private var lastPanY = Float.NaN
-    private var stillFrames = STILL_FRAMES
 
     /** For a new session or another view: the next frame's area is asked for in any case. */
     fun reset() {
         area = null
         sizeZoom = Float.NaN
-        lastPan = Float.NaN
-        lastPanY = Float.NaN
-        stillFrames = STILL_FRAMES
     }
 
     /** The area to ask for with [view] at [renderZoom] and the camera at [pan] and [panY], null while the last one holds; once per presented frame. */
     fun update(view: GbaExpandView, renderZoom: Float, pan: Float, panY: Float): GbaExpandArea? {
         if (renderZoom != sizeZoom) {
             sizeZoom = renderZoom
-            size = view.getArea(renderZoom)
+            size = view.getArea(renderZoom, EXPAND_BORDER)
         }
-        val hasMoved = !lastPan.isNaN() && (pan != lastPan || panY != lastPanY)
-        lastPan = pan
-        lastPanY = panY
-        stillFrames = if (hasMoved) 0 else (stillFrames + 1).coerceAtMost(STILL_FRAMES)
-
-        val border = when {
-            stillFrames < STILL_FRAMES -> MAX_EXPAND_BORDER
-            pan != 0f || panY != 0f -> REST_BORDER
-            else -> 0
-        }
-        val side = size.side + border
-        val rows = size.rows + border
         val offsetX = pan.roundToInt()
         val offsetY = panY.roundToInt()
         val last = area
-        if (last != null && last.side == side && last.rows == rows && last.offsetX == offsetX && last.offsetY == offsetY) {
+        if (last != null && last.side == size.side && last.rows == size.rows && last.offsetX == offsetX && last.offsetY == offsetY) {
             return null
         }
-        return GbaExpandArea(side, rows, offsetX, offsetY).also { area = it }
-    }
-
-    companion object {
-        // Presented frames without a move before the border goes, so a short stop doesn't resize the picture
-        const val STILL_FRAMES = 30
-        // At rest off center: for the part of a pixel between the camera and the whole pixels the core draws at
-        private const val REST_BORDER = 1
+        return size.copy(offsetX = offsetX, offsetY = offsetY).also { area = it }
     }
 }

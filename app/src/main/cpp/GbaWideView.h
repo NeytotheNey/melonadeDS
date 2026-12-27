@@ -16,10 +16,10 @@ namespace MelonDSAndroid
 class GbaWideView
 {
 public:
-    // The largest view, the screen included, and the most that is drawn around it for a camera on the move
+    // The largest view, the screen included, and what is drawn around it for a camera to move in
     static constexpr int MAX_WIDTH = 768;
     static constexpr int MAX_HEIGHT = 640;
-    static constexpr int MAX_BORDER = 22;
+    static constexpr int MAX_BORDER = 28;
 
     /** Whether EXPAND knows the game with this CRC32 of the whole ROM; any thread, no core needed. */
     static bool isKnown(melonDS::u32 romCrc32);
