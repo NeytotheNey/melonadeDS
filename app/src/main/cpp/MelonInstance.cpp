@@ -225,6 +225,7 @@ bool MelonInstance::loadRom(std::string romPath, std::string sramPath)
     // The field read's tables know a few Pokemon carts by their header (and one hack by its ARM9)
     auto loadedCart = nds->NDSCartSlot.GetCart();
     gameState.setCart(loadedCart ? loadedCart->GetROM() : nullptr, loadedCart ? loadedCart->GetROMLength() : 0);
+    battleNetworkMap.setCart(loadedCart ? loadedCart->GetROM() : nullptr, loadedCart ? loadedCart->GetROMLength() : 0);
 
     return true;
 }
