@@ -478,6 +478,7 @@ void MelonInstance::updateRenderer()
     canShadow2DWideBattles = filter2d == 0 && isGpuRenderer && gameState.hasWideBattles();
     // The field edge carry (applyShadow2DMode) has the battles' limits: only the GL compositor draws it, and Smooth 2D edges wins
     canWideField = filter2d == 0 && isGpuRenderer && gameState.hasWideField();
+    canWideBattleNetwork = filter2d == 0 && isGpuRenderer && battleNetworkMap.isKnownCart();
     // White 2's weather in the wings is drawn only by the GL compositor, so Smooth 2D edges can stay on.
     canWideWeather = isGpuRenderer && gameState.hasWideWeather();
 
@@ -502,10 +503,13 @@ void MelonInstance::applyShadow2DMode()
     // The desktop's --no-wide-battles reads every top screen as 256 wide here, which leaves the battles at the edge
     bool isWideBattle = gameState.updateWideBattle(wideViewWidth > 256 && debugOverrides.wideBattles != 0);
 #endif
+    // Battle Network 5 keeps mode 3 for the whole game: it draws nothing on frames without a layer past the edge
+    bool isWideBattleNetwork = canWideBattleNetwork && wideViewWidth > 256;
     if (!isShadow2DOverridden)
     {
         // Mode 3 only around a battle with a wide top screen; gpu2dwide rides along and wins over the battle's modes.
-        int mode = shadow2DSettingMode ? shadow2DSettingMode : (canShadow2DWideBattles && isWideBattle ? 3 : 0);
+        bool isWide2D = (canShadow2DWideBattles && isWideBattle) || isWideBattleNetwork;
+        int mode = shadow2DSettingMode ? shadow2DSettingMode : (isWide2D ? 3 : 0);
         int currentMode = nds->GPU.Shadow2D ? nds->GPU.Shadow2D->Mode : 0;
         // Only on change, because SetShadow2D resets the recorder and leaves that frame's 2D on the CPU.
         if (mode != currentMode)
@@ -519,6 +523,8 @@ void MelonInstance::applyShadow2DMode()
     }
     // After the mode, which drops them while the shadow is off; nothing outside a battle
     gameState.applyWideBattle(nds);
+    if (isWideBattleNetwork)
+        battleNetworkMap.apply(nds);
 
     // Field edge carry changes only the 2D lines' control words and the wings, so the shadow and output cap stay.
 #ifdef __ANDROID__
