@@ -121,7 +121,7 @@ internal fun PerformanceLogger.Session.buildSummary(context: Context, isComplete
                     else -> "${state.lock60HzMode.modeId} (${decimal(state.lock60HzMode.refreshRate.toDouble())} Hz)"
                 }
             },
-            "The mode the 60Hz lock asks for (dropped while fast-forwarding). off: setting disabled. none: no 60Hz mode at the current resolution",
+            "The mode the 60Hz lock asks for (dropped while fast-forwarding, and for a GBA game on two built-in panels). off: setting disabled. none: no 60Hz mode at the current resolution",
         )
     }
 

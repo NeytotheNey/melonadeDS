@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.EMULATOR_TARGET_FPS
 import me.magnum.melonds.domain.repositories.SettingsRepository
-import me.magnum.melonds.extensions.find60HzMode
+import me.magnum.melonds.extensions.findGbaPanelMode
 import me.magnum.melonds.extensions.isDeviceInUse
 import me.magnum.melonds.extensions.setupGameSystemBars
 import me.magnum.melonds.impl.layout.GbaScreenPlacement
@@ -101,14 +101,16 @@ class GbaMascotActivity : AppCompatActivity() {
         }
     }
 
-    /** Asks for the game's 60 Hz: Android picks both panels' rates from what is drawn on either, and drawing with no rate of its own can count as a wish for the highest. */
-    private fun askFor60Hz() {
-        val modeId = ContextCompat.getDisplayOrDefault(this).find60HzMode()?.modeId ?: 0
-        if (window.attributes.preferredDisplayModeId != modeId || window.attributes.preferredRefreshRate == 0f) {
+    /** Asks for the same rate as the game's window, since Android picks both panels' rates from what is drawn on either. */
+    private fun askForGameRefreshRate() {
+        val mode = ContextCompat.getDisplayOrDefault(this).findGbaPanelMode()
+        val modeId = mode?.id ?: 0
+        val refreshRate = mode?.refreshRate ?: EMULATOR_TARGET_FPS.toFloat()
+        if (window.attributes.preferredDisplayModeId != modeId || window.attributes.preferredRefreshRate != refreshRate) {
             window.attributes = window.attributes.apply {
                 preferredDisplayModeId = modeId
                 // Counts while the mode is not one of the display's, as right after a move
-                preferredRefreshRate = EMULATOR_TARGET_FPS.toFloat()
+                preferredRefreshRate = refreshRate
             }
         }
     }
@@ -116,13 +118,13 @@ class GbaMascotActivity : AppCompatActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         // After a display move the app still reports the old display, whose modes have other IDs; one frame of delay fixes it
-        window.decorView.post { askFor60Hz() }
+        window.decorView.post { askForGameRefreshRate() }
     }
 
     override fun onStart() {
         super.onStart()
         isCovered = false
-        askFor60Hz()
+        askForGameRefreshRate()
         closeButton?.show()
     }
 
