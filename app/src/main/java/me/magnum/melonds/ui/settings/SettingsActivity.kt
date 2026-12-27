@@ -461,7 +461,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         pendingValuePanelKey = null
         valuePanel = ValuePanel(preference, page)
         val list = binding.settingsValuePanel
-        list.adapter = ValuePanelAdapter(entries, checked, colors, ::pickValue)
+        list.adapter = ValuePanelAdapter(entries, page.getValueIcons(preference), checked, colors, ::pickValue)
         list.isVisible = true
         // Nothing under the panel takes the focus or a touch
         binding.settingsSides.isInvisible = true

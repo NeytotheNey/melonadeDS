@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Row of the value panel with an app's icon before the title; the icon's own id keeps TerminalRowLayout from tinting it -->
+<me.magnum.melonds.ui.settings.rows.TerminalRowLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@android:color/transparent"
+    android:defaultFocusHighlightEnabled="false"
+    android:minHeight="@dimen/terminal_row_min_height"
+    android:paddingStart="@dimen/terminal_row_padding"
+    android:paddingEnd="@dimen/terminal_row_padding"
+    android:paddingTop="@dimen/terminal_row_padding_vertical"
+    android:paddingBottom="@dimen/terminal_row_padding_vertical">
+
+    <!-- Coil loads into a view, not into a compound drawable -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:baselineAligned="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        tools:ignore="UseCompoundDrawables">
+
+        <ImageView
+            android:id="@+id/value_icon"
+            android:layout_width="@dimen/terminal_value_icon_size"
+            android:layout_height="@dimen/terminal_value_icon_size"
+            android:layout_marginEnd="@dimen/terminal_value_icon_gap"
+            android:importantForAccessibility="no" />
+
+        <TextView
+            android:id="@android:id/title"
+            style="@style/TerminalRowText"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@android:id/widget_frame"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+</me.magnum.melonds.ui.settings.rows.TerminalRowLayout>

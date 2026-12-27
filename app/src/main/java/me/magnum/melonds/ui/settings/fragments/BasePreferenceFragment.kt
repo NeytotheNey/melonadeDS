@@ -79,6 +79,9 @@ abstract class BasePreferenceFragment : PreferenceFragmentCompat() {
         }
     }
 
+    /** What Coil loads as the icon of each value of [preference], null for an empty space, or null when its values have no icons. */
+    open fun getValueIcons(preference: ListPreference): List<Any?>? = null
+
     /** Draws every row again, for new colors or a change of what the rows show. */
     @SuppressLint("NotifyDataSetChanged") // Every row changes; the stable ids keep the rows and their focus
     fun refreshRows() {
