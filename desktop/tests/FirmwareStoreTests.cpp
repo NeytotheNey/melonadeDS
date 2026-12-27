@@ -143,6 +143,29 @@ TEST(FirmwareStore, nothingIsWrittenForTheSameBytes)
     CHECK(!fs::exists(file));
 }
 
+TEST(FirmwareStore, aChangeTakenBackHoldsUpNothingInTheNextGame)
+{
+    Folder folder("melonade-tests-firmware-taken-back");
+    Firmware dump = MakeDump(), running = dump;
+    fs::path file = DumpFirmwareFile(folder.Path, dump);
+    FirmwareStore store;
+    store.Open(file, running);
+    SetNickname(running, u'X');
+    store.OnWrite(running);
+    store.OnWrite(dump);
+    // both within the second before a write
+    store.Close();
+    CHECK(!fs::exists(file));
+    store.Open(file, dump);
+    CHECK(!store.IsPending());
+    // a change in that game still counts
+    store.OnWrite(running);
+    CHECK(store.IsPending());
+    store.Close();
+    CHECK(ApplyFirmwareFile(file, dump));
+    CHECK(AreSame(dump, running));
+}
+
 TEST(FirmwareStore, aDamagedFileIsLeftOut)
 {
     Folder folder("melonade-tests-firmware-damaged");

@@ -154,6 +154,8 @@ void FirmwareStore::Open(const fs::path& file, const Firmware& firmware)
     Close();
     std::lock_guard guard(Lock);
     Latest = Saved = RegionBytes(firmware);
+    // a change the last game took back was never written, so it still waits
+    IsWaiting = false;
     IsClosing = false;
     Last = Result::Fine;
     if (!IsReadable(file))
