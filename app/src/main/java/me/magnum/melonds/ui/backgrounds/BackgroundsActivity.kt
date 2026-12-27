@@ -53,6 +53,8 @@ class BackgroundsActivity : AppCompatActivity() {
                         popEnterTransition = { EnterTransition.None },
                         enterTransition = { if (fades) fadeIn() else EnterTransition.None },
                         popExitTransition = { if (fades) fadeOut() else ExitTransition.None },
+                        predictivePopEnterTransition = { EnterTransition.None },
+                        predictivePopExitTransition = { if (fades) fadeOut() else ExitTransition.None },
                     ) {
                         composable<BackgroundsNavigation.BackgroundList> {
                             BackgroundListScreen(

@@ -102,6 +102,8 @@ fun CheatsScreen(
         exitTransition = { if (slides) slideOutHorizontally(SlideSpec) { -it } else ExitTransition.None },
         popEnterTransition = { if (slides) slideInHorizontally(SlideSpec) { -it } else EnterTransition.None },
         popExitTransition = { if (slides) slideOutHorizontally(SlideSpec) { it } else ExitTransition.None },
+        predictivePopEnterTransition = { if (slides) slideInHorizontally(SlideSpec) { -it } else EnterTransition.None },
+        predictivePopExitTransition = { if (slides) slideOutHorizontally(SlideSpec) { it } else ExitTransition.None },
     ) {
         composable<CheatsNavigation.GameList> {
             val games by viewModel.games.collectAsStateWithLifecycle(CheatsScreenUiState.Loading())
