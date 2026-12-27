@@ -345,3 +345,12 @@ The player places the wide top screen in the normal layout editor. Each layout v
 - Launch: widescreen on + wide layout found + OpenGL or Compute → that layout (`SessionLayouts.startObservingLayoutForRom`, `wideLayoutId ?: layoutId`). No wide layout found → normal layout with automatic widening. Widescreen off or Software → 256 for the session. Lua `set_layout` and player picks still override.
 - During play the width follows the active variant: on fold, unfold or rotation Kotlin sends the new width, applied on the emulator thread through `SetViewWidth` on the GL or compute renderer (no rebuild); a frame or two shows the old width in the new rect.
 - Top rect: a rect at least as wide as the frame (2 px tolerance) is used as drawn, frame centered at its exact aspect. Otherwise it's widened around its center up to the surface edge without covering the bottom screen's rect, then shrunk to fit; a bottom screen sharing rows with the top stops the widening at its near edge. An unedited variant (from the default 4:3 layout) still gets automatic widening. Touch is untouched.
+
+## EXPAND for GBA games
+
+- `cpp/gbawide/` is PokeDaisy's code, unedited. After each frame it reads the game's map, sprites and battle from RAM and VRAM and draws the view into a buffer of its own, with the game's 240×160 frame in the middle. It never writes to the game. `GbaWideView` is its only caller, `GbaCore::setWideView(enabled, sideMargin, rowMargin)` the switch.
+- The view is 240 + 2 · side margin wide and 160 + 2 · row margin tall, at most 768×640. A frame carries it as `topScreenWidth`, `topScreenMargin` and `oneScreenHeight`; margins of 0 are today's frame.
+- The shown size at 1x comes from the window's shape (`GbaExpandView::ForBox`): 284×160 at 16:9, 240×426 at 9:16. The core draws only what the camera's zoom step needs, as WideMelon does.
+- `getWideScene` gives the camera's auto zoom the scene in `GameState`'s numbers. The code's own scene for a picture over the field (FireRed's preview of a forest or cave as you enter) counts as a fade, so the zoom holds.
+- A state load, a rewind and a script's load start the view from the loaded memory. A reset clears it.
+- A bad memory access in the drawing gives the plain frame, one log line, and no EXPAND until the game is started again.

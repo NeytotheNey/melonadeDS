@@ -221,7 +221,7 @@ The long notes of the flag rows in [README.md](README.md#command-line-flags).
 
 Syntax: `--wide-camera on|off`, `--wide-camera-max W|max`, `--wide-camera-zoom Z`
 
-The [WideMelon camera](README.md#widemelon-camera) for the run, over the game's settings and never stored: on or off (it needs `--wide` or the game's widescreen), its widest view (an even 256-768, `max` 768), and the zoom it starts at (1-3, 1 native; clamped to the widest view).
+The [WideMelon camera](README.md#widemelon-camera) for the run, over the game's settings and never stored: on or off (it needs `--wide` or the game's widescreen or EXPAND), its widest view (an even 256-768, `max` 768), and the zoom it starts at (1-3, 1 native; clamped to the widest view).
 
 ### `--wide-shift`
 
@@ -353,7 +353,7 @@ Load a savestate after the reset (a DS game takes DS-mode states only; point `--
 
 Syntax: `--rom-config KEY=VALUE`
 
-Over the booted game's own settings for this run, never stored: `console=default|ds|dsi`, `mic=default|none|blow|device`, `gba-slot=none|gba-rom|rumble-pak|memory-expansion|motion-pak-homebrew|motion-pak-retail`, `gba-rom=FILE.gba`, `name=TEXT`, `layout=ID|global` (like `--layout`, a layout picked while it holds stays in the run), and the widescreen fields by the app's names: `wideViewWidth=W|off|default` (`off` holds against `widescreen_default`), `wideCamera=on|off`, `wideCameraMaxWidth=W|default`, `wideCameraReturnToCenter=on|off`, `wideCameraZoom=Z|default`, `wideCameraZoomOnText=on|off`; repeat it for more. The `--wide` flags beat it.
+Over the booted game's own settings for this run, never stored: `console=default|ds|dsi`, `mic=default|none|blow|device`, `gba-slot=none|gba-rom|rumble-pak|memory-expansion|motion-pak-homebrew|motion-pak-retail`, `gba-rom=FILE.gba`, `name=TEXT`, `layout=ID|global` (like `--layout`, a layout picked while it holds stays in the run), and the widescreen fields by the app's names: `wideViewWidth=W|off|default` (`off` holds against `widescreen_default`), `wideCamera=on|off`, `wideCameraMaxWidth=W|default`, `wideCameraReturnToCenter=on|off`, `wideCameraZoom=Z|default`, `wideCameraZoomOnText=on|off`, and `gbaExpand=on|off` for a GBA game; repeat it for more. The `--wide` flags beat it.
 
 ### `--fixed-time`
 
@@ -459,7 +459,7 @@ library or the command line. The command line beats them: `--rom-config` for the
 `--open library/settings` opens the first game's, `--open library/settings/mods` its Mods tab with the focus on the script folder.
 PLAY only takes a press that began on this screen, as on the details.
 
-A GBA game's Mods tab has only the Lua scripts, and its Configuration only the display name (X goes back to RetroAchievements' title or the file name), Save backups and Reset to
+A GBA game's Mods tab has the Lua scripts and, for a game it knows, [EXPAND](#expand-in-a-window) with its Camera, Return to center when moving and Auto zoom in on text, and its Configuration only the display name (X goes back to RetroAchievements' title or the file name), Save backups and Reset to
 defaults. Its settings are kept by the MD5 of the whole ROM.
 
 ### Launch card
@@ -714,7 +714,7 @@ version 2, a `rom_config` table: each game's own settings by its `game` key, the
 refuses it), one row per field that differs from the default under the app's `RomConfigDto` names and values (`runtimeConsoleType` =
 `DS`/`DSi`, `customName`, `gbaSlotConfig.type` = `GbaRom`/`RumblePak`/`MemoryExpansion`/`MotionPakHomebrew`/`MotionPakRetail`, `gbaSlotConfig.gbaRomPath`, `layoutId`, and its
 `mods` widescreen fields: `mods.wideViewWidth`, `mods.wideOff`, `mods.wideCamera`, `mods.wideCameraMaxWidth`, `mods.wideCameraReturnToCenter`,
-`mods.wideCameraZoom`, `mods.wideCameraZoomOnText`, numbers and `true`/`false` as text, a value that doesn't read counting as the default;
+`mods.wideCameraZoom`, `mods.wideCameraZoomOnText`, the desktop's own `mods.gbaExpand`, numbers and `true`/`false` as text, a value that doesn't read counting as the default;
 rows with other keys are left alone). `runtimeMicSource` = `NONE`/`BLOW`/`DEVICE`, and
 `mods.wideOff` = `true` for a game switched off whatever `widescreen_default` says. The widescreen fields needed no new schema version. A game booted from outside the library is read for its hash before it boots.
 Schema version 3 adds the metadata sync's tables (see below). The version is `PRAGMA user_version`; a new version is a new entry in
@@ -1088,6 +1088,21 @@ as the player moving (Return to center when moving), the Wide camera zoom hotkey
 back to 1x, and the step it picks is remembered in the game's settings (`mods.wideCameraZoom`) to start from next time. The mouse on the
 top screen's picture drags it (left button) and zooms with the wheel (each notch a pinch of 1.08, away from you in), as a finger does on
 the phone; neither is remembered. A menu opening over the game, a pause or the window losing the focus lets go of what was held.
+
+### EXPAND in a window
+
+A GBA game's `mods.gbaExpand` (Game settings > Mods, only for a game `GbaWideView::isKnown` has), or `--wide` with any width but 256, turns
+it on as the game boots; `EXPAND:` lines on stdout say the view and the margins. `GbaExpandView` (`src/camera/GbaExpand.cpp`) makes the view
+from the window's drawable size, and `GameSession::FollowWindowShape` makes it again after a resize. So `--window 1720,800` shows
+344 x 160 and `--window 720,1280` 240 x 426. `--wide-camera`, `--wide-camera-zoom` and the camera's rows of the game's settings apply;
+`--wide-margin` and `--wide-camera-max` don't, as the widest view is 2x or what 768 x 640 leaves.
+
+`--screenshot`, F12 and `--at N:shot=` save the whole drawn frame, as for a wide DS game. The save slots' pictures, rewind's and the
+picture beside the pause menu are the game's own 240 x 160. The Keep aspect fit fills the window, as the view has its shape to the
+nearest game pixel; Integer scale can leave bars.
+
+The Mods tab knows a game by the CRC32 the metadata sync stored, else it reads the ROM once in the background (`ReadRomCrc32`), so the
+row can come a moment after the tab.
 
 ## Lua scripts
 
