@@ -164,8 +164,9 @@ constexpr int PRESENT_VSYNC_TIMEOUT_MS = 50;
 constexpr int64_t UI_FRAME_NS = 16666667;
 // Silence on top of the sound card's buffer before the computer may sleep: what the sound server still holds between us and the card.
 constexpr int SOUND_SERVER_MS = 100;
-// How long a game may take to finish its save once the display is gone.
+// Once the display is gone: how long a game may take to finish its save, and the app to end whatever hangs.
 constexpr int64_t MAX_LOST_DISPLAY_WAIT_MS = 5000;
+constexpr std::chrono::seconds MAX_LOST_DISPLAY_EXIT(10);
 // Camera zoom per wheel notch, and the left stick threshold for player movement.
 constexpr float CAMERA_WHEEL_PINCH = 1.08f;
 constexpr float CAMERA_LEFT_STICK_MOVE_THRESHOLD = 0.3f;
@@ -2160,8 +2161,10 @@ int main(int argc, char** argv)
         if (std::this_thread::get_id() != uiThread)
             return;
         fprintf(stderr, "the display is gone, so the app ends\n");
+        std::thread([] { std::this_thread::sleep_for(MAX_LOST_DISPLAY_EXIT); std::_Exit(1); }).detach();
         session.EndPlayTime();
-        if (session.Emu)
+        // (a game that's only starting has no thread yet, and nothing to save)
+        if (session.Emu && emuThread.IsRunning())
         {
             // a game that can't go on without the display leaves no half save
             session.Emu->setSavesHeld(true);
@@ -2170,8 +2173,8 @@ int main(int argc, char** argv)
                 messenger->Drain();
             if (emuThread.IsFinished())
                 (void)session.WriteSaves(); // the log has a failure
-            session.CloseFirmware();
         }
+        session.CloseFirmware();
         settings.SaveIfChanged();
         (void)library.Close(std::chrono::seconds(1));
         exitLeavingWorker(1);

@@ -1187,7 +1187,8 @@ The app ends as with Quit, but without a question, and a save the game is in the
 the hidden window above gets `WM_ENDSESSION` and answers once everything is written, after 4.5 s at most, as Windows may end the process
 after 5 s; a shutdown that is called off changes nothing. On Linux `SIGTERM` is a Quit, so it can stop at a question about an unlock that
 wasn't sent; the game is paused behind it and its save written. When the X server is gone first, Xlib would end the process at once, so
-the app (`src/DisplayLoss.cpp`) lets the game finish its save and writes the files before that. A lost Wayland compositor is a Quit.
+the app (`src/DisplayLoss.cpp`) lets the game finish its save and writes the files before that, in 10 s at most.
+A lost Wayland compositor is a Quit.
 
 ### Microphone
 
