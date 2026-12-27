@@ -2,9 +2,10 @@
 
 EXPAND for Pokemon GBA games: the scene past the 240x160 screen, redrawn from the game's memory after each frame.
 
-- `pk_*` files: copied unedited from PokeDaisy by Lidor Itzhari, <https://gitlab.com/pokedaisy/pokedaisy>, `shared/src/commonMain/cpp/`, commit `821c0380a7da1a4f1906980cf0e2cf7bbd895220` (GPL-3.0, the text is `LICENSE` at the root of this repo).
+- `pk_*` files: copied from PokeDaisy by Lidor Itzhari, <https://gitlab.com/pokedaisy/pokedaisy>, `shared/src/commonMain/cpp/`, commit `821c0380a7da1a4f1906980cf0e2cf7bbd895220` (GPL-3.0, the text is `LICENSE` at the root of this repo).
+- One edit of ours, in `pk_wide.c`, marked `melonadeDS`: in Wishes of Tomorrow, a battle background whose second 256 columns are another picture is mirrored at the end of the first 256.
 - `NoGameBoy.c`: ours. It answers the calls into PokeDaisy's Game Boy half, which we don't copy.
 
-`../GbaCore.cmake` sets the build definitions: the largest view and three mGBA constants with other names in our mGBA version. `../GbaWideView.cpp` is the only caller.
+`../GbaCore.cmake` sets the build definitions: the largest view and three mGBA constants with other names in our mGBA version. `../GbaWideView.cpp` is the only caller. It also adds a game that `pk_wide_games.h` lacks, Wishes of Tomorrow v1.3.1.
 
-To take a newer PokeDaisy version, copy the seven files again and update the commit here.
+To take a newer PokeDaisy version, copy the seven files again, put the edit back and update the commit here.
