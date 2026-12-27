@@ -93,6 +93,11 @@ class AppearancePreferencesFragment : BasePreferenceFragment(), PreferenceFragme
             TerminalEffects.OFF -> R.string.terminal_effects_off_summary
         }
 
+    override fun getValueIcons(preference: ListPreference): List<Any?>? {
+        if (preference.key != PreferenceKeys.COMPANION_APP) return null
+        return preference.entryValues.map { value -> if (value.isEmpty()) null else CompanionApps.Icon(value.toString()) }
+    }
+
     private fun showCompanionApps(preference: ListPreference, apps: List<CompanionApps.App>) {
         preference.entries = (listOf(getString(R.string.none), getString(R.string.rind)) + apps.map { it.name }).toTypedArray()
         preference.entryValues = (listOf("", CompanionApps.MASCOT) + apps.map { it.packageName }).toTypedArray()
