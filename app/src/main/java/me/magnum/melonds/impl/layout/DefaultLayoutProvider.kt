@@ -388,7 +388,8 @@ internal class DefaultLayoutBuilder(private val dpToPixels: (Float) -> Float) {
             val aboveButtons = safeArea.copy(height = heightAboveButtons)
             val shownLayout = when {
                 useRows -> buildGbaRowsLayout(safeArea, aboveButtons, aboveButtons.bottom)
-                canUseColumns -> buildGbaColumnsLayout(safeArea, betweenColumns)
+                // Under the columns, as the game's own screen is in the middle and what EXPAND adds lies mostly under the buttons
+                canUseColumns -> buildGbaColumnsLayout(safeArea, safeArea)
                 else -> buildGbaRowsLayout(safeArea, safeArea, safeArea.y)
             }
             return if (areGameButtonsHidden) shownLayout.withScreen(safeArea) else shownLayout

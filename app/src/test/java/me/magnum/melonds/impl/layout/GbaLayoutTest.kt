@@ -214,16 +214,17 @@ class GbaLayoutTest {
     }
 
     @Test
-    fun anExpandedPictureTakesAllTheRoomOffTheButtons() {
-        // Above the buttons, or between their columns
+    fun anExpandedPictureTakesAllTheRoomAboveTheButtonsOrAllOfALandscapeScreen() {
         val portrait = pixel8Builder.buildGbaLayout(1080, 2400, Insets(0, 132, 0, 0), false, isExpanded = true)
         assertEquals(Rect(0, 132, 1080, 1770), portrait.rectOf(LayoutComponent.TOP_SCREEN))
         assertEquals(1902, portrait.rectOf(LayoutComponent.BUTTON_L).y)
         assertNoOverlaps(portrait)
 
+        // The buttons stay where they are without EXPAND
         val landscape = pixel8Builder.buildGbaLayout(2400, 1080, Insets(132, 0, 0, 0), false, isExpanded = true)
-        assertEquals(Rect(499, 0, 1534, 1080), landscape.rectOf(LayoutComponent.TOP_SCREEN))
-        assertNoOverlaps(landscape)
+        val plainLandscape = pixel8Builder.buildGbaLayout(2400, 1080, Insets(132, 0, 0, 0), false)
+        assertEquals(Rect(132, 0, 2268, 1080), landscape.rectOf(LayoutComponent.TOP_SCREEN))
+        assertEquals(plainLandscape.components.orEmpty().drop(1), landscape.components.orEmpty().drop(1))
 
         val nearSquare = pixel8Builder.buildGbaLayout(2184, 1968, Insets.Zero, false, isExpanded = true)
         assertEquals(Rect(0, 0, 2184, 1470), nearSquare.rectOf(LayoutComponent.TOP_SCREEN))
