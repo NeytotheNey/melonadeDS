@@ -5,6 +5,7 @@
 #include <mgba/core/core.h>
 #include <mgba/internal/gba/gba.h>
 
+#include "BattleNetworkWide.h"
 #include "MelonLog.h"
 
 extern "C"
@@ -43,7 +44,7 @@ bool GbaWideView::isKnown(u32 romCrc32)
 {
     // Once, before the first lookup; attach() comes through here before a game is configured
     [[maybe_unused]] static const bool isAdded = addWishesOfTomorrow();
-    return pk_wide_knows(romCrc32) != 0;
+    return pk_wide_knows(romCrc32) != 0 || BattleNetworkWide::isKnown(romCrc32);
 }
 
 void GbaWideView::request(bool enabled, int newSideMargin, int newRowMargin, int newOffsetX, int newOffsetY)
@@ -62,6 +63,7 @@ void GbaWideView::attach(struct mCore* gbaCore, u32 crc32)
     core = gbaCore;
     romCrc32 = crc32;
     isAvailable = isKnown(crc32);
+    isBattleNetwork = BattleNetworkWide::isKnown(crc32);
 }
 
 void GbaWideView::applyRequest(const u32* frame)
@@ -83,6 +85,8 @@ u32* GbaWideView::draw(const u32* frame)
 {
     if (!isOn) [[likely]]
         return nullptr;
+    if (isBattleNetwork)
+        return drawBattleNetwork(frame);
 
     struct PkWideView view = { offsetX - sideMargin, offsetY - rowMargin, getWidth(), getHeight() };
     pk_wide_view(core, frame, pixels.data(), view, nullptr);
@@ -97,15 +101,24 @@ u32* GbaWideView::draw(const u32* frame)
     return pixels.data();
 }
 
+u32* GbaWideView::drawBattleNetwork(const u32* frame)
+{
+    const struct GBA& gba = *static_cast<struct GBA*>(core->board);
+    BattleNetworkWide wide({ gba.memory.io, gba.video.palette, gba.video.vram, gba.video.oam.raw, reinterpret_cast<const u8*>(gba.memory.wram) });
+    wide.draw(frame, pixels.data(), offsetX - sideMargin, offsetY - rowMargin, getWidth(), getHeight());
+    scene.store(wide.getScene(), std::memory_order_relaxed);
+    return pixels.data();
+}
+
 void GbaWideView::jump(const u32* frame)
 {
-    if (isOn)
+    if (isOn && !isBattleNetwork)
         pk_wide_jump(core, frame);
 }
 
 void GbaWideView::reset()
 {
-    if (isOn)
+    if (isOn && !isBattleNetwork)
         pk_wide_reset();
 }
 
@@ -126,14 +139,17 @@ struct GBAVideoRenderer& GbaWideView::getRenderer() const
 
 void GbaWideView::turnOn(const u32* frame)
 {
+    pixels.resize((size_t) PK_WIDE_MAX_VIEW_W * PK_WIDE_MAX_VIEW_H);
+    isOn = true;
+    if (isBattleNetwork)
+        return;
+
     pk_wide_configure(romCrc32);
     struct GBAVideoRenderer& renderer = getRenderer();
     drawScanline = renderer.drawScanline;
     writeVRAM = renderer.writeVRAM;
     writeOAM = renderer.writeOAM;
     writePalette = renderer.writePalette;
-    pixels.resize((size_t) PK_WIDE_MAX_VIEW_W * PK_WIDE_MAX_VIEW_H);
-    isOn = true;
     jump(frame);
 }
 
@@ -143,13 +159,16 @@ void GbaWideView::turnOff()
         return;
 
     isOn = false;
+    scene.store(GameState::Unknown, std::memory_order_relaxed);
+    if (isBattleNetwork)
+        return;
+
     pk_wide_configure(0);
     struct GBAVideoRenderer& renderer = getRenderer();
     renderer.drawScanline = drawScanline;
     renderer.writeVRAM = writeVRAM;
     renderer.writeOAM = writeOAM;
     renderer.writePalette = writePalette;
-    scene.store(GameState::Unknown, std::memory_order_relaxed);
 }
 
 }

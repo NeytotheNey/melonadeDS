@@ -1,0 +1,108 @@
+#ifndef BATTLENETWORKWIDE_H
+#define BATTLENETWORKWIDE_H
+
+#include <array>
+#include <vector>
+#include "gamestate/GameState.h"
+#include "types.h"
+
+namespace MelonDSAndroid
+{
+
+/** What the GBA's video unit draws from, in the GBA's own layout, and its main RAM (256 KB). */
+struct GbaVideoMemory
+{
+    const melonDS::u16* io;
+    const melonDS::u16* palette;
+    const melonDS::u16* vram;
+    const melonDS::u16* oam;
+    const melonDS::u8* ram;
+};
+
+/**
+ * EXPAND for Mega Man Battle Network (USA): one frame's scene past the 240x160 screen. The map comes from the whole one the game keeps in main RAM,
+ * a battle's backdrop repeats, and sprites are the game's own.
+ */
+class BattleNetworkWide
+{
+public:
+    static constexpr int SCREEN_WIDTH = 240;
+    static constexpr int SCREEN_HEIGHT = 160;
+    /** The most pixels of one drawRow(). */
+    static constexpr int MAX_ROW_WIDTH = 1024;
+
+    /** Whether the ROM with this CRC32 is the game. */
+    static bool isKnown(melonDS::u32 romCrc32);
+
+    /** [memory] as it is at the end of a frame, and unchanged while this is used. */
+    explicit BattleNetworkWide(const GbaVideoMemory& memory);
+
+    GameState::Scene getScene() const { return scene; }
+    /** The view of [width] x [height] pixels from [left], [top] of the screen on: [frame], the game's own picture, with the scene around it. */
+    void draw(const melonDS::u32* frame, melonDS::u32* pixels, int left, int top, int width, int height) const;
+    /** The scene's row [y] from [firstX] to before [endX], black (with the screen's fade) if it isn't known. The layer of the text boxes and menus, BG0, is left out. */
+    void drawRow(int y, int firstX, int endX, melonDS::u32* target) const;
+
+private:
+    static constexpr int LAYERS = 4;
+
+    enum class Source { None, Map, Repeat };
+    struct Layer
+    {
+        Source source = Source::None;
+        // Map: its entries; Repeat: the 32x32 tiles in VRAM
+        const melonDS::u16* entries = nullptr;
+        const melonDS::u8* tiles = nullptr;
+        bool is256Color = false;
+        int priority = 0;
+        // Where the screen's first pixel is
+        int x = 0;
+        int y = 0;
+    };
+    struct Sprite
+    {
+        int x, y, width, height;
+        melonDS::u16 attributes[3];
+    };
+    struct SpritePixel
+    {
+        // 0 for none, as a sprite's color 0 is transparent
+        melonDS::u16 color;
+        melonDS::u8 priority;
+        bool isBlended;
+    };
+
+    bool isUsualSetup() const;
+    bool readMap();
+    // The tiles on the screen that aren't the map's in its layers [first] to [last], with the screen's first pixel at [x], [y] of the map; stops at [limit]
+    int countMisses(int first, int last, int x, int y, int limit) const;
+    // Whether BG1 isn't mostly the map's first tile, the empty one, which another screen can have there too
+    bool isBackdropFull() const;
+    bool isTextShown() const;
+    void readSprites();
+    void readColors();
+    void drawLayer(int index, int y, int firstX, int endX, melonDS::u32* target, melonDS::u8* targetLayers) const;
+    void drawSprites(int y, int firstX, int endX, SpritePixel* target) const;
+
+    melonDS::u16 readIo(melonDS::u32 address) const { return memory.io[address / 2]; }
+    const melonDS::u16* shownEntries(int layer) const;
+
+    GbaVideoMemory memory;
+    GameState::Scene scene = GameState::Menu;
+    bool isKnownScene = false;
+    int mapWidth = 0;
+    int mapHeight = 0;
+    // BG1 to BG3; BG0 has none
+    std::array<const melonDS::u16*, LAYERS> mapEntries = {};
+    std::array<Layer, LAYERS> layers;
+    std::vector<Sprite> sprites;
+    // The palette in mGBA's pixel format, and with the brightness effect
+    std::array<melonDS::u32, 512> colors;
+    std::array<melonDS::u32, 512> fadedColors;
+    // The sides of a screen that isn't known: black
+    melonDS::u32 unknownColor = 0;
+};
+
+}
+
+#endif //BATTLENETWORKWIDE_H

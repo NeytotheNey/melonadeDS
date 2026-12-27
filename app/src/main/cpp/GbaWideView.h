@@ -12,7 +12,10 @@ struct GBAVideoRenderer;
 namespace MelonDSAndroid
 {
 
-/** EXPAND: a Pokemon GBA game's scene past the 240x160 screen, drawn by PokeDaisy's code (gbawide/README.md); one core at a time uses it, as that code has global state. */
+/**
+ * EXPAND: a known GBA game's scene past the 240x160 screen. PokeDaisy's code draws the Pokemon games (gbawide/README.md); one core at a time uses it, as that
+ * code has global state. BattleNetworkWide draws Mega Man Battle Network.
+ */
 class GbaWideView
 {
 public:
@@ -61,6 +64,7 @@ private:
     static constexpr melonDS::u64 ENABLED_BIT = 1ull << 63;
 
     void turnOn(const melonDS::u32* frame);
+    melonDS::u32* drawBattleNetwork(const melonDS::u32* frame);
     struct GBAVideoRenderer& getRenderer() const;
 
     // The latest request in one word, so its parts always belong together; any thread writes, the emulator thread reads
@@ -72,6 +76,8 @@ private:
     struct mCore* core = nullptr;
     melonDS::u32 romCrc32 = 0;
     bool isOn = false;
+    // BattleNetworkWide draws it, not PokeDaisy's code
+    bool isBattleNetwork = false;
     // A known game, until PokeDaisy's code hits a bad memory access: then off until the core ends, so never the same fault twice
     bool isAvailable = false;
     int sideMargin = 0;
