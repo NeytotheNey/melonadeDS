@@ -17,25 +17,29 @@ using namespace melonDS;
 namespace MelonDSAndroid
 {
 
-static_assert(GbaWideView::MAX_WIDTH == PK_WIDE_MAX_VIEW_W && GbaWideView::MAX_HEIGHT == PK_WIDE_MAX_VIEW_H, "GbaCore.cmake sizes gbawide's buffers");
+static_assert(GbaWideView::MAX_WIDTH + 2 * GbaWideView::MAX_BORDER == PK_WIDE_MAX_VIEW_W && GbaWideView::MAX_HEIGHT + 2 * GbaWideView::MAX_BORDER == PK_WIDE_MAX_VIEW_H,
+    "GbaCore.cmake sizes gbawide's buffers");
 // The scenes' numbers go to the camera as they are; the plus makes them ints, as two enums don't compare
 static_assert(+PK_WIDE_SCENE_FIELD == +GameState::Field && +PK_WIDE_SCENE_TEXT == +GameState::Text && +PK_WIDE_SCENE_BATTLE_START == +GameState::Battle);
 static_assert(+PK_WIDE_SCENE_OFF == +GameState::Off && +PK_WIDE_SCENE_FADE == +GameState::Fade && +PK_WIDE_SCENE_MENU == +GameState::Menu);
 
-static constexpr int MAX_SIDE_MARGIN = (GbaWideView::MAX_WIDTH - PK_WIDE_W) / 2;
-static constexpr int MAX_ROW_MARGIN = (GbaWideView::MAX_HEIGHT - PK_WIDE_H) / 2;
+static constexpr int MAX_SIDE_MARGIN = (PK_WIDE_MAX_VIEW_W - PK_WIDE_W) / 2;
+static constexpr int MAX_ROW_MARGIN = (PK_WIDE_MAX_VIEW_H - PK_WIDE_H) / 2;
 
 bool GbaWideView::isKnown(u32 romCrc32)
 {
     return pk_wide_knows(romCrc32) != 0;
 }
 
-void GbaWideView::request(bool enabled, int newSideMargin, int newRowMargin)
+void GbaWideView::request(bool enabled, int newSideMargin, int newRowMargin, int newOffsetX, int newOffsetY)
 {
     static_assert(OVERLAY_SCENE == PK_WIDE_SCENE_OVERLAY);
-    u32 side = (u32) std::clamp(newSideMargin, 0, MAX_SIDE_MARGIN);
-    u32 rows = (u32) std::clamp(newRowMargin, 0, MAX_ROW_MARGIN);
-    requested.store((enabled ? ENABLED_BIT : 0) | rows << ROW_MARGIN_SHIFT | side, std::memory_order_relaxed);
+    u64 side = (u64) std::clamp(newSideMargin, 0, MAX_SIDE_MARGIN);
+    u64 rows = (u64) std::clamp(newRowMargin, 0, MAX_ROW_MARGIN);
+    // One whole view each way is as far as a camera goes
+    u64 x = (u64) (std::clamp(newOffsetX, -MAX_WIDTH, MAX_WIDTH) + MAX_WIDTH);
+    u64 y = (u64) (std::clamp(newOffsetY, -MAX_HEIGHT, MAX_HEIGHT) + MAX_HEIGHT);
+    requested.store((enabled ? ENABLED_BIT : 0) | y << OFFSET_Y_SHIFT | x << OFFSET_X_SHIFT | rows << ROW_MARGIN_SHIFT | side, std::memory_order_relaxed);
 }
 
 void GbaWideView::attach(struct mCore* gbaCore, u32 crc32)
@@ -47,9 +51,11 @@ void GbaWideView::attach(struct mCore* gbaCore, u32 crc32)
 
 void GbaWideView::applyRequest(const u32* frame)
 {
-    u32 wanted = requested.load(std::memory_order_relaxed);
-    sideMargin = (int) (wanted & MARGIN_MASK);
-    rowMargin = (int) (wanted >> ROW_MARGIN_SHIFT & MARGIN_MASK);
+    u64 wanted = requested.load(std::memory_order_relaxed);
+    sideMargin = (int) (wanted & FIELD_MASK);
+    rowMargin = (int) (wanted >> ROW_MARGIN_SHIFT & FIELD_MASK);
+    offsetX = (int) (wanted >> OFFSET_X_SHIFT & FIELD_MASK) - MAX_WIDTH;
+    offsetY = (int) (wanted >> OFFSET_Y_SHIFT & FIELD_MASK) - MAX_HEIGHT;
 
     bool shouldBeOn = (wanted & ENABLED_BIT) != 0 && isAvailable;
     if (shouldBeOn && !isOn)
@@ -63,7 +69,7 @@ u32* GbaWideView::draw(const u32* frame)
     if (!isOn) [[likely]]
         return nullptr;
 
-    struct PkWideView view = { -sideMargin, -rowMargin, getWidth(), getHeight() };
+    struct PkWideView view = { offsetX - sideMargin, offsetY - rowMargin, getWidth(), getHeight() };
     pk_wide_view(core, frame, pixels.data(), view, nullptr);
     if (int fault = pk_wide_fault()) [[unlikely]]
     {
@@ -111,7 +117,7 @@ void GbaWideView::turnOn(const u32* frame)
     writeVRAM = renderer.writeVRAM;
     writeOAM = renderer.writeOAM;
     writePalette = renderer.writePalette;
-    pixels.resize((size_t) MAX_WIDTH * MAX_HEIGHT);
+    pixels.resize((size_t) PK_WIDE_MAX_VIEW_W * PK_WIDE_MAX_VIEW_H);
     isOn = true;
     jump(frame);
 }

@@ -76,15 +76,23 @@ bool ReadDrawings(GLuint readFramebuffer, GLuint texture, std::vector<u8>& drawi
     return true;
 }
 
-// Blends [drawings] over a native [screen] of [columns] x [rows], whose first pixel is [out] in rows [width] pixels long, as ScreenshotRenderer::renderOverlay.
-void BlendDrawings(const std::vector<u8>& drawings, int screen, int scale, u8* out, int width, int columns = 256, int rows = 192)
+// a rectangle of a picture or of the framebuffer it's in
+struct PixelRect
+{
+    int X = 0, Y = 0, W = 0, H = 0;
+};
+
+// Blends [drawings] over a native [screen] at [place] of a picture [width] pixels wide and [height] high, as ScreenshotRenderer::renderOverlay;
+// what is outside of the picture is cut off.
+void BlendDrawings(const std::vector<u8>& drawings, int screen, int scale, std::vector<u8>& pixels, int width, int height, const PixelRect& place)
 {
     using MelonDSAndroid::LuaOverlay;
     int drawingsTop = screen == 0 ? 0 : LuaOverlay::kBottomScreenRow;
-    for (int y = 0; y < rows * scale; y++)
+    int firstX = std::max(0, -place.X), lastX = std::min(place.W, width - place.X);
+    int firstY = std::max(0, -place.Y), lastY = std::min(place.H, height - place.Y);
+    for (int y = firstY; y < lastY; y++)
     {
-        u8* row = out + (size_t)y * width * 4;
-        for (int x = 0; x < columns * scale; x++)
+        for (int x = firstX; x < lastX; x++)
         {
             int source[4] = {};
             if (scale == 1)
@@ -107,18 +115,12 @@ void BlendDrawings(const std::vector<u8>& drawings, int screen, int scale, u8* o
             }
             if (source[3] == 0 && source[0] == 0 && source[1] == 0 && source[2] == 0)
                 continue;
-            u8* pixel = &row[x * 4];
+            u8* pixel = &pixels[((size_t)(place.Y + y) * width + place.X + x) * 4];
             for (int c = 0; c < 3; c++)
                 pixel[c] = (u8)std::min(255, source[c] + (pixel[c] * (255 - source[3]) + 127) / 255);
         }
     }
 }
-
-// a rectangle of the framebuffer it's in
-struct PixelRect
-{
-    int X = 0, Y = 0, W = 0, H = 0;
-};
 
 // Textures to draw into, gone with this; the framebuffer bindings and the scissor test are put back too.
 class BlitTargets
@@ -180,22 +182,6 @@ PixelRect NativeScreen(const FrameView& frame, int screen, int scale)
         return {frame.NativeLeft() * halfScale, screen * 194 * scale + nativeTop * halfScale, 256 * halfScale, 192 * halfScale};
     int top = screen == 0 ? nativeTop : frame.TopScreenHeight() + 2;
     return {frame.NativeLeft() * scale, top * scale, 256 * scale, 192 * scale};
-}
-
-// Leaves the game's own screen of a one-screen frame's whole picture; false when the picture isn't the frame's size
-bool CropToOneScreen(const FrameView& frame, std::vector<u8>& pixels, int& width, int& height)
-{
-    if (width != frame.TopWidth || height != frame.FrameHeight())
-        return false;
-    int columns = frame.NativeScreen().Width, rows = frame.OneScreenHeight;
-    if (width == columns && height == rows)
-        return true;
-    for (int y = 0; y < rows; y++)
-        memmove(&pixels[(size_t)y * columns * 4], &pixels[((size_t)(frame.TopMargin + y) * width + frame.NativeLeft()) * 4], (size_t)columns * 4);
-    width = columns;
-    height = rows;
-    pixels.resize((size_t)width * height * 4);
-    return true;
 }
 
 // Both native screens of [frame] at [scale], attached to [frameSource], into [out] of [width] x [height]; false without a target on the way.
@@ -295,6 +281,8 @@ FrameView FrameView::Of(const Frame& frame)
     view.TopWidth = (int)frame.topScreenWidth;
     view.TopMargin = (int)frame.topScreenMargin;
     view.OneScreenHeight = (int)frame.oneScreenHeight;
+    view.ViewOffsetX = frame.viewOffsetX;
+    view.ViewOffsetY = frame.viewOffsetY;
     // MelonInstance keeps it within the frame's width and margin already
     view.TopGuard = frame.topScreenGuard;
     view.HalvesAt1x = frame.halvesAt1x;
@@ -426,24 +414,20 @@ bool Presenter::ReadFrame(const FrameView& frame, std::vector<u8>& pixels, int& 
         int drawingsScale = height / frame.FrameHeight();
         std::vector<u8> drawings;
         bool isOneScreen = frame.OneScreenHeight > 0;
+        CameraScreen native = frame.NativeScreen();
         bool fits = drawingsScale >= 1 && drawingsScale * frame.FrameHeight() == height
-            && (frame.NativeLeft() + frame.NativeScreen().Width) * drawingsScale <= width;
+            && (isOneScreen || (frame.NativeLeft() + native.Width) * drawingsScale <= width);
         if (!fits)
             fprintf(stderr, "frame readback: no Lua drawings on a %dx%d frame\n", width, height);
         else if (ReadDrawings(ReadFB, frame.OverlayTexture, drawings))
         {
-            if (isOneScreen)
+            for (int screen = 0; screen < 2; screen++)
             {
-                size_t native = ((size_t)frame.TopMargin * width + frame.NativeLeft()) * drawingsScale;
-                BlendDrawings(drawings, 0, drawingsScale, &pixels[native * 4], width, frame.NativeScreen().Width, frame.OneScreenHeight);
-            }
-            for (int screen = 0; !isOneScreen && screen < 2; screen++)
-            {
-                if (frame.OverlayScreens & (1 << screen))
-                {
-                    int top = (screen == 0 ? frame.NativeTop() : frame.TopScreenHeight() + 2) * drawingsScale;
-                    BlendDrawings(drawings, screen, drawingsScale, &pixels[((size_t)top * width + frame.NativeLeft() * drawingsScale) * 4], width);
-                }
+                if (!(frame.OverlayScreens & (1 << screen)) || (isOneScreen && screen == 1))
+                    continue;
+                int top = screen == 0 ? frame.NativeTop() : frame.TopScreenHeight() + 2;
+                PixelRect place {frame.NativeLeft() * drawingsScale, top * drawingsScale, native.Width * drawingsScale, native.Height * drawingsScale};
+                BlendDrawings(drawings, screen, drawingsScale, pixels, width, height, place);
             }
         }
     }
@@ -455,11 +439,8 @@ bool Presenter::ReadFrame(const FrameView& frame, std::vector<u8>& pixels, int& 
 
 bool Presenter::ReadScreens(const FrameView& frame, int maxScale, std::vector<u8>& pixels, int& width, int& height, bool withDrawings)
 {
-    if (!frame.Texture)
+    if (!frame.Texture || frame.OneScreenHeight > 0)
         return false;
-    // a one-screen frame is that picture, always at 1x (GbaCore::pushFrame), in the middle of EXPAND's view
-    if (frame.OneScreenHeight > 0)
-        return ReadFrame(frame, pixels, width, height, withDrawings) && CropToOneScreen(frame, pixels, width, height);
     // errors the core left behind aren't the readback's
     while (glGetError() != GL_NO_ERROR) {}
     int frameWidth = 0, frameHeight = 0;
@@ -509,7 +490,7 @@ bool Presenter::ReadScreens(const FrameView& frame, int maxScale, std::vector<u8
         for (int screen = 0; screen < 2; screen++)
         {
             if (frame.OverlayScreens & (1 << screen))
-                BlendDrawings(drawings, screen, outScale, &pixels[(size_t)screen * height / 2 * width * 4], width);
+                BlendDrawings(drawings, screen, outScale, pixels, width, height, {0, screen * height / 2, width, height / 2});
         }
     }
     GLenum error = glGetError();

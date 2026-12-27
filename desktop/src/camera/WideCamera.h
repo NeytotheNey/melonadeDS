@@ -23,15 +23,28 @@ struct WideWindow
     // the rows shown at 1x: a DS top screen's 192, more in a GBA game's tall view
     int ShowHeight = DS_SCREEN_HEIGHT;
     CameraScreen Screen;
+    // how far the frame's middle is right of and below the middle of the game's own screen, for CameraScreen::IsDrawnAroundCamera
+    int FrameOffsetX = 0;
+    int FrameOffsetY = 0;
 
-    // the window's offset from the frame's center in DS pixels, what melon.wide.camera() calls x
-    float Offset() const { return X + Width / 2.f - FrameWidth / 2.f; }
+    // the window's offset from the middle of the game's screen in DS pixels, what melon.wide.camera() calls x
+    float Offset() const { return X + Width / 2.f - FrameWidth / 2.f + FrameOffsetX; }
     // the same down the frame (down is positive), melon.wide.camera()'s y
-    float OffsetY() const { return Y + Height / 2.f - FrameHeight / 2.f; }
+    float OffsetY() const { return Y + Height / 2.f - FrameHeight / 2.f + FrameOffsetY; }
+    // the frame's columns left of the game's own screen and its rows above it, negative where that is cut off
+    float NativeLeft() const { return (FrameWidth - Screen.Width) / 2.f - FrameOffsetX; }
+    float NativeTop() const { return (FrameHeight - Screen.Height) / 2.f - FrameOffsetY; }
     // 1 at the show width, more when zoomed out
     float Zoom() const { return Width / ShowWidth; }
     // the frame's rows above (and below) the game's own, so its line 0 is row Margin()
     int Margin() const { return (FrameHeight - Screen.Height) / 2; }
+
+    // whether this is a window of a frame [shownFrameWidth] wide, not of one from before a width change
+    bool Fits(int shownFrameWidth) const
+    {
+        bool isPartOfFrame = ShowWidth < shownFrameWidth || FrameOffsetX != 0 || FrameOffsetY != 0;
+        return FrameWidth == shownFrameWidth && ShowWidth >= Screen.MinShowWidth && isPartOfFrame;
+    }
 
     bool operator==(const WideWindow&) const = default;
 
@@ -86,6 +99,8 @@ struct WideCameraFrame
     int FrameMargin = 0;
     int GameScene = GameScene::UNKNOWN;
     int MaxWidth = 0;
+    int FrameOffsetX = 0;
+    int FrameOffsetY = 0;
 };
 
 // The player's camera input since the last frame; mutable so the controller can reuse it.
@@ -142,7 +157,8 @@ public:
 
     // Moves the camera by [deltaSeconds] and returns the window to show, or nothing if the frame is not wider.
     std::optional<WideWindow> Update(int showWidth, int frameWidth, int frameMargin, int topWingLines, bool areScreensSwapped,
-        WideCameraInput& input, const WideCameraRequest& request, float deltaSeconds, int gameScene = GameScene::UNKNOWN, int maxWidth = 0);
+        WideCameraInput& input, const WideCameraRequest& request, float deltaSeconds, int gameScene = GameScene::UNKNOWN, int maxWidth = 0,
+        int frameOffsetX = 0, int frameOffsetY = 0);
 
     // starts the player's zoom at [zoom] (the step remembered for the game), clamped to the frame once it's known
     void SetPlayerZoom(float zoom);
@@ -151,6 +167,9 @@ public:
     float PlayerZoom() const { return TargetZoom; }
     // the zoom shown on the last frame (1 while pulled in or on a frame that gives no window), which eases toward the player's zoom
     float ShownZoom() const { return Zoom; }
+    // the pan shown on the last frame, in DS pixels from the middle of the game's screen: where a frame drawn around the camera goes
+    float ShownPan() const { return Pan; }
+    float ShownPanY() const { return PanY; }
     // the zoom the last hotkey press picked, once, or nothing if there was none since the last call
     std::optional<float> TakePickedZoom();
 
@@ -178,6 +197,15 @@ private:
     void UpdateSceneZoom(bool isClose, const WideCameraInput& input, const WideCameraRequest& request, float dt, float maxZoom,
         float frameZoom);
     void ResetPan();
+    // the widest zoom whose columns, and rows if the core draws them for the camera, the frame has
+    float GetFrameZoom(int showWidth, int frameWidth, int frameHeight) const;
+    // how far the view may go off center: within the frame, or by a whole view where the core draws the frame around the camera
+    float GetPanLimit(int showWidth, int frameWidth, float zoom) const;
+    float GetPanLimitY(int frameHeight, float zoom) const;
+    // A frame no wider than the layout is drawn without a camera, but one drawn off center has to say where the game's screen is.
+    std::optional<WideWindow> GetWholeFrameWindow(int frameWidth, int frameMargin) const;
+    // the show width and rows in the middle of the game's screen, or as near as the frame goes
+    WideWindow GetCenteredWindow(int showWidth, int frameWidth, int frameHeight) const;
 
     // The player's zoom and pan; a script's request replaces them only while it lasts.
     float TargetZoom = 1;
@@ -203,6 +231,9 @@ private:
     float TweenSeconds = 0;
     // The last known scene, used while the read says UNKNOWN for a frame; Reset forgets it.
     int LastKnownScene = GameScene::UNKNOWN;
+    // where the core drew the frame being shown, for CameraScreen::IsDrawnAroundCamera
+    int FrameOffsetX = 0;
+    int FrameOffsetY = 0;
     // The zoom last picked with the hotkey, for the caller to remember (TakePickedZoom).
     std::optional<float> PickedZoom;
 

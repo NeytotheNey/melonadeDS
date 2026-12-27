@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.Flow
 import me.magnum.melonds.domain.model.Cheat
 import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.RomInfo
-import me.magnum.melonds.domain.model.camera.GbaExpandMargins
+import me.magnum.melonds.domain.model.camera.GbaExpandArea
 import me.magnum.melonds.domain.model.emulator.EmulatorEvent
 import me.magnum.melonds.domain.model.emulator.FirmwareLaunchResult
 import me.magnum.melonds.domain.model.emulator.LuaScriptStatus
@@ -23,7 +23,7 @@ interface EmulatorManager {
 
     val emulatorEvents: Flow<EmulatorEvent>
 
-    /** Launch parameters: the cheats and the enabled Lua scripts, which may still be read while the ROM loads, whether scripts may load states, wide width and margin; [gbaWideView] gives EXPAND's margins just before a GBA game starts. */
+    /** Launch parameters: the cheats and the enabled Lua scripts, which may still be read while the ROM loads, whether scripts may load states, wide width and margin; [gbaWideView] gives EXPAND's area just before a GBA game starts. */
     suspend fun loadRom(
         rom: Rom,
         romLaunchInfo: Deferred<RomLaunchInfo>,
@@ -31,7 +31,7 @@ interface EmulatorManager {
         areLuaStateLoadsAllowed: Boolean,
         wideViewWidth: Int,
         wideViewMargin: Int = 0,
-        gbaWideView: () -> GbaExpandMargins? = { null },
+        gbaWideView: () -> GbaExpandArea? = { null },
     ): RomLaunchResult
 
     /** Whether any Lua script sent at launch is still running; safe to call from any thread. */
@@ -59,8 +59,8 @@ interface EmulatorManager {
     /** Changes the running game's widescreen width and the camera's margin (0 for none) when the layout asks. */
     fun setWideView(width: Int, margin: Int)
 
-    /** Changes the running GBA game's EXPAND margins when the layout or the camera asks. */
-    suspend fun setGbaWideView(margins: GbaExpandMargins)
+    /** Changes the running GBA game's EXPAND area when the layout asks. */
+    suspend fun setGbaWideView(area: GbaExpandArea)
 
     suspend fun updateFirmwareEmulatorConfiguration(consoleType: ConsoleType)
 

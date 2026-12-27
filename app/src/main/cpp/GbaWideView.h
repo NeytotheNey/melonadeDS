@@ -16,17 +16,18 @@ namespace MelonDSAndroid
 class GbaWideView
 {
 public:
-    // The largest view, the screen included (gbawide's PK_WIDE_MAX_VIEW_W and PK_WIDE_MAX_VIEW_H)
+    // The largest view, the screen included, and the most that is drawn around it for a camera on the move
     static constexpr int MAX_WIDTH = 768;
     static constexpr int MAX_HEIGHT = 640;
+    static constexpr int MAX_BORDER = 22;
 
     /** Whether EXPAND knows the game with this CRC32 of the whole ROM; any thread, no core needed. */
     static bool isKnown(melonDS::u32 romCrc32);
     /** [wideScene] (PK_WIDE_SCENE_*) as a GameState::Scene: a picture over the field (2), which that has not, holds the camera's zoom as a fade does. */
     static constexpr int toGameScene(int wideScene) { return wideScene == OVERLAY_SCENE ? (int) GameState::Fade : wideScene; }
 
-    /** Any thread: on or off, with this many columns at each side and rows above and below, from the emulator thread's next frame. */
-    void request(bool enabled, int sideMargin, int rowMargin);
+    /** Any thread: on or off, with this many columns at each side and rows above and below, moved this many game pixels right and down, from the emulator thread's next frame. */
+    void request(bool enabled, int sideMargin, int rowMargin, int offsetX, int offsetY);
     /** The GameState::Scene of the newest frame, or GameState::Unknown while off; any thread. */
     int getScene() const { return scene.load(std::memory_order_relaxed); }
 
@@ -44,21 +45,26 @@ public:
 
     int getSideMargin() const { return sideMargin; }
     int getRowMargin() const { return rowMargin; }
+    // How far the view's middle is right of the screen's, and below it
+    int getOffsetX() const { return offsetX; }
+    int getOffsetY() const { return offsetY; }
     int getWidth() const;
     int getHeight() const;
 
 private:
     static constexpr int OVERLAY_SCENE = 2;
-    // request()'s word: the margins' bits and the on bit
+    // request()'s word: four 12-bit fields, the margins and the offsets plus the largest one, and the on bit
     static constexpr int ROW_MARGIN_SHIFT = 12;
-    static constexpr melonDS::u32 MARGIN_MASK = 0xFFF;
-    static constexpr melonDS::u32 ENABLED_BIT = 1u << 31;
+    static constexpr int OFFSET_X_SHIFT = 24;
+    static constexpr int OFFSET_Y_SHIFT = 36;
+    static constexpr melonDS::u64 FIELD_MASK = 0xFFF;
+    static constexpr melonDS::u64 ENABLED_BIT = 1ull << 63;
 
     void turnOn(const melonDS::u32* frame);
     struct GBAVideoRenderer& getRenderer() const;
 
-    // The latest request in one word, so the margins and the switch always belong together; any thread writes, the emulator thread reads
-    std::atomic<melonDS::u32> requested = 0;
+    // The latest request in one word, so its parts always belong together; any thread writes, the emulator thread reads
+    std::atomic<melonDS::u64> requested = 0;
     // The emulator thread writes, any thread reads
     std::atomic<int> scene = GameState::Unknown;
 
@@ -70,6 +76,8 @@ private:
     bool isAvailable = false;
     int sideMargin = 0;
     int rowMargin = 0;
+    int offsetX = 0;
+    int offsetY = 0;
     // The view, sized for the largest one when it is first turned on
     std::vector<melonDS::u32> pixels;
     // The renderer's own functions, put back by turnOff(), as PokeDaisy's code hooks them and has no call to unhook

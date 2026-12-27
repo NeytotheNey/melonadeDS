@@ -25,6 +25,8 @@ struct FrameView
     int TopWidth = 256, TopMargin = 0;
     // A one-screen frame's own rows (a GBA game's: one TopWidth x OneScreenHeight screen and its margin rows fill the texture), 0 for the DS's two
     int OneScreenHeight = 0;
+    // how far a one-screen frame's middle is right of and below its own screen's, in game pixels (Frame::viewOffsetX)
+    int ViewOffsetX = 0, ViewOffsetY = 0;
     // The sun guard band: rendered and filtered but not shown; native screens sit in the middle.
     MelonDSAndroid::FrameGuard TopGuard {};
     // GPU::Comp1x: the halves the compositor drew at 1x (bit 0 the top one), the frame's scale and the scale they were drawn at
@@ -55,9 +57,9 @@ struct FrameView
     // the top screen's shown width and margin rows: the guard band left out
     int ShownTopWidth() const { return TopWidth - TopGuard.left - TopGuard.right; }
     int ShownTopMargin() const { return TopMargin - (TopGuard.top + TopGuard.bottom) / 2; }
-    // the frame's columns left of the native screens and the top half's rows above DS line 0
-    int NativeLeft() const { return TopGuard.left + (ShownTopWidth() - NativeScreen().Width) / 2; }
-    int NativeTop() const { return TopGuard.top + ShownTopMargin(); }
+    // the frame's columns left of the native screens and the top half's rows above DS line 0; negative where EXPAND's camera cuts the screen off
+    int NativeLeft() const { return TopGuard.left + (ShownTopWidth() - NativeScreen().Width) / 2 - ViewOffsetX; }
+    int NativeTop() const { return TopGuard.top + ShownTopMargin() - ViewOffsetY; }
 
     static FrameView Of(const Frame& frame);
 };

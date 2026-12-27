@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "camera/GbaExpand.h"
 #include "camera/WideCamera.h"
 #include "layout/LayoutGeometry.h"
 
@@ -40,6 +41,7 @@ std::string Show(bool value);
 std::string Show(const Frontend::IntRect& rect);
 std::string Show(const Frontend::WideWindow& window);
 std::string Show(const Frontend::WideCameraRequest& request);
+std::string Show(const Frontend::GbaExpandArea& area);
 std::string Show(const Frontend::OverlayDrawing& overlay);
 std::string Show(const Frontend::ScreenDrawing& screen);
 std::string Show(const Frontend::ScreensDrawing& drawing);

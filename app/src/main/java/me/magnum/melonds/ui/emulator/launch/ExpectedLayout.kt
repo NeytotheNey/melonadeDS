@@ -55,7 +55,7 @@ private fun ExpectedLayout.drawing(screenLayout: ScreenLayout, system: RomSystem
     val bottom = screenLayout.rectOf(LayoutComponent.BOTTOM_SCREEN)
     if (system == RomSystem.GBA) {
         val view = if (isGbaExpanded && top != null) GbaExpandView.forBox(top.width, top.height) else GbaExpandView()
-        return getOneScreenDrawing(top, view.showWidth, GBA_SCREEN_HEIGHT, view.getMargins(zoom = 1f).rows)
+        return getOneScreenDrawing(top, view.showWidth, GBA_SCREEN_HEIGHT, view.getArea(zoom = 1f).rows)
     }
     return getScreensDrawing(
         topScreenRect = if (areScreensSwapped) bottom else top,

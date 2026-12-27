@@ -200,6 +200,8 @@ class FrameRenderCoordinator {
                 topScreenWidth: Int,
                 topScreenMargin: Int,
                 oneScreenHeight: Int,
+                viewOffsetX: Int,
+                viewOffsetY: Int,
                 topScreenGuardLeft: Int,
                 topScreenGuardRight: Int,
                 topScreenGuardTop: Int,
@@ -253,7 +255,7 @@ class FrameRenderCoordinator {
                     this.bottomPictureId = bottomPictureId
                     // Moved once per presented frame, here, so every surface shows the same window
                     this.wideWindow = if (isValidFrame) {
-                        wideCameraController?.onFrame(renderStart, topScreenWidth, topScreenMargin, topWingLines, this.topScreenGuard)
+                        wideCameraController?.onFrame(renderStart, topScreenWidth, topScreenMargin, topWingLines, this.topScreenGuard, viewOffsetX, viewOffsetY)
                     } else {
                         null
                     }

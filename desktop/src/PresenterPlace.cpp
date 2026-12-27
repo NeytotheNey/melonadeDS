@@ -32,7 +32,7 @@ ScreenRects Presenter::Place(const FrameView& frame, int windowW, int windowH, L
     // the box's scale across (sx) and down (sy), which only the stretch fit makes differ
     float sx = std::min(windowW / boxW, windowH / boxH), sy = sx;
     // EXPAND's view has the box's shape to the nearest game pixel, so what is left of that pixel is stretched away, not left as a thin bar
-    bool isExpanded = frame.OneScreenHeight > 0 && (frame.TopWidth > GBA_CAMERA_SCREEN.Width || frame.TopMargin > 0);
+    bool isExpanded = frame.OneScreenHeight > 0 && (topW > GBA_CAMERA_SCREEN.Width || topH > GBA_CAMERA_SCREEN.Height);
     bool fillsBox = isExpanded && fit == Fit::Aspect && windowW - boxW * sx <= sx && windowH - boxH * sy <= sy;
     float x0, y0;
     if (fit == Fit::Stretch || fillsBox)

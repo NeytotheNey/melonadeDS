@@ -81,8 +81,10 @@ public:
     void setLuaDrawingsInScreenshots(bool enabled) { luaDrawingsInScreenshots.store(enabled, std::memory_order_relaxed); }
     /** The CRC32 of the whole ROM, which keys the game's cheats. */
     melonDS::u32 getRomCrc32() const { return romCrc32; }
-    /** EXPAND from the next frame, for a game GbaWideView::isKnown() knows: one-screen frames with [sideMargin] more columns at each side and [rowMargin] more rows above and below; any thread. */
-    void setWideView(bool enabled, int sideMargin, int rowMargin) { wideView.request(enabled, sideMargin, rowMargin); }
+    /** EXPAND from the next frame, for a game GbaWideView::isKnown() knows: one-screen frames with [sideMargin] more columns at each side and [rowMargin] more rows above and below, their middle [offsetX] and [offsetY] game pixels right of and below the screen's; any thread. */
+    void setWideView(bool enabled, int sideMargin, int rowMargin, int offsetX = 0, int offsetY = 0) { wideView.request(enabled, sideMargin, rowMargin, offsetX, offsetY); }
+    /** The game's own screen as last presented, without EXPAND, into [pixels] (SCREEN_WIDTH x SCREEN_HEIGHT, BGRA); emulator thread. */
+    void copyScreen(melonDS::u32* pixels, bool withDrawings);
     /** The GameState::Scene for the camera, GameState::Unknown while EXPAND is off; any thread. */
     int getWideScene() const { return wideView.getScene(); }
     void setupAchievements(
@@ -171,7 +173,7 @@ private:
     // A state file load, without telling the scripts; false leaves the game as it was
     bool loadStateFile(const melonDS::u8* data, size_t size);
     void writeScreenshot();
-    // The frame just presented into [pixels] (240x160), with the drawings when luaDrawingsInScreenshots is on; emulator thread
+    // copyScreen() with the drawings when luaDrawingsInScreenshots is on
     void copyScreenshot(melonDS::u32* pixels);
 
     struct mCore* core = nullptr;

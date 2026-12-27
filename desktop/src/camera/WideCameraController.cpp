@@ -67,6 +67,7 @@ void WideCameraController::ApplySettings(const std::optional<WideCameraSettings>
         // a new shown width changes what the zoom renders at, and the caller works it out again, so it's told where the zoom is
         RenderZoom = std::numeric_limits<float>::quiet_NaN();
         ShrinkFrames = 0;
+        AreaPlanner.Reset();
     }
     Settings = newSettings;
     Camera.ReturnsToCenter = newSettings ? newSettings->ReturnsToCenter : true;
@@ -145,13 +146,14 @@ void WideCameraController::ClearHeldInput()
 }
 
 std::optional<WideWindow> WideCameraController::OnFrame(int64_t nowNanos, int frameWidth, int frameMargin, int topWingLines,
-    const MelonDSAndroid::FrameGuard& frameGuard)
+    const MelonDSAndroid::FrameGuard& frameGuard, int frameOffsetX, int frameOffsetY)
 {
     // MelonInstance keeps the guard within the frame already, as GetScreensDrawing does too
     MelonDSAndroid::FrameGuard guard = CoercedFrameGuard(frameGuard, frameWidth, frameMargin);
     int shownWidth = frameWidth - guard.left - guard.right;
     int shownMargin = frameMargin - (guard.top + guard.bottom) / 2;
     std::optional<float> pickedZoom, neededRenderZoom;
+    std::optional<GbaExpandArea> neededArea;
     int pickedSession = 0;
     // only asked while the camera is on, since asking keeps the native read running; outside the lock, as it goes into the core
     int scene = IsEnabled() && Callbacks.GameScene ? Callbacks.GameScene() : GameScene::UNKNOWN;
@@ -177,18 +179,22 @@ std::optional<WideWindow> WideCameraController::OnFrame(int64_t nowNanos, int fr
         {
             WideCameraSettings currentSettings = *Settings;
             window = Camera.Update(currentSettings.ShowWidth, shownWidth, shownMargin, topWingLines, AreScreensSwapped, Input, Request,
-                deltaSeconds, scene, currentSettings.MaxWidth);
+                deltaSeconds, scene, currentSettings.MaxWidth, frameOffsetX, frameOffsetY);
             // whatever the camera couldn't apply yet (a frame from before the wide one) waits for the next frame
             ZoomPresses = Input.ZoomPresses;
             pickedZoom = Camera.TakePickedZoom();
             pickedSession = Session;
             neededRenderZoom = UpdateRenderZoom(currentSettings, shownWidth);
+            if (currentSettings.Screen.IsDrawnAroundCamera)
+                neededArea = AreaPlanner.Update({currentSettings.ShowWidth, currentSettings.ShowHeight}, RenderZoom, Camera.ShownPan(), Camera.ShownPanY());
         }
     }
     if (pickedZoom && Callbacks.OnZoomPicked)
         Callbacks.OnZoomPicked(pickedSession, *pickedZoom);
     if (neededRenderZoom && Callbacks.OnRenderZoomNeeded)
         Callbacks.OnRenderZoomNeeded(pickedSession, *neededRenderZoom);
+    if (neededArea && Callbacks.OnGbaAreaNeeded)
+        Callbacks.OnGbaAreaNeeded(*neededArea);
 
     float x = window ? window->Offset() : 0.f;
     float zoom = window ? window->Zoom() : 1.f;

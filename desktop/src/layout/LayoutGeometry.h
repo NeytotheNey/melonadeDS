@@ -24,10 +24,12 @@ struct CameraScreen
     int MinShowWidth = DS_SCREEN_WIDTH + 1;
     // the widest zoom follows the window's shape, so the player's zoom comes back once there is room for it again
     bool KeepsPlayerZoom = false;
+    // the core draws the frame around the camera, so the view can leave the game's own screen, at 1x too
+    bool IsDrawnAroundCamera = false;
 
     bool operator==(const CameraScreen&) const = default;
 };
-constexpr CameraScreen GBA_CAMERA_SCREEN {240, 160, 240, true};
+constexpr CameraScreen GBA_CAMERA_SCREEN {240, 160, 240, true, true};
 
 // Kotlin's roundToInt (halves up)
 int RoundToInt(float value);

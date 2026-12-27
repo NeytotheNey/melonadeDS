@@ -244,8 +244,8 @@ private:
     void StartExpand(MelonDSAndroid::GbaCore& core);
     // EXPAND's view for a window of [width] x [height] pixels, or 1x of it without a camera
     void SetExpandView(MelonDSAndroid::GbaCore& core, int width, int height);
-    // the margins the core draws for the camera's [zoom]
-    void SetExpandMargins(MelonDSAndroid::GbaCore& core, float zoom);
+    // what the core draws from its next frame on
+    void SetExpandArea(MelonDSAndroid::GbaCore& core, const Frontend::GbaExpandArea& area);
     // the camera's settings for EXPAND's view, none while it's off
     std::optional<WideCameraSettings> ExpandCameraSettings() const;
     // Scripts for a boot: --lua-script files, else the game's enabled scripts from its linked folder.
@@ -272,12 +272,12 @@ private:
     void StartSession(std::unique_ptr<MelonDSAndroid::EmulatorCore> instance, MelonDSAndroid::MelonInstance* ds, MelonDSAndroid::GbaCore* gba, const std::string& path,
         const std::string& romFile, bool commandLine, const std::string& raHash);
 
-    // EXPAND in the running GBA game (UI thread): on, its camera's settings, the window it was made for, and the margins the core draws
+    // EXPAND in the running GBA game (UI thread): on, its camera's settings, the window it was made for, and what the core draws
     bool IsExpandOn = false;
     RomConfig ExpandConfig;
     int ExpandWindowW = 0, ExpandWindowH = 0;
     GbaExpandView ExpandView;
-    int ExpandSideMargin = 0, ExpandRowMargin = 0;
+    GbaExpandArea ExpandArea;
     // the game booted in hardcore, which keeps rewind off
     bool IsRewindHeld = false;
     PlayTimeTracker PlayTime;

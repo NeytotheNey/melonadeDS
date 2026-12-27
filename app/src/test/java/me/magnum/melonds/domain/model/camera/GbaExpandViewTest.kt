@@ -32,7 +32,7 @@ class GbaExpandViewTest {
     fun aThreeByTwoBoxHasNoMargins() {
         // The built-in layouts' screens, which are 3:2 to the nearest pixel
         listOf(411 to 274, 1155 to 770, 1534 to 1022, 1276 to 850).forEach { (width, height) ->
-            assertEquals(GbaExpandMargins(0, 0), GbaExpandView.forBox(width, height).getMargins(1f))
+            assertEquals(GbaExpandArea(0, 0), GbaExpandView.forBox(width, height).getArea(1f))
         }
     }
 
@@ -49,22 +49,22 @@ class GbaExpandViewTest {
 
     @Test
     fun theMarginsHoldTheViewAtEachZoom() {
-        assertEquals(GbaExpandMargins(22, 0), GbaExpandView(284, 160).getMargins(1f))
-        assertEquals(GbaExpandMargins(58, 20), GbaExpandView(284, 160).getMargins(1.25f))
-        assertEquals(GbaExpandMargins(164, 80), GbaExpandView(284, 160).getMargins(2f))
-        assertEquals(GbaExpandMargins(0, 133), GbaExpandView(240, 426).getMargins(1f))
+        assertEquals(GbaExpandArea(22, 0), GbaExpandView(284, 160).getArea(1f))
+        assertEquals(GbaExpandArea(58, 20), GbaExpandView(284, 160).getArea(1.25f))
+        assertEquals(GbaExpandArea(164, 80), GbaExpandView(284, 160).getArea(2f))
+        assertEquals(GbaExpandArea(0, 133), GbaExpandView(240, 426).getArea(1f))
         // Never past the core's largest view
-        assertEquals(264, GbaExpandView(568, 160).getMargins(3f).side)
-        assertEquals(240, GbaExpandView(240, 426).getMargins(3f).rows)
+        assertEquals(264, GbaExpandView(568, 160).getArea(3f).side)
+        assertEquals(240, GbaExpandView(240, 426).getArea(3f).rows)
     }
 
     @Test
     fun aPinchedZoomIsDrawnForTheNextStepUpToTheWidest() {
         val view = GbaExpandView(284, 160)
 
-        assertEquals(view.getMargins(1.25f), view.getCameraMargins(1.1f))
-        assertEquals(view.getMargins(2f), view.getCameraMargins(5f))
-        assertEquals(view.getMargins(1f), view.getCameraMargins(1f))
+        assertEquals(view.getArea(1.25f), view.getCameraArea(1.1f))
+        assertEquals(view.getArea(2f), view.getCameraArea(5f))
+        assertEquals(view.getArea(1f), view.getCameraArea(1f))
     }
 
     private fun cameraFor(view: GbaExpandView) = WideCamera().apply {
@@ -74,7 +74,7 @@ class GbaExpandViewTest {
 
     // A frame of the view as the core draws it for the zoom, which has no wing lines
     private fun frameFor(view: GbaExpandView, zoom: Float, scene: Int): WideCameraFrame {
-        val margins = view.getMargins(zoom)
+        val margins = view.getArea(zoom)
         return WideCameraFrame(view.showWidth, 240 + 2 * margins.side, topWingLines = 0, areScreensSwapped = false, margins.rows, scene, view.maxWidth)
     }
 

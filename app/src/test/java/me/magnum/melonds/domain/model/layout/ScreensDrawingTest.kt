@@ -506,6 +506,21 @@ class ScreensDrawingTest {
         assertEquals(240f / 256f, overlay.rightU, 0.0001f)
     }
 
+    @Test
+    fun theLuaDrawingsMoveOutOfTheViewWithTheGamesOwnScreen() {
+        val box = Rect(0, 0, 1136, 640)
+        // 142 columns right and 80 rows down: the screen's lower right part is left at the top left
+        val window = WideWindow(284, 286, 1f, 284f, 162, 1f, 160f, 160, CameraScreen.GBA, 142, 80)
+        val drawing = getOneScreenDrawing(box, 286, 160, 1, window).topScreen!!
+        assertEquals(Rect(-480, -320, 960, 640), drawing.nativeRect)
+        assertEquals(Rect(88, 0, 960, 640), drawing.nativeRectAt1x)
+        assertEquals(OverlayDrawing(0f, 0f, 480f, 320f, 120f / 256f, 240f / 256f, 80f / 192f, 160f / 192f), drawing.overlay)
+
+        // A whole view away nothing of it shows
+        val away = getOneScreenDrawing(box, 286, 160, 1, window.copy(frameOffsetX = 284)).topScreen!!.overlay
+        assertEquals(away.left, away.right, 0f)
+    }
+
     // The same places on the surface: rects and Lua drawings
     private fun assertSamePlaces(expected: ScreensDrawing, actual: ScreensDrawing) {
         listOf(expected.topScreen to actual.topScreen, expected.bottomScreen to actual.bottomScreen).forEach { (want, got) ->

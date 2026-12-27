@@ -594,7 +594,9 @@ void GbaCore::pushFrame(int64_t presentDueTimeNs)
     convertPixels(videoBuffer.data(), uploadBuffer.data(), videoBuffer.size());
     int width = SCREEN_WIDTH, height = SCREEN_HEIGHT;
     const u32* pixels = uploadBuffer.data();
-    if (u32* widePixels = wideView.draw(videoBuffer.data())) [[unlikely]]
+    u32* widePixels = wideView.draw(videoBuffer.data());
+    bool isWide = widePixels != nullptr;
+    if (isWide) [[unlikely]]
     {
         width = wideView.getWidth();
         height = wideView.getHeight();
@@ -606,6 +608,8 @@ void GbaCore::pushFrame(int64_t presentDueTimeNs)
     renderFrame->topScreenWidth = width;
     renderFrame->topScreenMargin = (height - SCREEN_HEIGHT) / 2;
     renderFrame->topScreenGuard = {};
+    renderFrame->viewOffsetX = isWide ? wideView.getOffsetX() : 0;
+    renderFrame->viewOffsetY = isWide ? wideView.getOffsetY() : 0;
     renderFrame->oneScreenHeight = SCREEN_HEIGHT;
     renderFrame->setFlat();
 
@@ -966,10 +970,15 @@ void GbaCore::writeScreenshot()
 
 void GbaCore::copyScreenshot(u32* pixels)
 {
+    copyScreen(pixels, luaDrawingsInScreenshots.load(std::memory_order_relaxed));
+}
+
+void GbaCore::copyScreen(u32* pixels, bool withDrawings)
+{
     // uploadBuffer holds the frame just presented, top row first, in the BGRA order the app's screenshot reader expects
     memcpy(pixels, uploadBuffer.data(), SCREENSHOT_BYTES);
     const LuaOverlay& luaOverlay = luaEngine.getOverlay();
-    if (luaDrawingsInScreenshots.load(std::memory_order_relaxed) && luaOverlay.hasDrawings())
+    if (withDrawings && luaOverlay.hasDrawings())
         blendOverlayScreen(luaOverlay, LuaOverlay::Top, pixels, SCREEN_WIDTH, SCREEN_HEIGHT);
 }
 

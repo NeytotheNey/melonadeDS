@@ -1,8 +1,12 @@
 // EXPAND's pure logic: the view a window's shape gives, the margins for a zoom, and the camera and the placement on a 240x160 screen
+#include <cmath>
+#include <deque>
+
 #include "GbaWideView.h"
 #include "Presenter.h"
 #include "Test.h"
 #include "camera/GbaExpand.h"
+#include "camera/WideCameraController.h"
 #include "render/FrameTextureLayout.h"
 
 using namespace Frontend;
@@ -43,6 +47,49 @@ std::optional<WideWindow> Play(WideCamera& camera, const WideCameraFrame& frame,
     return window;
 }
 
+// A core that shows what the camera asks for [LATENCY] presented frames later, as the frame queue at 60 frames a second.
+class LateCore
+{
+public:
+    static constexpr int LATENCY = 4;
+
+    explicit LateCore(const GbaExpandView& view, float startZoom = 1.f) : Camera(WideCameraCallbacks {
+        .OnZoomPicked = {}, .OnCameraChanged = {}, .GameScene = [this] { return Scene; }, .OnRenderZoomNeeded = {},
+        .OnGbaAreaNeeded = [this](const GbaExpandArea& area) { Asked = area; }})
+    {
+        Camera.SetSettings(WideCameraSettings {.ShowWidth = view.ShowWidth, .MaxWidth = view.GetMaxWidth(), .ShowHeight = view.ShowHeight,
+            .Screen = GBA_CAMERA_SCREEN}, startZoom);
+        Asked = view.GetArea(startZoom);
+        Queue.assign(LATENCY, Asked);
+    }
+
+    // presents one frame, which was asked for LATENCY frames ago
+    std::optional<WideWindow> Present()
+    {
+        Shown = Queue.front();
+        Queue.pop_front();
+        Now += 16666667;
+        std::optional<WideWindow> window = Camera.OnFrame(Now, 240 + 2 * Shown.Side, Shown.Rows, 0, {}, Shown.OffsetX, Shown.OffsetY);
+        Queue.push_back(Asked);
+        return window;
+    }
+    std::optional<WideWindow> Present(float seconds)
+    {
+        std::optional<WideWindow> window;
+        for (int i = 0; i < (int)(seconds * 60.f); i++)
+            window = Present();
+        return window;
+    }
+
+    int Scene = GameScene::FIELD;
+    GbaExpandArea Asked, Shown;
+    WideCameraController Camera;
+
+private:
+    std::deque<GbaExpandArea> Queue;
+    int64_t Now = 1;
+};
+
 FrameView ExpandedFrame(int sideMargin, int rowMargin)
 {
     FrameView frame;
@@ -76,6 +123,7 @@ TEST(GbaExpand, theViewStopsAtWhatTheCoreDraws)
 {
     CHECK_EQ(MelonDSAndroid::GbaWideView::MAX_WIDTH, MAX_EXPAND_WIDTH);
     CHECK_EQ(MelonDSAndroid::GbaWideView::MAX_HEIGHT, MAX_EXPAND_HEIGHT);
+    CHECK_EQ(MelonDSAndroid::GbaWideView::MAX_BORDER, MAX_EXPAND_BORDER);
     CHECK_VIEW(768, 160, 10000, 100);
     CHECK_VIEW(240, 640, 100, 10000);
     // a window with no size yet
@@ -168,13 +216,162 @@ TEST(GbaExpandCamera, thePlayersZoomComesBackAfterAWindowWithLessRoom)
     CHECK_NEAR(1.f, SOME(Play(camera, FrameFor(view, 2.f, GameScene::FIELD), 2.f)).Zoom(), 0.001f);
 }
 
-TEST(GbaExpandCamera, theStickStopsAtTheFramesEdges)
+TEST(GbaExpandCamera, theViewMovesByAWholeViewEachWayAtEachZoom)
+{
+    for (float zoom : {1.f, 1.25f, 2.f})
+    {
+        LateCore core(View(284, 160), zoom);
+        core.Present(2.f);
+        core.Camera.OnSticks(1.f, -1.f, false);
+        WideWindow window = SOME(core.Present(4.f));
+        CHECK_NEAR(284.f * zoom, window.Offset(), 0.01f);
+        CHECK_NEAR(-160.f * zoom, window.OffsetY(), 0.01f);
+        core.Camera.OnSticks(-1.f, 1.f, false);
+        window = SOME(core.Present(8.f));
+        CHECK_NEAR(-284.f * zoom, window.Offset(), 0.01f);
+        CHECK_NEAR(160.f * zoom, window.OffsetY(), 0.01f);
+    }
+}
+
+TEST(GbaExpandCamera, aTallViewMovesByAWholeViewToo)
+{
+    LateCore core(View(240, 426), 1.f);
+    core.Present(2.f);
+    core.Camera.OnSticks(1.f, 1.f, false);
+    WideWindow window = SOME(core.Present(4.f));
+    CHECK_NEAR(240.f, window.Offset(), 0.01f);
+    CHECK_NEAR(426.f, window.OffsetY(), 0.01f);
+}
+
+TEST(GbaExpandCamera, aViewWithNoRoomToZoomOutStillMoves)
+{
+    LateCore core(View(768, 160), 1.f);
+    CHECK_NONE(core.Present(2.f));
+    core.Camera.OnSticks(1.f, 0.f, false);
+    CHECK_NEAR(768.f, SOME(core.Present(4.f)).Offset(), 0.01f);
+}
+
+TEST(GbaExpandCamera, theBorderKeepsUpWithTheStickAtFullSpeed)
+{
+    for (float zoom : {1.f, 2.f})
+    {
+        LateCore core(View(284, 160), zoom);
+        core.Present(2.f);
+        core.Camera.OnSticks(1.f, 0.f, false);
+        core.Present(0.5f);
+        float last = SOME(core.Present()).Offset();
+        CHECK_EQ(View(284, 160).GetSideMargin(zoom) + MAX_EXPAND_BORDER, core.Shown.Side);
+        for (int i = 0; i < 20; i++)
+        {
+            WideWindow window = SOME(core.Present());
+            // 5 pixels each frame, never held back by the drawn frame's edge
+            CHECK_NEAR(WideCamera::PAN_SPEED / 60.f, window.Offset() - last, 0.02f);
+            CHECK(window.X + window.Width < window.FrameWidth);
+            last = window.Offset();
+        }
+    }
+}
+
+TEST(GbaExpandCamera, aMoveFasterThanTheBorderStopsAtTheDrawnEdge)
+{
+    LateCore core(View(284, 160), 1.f);
+    core.Present(2.f);
+    core.Camera.SetTouching(true);
+    float last = 0.f;
+    for (int i = 0; i < 20; i++)
+    {
+        core.Camera.OnTouchMove(-0.1f, 1.f, -0.05f);
+        std::optional<WideWindow> window = core.Present();
+        if (!window)
+            continue;
+        CHECK(window->X >= 0.f && window->X + window->Width <= window->FrameWidth);
+        CHECK(window->Y >= 0.f && window->Y + window->Height <= window->FrameHeight);
+        CHECK_NEAR(284.f, window->Width, 0.01f);
+        CHECK_NEAR(160.f, window->Height, 0.01f);
+        CHECK(window->Offset() >= last);
+        last = window->Offset();
+    }
+    // the fingers rest: the view catches up
+    WideWindow window = SOME(core.Present(0.2f));
+    CHECK_NEAR(284.f, window.Offset(), 0.01f);
+    CHECK_NEAR(160.f, window.OffsetY(), 0.01f);
+}
+
+TEST(GbaExpandCamera, theWindowFollowsTheFrameItIsCutFrom)
 {
     GbaExpandView view = View(284, 160);
     WideCamera camera = CameraFor(view);
-    WideWindow window = SOME(Play(camera, FrameFor(view, 2.f, GameScene::FIELD), 5.f, {.StickX = 1.f, .StickY = 1.f}));
-    CHECK(window.Offset() > 0.f && window.X + window.Width <= window.FrameWidth);
-    CHECK(window.OffsetY() > 0.f && window.Y + window.Height <= window.FrameHeight);
+    WideCameraFrame frame = FrameFor(view, 1.f, GameScene::FIELD);
+    frame.FrameWidth += 40;
+    frame.FrameMargin += 20;
+    Play(camera, frame, 1.f);
+    WideCameraInput drag {.DragFraction = -10.f / 284.f, .IsTouching = true};
+    CHECK_NEAR(30.f, SOME(camera.Update(frame, drag, {}, FRAME_SECONDS)).X, 0.01f);
+    // the same view cut from a frame the core drew 7 pixels right and 3 up of the middle
+    WideCameraInput rest {.IsTouching = true};
+    frame.FrameOffsetX = 7;
+    frame.FrameOffsetY = -3;
+    WideWindow window = SOME(camera.Update(frame, rest, {}, FRAME_SECONDS));
+    CHECK_NEAR(23.f, window.X, 0.01f);
+    CHECK_NEAR(23.f, window.Y, 0.01f);
+    CHECK_NEAR(10.f, window.Offset(), 0.01f);
+    CHECK_NEAR(0.f, window.OffsetY(), 0.01f);
+    // the game's own screen is where it is in that frame: 42 - 7 columns in, less the window's 23
+    ScreenDrawing drawing = GetWindowedScreenDrawing({0, 0, 1136, 640}, window);
+    CHECK_EQ(IntRect({48, 0, 960, 640}), drawing.NativeRect);
+}
+
+TEST(GbaExpandCamera, aCloseUpSpringsBackToTheMiddle)
+{
+    for (int scene : {GameScene::TEXT, GameScene::BATTLE, GameScene::MENU, GameScene::OFF})
+    {
+        LateCore core(View(284, 160), 1.f);
+        core.Present(2.f);
+        core.Camera.OnSticks(-1.f, 1.f, false);
+        core.Present(3.f);
+        core.Scene = scene;
+        core.Present(2.f);
+        CHECK_EQ(GbaExpandArea({22, 0, 0, 0}), core.Shown);
+        CHECK_NONE(core.Present());
+        // and the stick has no say until it's over
+        core.Scene = GameScene::FIELD;
+        CHECK(SOME(core.Present(2.f)).Offset() < -100.f);
+    }
+}
+
+TEST(GbaExpandCamera, walkingEasesBackAndTheStickKeepsThePlayerInView)
+{
+    LateCore core(View(284, 160), 1.f);
+    core.Present(2.f);
+    core.Camera.OnSticks(1.f, 0.f, false);
+    core.Present(3.f);
+    core.Camera.OnKey(WideCameraDirection::Left, true);
+    CHECK_NEAR(284.f / 2.f - WideCamera::PLAYER_KEEP, SOME(core.Present(2.f)).Offset(), 0.01f);
+    core.Camera.OnSticks(0.f, 0.f, false);
+    CHECK_NONE(core.Present(3.f));
+}
+
+TEST(GbaExpandArea, theBorderIsThereOnlyWhileTheCameraMoves)
+{
+    GbaExpandView view = View(284, 160);
+    GbaExpandAreaPlanner planner;
+    CHECK_EQ(GbaExpandArea({22, 0, 0, 0}), SOME(planner.Update(view, 1.f, 0.f, 0.f)));
+    CHECK_NONE(planner.Update(view, 1.f, 0.f, 0.f));
+    CHECK_EQ(GbaExpandArea({44, 22, 3, -1}), SOME(planner.Update(view, 1.f, 2.6f, -1.2f)));
+    // at rest off center: a pixel for the fraction
+    for (int i = 1; i < GbaExpandAreaPlanner::STILL_FRAMES; i++)
+        CHECK_NONE(planner.Update(view, 1.f, 2.6f, -1.2f));
+    CHECK_EQ(GbaExpandArea({23, 1, 3, -1}), SOME(planner.Update(view, 1.f, 2.6f, -1.2f)));
+    CHECK_NONE(planner.Update(view, 1.f, 2.6f, -1.2f));
+    // zoomed out, and back in the middle: the plain view
+    CHECK_EQ(GbaExpandArea({165, 81, 3, -1}), SOME(planner.Update(view, 2.f, 2.6f, -1.2f)));
+    planner.Update(view, 2.f, 0.f, 0.f);
+    for (int i = 1; i < GbaExpandAreaPlanner::STILL_FRAMES; i++)
+        planner.Update(view, 2.f, 0.f, 0.f);
+    CHECK_EQ(GbaExpandArea({164, 80, 0, 0}), SOME(planner.Update(view, 2.f, 0.f, 0.f)));
+    // another session asks again
+    planner.Reset();
+    CHECK_EQ(GbaExpandArea({164, 80, 0, 0}), SOME(planner.Update(view, 2.f, 0.f, 0.f)));
 }
 
 TEST(GbaExpandCamera, aFrameNoWiderThanTheViewHasNoWindow)
@@ -226,6 +423,34 @@ TEST(GbaExpandPlace, theGamesOwnScreenStaysInTheMiddleOfAWindow)
     CHECK_EQ(IntRect({0, 266, 480, 320}), drawing.NativeRectAt1x);
 }
 
+TEST(GbaExpandPlace, theGamesOwnScreenIsCutOffWhereTheViewLeavesIt)
+{
+    // 142 columns right and 80 rows down: the right 98 columns' left part and the lower half of the screen are left
+    WideWindow window {284, 286, 1.f, 284.f, 162, 1.f, 160.f, 160, GBA_CAMERA_SCREEN, 142, 80};
+    ScreenDrawing drawing = GetWindowedScreenDrawing({0, 0, 1136, 640}, window);
+    CHECK_EQ(IntRect({-480, -320, 960, 640}), drawing.NativeRect);
+    CHECK_EQ(IntRect({88, 0, 960, 640}), drawing.NativeRectAt1x);
+    CHECK_EQ(OverlayDrawing({0.f, 0.f, 480.f, 320.f, 0.5f, 1.f, 0.5f, 1.f}), drawing.Overlay);
+    // a whole view away nothing of it shows
+    window.FrameOffsetX = 284;
+    drawing = GetWindowedScreenDrawing({0, 0, 1136, 640}, window);
+    CHECK_EQ(drawing.Overlay.Left, drawing.Overlay.Right);
+}
+
+TEST(GbaExpandPlace, aFrameOfAnotherShapeDrawnOffCenterStillKnowsWhereTheScreenIs)
+{
+    // the layout got wider than the frame: all of the frame shows, with the screen where it was drawn
+    WideCamera camera = CameraFor(View(400, 160));
+    WideCameraFrame frame = FrameFor(View(284, 160), 1.f, GameScene::FIELD);
+    frame.ShowWidth = 400;
+    frame.FrameOffsetX = 50;
+    WideWindow window = SOME(Play(camera, frame, 0.1f));
+    CHECK(window.Fits(284));
+    CHECK_EQ(284, window.ShowWidth);
+    CHECK_NEAR(50.f, window.Offset(), 0.01f);
+    CHECK_EQ(IntRect({-112, 0, 960, 640}), GetWindowedScreenDrawing({0, 0, 1136, 640}, window).NativeRect);
+}
+
 TEST(GbaExpandPlace, theFrameHasItsMarginRowsAndTheScreenInTheMiddle)
 {
     FrameView frame = ExpandedFrame(22, 20);
@@ -233,6 +458,10 @@ TEST(GbaExpandPlace, theFrameHasItsMarginRowsAndTheScreenInTheMiddle)
     CHECK_EQ(200, frame.TopScreenHeight());
     CHECK_EQ(22, frame.NativeLeft());
     CHECK_EQ(20, frame.NativeTop());
+    frame.ViewOffsetX = 30;
+    frame.ViewOffsetY = -5;
+    CHECK_EQ(-8, frame.NativeLeft());
+    CHECK_EQ(25, frame.NativeTop());
     FrameTextureLayout layout(20, 160);
     CHECK_EQ(200.f, layout.FrameRows);
     CHECK_EQ(1.f, layout.TopScreenV(200.f));

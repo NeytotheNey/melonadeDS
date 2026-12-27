@@ -184,12 +184,12 @@ private fun getWindowedScreenDrawing(rect: Rect, window: WideWindow): ScreenDraw
     val drawRect = buildCenteredRect(rect.x + rect.width / 2f, rect.y + (rect.height - pictureHeight) / 2f, rect.width.toFloat(), pictureHeight)
 
     val pixelsPerColumn = drawRect.width / windowWidth
-    val nativeLeft = drawRect.x + ((frameWidth - nativeColumns) / 2f - windowX) * pixelsPerColumn
+    val nativeLeft = drawRect.x + (window.nativeLeft - windowX) * pixelsPerColumn
     val nativeRight = nativeLeft + nativeColumns * pixelsPerColumn
     // The native rows as fractions of the window's, so a window of just those (no margin, or 1x) lands on the picture's edges exactly
-    val margin = (frameHeight - nativeRows) / 2f
-    val nativeTop = drawRect.y + drawRect.height * ((margin - windowY) / windowHeight)
-    val nativeBottom = drawRect.y + drawRect.height * ((margin + nativeRows - windowY) / windowHeight)
+    val firstNativeRow = window.nativeTop
+    val nativeTop = drawRect.y + drawRect.height * ((firstNativeRow - windowY) / windowHeight)
+    val nativeBottom = drawRect.y + drawRect.height * ((firstNativeRow + nativeRows - windowY) / windowHeight)
     val nativeRect = buildCenteredRect((nativeLeft + nativeRight) / 2f, nativeTop, nativeRight - nativeLeft, nativeBottom - nativeTop)
 
     val overlayLeft = nativeLeft.coerceIn(drawRect.x.toFloat(), drawRect.right.toFloat())

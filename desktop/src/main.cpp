@@ -1328,7 +1328,8 @@ int main(int argc, char** argv)
             // the WideMelon camera moves once per presented frame, here, so every window shows the same window (FrameRenderCoordinator)
             session.Camera.SetScreensSwapped(windows.IsBottomScreenWide());
             session.FollowWindowShape();
-            view.Window = session.Camera.OnFrame(monotonicNanos(), view.TopWidth, view.TopMargin, view.TopWingLines, view.TopGuard);
+            view.Window = session.Camera.OnFrame(monotonicNanos(), view.TopWidth, view.TopMargin, view.TopWingLines, view.TopGuard,
+                view.ViewOffsetX, view.ViewOffsetY);
             session.LastWideWindow = view.Window;
             if (cameraShown && view.Sequence != cameraShownSequence)
             {

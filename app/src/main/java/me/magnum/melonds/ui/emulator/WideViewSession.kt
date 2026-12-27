@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import me.magnum.melonds.domain.model.VideoRenderer
 import me.magnum.melonds.domain.model.camera.CameraScreen
-import me.magnum.melonds.domain.model.camera.GbaExpandMargins
+import me.magnum.melonds.domain.model.camera.GbaExpandArea
 import me.magnum.melonds.domain.model.camera.GbaExpandView
 import me.magnum.melonds.domain.model.layout.LayoutConfiguration
 import me.magnum.melonds.domain.model.layout.UILayout
@@ -36,7 +36,7 @@ import me.magnum.melonds.ui.emulator.launch.gbaScreenRect
 // How long a start with EXPAND waits for the layout; one that turns the window has none before the game runs
 private const val MAX_LAYOUT_WAIT_MILLIS = 300L
 
-/** The wide view of an emulator session: the width the game renders at, or a GBA game's EXPAND margins, and the WideMelon camera's state. */
+/** The wide view of an emulator session: the width the game renders at, or a GBA game's EXPAND area, and the WideMelon camera's state. */
 class WideViewSession(
     private val settingsRepository: SettingsRepository,
     private val layoutsRepository: LayoutsRepository,
@@ -58,7 +58,7 @@ class WideViewSession(
     // The zoom the core renders the camera window for: the remembered start zoom, then what the camera asks for
     private val wideCameraRenderZoom = MutableStateFlow(1f)
     // What EXPAND draws past the GBA game's screen for the layout and the zoom, null without it
-    private val gbaExpandMargins = MutableStateFlow<GbaExpandMargins?>(null)
+    private val gbaExpandArea = MutableStateFlow<GbaExpandArea?>(null)
 
     /** The zoom the core renders the camera window for now. */
     val renderZoom: Float
@@ -69,7 +69,7 @@ class WideViewSession(
         _wideCameraState.value = WideCameraState(session = _wideCameraState.value.session + 1, settings = null, startZoom = 1f)
         wideCameraRom = null
         wideCameraRenderZoom.value = 1f
-        gbaExpandMargins.value = null
+        gbaExpandArea.value = null
         uiLayoutProvider.setGbaExpanded(false)
     }
 
@@ -122,7 +122,7 @@ class WideViewSession(
         return isExpanded to newestRom
     }
 
-    /** Keeps EXPAND's margins and the camera on the shape of the layout's screen: [expectedLayout]'s until the game shows, then the shown one's. */
+    /** Keeps EXPAND's area and the camera on the shape of the layout's screen: [expectedLayout]'s until the game shows, then the shown one's. */
     fun startObservingGbaExpand(mods: RomModsConfig, expectedLayout: Flow<ExpectedLayout?>, emulatorRunning: Flow<Unit>) {
         val expectedLayouts = combine(expectedLayout, uiLayoutProvider.areGameButtonsHidden) { expected, areGameButtonsHidden ->
             if (areGameButtonsHidden) expected?.layoutWithoutButtons else expected?.layout
@@ -133,22 +133,24 @@ class WideViewSession(
         sessionCoroutineScope.launch {
             combine(views, wideCameraRenderZoom, ::Pair).collect { (view, renderZoom) ->
                 val settings = getGbaCameraSettings(mods, view)
-                gbaExpandMargins.value = if (settings != null) view.getCameraMargins(renderZoom) else view.getMargins(zoom = 1f)
+                gbaExpandArea.value = if (settings != null) view.getCameraArea(renderZoom) else view.getArea(zoom = 1f)
                 _wideCameraState.update { it.copy(settings = settings) }
             }
         }
-        // Before the game runs, its launch asks for them
-        sessionCoroutineScope.launch {
-            combine(gbaExpandMargins.filterNotNull(), emulatorRunning) { margins, _ -> margins }.collect { emulatorManager.setGbaWideView(it) }
+        // Before the game runs its launch asks for it, and the camera asks itself from its first frame on (WideCameraController)
+        if (!mods.wideCamera) {
+            sessionCoroutineScope.launch {
+                combine(gbaExpandArea.filterNotNull(), emulatorRunning) { area, _ -> area }.collect { emulatorManager.setGbaWideView(it) }
+            }
         }
     }
 
-    /** EXPAND's margins now, or null without it; any thread. */
-    fun getGbaExpandMargins(): GbaExpandMargins? = gbaExpandMargins.value
+    /** EXPAND's area for a launch now, or null without it; any thread. */
+    fun getGbaExpandArea(): GbaExpandArea? = gbaExpandArea.value
 
-    /** Waits until the layout the game will show in gave the margins, so the first frame already has the right size. */
-    suspend fun awaitGbaExpandMargins() {
-        withTimeoutOrNull(MAX_LAYOUT_WAIT_MILLIS) { gbaExpandMargins.filterNotNull().first() }
+    /** Waits until the layout the game will show in gave the area, so the first frame already has the right size. */
+    suspend fun awaitGbaExpandArea() {
+        withTimeoutOrNull(MAX_LAYOUT_WAIT_MILLIS) { gbaExpandArea.filterNotNull().first() }
     }
 
     /** The camera's settings for a GBA game shown as [view], or null while off; with no room to zoom out they keep the zoom. */

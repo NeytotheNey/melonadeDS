@@ -259,6 +259,8 @@ class EmulatorActivity : AppCompatActivity() {
         gameScene = { MelonEmulator.getGameScene() },
         // Asked for on the render thread, turned into the core's render width from the main one
         onRenderZoomNeeded = { session, zoom -> runOnUiThread { viewModel.onWideCameraRenderZoomNeeded(session, zoom) } },
+        // Straight from the render thread, as every core frame later is a frame more the picture trails the camera
+        onGbaAreaNeeded = { MelonEmulator.setGbaWideView(true, it.side, it.rows, it.offsetX, it.offsetY) },
     )
     // Whether the right stick is free to pan the camera, which it isn't while it's mapped to an input
     private var isRightStickFreeForCamera = true

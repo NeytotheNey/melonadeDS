@@ -89,18 +89,27 @@ float Approach(float current, float target, float seconds, float dt, float snap)
     return std::fabs(target - next) < snap ? target : next;
 }
 
+// where a window [shown] wide goes in a frame drawn at [frameOffset]: at the frame's edge while the camera is ahead of what's drawn
+float PlaceInFrame(int frameSize, float shown, float pan, int frameOffset)
+{
+    return CoerceIn((frameSize - shown) / 2.f + pan - frameOffset, 0.f, frameSize - shown);
+}
+
 }
 
 std::optional<WideWindow> WideCamera::Update(const WideCameraFrame& frame, WideCameraInput& input, const WideCameraRequest& request,
     float deltaSeconds)
 {
     return Update(frame.ShowWidth, frame.FrameWidth, frame.FrameMargin, frame.TopWingLines, frame.AreScreensSwapped, input, request,
-        deltaSeconds, frame.GameScene, frame.MaxWidth);
+        deltaSeconds, frame.GameScene, frame.MaxWidth, frame.FrameOffsetX, frame.FrameOffsetY);
 }
 
 std::optional<WideWindow> WideCamera::Update(int showWidth, int frameWidth, int frameMargin, int topWingLines, bool areScreensSwapped,
-    WideCameraInput& input, const WideCameraRequest& request, float deltaSeconds, int gameScene, int maxWidth)
+    WideCameraInput& input, const WideCameraRequest& request, float deltaSeconds, int gameScene, int maxWidth,
+    int frameOffsetX, int frameOffsetY)
 {
+    FrameOffsetX = frameOffsetX;
+    FrameOffsetY = frameOffsetY;
     float maxZoom = GetMaxZoom(showWidth, frameWidth, maxWidth);
     if (Screen.KeepsPlayerZoom)
         TargetZoom = KeptZoom;
@@ -109,25 +118,25 @@ std::optional<WideWindow> WideCamera::Update(int showWidth, int frameWidth, int 
         // A known range clamps the player's zoom even on frames that go no further.
         TargetZoom = CoerceIn(TargetZoom, 1.f, std::max(1.f, maxZoom));
     }
-    if (showWidth < Screen.MinShowWidth || frameWidth < showWidth || maxZoom <= 1.f)
+    if (showWidth < Screen.MinShowWidth || frameWidth < showWidth || (maxZoom <= 1.f && !Screen.IsDrawnAroundCamera))
     {
         // A pre-wide frame or no room to zoom out: go back to the middle, keeping the player's zoom.
         Zoom = 1.f;
         ResetPan();
         FreeSeconds = 0.f;
         TweenTarget = NOT_A_TARGET;
-        return std::nullopt;
+        return GetWholeFrameWindow(frameWidth, frameMargin);
     }
 
     float zoomInRange = TargetZoom;
     WideWindow window = Move(showWidth, frameWidth, frameMargin, topWingLines, areScreensSwapped, input, request, deltaSeconds, gameScene,
-        maxZoom);
+        std::max(1.f, maxZoom));
     if (TargetZoom != zoomInRange)
         KeptZoom = TargetZoom;
     // at 1x the core renders the show width, which is drawn as without a camera
     if (frameWidth > showWidth)
         return window;
-    return std::nullopt;
+    return GetWholeFrameWindow(frameWidth, frameMargin);
 }
 
 // Update once the frame is at least the show width and there's room to zoom out
@@ -137,9 +146,9 @@ WideWindow WideCamera::Move(int showWidth, int frameWidth, int frameMargin, int 
     int frameHeight = Screen.Height + 2 * std::max(frameMargin, 0);
     float dt = CoerceIn(deltaSeconds, 0.f, MAX_DELTA_SECONDS);
     // the widest this frame can show, less than maxZoom while a wider frame is on its way
-    float frameZoom = frameWidth / (float)showWidth;
+    float frameZoom = GetFrameZoom(showWidth, frameWidth, frameHeight);
     // Hotkey presses count while 1x is held, but are dropped while a script sets the zoom.
-    if (input.ZoomPresses > 0)
+    if (input.ZoomPresses > 0 && maxZoom > 1.f)
     {
         if (!request.Zoom)
         {
@@ -163,14 +172,14 @@ WideWindow WideCamera::Move(int showWidth, int frameWidth, int frameMargin, int 
         TweenTarget = NOT_A_TARGET;
         IsCloseWanted = true;
         CloseFreeSeconds = 0.f;
-        return WideWindow::Centered(showWidth, frameWidth, frameHeight, ShowHeight, Screen);
+        return GetCenteredWindow(showWidth, frameWidth, frameHeight);
     }
     if (isKnownGame)
         return UpdateForScene(showWidth, frameWidth, frameHeight, scene, input, request, dt, maxZoom, frameZoom);
     TweenTarget = NOT_A_TARGET;
     FreeSeconds += dt;
     if (FreeSeconds < RESUME_SECONDS)
-        return WideWindow::Centered(showWidth, frameWidth, frameHeight, ShowHeight, Screen);
+        return GetCenteredWindow(showWidth, frameWidth, frameHeight);
 
     // zoom: the script's, or the player's pinches (the hotkey's steps are in above)
     if (request.Zoom)
@@ -204,20 +213,21 @@ WideWindow WideCamera::Move(int showWidth, int frameWidth, int frameMargin, int 
         TargetPanY -= input.DragFractionY * GetWindowHeight(frameHeight, Zoom, ShowHeight);
         TargetPanY = ReturnToCenter(TargetPanY, returnFactor);
     }
-    TargetPan = CoerceIn(TargetPan, -GetMaxPan(showWidth, frameWidth, TargetZoom), GetMaxPan(showWidth, frameWidth, TargetZoom));
-    TargetPanY = CoerceIn(TargetPanY, -GetMaxPanY(frameHeight, TargetZoom, ShowHeight), GetMaxPanY(frameHeight, TargetZoom, ShowHeight));
+    float maxTargetPan = GetPanLimit(showWidth, frameWidth, TargetZoom), maxTargetPanY = GetPanLimitY(frameHeight, TargetZoom);
+    TargetPan = CoerceIn(TargetPan, -maxTargetPan, maxTargetPan);
+    TargetPanY = CoerceIn(TargetPanY, -maxTargetPanY, maxTargetPanY);
     Pan = input.IsTouching && !request.Pan ? TargetPan : Approach(Pan, TargetPan, PAN_SECONDS, dt, PAN_SNAP);
     PanY = input.IsTouching && !request.PanY ? TargetPanY : Approach(PanY, TargetPanY, PAN_SECONDS, dt, PAN_SNAP);
-    float maxPan = GetMaxPan(showWidth, frameWidth, Zoom);
+    float maxPan = GetPanLimit(showWidth, frameWidth, Zoom);
     Pan = CoerceIn(Pan, -maxPan, maxPan);
-    float maxPanY = GetMaxPanY(frameHeight, Zoom, ShowHeight);
+    float maxPanY = GetPanLimitY(frameHeight, Zoom);
     PanY = CoerceIn(PanY, -maxPanY, maxPanY);
 
     float width = CoerceAtMost(showWidth * Zoom, (float)frameWidth);
-    float x = CoerceIn((frameWidth - width) / 2.f + Pan, 0.f, frameWidth - width);
+    float x = PlaceInFrame(frameWidth, width, Pan, FrameOffsetX);
     float height = GetWindowHeight(frameHeight, Zoom, ShowHeight);
-    float y = CoerceIn((frameHeight - height) / 2.f + PanY, 0.f, frameHeight - height);
-    return {showWidth, frameWidth, x, width, frameHeight, y, height, ShowHeight, Screen};
+    float y = PlaceInFrame(frameHeight, height, PanY, FrameOffsetY);
+    return {showWidth, frameWidth, x, width, frameHeight, y, height, ShowHeight, Screen, FrameOffsetX, FrameOffsetY};
 }
 
 WideWindow WideCamera::UpdateForScene(int showWidth, int frameWidth, int frameHeight, int gameScene, const WideCameraInput& input,
@@ -281,8 +291,8 @@ WideWindow WideCamera::UpdateForScene(int showWidth, int frameWidth, int frameHe
     }
     else if (isWalking)
         springSeconds = WALK_RETURN_SECONDS;
-    float maxPan = GetMaxPan(showWidth, frameWidth, Zoom);
-    float maxPanY = GetMaxPanY(frameHeight, Zoom, ShowHeight);
+    float maxPan = GetPanLimit(showWidth, frameWidth, Zoom);
+    float maxPanY = GetPanLimitY(frameHeight, Zoom);
     // pulled in, the middle wins over a script's pan, as with hold_native; walking, a script's pan wins over the springs
     if (springSeconds > 0.f && (isClose || !request.Pan))
     {
@@ -309,9 +319,9 @@ WideWindow WideCamera::UpdateForScene(int showWidth, int frameWidth, int frameHe
     Pan = CoerceIn(Pan, -maxPan, maxPan);
     PanY = CoerceIn(PanY, -maxPanY, maxPanY);
 
-    float x = CoerceIn((frameWidth - width) / 2.f + Pan, 0.f, frameWidth - width);
-    float y = CoerceIn((frameHeight - height) / 2.f + PanY, 0.f, frameHeight - height);
-    return {showWidth, frameWidth, x, width, frameHeight, y, height, ShowHeight, Screen};
+    float x = PlaceInFrame(frameWidth, width, Pan, FrameOffsetX);
+    float y = PlaceInFrame(frameHeight, height, PanY, FrameOffsetY);
+    return {showWidth, frameWidth, x, width, frameHeight, y, height, ShowHeight, Screen, FrameOffsetX, FrameOffsetY};
 }
 
 // Scene zoom: script's or the player's pinches, eased with smoothstep in log space; left alone while pulled in.
@@ -365,6 +375,38 @@ void WideCamera::UpdateSceneZoom(bool isClose, const WideCameraInput& input, con
         TweenFrom = frameZoom;
         TweenElapsed = 0.f;
     }
+}
+
+float WideCamera::GetFrameZoom(int showWidth, int frameWidth, int frameHeight) const
+{
+    float columnsZoom = frameWidth / (float)showWidth;
+    return Screen.IsDrawnAroundCamera ? std::max(1.f, std::min(columnsZoom, frameHeight / (float)ShowHeight)) : columnsZoom;
+}
+
+float WideCamera::GetPanLimit(int showWidth, int frameWidth, float zoom) const
+{
+    return Screen.IsDrawnAroundCamera ? std::max(showWidth * zoom, (float)Screen.Width) : GetMaxPan(showWidth, frameWidth, zoom);
+}
+
+float WideCamera::GetPanLimitY(int frameHeight, float zoom) const
+{
+    return Screen.IsDrawnAroundCamera ? std::max(ShowHeight * zoom, (float)Screen.Height) : GetMaxPanY(frameHeight, zoom, ShowHeight);
+}
+
+std::optional<WideWindow> WideCamera::GetWholeFrameWindow(int frameWidth, int frameMargin) const
+{
+    if (FrameOffsetX == 0 && FrameOffsetY == 0)
+        return std::nullopt;
+    int rows = Screen.Height + 2 * std::max(frameMargin, 0);
+    return WideWindow {frameWidth, frameWidth, 0.f, (float)frameWidth, rows, 0.f, (float)rows, rows, Screen, FrameOffsetX, FrameOffsetY};
+}
+
+WideWindow WideCamera::GetCenteredWindow(int showWidth, int frameWidth, int frameHeight) const
+{
+    // a frame from before a taller view has fewer rows
+    float rows = (float)std::min(ShowHeight, frameHeight);
+    return {showWidth, frameWidth, PlaceInFrame(frameWidth, (float)showWidth, 0.f, FrameOffsetX), (float)showWidth, frameHeight,
+        PlaceInFrame(frameHeight, rows, 0.f, FrameOffsetY), rows, ShowHeight, Screen, FrameOffsetX, FrameOffsetY};
 }
 
 void WideCamera::SetPlayerZoom(float zoom)

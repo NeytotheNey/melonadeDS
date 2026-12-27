@@ -4,6 +4,9 @@ import me.magnum.melonds.domain.model.Input
 import me.magnum.melonds.domain.model.SCREEN_HEIGHT
 import me.magnum.melonds.domain.model.camera.CameraScreen
 import me.magnum.melonds.domain.model.camera.GameScene
+import me.magnum.melonds.domain.model.camera.GbaExpandArea
+import me.magnum.melonds.domain.model.camera.GbaExpandAreaPlanner
+import me.magnum.melonds.domain.model.camera.GbaExpandView
 import me.magnum.melonds.domain.model.camera.WideCamera
 import me.magnum.melonds.domain.model.camera.WideCameraInput
 import me.magnum.melonds.domain.model.camera.WideCameraRequest
@@ -30,6 +33,7 @@ class WideCameraController(
     private val onCameraChanged: (x: Float, zoom: Float, y: Float) -> Unit,
     private val gameScene: () -> Int = { GameScene.UNKNOWN },
     private val onRenderZoomNeeded: (session: Int, zoom: Float) -> Unit = { _, _ -> },
+    private val onGbaAreaNeeded: (GbaExpandArea) -> Unit = {},
 ) {
 
     private val lock = Any()
@@ -55,6 +59,9 @@ class WideCameraController(
     private var renderZoom = Float.NaN
     // Frames in a row a narrower render zoom has been ready to ask for
     private var shrinkFrames = 0
+    // What the core draws for a GBA game's camera, and the layout's view it's worked out from
+    private val areaPlanner = GbaExpandAreaPlanner()
+    private var expandView = GbaExpandView()
     // Reused for every frame, so a moving camera allocates only its window
     private val input = WideCameraInput()
 
@@ -103,6 +110,8 @@ class WideCameraController(
             // A new shown width changes what the zoom renders at, and the view model works it out again, so it's told where the zoom is
             renderZoom = Float.NaN
             shrinkFrames = 0
+            areaPlanner.reset()
+            expandView = newSettings?.let { GbaExpandView(it.showWidth, it.showHeight) } ?: GbaExpandView()
         }
         settings = newSettings
         camera.returnsToCenter = newSettings?.returnsToCenter ?: true
@@ -166,8 +175,16 @@ class WideCameraController(
         pinchScale = 1f
     }
 
-    /** Moves the camera for a presented frame and returns its window, or null to draw without a camera; render thread. */
-    fun onFrame(nowNanos: Long, frameWidth: Int, frameMargin: Int, topWingLines: Int, frameGuard: FrameGuard = FrameGuard.NONE): WideWindow? {
+    /** Moves the camera for a presented frame, which the core drew [frameOffsetX] and [frameOffsetY] off center, and returns its window, or null to draw without a camera; render thread. */
+    fun onFrame(
+        nowNanos: Long,
+        frameWidth: Int,
+        frameMargin: Int,
+        topWingLines: Int,
+        frameGuard: FrameGuard = FrameGuard.NONE,
+        frameOffsetX: Int = 0,
+        frameOffsetY: Int = 0,
+    ): WideWindow? {
         // MelonInstance keeps the guard within the frame already, as getScreensDrawing does too
         val guard = frameGuard.coercedTo(frameWidth, frameMargin)
         val shownWidth = guard.shownWidth(frameWidth)
@@ -175,6 +192,7 @@ class WideCameraController(
         var pickedZoom: Float? = null
         var pickedSession = 0
         var neededRenderZoom: Float? = null
+        var neededArea: GbaExpandArea? = null
         // Only asked while the camera is on, since asking keeps the native read running; outside the lock, as it goes into the native code
         val scene = if (isEnabled) gameScene() else GameScene.UNKNOWN
         val window = synchronized(lock) {
@@ -208,17 +226,23 @@ class WideCameraController(
                     deltaSeconds,
                     scene,
                     currentSettings.maxWidth,
+                    frameOffsetX,
+                    frameOffsetY,
                 ).also {
                     // Whatever the camera couldn't apply yet (a frame from before the wide one) waits for the next frame
                     zoomPresses = input.zoomPresses
                     pickedZoom = camera.takePickedZoom()
                     pickedSession = session
                     neededRenderZoom = updateRenderZoom(currentSettings, shownWidth)
+                    if (currentSettings.screen.isDrawnAroundCamera) {
+                        neededArea = areaPlanner.update(expandView, renderZoom, camera.shownPan, camera.shownPanY)
+                    }
                 }
             }
         }
         pickedZoom?.let { onZoomPicked(pickedSession, it) }
         neededRenderZoom?.let { onRenderZoomNeeded(pickedSession, it) }
+        neededArea?.let { onGbaAreaNeeded(it) }
 
         val x = window?.offset ?: 0f
         val zoom = window?.zoom ?: 1f

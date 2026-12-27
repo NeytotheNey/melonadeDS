@@ -27,7 +27,7 @@ import me.magnum.melonds.domain.model.ConsoleType
 import me.magnum.melonds.domain.model.EmulatorConfiguration
 import me.magnum.melonds.domain.model.MicSource
 import me.magnum.melonds.domain.model.RomInfo
-import me.magnum.melonds.domain.model.camera.GbaExpandMargins
+import me.magnum.melonds.domain.model.camera.GbaExpandArea
 import me.magnum.melonds.domain.model.emulator.EmulatorEvent
 import me.magnum.melonds.domain.model.emulator.FirmwareLaunchResult
 import me.magnum.melonds.domain.model.emulator.LuaScriptStatus
@@ -128,7 +128,7 @@ class AndroidEmulatorManager(
         areLuaStateLoadsAllowed: Boolean,
         wideViewWidth: Int,
         wideViewMargin: Int,
-        gbaWideView: () -> GbaExpandMargins?,
+        gbaWideView: () -> GbaExpandArea?,
     ): RomLaunchResult {
         romWideViewWidth = wideViewWidth
         romWideViewMargin = wideViewMargin
@@ -238,7 +238,7 @@ class AndroidEmulatorManager(
         romLaunchInfo: Deferred<RomLaunchInfo>,
         luaScripts: Deferred<LuaScriptStorage.LaunchScripts>,
         areLuaStateLoadsAllowed: Boolean,
-        gbaWideView: () -> GbaExpandMargins?,
+        gbaWideView: () -> GbaExpandArea?,
         getLuaDataGameKey: (RomLaunchInfo) -> String?,
     ): RomLaunchResult {
         val configuration = getRomEmulatorConfiguration(rom)
@@ -338,11 +338,11 @@ class AndroidEmulatorManager(
     }
 
     // Off the main thread: the call takes the lock that a frame presentation holds while it waits
-    override suspend fun setGbaWideView(margins: GbaExpandMargins) = withContext(Dispatchers.IO) { applyGbaWideView(margins) }
+    override suspend fun setGbaWideView(area: GbaExpandArea) = withContext(Dispatchers.IO) { applyGbaWideView(area) }
 
-    private fun applyGbaWideView(margins: GbaExpandMargins) {
-        MelonEmulator.setGbaWideView(true, margins.side, margins.rows)
-        DebugLog.event { "EXPAND margins: ${margins.side} columns ${margins.rows} rows" }
+    private fun applyGbaWideView(area: GbaExpandArea) {
+        MelonEmulator.setGbaWideView(true, area.side, area.rows, area.offsetX, area.offsetY)
+        DebugLog.event { "EXPAND area: ${area.side} columns ${area.rows} rows" }
     }
 
     override suspend fun updateRomEmulatorConfiguration(rom: Rom) {
