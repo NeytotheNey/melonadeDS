@@ -29,7 +29,7 @@ A fork of the [melonDS Android port](https://github.com/rafaelvcaetano/melonDS-a
 *  Dark, light and manila themes
 *  Game covers and details
 *  Controller button styles
-*  Layout editor
+*  Revamped layout editor
 *  WideMelon widescreen (also EXPAND from PokeDaisy)
 *  Upscaled display capture
 *  Smooth gradients
@@ -37,6 +37,7 @@ A fork of the [melonDS Android port](https://github.com/rafaelvcaetano/melonDS-a
 *  Settings and save backups
 *  Performance overlay
 *  Windows and Linux app
+*  Rewind
 
 No local multiplayer or DSi SD cards. Slow on 32 bit devices.
 
