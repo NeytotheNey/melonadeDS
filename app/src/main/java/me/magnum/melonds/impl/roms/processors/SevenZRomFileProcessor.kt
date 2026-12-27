@@ -27,7 +27,7 @@ class SevenZRomFileProcessor(private val context: Context, uriHandler: UriHandle
         } ?: SizeUnit.Bytes(Int.MAX_VALUE.toLong())
 
         val sevenZFile = SevenZFile.Builder()
-            .setMaxMemoryLimitKb((deviceMemory * 0.1f).toKB().toInt())
+            .setMaxMemoryLimitKiB((deviceMemory * 0.1f).toKB().toInt())
             .setSeekableByteChannel(fileStream.channel)
             .get()
         return getNdsEntryInFile(sevenZFile)?.let { entry ->
