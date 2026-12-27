@@ -892,6 +892,8 @@ target_sources(melonade-desktop-tests PRIVATE
     src/SaveBackupNames.h)
 # the app's Pokemon game state gate for the field edge carry (gamestate/GameState.h's isOverworld, inline over the field read's bits)
 target_sources(melonade-desktop-tests PRIVATE tests/GameStateTests.cpp)
+# the app's map search for Battle Network 5's wide overworld (gamestate/BattleNetworkRing.cpp)
+target_sources(melonade-desktop-tests PRIVATE tests/BattleNetworkRingTests.cpp "${APP_CPP}/gamestate/BattleNetworkRing.cpp")
 # which GL context a start gets and the shaders' version line (src/GLProfile.h, inline)
 target_sources(melonade-desktop-tests PRIVATE tests/GLProfileTests.cpp src/GLProfile.h)
 # the cheats: their files, their codes and their database (src/cheats)

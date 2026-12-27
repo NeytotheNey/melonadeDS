@@ -42,6 +42,7 @@ add_library(
         "${MELONADE_SHARED_DIR}/SDCardArgsBuilder.cpp"
         "${MELONADE_SHARED_DIR}/SaveManager.cpp"
         "${MELONADE_SHARED_DIR}/gamestate/BattleNetworkMap.cpp"
+        "${MELONADE_SHARED_DIR}/gamestate/BattleNetworkRing.cpp"
         "${MELONADE_SHARED_DIR}/gamestate/GameState.cpp"
         "${MELONADE_SHARED_DIR}/gamestate/pk_nds_field.cpp"
         "${MELONADE_SHARED_DIR}/gamestate/pk_nds_field_gpu.cpp"
