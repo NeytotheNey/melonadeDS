@@ -305,7 +305,7 @@ EXPAND shows more of a Pokemon GBA game than its 240×160 screen: the map goes o
 - It is off until you turn it on in the game's Mods tab. The row shows only for a game it knows: Ruby, Sapphire, Emerald, FireRed, LeafGreen and some ROM hacks, Pokemon Unbound among them. A game is known by the CRC32 of its whole ROM, so a patched ROM counts as another game.
 - The view takes the shape of the window. Wider than 3:2 adds columns at the sides, taller adds rows above and below.
 - The camera is WideMelon's, with the same controls: Camera, Return to center when moving and Auto zoom in on text. It zooms out to 2x, or less when the view reaches 768×640. Battles and menus zoom in to 1x.
-- The game itself doesn't change. The middle 240×160 is its own picture, and save states, their pictures, the save and achievements are the same with EXPAND on or off. Script drawings stay on the 240×160.
+- The game itself doesn't change: save states, the save and achievements are the same with EXPAND on or off. The middle 240×160 is the game's own picture, except while FireRed shows its preview of a forest or cave, which EXPAND dims. Script drawings stay on the 240×160.
 
 [more](docs/mods-details.md#expand-for-gba-games)
 

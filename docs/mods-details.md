@@ -352,5 +352,6 @@ The player places the wide top screen in the normal layout editor. Each layout v
 - The view is 240 + 2 · side margin wide and 160 + 2 · row margin tall, at most 768×640. A frame carries it as `topScreenWidth`, `topScreenMargin` and `oneScreenHeight`; margins of 0 are today's frame.
 - The shown size at 1x comes from the window's shape (`GbaExpandView::ForBox`): 284×160 at 16:9, 240×426 at 9:16. The core draws only what the camera's zoom step needs, as WideMelon does.
 - `getWideScene` gives the camera's auto zoom the scene in `GameState`'s numbers. The code's own scene for a picture over the field (FireRed's preview of a forest or cave as you enter) counts as a fade, so the zoom holds.
+- The middle 240×160 equals the game's frame except during that preview: the code dims the middle too, for as long as the picture shows and about 10 frames after. The PC version's save slot and pause menu pictures are cut out of the shown frame, so one made then is dimmed as well. Rewind's pictures come from the game's own frame.
 - A state load, a rewind and a script's load start the view from the loaded memory. A reset clears it.
 - A bad memory access in the drawing gives the plain frame, one log line, and no EXPAND until the game is started again.
