@@ -633,6 +633,10 @@
     <string name="wide_camera_return_to_center_description">Eases the view back to the middle while you walk with the D-pad or left stick and aren\'t using the right stick.</string>
     <string name="wide_camera_zoom_on_text">Auto zoom in on text</string>
     <string name="wide_camera_zoom_on_text_description">In Pokémon Platinum, HeartGold, SoulSilver, Black, White, Black 2 and White 2, zooms back in for conversations, signs and other text boxes. Battles and menus always zoom in.</string>
+    <string name="gba_expand">EXPAND</string>
+    <string name="gba_expand_description">Draws the map and battles past the edges of the game\'s screen, in the shape of the layout\'s screen. Applies the next time the game starts.</string>
+    <string name="gba_expand_camera_description">Look around with the right stick and zoom out step by step with the Camera Zoom hotkey (by default R3, the right stick click), or drag and pinch the picture. Applies the next time the game starts.</string>
+    <string name="gba_expand_camera_zoom_on_text_description">Zooms back in for text boxes. Battles and menus always zoom in.</string>
     <string name="lua_script_switched_off">Script %1$s was switched off: %2$s</string>
     <string name="lua_scripts">Scripts</string>
     <string name="lua_scripts_off_in_hardcore">Scripts are off in RetroAchievements hardcore mode, because RetroAchievements doesn\'t allow scripting</string>

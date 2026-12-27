@@ -66,6 +66,7 @@ import me.magnum.melonds.impl.emulator.EmulatorSession
 import me.magnum.melonds.impl.layout.BuiltInPanels
 import me.magnum.melonds.impl.layout.UILayoutProvider
 import me.magnum.melonds.impl.retroachievements.RomMetadataSyncScheduler
+import me.magnum.melonds.impl.roms.GbaExpandGames
 import me.magnum.melonds.impl.roms.MovedRomUris
 import me.magnum.melonds.ui.emulator.component.RetroAchievementsSubmissionHandler
 import me.magnum.melonds.ui.emulator.gbamascot.GbaMascotPlace
@@ -113,6 +114,7 @@ class EmulatorViewModel @Inject constructor(
     private val romMetadataSyncScheduler: RomMetadataSyncScheduler,
     private val builtInPanels: BuiltInPanels,
     private val movedRomUris: MovedRomUris,
+    private val gbaExpandGames: GbaExpandGames,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -241,6 +243,7 @@ class EmulatorViewModel @Inject constructor(
         sessionLayouts.layout,
         viewModelScope,
         sessionCoroutineScope,
+        gbaExpandGames,
         ::getLibraryRom,
     )
     val wideCameraState = wideViewSession.wideCameraState
@@ -382,23 +385,26 @@ class EmulatorViewModel @Inject constructor(
         sessionLayouts.startObservingRendererConfiguration()
         startObservingEmulatorEvents()
         retroAchievementsGameSession.startObservingAchievementEvents()
-        // A GBA game has no wide view
-        val (widescreenLaunch, newestRom) = if (rom.system == RomSystem.GBA) {
-            WidescreenLaunch.OFF to (getLibraryRom(rom) ?: rom)
-        } else {
-            wideViewSession.getWidescreenLaunch(rom)
-        }
+        // A GBA game has no wide 3D view, but EXPAND
+        val (isGbaExpanded, gbaRom) = if (rom.system == RomSystem.GBA) wideViewSession.getGbaExpandLaunch(rom) else false to null
+        val (widescreenLaunch, newestRom) = if (gbaRom != null) WidescreenLaunch.OFF to gbaRom else wideViewSession.getWidescreenLaunch(rom)
         LaunchStepLog.mark("widescreen launch read")
         // The game starts as wide as its remembered zoom needs, so one that starts zoomed out isn't resized right after boot
         val launchRenderZoom = wideViewSession.renderZoom
         val screensSwapped = newestRom.config.screensSwapped
-        sessionLayouts.startObservingLayoutForRom(rom, widescreenLaunch, screensSwapped)
+        sessionLayouts.startObservingLayoutForRom(rom, widescreenLaunch, screensSwapped, isGbaExpanded)
         wideViewSession.startObservingWideViewWidth(widescreenLaunch, launchRenderZoom)
+        if (isGbaExpanded) {
+            wideViewSession.startObservingGbaExpand(newestRom.config.mods, sessionLayouts.expectedLayout, ensureEmulatorIsRunning())
+        }
         retroAchievementsGameSession.startRetroAchievementsSession(rom)
 
         LaunchStepLog.mark("observers started")
         // Before the scripts run, so their requests come after it
         luaSessionRequests.send(LuaUiEvent.SessionStarted(screensSwapped))
+        if (isGbaExpanded) {
+            wideViewSession.awaitGbaExpandMargins()
+        }
         LaunchStepLog.mark("before loadRom")
         val result = emulatorManager.loadRom(
             rom,
@@ -408,6 +414,7 @@ class EmulatorViewModel @Inject constructor(
             // With the camera zoomed out the core renders wider (and taller) than the layout shows
             widescreenLaunch.getRenderWidth(widescreenLaunch.viewWidth, launchRenderZoom),
             widescreenLaunch.getRenderMargin(widescreenLaunch.viewWidth, launchRenderZoom),
+            wideViewSession::getGbaExpandMargins,
         )
         when (result) {
             is RomLaunchResult.LaunchFailedRomNotFound,

@@ -87,6 +87,17 @@ class GbaRomHashCacheTest {
     }
 
     @Test
+    fun anotherKindOfHashIsKeptByItsOwnForm() {
+        fun crc32Cache() = GbaRomHashCache(json, file, Regex("[0-9A-F]{8}"))
+        crc32Cache().hash(value = "DD88761C")
+
+        assertEquals("DD88761C", crc32Cache().hash())
+        // Not one of this kind
+        assertEquals(hashA, cache().hash())
+        assertEquals(2, computeCount)
+    }
+
+    @Test
     fun anEntryWithAHashOfTheWrongFormIsDropped() {
         file.writeText("""[{"uri": "content://rom.gba", "size": 100, "lastModified": 5, "hash": "not a hash"}]""")
 

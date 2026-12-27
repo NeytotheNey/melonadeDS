@@ -6,23 +6,37 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import me.magnum.melonds.domain.model.VideoRenderer
+import me.magnum.melonds.domain.model.camera.CameraScreen
+import me.magnum.melonds.domain.model.camera.GbaExpandMargins
+import me.magnum.melonds.domain.model.camera.GbaExpandView
 import me.magnum.melonds.domain.model.layout.LayoutConfiguration
+import me.magnum.melonds.domain.model.layout.UILayout
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.domain.model.rom.config.RomModsConfig
 import me.magnum.melonds.domain.model.rom.config.WidescreenLaunch
 import me.magnum.melonds.domain.repositories.LayoutsRepository
 import me.magnum.melonds.domain.repositories.RomsRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.domain.services.EmulatorManager
 import me.magnum.melonds.impl.layout.UILayoutProvider
+import me.magnum.melonds.impl.roms.GbaExpandGames
 import me.magnum.melonds.ui.emulator.camera.WideCameraSettings
 import me.magnum.melonds.ui.emulator.camera.WideCameraState
+import me.magnum.melonds.ui.emulator.launch.ExpectedLayout
+import me.magnum.melonds.ui.emulator.launch.gbaScreenRect
 
-/** The wide view of an emulator session: the width the game renders at and the WideMelon camera's state. */
+// How long a start with EXPAND waits for the layout; one that turns the window has none before the game runs
+private const val MAX_LAYOUT_WAIT_MILLIS = 300L
+
+/** The wide view of an emulator session: the width the game renders at, or a GBA game's EXPAND margins, and the WideMelon camera's state. */
 class WideViewSession(
     private val settingsRepository: SettingsRepository,
     private val layoutsRepository: LayoutsRepository,
@@ -32,6 +46,7 @@ class WideViewSession(
     private val sessionLayoutFlow: Flow<LayoutConfiguration?>,
     private val viewModelScope: CoroutineScope,
     private val sessionCoroutineScope: CoroutineScope,
+    private val gbaExpandGames: GbaExpandGames,
     private val getLibraryRom: suspend (Rom) -> Rom?,
 ) {
 
@@ -42,6 +57,8 @@ class WideViewSession(
     private var wideCameraRom: Rom? = null
     // The zoom the core renders the camera window for: the remembered start zoom, then what the camera asks for
     private val wideCameraRenderZoom = MutableStateFlow(1f)
+    // What EXPAND draws past the GBA game's screen for the layout and the zoom, null without it
+    private val gbaExpandMargins = MutableStateFlow<GbaExpandMargins?>(null)
 
     /** The zoom the core renders the camera window for now. */
     val renderZoom: Float
@@ -52,6 +69,8 @@ class WideViewSession(
         _wideCameraState.value = WideCameraState(session = _wideCameraState.value.session + 1, settings = null, startZoom = 1f)
         wideCameraRom = null
         wideCameraRenderZoom.value = 1f
+        gbaExpandMargins.value = null
+        uiLayoutProvider.setGbaExpanded(false)
     }
 
     /** Sends the game the width the shown layout asks for when it changes, in wide sessions only, and syncs the camera settings. */
@@ -64,11 +83,7 @@ class WideViewSession(
             var currentWidth = widescreenLaunch.getRenderWidth(widescreenLaunch.viewWidth, launchRenderZoom)
             var currentMargin = widescreenLaunch.getRenderMargin(widescreenLaunch.viewWidth, launchRenderZoom)
             _wideCameraState.update { it.copy(settings = getWideCameraSettings(widescreenLaunch, widescreenLaunch.viewWidth)) }
-            // The provider can still hold the previous session's layout, so only one matching the session's counts
-            val shownLayouts = combine(sessionLayoutFlow, uiLayoutProvider.currentLayoutWithConfiguration) { sessionLayout, providerLayout ->
-                providerLayout?.takeIf { sessionLayout != null && it.first == sessionLayout }
-            }
-            combine(shownLayouts, wideCameraRenderZoom) { shownLayout, renderZoom -> shownLayout?.let { it to renderZoom } }.collect {
+            combine(observeShownLayout(), wideCameraRenderZoom) { shownLayout, renderZoom -> shownLayout?.let { it to renderZoom } }.collect {
                 val (shownLayout, renderZoom) = it ?: return@collect
                 val (layoutConfiguration, layout) = shownLayout
                 val showWidth = widescreenLaunch.getViewWidth(layoutConfiguration, layout)
@@ -87,6 +102,61 @@ class WideViewSession(
                 _wideCameraState.update { it.copy(settings = settings) }
             }
         }
+    }
+
+    // The provider can still hold the previous session's layout, so only one matching the session's counts
+    private fun observeShownLayout(): Flow<Pair<LayoutConfiguration, UILayout>?> {
+        return combine(sessionLayoutFlow, uiLayoutProvider.currentLayoutWithConfiguration) { sessionLayout, providerLayout ->
+            providerLayout?.takeIf { sessionLayout != null && it.first == sessionLayout }
+        }
+    }
+
+    /** Whether EXPAND is on for the GBA game [rom] and knows it, decided once per launch, with the newest copy of [rom] looked up for it. */
+    suspend fun getGbaExpandLaunch(rom: Rom): Pair<Boolean, Rom> {
+        val newestRom = getLibraryRom(rom) ?: rom
+        val isExpanded = newestRom.config.mods.gbaExpand && gbaExpandGames.isKnown(newestRom)
+        if (isExpanded) {
+            startCamera(rom, newestRom)
+        }
+        uiLayoutProvider.setGbaExpanded(isExpanded)
+        return isExpanded to newestRom
+    }
+
+    /** Keeps EXPAND's margins and the camera on the shape of the layout's screen: [expectedLayout]'s until the game shows, then the shown one's. */
+    fun startObservingGbaExpand(mods: RomModsConfig, expectedLayout: Flow<ExpectedLayout?>, emulatorRunning: Flow<Unit>) {
+        val expectedLayouts = combine(expectedLayout, uiLayoutProvider.areGameButtonsHidden) { expected, areGameButtonsHidden ->
+            if (areGameButtonsHidden) expected?.layoutWithoutButtons else expected?.layout
+        }
+        val views = combine(observeShownLayout(), expectedLayouts) { shown, expected -> (shown?.second ?: expected)?.gbaScreenRect }
+            .filterNotNull()
+            .map { GbaExpandView.forBox(it.width, it.height) }
+        sessionCoroutineScope.launch {
+            combine(views, wideCameraRenderZoom, ::Pair).collect { (view, renderZoom) ->
+                val settings = getGbaCameraSettings(mods, view)
+                gbaExpandMargins.value = if (settings != null) view.getCameraMargins(renderZoom) else view.getMargins(zoom = 1f)
+                _wideCameraState.update { it.copy(settings = settings) }
+            }
+        }
+        // Before the game runs, its launch asks for them
+        sessionCoroutineScope.launch {
+            combine(gbaExpandMargins.filterNotNull(), emulatorRunning) { margins, _ -> margins }.collect { emulatorManager.setGbaWideView(it) }
+        }
+    }
+
+    /** EXPAND's margins now, or null without it; any thread. */
+    fun getGbaExpandMargins(): GbaExpandMargins? = gbaExpandMargins.value
+
+    /** Waits until the layout the game will show in gave the margins, so the first frame already has the right size. */
+    suspend fun awaitGbaExpandMargins() {
+        withTimeoutOrNull(MAX_LAYOUT_WAIT_MILLIS) { gbaExpandMargins.filterNotNull().first() }
+    }
+
+    /** The camera's settings for a GBA game shown as [view], or null while off; with no room to zoom out they keep the zoom. */
+    private fun getGbaCameraSettings(mods: RomModsConfig, view: GbaExpandView): WideCameraSettings? {
+        if (!mods.wideCamera) {
+            return null
+        }
+        return WideCameraSettings(view.showWidth, mods.wideCameraReturnToCenter, mods.wideCameraZoomOnText, view.maxWidth, view.showHeight, CameraScreen.GBA)
     }
 
     /** The camera's settings for a layout [showWidth] wide, or null while off, not wide, or with no room to zoom out. */
@@ -138,11 +208,15 @@ class WideViewSession(
             val wideLayout = mods.wideLayoutId?.let { layoutsRepository.getLayout(it) }
             WidescreenLaunch.resolve(mods, wideLayout, isWideRenderer, defaultAspect.first()) to (getLibraryRom(rom) ?: rom)
         }
-        // The camera's remembered zoom from the newest config, since the last session may have picked one after this rom was read
+        startCamera(rom, newestRom)
+        return widescreenLaunch to newestRom
+    }
+
+    // The camera's remembered zoom from the newest config, since the last session may have picked one after this rom was read
+    private fun startCamera(rom: Rom, newestRom: Rom) {
         val startZoom = newestRom.config.mods.validWideCameraZoom
         _wideCameraState.update { it.copy(startZoom = startZoom) }
         wideCameraRenderZoom.value = startZoom
         wideCameraRom = rom
-        return widescreenLaunch to newestRom
     }
 }

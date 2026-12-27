@@ -3,9 +3,9 @@ package me.magnum.melonds.ui.emulator.launch
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import me.magnum.melonds.domain.model.GBA_SCREEN_HEIGHT
-import me.magnum.melonds.domain.model.GBA_SCREEN_WIDTH
 import me.magnum.melonds.domain.model.Rect
 import me.magnum.melonds.domain.model.SCREEN_WIDTH
+import me.magnum.melonds.domain.model.camera.GbaExpandView
 import me.magnum.melonds.domain.model.input.SoftInputBehaviour
 import me.magnum.melonds.domain.model.layout.LayoutComponent
 import me.magnum.melonds.domain.model.layout.ScreenLayout
@@ -26,7 +26,15 @@ data class ExpectedLayout(
     val viewWidth: Int,
     val areScreensSwapped: Boolean,
     val hasSecondDisplay: Boolean,
+    /** Whether EXPAND gives a GBA game's picture the shape of the layout's screen. */
+    val isGbaExpanded: Boolean = false,
 )
+
+/** The layout's screen for a GBA game, the one box on whichever display has it, or null when it shows none. */
+internal val UILayout.gbaScreenRect: Rect?
+    get() = listOf(mainScreenLayout, secondaryScreenLayout).firstNotNullOfOrNull { it.rectOf(LayoutComponent.TOP_SCREEN) }
+
+private fun ScreenLayout.rectOf(component: LayoutComponent): Rect? = components?.firstOrNull { it.component == component }?.rect
 
 /** Where a game will show its screens, the DS's top one first, as the views and DSRenderer place them; none while a surface has no size or the displays are not the layout's, and [second] is null without a second one. */
 internal fun ExpectedLayout.areas(system: RomSystem, areButtonsHidden: Boolean, main: IntSize, second: IntSize?): List<LaunchArea> {
@@ -43,10 +51,12 @@ internal fun ExpectedLayout.areas(system: RomSystem, areButtonsHidden: Boolean, 
 }
 
 private fun ExpectedLayout.drawing(screenLayout: ScreenLayout, system: RomSystem, surfaceWidth: Int): ScreensDrawing {
-    fun rectOf(component: LayoutComponent): Rect? = screenLayout.components?.firstOrNull { it.component == component }?.rect
-    val top = rectOf(LayoutComponent.TOP_SCREEN)
-    val bottom = rectOf(LayoutComponent.BOTTOM_SCREEN)
-    if (system == RomSystem.GBA) return getOneScreenDrawing(top, GBA_SCREEN_WIDTH, GBA_SCREEN_HEIGHT)
+    val top = screenLayout.rectOf(LayoutComponent.TOP_SCREEN)
+    val bottom = screenLayout.rectOf(LayoutComponent.BOTTOM_SCREEN)
+    if (system == RomSystem.GBA) {
+        val view = if (isGbaExpanded && top != null) GbaExpandView.forBox(top.width, top.height) else GbaExpandView()
+        return getOneScreenDrawing(top, view.showWidth, GBA_SCREEN_HEIGHT, view.getMargins(zoom = 1f).rows)
+    }
     return getScreensDrawing(
         topScreenRect = if (areScreensSwapped) bottom else top,
         bottomScreenRect = if (areScreensSwapped) top else bottom,

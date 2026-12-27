@@ -11,14 +11,14 @@ import me.magnum.melonds.utils.writeFileAtomically
 import java.io.File
 import java.io.IOException
 
-/** The RetroAchievements hash of each GBA ROM file, kept in [file] by URI, size and last change, so a library scan reads a ROM in full only once. */
-class GbaRomHashCache(private val json: Json, private val file: File) {
+/** One hash of each GBA ROM file, the RetroAchievements one unless [hashPattern] says otherwise, kept in [file] by URI, size and last change, so a ROM is read in full only once. */
+class GbaRomHashCache(private val json: Json, private val file: File, private val hashPattern: Regex = MD5_PATTERN) {
 
     companion object {
         // About 200 bytes an entry, so this holds far more ROMs than a library has
         const val MAX_ENTRIES = 8192
         const val MAX_FILE_BYTES = 4L * 1024 * 1024
-        private val HASH_PATTERN = Regex("[0-9a-f]{32}")
+        private val MD5_PATTERN = Regex("[0-9a-f]{32}")
     }
 
     @Serializable
@@ -64,7 +64,7 @@ class GbaRomHashCache(private val json: Json, private val file: File) {
                 return result
             }
             json.decodeFromString(listSerializer, file.readText())
-                .filter { it.hash.isEmpty() || HASH_PATTERN.matches(it.hash) }
+                .filter { it.hash.isEmpty() || hashPattern.matches(it.hash) }
                 .takeLast(MAX_ENTRIES)
                 .associateByTo(result) { it.uri }
         } catch (_: IOException) {

@@ -61,6 +61,7 @@ import me.magnum.melonds.impl.retroachievements.RomMetadataSyncScheduler
 import me.magnum.melonds.impl.retroachievements.RoomRomMetadataRepository
 import me.magnum.melonds.impl.roms.processors.Api24RomFileProcessorFactory
 import me.magnum.melonds.impl.roms.FileSystemRomsRepository
+import me.magnum.melonds.impl.roms.GbaExpandGames
 import me.magnum.melonds.impl.roms.GbaRomHashCache
 import me.magnum.melonds.impl.roms.NdsRomCache
 import me.magnum.melonds.impl.roms.RomIconProvider
@@ -225,6 +226,12 @@ object MelonModule {
     fun provideFileRomProcessorFactory(@ApplicationContext context: Context, uriHandler: UriHandler, ndsRomCache: NdsRomCache, json: Json): RomFileProcessorFactory {
         val gbaHashCache = GbaRomHashCache(json, File(context.filesDir, "gba_rom_hashes.json"))
         return Api24RomFileProcessorFactory(context, uriHandler, ndsRomCache, gbaHashCache)
+    }
+
+    @Provides
+    @Singleton
+    fun provideGbaExpandGames(@ApplicationContext context: Context, uriHandler: UriHandler, romFileProcessorFactory: RomFileProcessorFactory, json: Json): GbaExpandGames {
+        return GbaExpandGames(uriHandler, romFileProcessorFactory, json, File(context.filesDir, "gba_rom_crc32s.json"))
     }
 
     @Provides

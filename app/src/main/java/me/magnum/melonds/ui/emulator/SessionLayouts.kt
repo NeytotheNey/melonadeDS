@@ -147,14 +147,14 @@ class SessionLayouts(
         }
     }
 
-    /** [widescreenLaunch] names the wide layout used in place of the ROM's own while widescreen is on; [areScreensSwapped] is how the game starts. */
-    fun startObservingLayoutForRom(rom: Rom, widescreenLaunch: WidescreenLaunch, areScreensSwapped: Boolean) {
+    /** [widescreenLaunch] names the wide layout used in place of the ROM's own while widescreen is on; [areScreensSwapped] is how the game starts, and [isGbaExpanded] is for a GBA game with EXPAND. */
+    fun startObservingLayoutForRom(rom: Rom, widescreenLaunch: WidescreenLaunch, areScreensSwapped: Boolean, isGbaExpanded: Boolean) {
         romLayoutId.value = rom.config.layoutId
         val wideLayoutFlow = widescreenLaunch.wideLayoutId?.let { observeLayout(it, rom.system) }
         val romLayoutFlows = romLayoutId.map { id -> id?.let { observeLayout(it, rom.system) } }
         val playerLayoutFlow = getPlayerLayout(wideLayoutFlow, romLayoutFlows, getGlobalLayoutFlow(rom.system))
 
-        startObservingExpectedLayout(playerLayoutFlow, widescreenLaunch, areScreensSwapped)
+        startObservingExpectedLayout(playerLayoutFlow, widescreenLaunch, areScreensSwapped, isGbaExpanded)
 
         // The player picking another layout by hand wins over the scripts, like a screen swap does
         sessionCoroutineScope.launch {
@@ -193,7 +193,12 @@ class SessionLayouts(
     }
 
     /** Works out [expectedLayout] from the settings of the game that starts, until [clearExpectedLayout]. */
-    private fun startObservingExpectedLayout(playerLayout: Flow<LayoutConfiguration>, widescreenLaunch: WidescreenLaunch, areScreensSwapped: Boolean) {
+    private fun startObservingExpectedLayout(
+        playerLayout: Flow<LayoutConfiguration>,
+        widescreenLaunch: WidescreenLaunch,
+        areScreensSwapped: Boolean,
+        isGbaExpanded: Boolean,
+    ) {
         clearExpectedLayout()
         expectedLayoutJob = sessionCoroutineScope.launch {
             playerLayout.flatMapLatest { configuration ->
@@ -207,6 +212,7 @@ class SessionLayouts(
                             viewWidth = widescreenLaunch.getViewWidth(configuration, it.layout),
                             areScreensSwapped = areScreensSwapped,
                             hasSecondDisplay = it.variant.displays.secondaryScreenDisplay != null,
+                            isGbaExpanded = isGbaExpanded,
                         )
                     }
                 }
