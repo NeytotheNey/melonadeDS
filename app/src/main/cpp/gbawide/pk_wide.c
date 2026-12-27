@@ -2406,6 +2406,11 @@ static bool battleEdgeBroken(int side) {
     return seam > 2 * inside + 4 * BATTLE_TEXT_TOP;
 }
 
+/** melonadeDS: Wishes of Tomorrow, set by pk_wide_configure. Its battle backgrounds are one 256 px picture: BG3's second
+ * 256 columns hold the strip of its battle intro (grass, rock), which the screen never shows. The picture is detailed up
+ * to its top row, so battleBars too. */
+static bool halfBattleBgs;
+
 /** Whether BG1 / BG2 ([n - 1]) can be mirrored in past each edge ([side]: 0 left, 1 right) this frame: it isn't a
  * window against that edge. A window or banner the game put there (the level-up stats and banner, GitHub #245) has
  * tiles in the screen's last tile column, the map empty past them on every line; scenery goes on in VRAM on some line
@@ -2513,6 +2518,7 @@ static void drawBattleRegion(int x0, int y0, int x1, int y1, bool skipFrame, uin
     if (x0 < 0 || x1 > PK_WIDE_W) findBattleBgScenery();
     bool offBg3 = (x0 < 0 || x1 > PK_WIDE_W) && battleSceneOffBg3();
     bool broken[2] = { x0 < 0 && battleEdgeBroken(0), x1 > PK_WIDE_W && battleEdgeBroken(1) };
+    if (halfBattleBgs) broken[0] = broken[1] = false;   // melonadeDS: always mirrored below, whatever a dark night or snow does to the colours
     if (x0 < 0 || x1 > PK_WIDE_W)
         lastBattleWays |= PK_WIDE_BATTLE_DRAWN | (offBg3 ? PK_WIDE_BATTLE_OFF_BG3 : 0)
             | (broken[0] ? PK_WIDE_BATTLE_BROKEN_LEFT : 0) | (broken[1] ? PK_WIDE_BATTLE_BROKEN_RIGHT : 0);
@@ -2575,6 +2581,7 @@ static void drawBattleRegion(int x0, int y0, int x1, int y1, bool skipFrame, uin
             }
             if ((disp & 0x0800) && (wl & 8) && !(outside && y >= BATTLE_TEXT_TOP)) {
                 int mx = (sx + hofs) & 511;
+                if (outside && halfBattleBgs && mx >= 256) mx = 511 - mx;   // melonadeDS: mirrored at the first half's ends
                 e = le16(vram + scr + (uint32_t) (mx >> 8) * 0x800 + 2 * (uint32_t) (((my >> 3) & 31) * 32 + ((mx >> 3) & 31)));
                 int px = mx & 7, py = my & 7;
                 if (e & 0x400) px = 7 - px;
@@ -2805,6 +2812,18 @@ static void drawMenuRegion(int x0, int y0, int x1, int y1, bool skipFrame, uint3
     useLive();
 }
 
+/** melonadeDS: black over the rows of the window [v] above and below the screen, sprites there too. Nothing is drawn
+ * above a battle's background, and its top row carried on reads as streaks unless it is a plain sky. */
+static void battleBars(struct PkWideView v, uint32_t* dst, int stride, uint32_t alpha) {
+    for (int j = 0; j < v.h; j++) {
+        if (v.y + j >= 0 && v.y + j < PK_WIDE_H) continue;
+        for (int x = 0; x < v.w; x++) {
+            dst[j * stride + x] = alpha;
+            holeBuf[j][x] = 0;
+        }
+    }
+}
+
 // --- ambient edges -----------------------------------------------------------------------------------
 
 // Off the map (title, menus, battles, transitions) the window around the frame is a glow spread from the game's
@@ -2906,6 +2925,7 @@ int pk_wide_configure(uint32_t crc) {
     const struct PkWideRom* rom = lookup(crc);
     configured = rom != NULL;
     grownWide = crc == WILD_INDIGO_CRC;
+    halfBattleBgs = crc == 0xf1eeea17u || crc == 0x5a5fc74fu || crc == 0x54687f3bu || crc == 0x0e1f6fbcu;   // melonadeDS: Wishes of Tomorrow v1.2.6, v1.3.0, v1.3.1, v1.3.2
     if (configured) {
         memcpy(C, rom->a, sizeof(rom->a));
         memcpy(C + PK_WIDE_ADDRS, FAMILIES[rom->family], sizeof(FAMILIES[0]));
@@ -5510,6 +5530,7 @@ static void fullDraw(const struct FullView* f) {
             if (!overlay) markBarRows(v.x, v.y, v.w, v.h);   // FireRed's map preview keeps its dimmed map around it
         } else if (battle) {
             drawBattleRegion(v.x, v.y, v.x + v.w, v.y + v.h, true, &raw[0][0], BUF_W, alpha);
+            if (halfBattleBgs) battleBars(v, &raw[0][0], BUF_W, alpha);   // melonadeDS
         } else if (menuBars) {
             drawMenuBars(v.x, v.y, v.x + v.w, v.y + v.h, &raw[0][0], BUF_W, alpha);
         } else {

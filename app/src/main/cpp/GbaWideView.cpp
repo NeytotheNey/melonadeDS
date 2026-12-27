@@ -26,8 +26,23 @@ static_assert(+PK_WIDE_SCENE_OFF == +GameState::Off && +PK_WIDE_SCENE_FADE == +G
 static constexpr int MAX_SIDE_MARGIN = (PK_WIDE_MAX_VIEW_W - PK_WIDE_W) / 2;
 static constexpr int MAX_ROW_MARGIN = (PK_WIDE_MAX_VIEW_H - PK_WIDE_H) / 2;
 
+/** Pokemon Wishes of Tomorrow v1.3.1, which PokeDaisy's table lacks: v1.3.2's row with this version's gMapGroups. There is room for one game added this way. */
+static bool addWishesOfTomorrow()
+{
+    constexpr u32 V131_CRC32 = 0x54687F3B;
+    constexpr u32 V132_CRC32 = 0x0E1F6FBC;
+    s32 row[PK_WIDE_ADDRS];
+    if (!pk_wide_row(V132_CRC32, row, PK_WIDE_ADDRS))
+        return false;
+
+    row[PK_WIDE_MAP_GROUPS] = 0x090871D0;
+    return pk_wide_add_derived(V131_CRC32, V132_CRC32, row, PK_WIDE_ADDRS) != 0;
+}
+
 bool GbaWideView::isKnown(u32 romCrc32)
 {
+    // Once, before the first lookup; attach() comes through here before a game is configured
+    [[maybe_unused]] static const bool isAdded = addWishesOfTomorrow();
     return pk_wide_knows(romCrc32) != 0;
 }
 
