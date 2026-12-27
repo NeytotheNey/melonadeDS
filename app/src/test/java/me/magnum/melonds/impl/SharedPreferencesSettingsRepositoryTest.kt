@@ -90,6 +90,12 @@ class SharedPreferencesSettingsRepositoryTest {
     }
 
     @Test
+    fun rindIsOffTheCoverScreenUnlessSwitchedOn() {
+        assertEquals(false, repository(FakeSharedPreferences(emptyMap())).isCoverMascotEnabled())
+        assertEquals(true, repository(FakeSharedPreferences(mapOf(PreferenceKeys.COVER_MASCOT to true))).isCoverMascotEnabled())
+    }
+
+    @Test
     fun theTerminalStyleHasItsDefaultsUnlessKnownValuesAreStored() {
         assertEquals(TerminalStyle(TerminalAccent.MELON, TerminalEffects.FULL, crests = true), repository(FakeSharedPreferences(emptyMap())).getTerminalStyle())
 

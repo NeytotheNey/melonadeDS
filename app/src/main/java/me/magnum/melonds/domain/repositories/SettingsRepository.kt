@@ -25,6 +25,8 @@ interface SettingsRepository {
     fun getGbaGameScreen(): GbaGameScreen
     /** The package of the app that changes places with a GBA game, or null for none. */
     fun getCompanionApp(): String?
+    /** Whether Rind idles on a foldable's cover screen while a game runs on the inner one. */
+    fun isCoverMascotEnabled(): Boolean
     fun getFastForwardSpeedMultiplier(): Float
     fun getAdaptive3DMode(): Int
     fun isDynamicResEnabled(): Boolean

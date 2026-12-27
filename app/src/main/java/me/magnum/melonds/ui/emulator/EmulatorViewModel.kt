@@ -187,6 +187,7 @@ class EmulatorViewModel @Inject constructor(
         _achievementsEvent,
         sessionCoroutineScope,
     )
+    val stateSavedEvent = saveStateActions.stateSavedEvent
 
     private val luaSessionRequests = LuaSessionRequests(emulatorManager)
     val luaUiEvent = luaSessionRequests.uiEvent

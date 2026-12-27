@@ -323,6 +323,10 @@ class SharedPreferencesSettingsRepository(
         return preferences.getString(PreferenceKeys.COMPANION_APP, "")?.ifEmpty { null }
     }
 
+    override fun isCoverMascotEnabled(): Boolean {
+        return preferences.getBoolean(PreferenceKeys.COVER_MASCOT, false)
+    }
+
     override fun getFastForwardSpeedMultiplier(): Float {
         val speedMultiplierPreference = preferences.getString("fast_forward_speed_multiplier", "-1")!!
         // A value from a restored backup or another build that isn't a number falls back to the default

@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.magnum.melonds.MelonEmulator
 import me.magnum.melonds.R
@@ -89,6 +90,8 @@ import me.magnum.melonds.ui.cheats.CheatsActivity
 import me.magnum.melonds.ui.common.rom.EmulatorLaunchValidatorDelegate
 import me.magnum.melonds.ui.emulator.component.EmulatorAudioFocusManager
 import me.magnum.melonds.ui.emulator.component.EmulatorOverlayTracker
+import me.magnum.melonds.ui.emulator.cover.CoverMascotSession
+import me.magnum.melonds.ui.emulator.cover.CoverRequestLimiter
 import me.magnum.melonds.ui.emulator.input.ConnectedControllerManager
 import me.magnum.melonds.ui.emulator.input.EmulatorMotionManager
 import me.magnum.melonds.ui.emulator.input.EmulatorRumbleManager
@@ -100,6 +103,7 @@ import me.magnum.melonds.ui.emulator.input.InputProcessor
 import me.magnum.melonds.ui.emulator.launch.GameTaskStarter
 import me.magnum.melonds.ui.emulator.launch.LaunchCardHost
 import me.magnum.melonds.ui.emulator.launch.StopQuestion
+import me.magnum.melonds.ui.emulator.mascot.rindMoodFlow
 import me.magnum.melonds.ui.emulator.input.MelonTouchHandler
 import me.magnum.melonds.ui.emulator.model.EmulatorOverlay
 import me.magnum.melonds.ui.emulator.model.EmulatorState
@@ -167,6 +171,9 @@ class EmulatorActivity : AppCompatActivity() {
 
     @Inject
     lateinit var secondaryDisplaySelector: SecondaryDisplaySelector
+
+    @Inject
+    lateinit var coverRequestLimiter: CoverRequestLimiter
 
     @Inject
     lateinit var deviceLayoutDisplayMapper: DeviceLayoutDisplayMapper
@@ -294,6 +301,8 @@ class EmulatorActivity : AppCompatActivity() {
     private lateinit var emulatorDisplays: EmulatorDisplays
     // Whether an overlay is open, which keeps the game paused
     private val isGamePausedByOverlay = MutableStateFlow(false)
+    private val isFastForwarding = MutableStateFlow(false)
+    private var coverMascotSession: CoverMascotSession? = null
     private val activeOverlays = EmulatorOverlayTracker(
         onOverlaysCleared = {
             frameRenderCoordinator.setPausedByOverlay(false)
@@ -405,7 +414,10 @@ class EmulatorActivity : AppCompatActivity() {
             frameRenderCoordinator = frameRenderCoordinator,
             wideCameraController = wideCameraController,
             swapScreens = ::swapScreensForPlayer,
-            onFastForwardChanged = { updateDisplayModeLock(ContextCompat.getDisplayOrDefault(this)) },
+            onFastForwardChanged = {
+                isFastForwarding.value = frontendInputHandler.isFastForwardActive
+                updateDisplayModeLock(ContextCompat.getDisplayOrDefault(this))
+            },
         )
         binding.surfaceMain.apply {
             setRenderer(mainScreenRenderer)
@@ -744,7 +756,24 @@ class EmulatorActivity : AppCompatActivity() {
         collectWhile(Lifecycle.State.CREATED, appForegroundStateObserver.onAppMovedToBackgroundEvent) {
             emulatorDisplays.dismissPresentation()
         }
+        coverMascotSession = createCoverMascotSession().also { it.register() }
         LaunchStepLog.mark("activity onCreate end")
+    }
+
+    private fun createCoverMascotSession(): CoverMascotSession {
+        // Not the emulator's own pause, which a save state uses too
+        val isPaused = combine(isGamePausedByOverlay, lifecycle.currentStateFlow) { isPausedByOverlay, state ->
+            isPausedByOverlay || !state.isAtLeast(Lifecycle.State.RESUMED)
+        }
+        return CoverMascotSession(
+            activity = this,
+            secondaryDisplaySelector = secondaryDisplaySelector,
+            requestLimiter = coverRequestLimiter,
+            gameRunning = viewModel.emulatorState.map { it.isRunning() },
+            moods = rindMoodFlow(applicationContext, isPaused, viewModel.stateSavedEvent, isFastForwarding),
+            settingsRepository = settingsRepository,
+            onDisplaysChanged = ::updateDisplays,
+        )
     }
 
     /** Collects [flow] in [lifecycleScope] while the screen is at least in [state], from the start again each time it gets there. */
@@ -1190,6 +1219,11 @@ class EmulatorActivity : AppCompatActivity() {
         handler.post {
             updateDisplays()
         }
+    }
+
+    override fun finish() {
+        coverMascotSession?.onFinishing()
+        super.finish()
     }
 
     override fun onStop() {

@@ -63,6 +63,13 @@
                 android:key="companion_app"
                 android:title="@string/companion_app"
                 android:defaultValue="" />
+
+        <!-- Shown only on a foldable that lets an app use its cover screen -->
+        <SwitchPreference
+                android:key="cover_mascot"
+                android:title="@string/cover_mascot"
+                android:summary="@string/cover_mascot_summary"
+                android:defaultValue="false" />
     </PreferenceCategory>
 
     <!-- Shown or hidden by settings_backup_restore_enabled in feature_switches.xml -->

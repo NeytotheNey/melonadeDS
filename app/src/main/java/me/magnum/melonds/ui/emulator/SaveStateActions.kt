@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -31,6 +32,10 @@ class SaveStateActions(
     private val achievementsEvent: MutableSharedFlow<RAEventUi>,
     private val sessionCoroutineScope: CoroutineScope,
 ) {
+
+    private val _stateSavedEvent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** Each successful save, to a slot or a quick save. */
+    val stateSavedEvent = _stateSavedEvent.asSharedFlow()
 
     // Main thread only: counts pauseEmulator() and onOpenRewind() calls, so a save or load sees another owner paused the game meanwhile
     private var pauseRequestCount = 0
@@ -148,6 +153,7 @@ class SaveStateActions(
             val isSaved = saveRomState(rom, slot)
             resumeUnlessPausedMeanwhile(pauseRequestCountAtStart)
             if (isSaved) {
+                _stateSavedEvent.tryEmit(Unit)
                 saveRomStateScreenshot(rom, slot)
             }
             isSaved
