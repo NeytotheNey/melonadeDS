@@ -248,9 +248,12 @@ TEST(BattleNetworkWide, aLayerThatIsNotOnlyPanelsIsNotABattle)
         moment.shown(2, column, row) = 9;
         CHECK_EQ((int) GameState::Menu, (int) moment.draw());
     }
-    // Nothing at all
-    moment.showPanels(19);
-    CHECK_EQ((int) GameState::Menu, (int) moment.draw());
+    // A few tiles, and nothing at all
+    for (int firstRow : { 16, 19 })
+    {
+        moment.showPanels(firstRow);
+        CHECK_EQ((int) GameState::Menu, (int) moment.draw());
+    }
 }
 
 TEST(BattleNetworkWide, aWindowThatHidesNothingIsAllowed)
@@ -260,8 +263,12 @@ TEST(BattleNetworkWide, aWindowThatHidesNothingIsAllowed)
     moment.io[0] = 0x7F60;
     moment.io[0x48 / 2] = moment.io[0x4A / 2] = 0x3F3F;
     CHECK_EQ((int) GameState::Battle, (int) moment.draw());
-    moment.io[0x4A / 2] = 0x3F3B;
-    CHECK_EQ((int) GameState::Menu, (int) moment.draw());
+    for (int window : { 0x48 / 2, 0x4A / 2 })
+    {
+        moment.io[window] = 0x3F3B;
+        CHECK_EQ((int) GameState::Menu, (int) moment.draw());
+        moment.io[window] = 0x3F3F;
+    }
 }
 
 TEST(BattleNetworkWide, withNoLayerOnTheSidesAreTheBackdropColor)
@@ -272,6 +279,17 @@ TEST(BattleNetworkWide, withNoLayerOnTheSidesAreTheBackdropColor)
     CHECK_EQ((int) GameState::Fade, (int) moment.draw());
     CHECK_EQ(0xFFFFFF, moment.at(-1, 0));
     CHECK_EQ(FRAME_PIXEL, moment.at(0, 0));
+}
+
+TEST(BattleNetworkWide, aForcedBlankOrAnotherModeIsAnotherScreen)
+{
+    Moment moment(62, 44);
+    moment.show(100, 60);
+    for (int display : { 0x1FC0, 0x1F41, 0x00C0 })
+    {
+        moment.io[0] = (u16) display;
+        CHECK_EQ((int) GameState::Menu, (int) moment.draw());
+    }
 }
 
 TEST(BattleNetworkWide, anotherScreenHasBlackSidesThatFollowAFlash)
