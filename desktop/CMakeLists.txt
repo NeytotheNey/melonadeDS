@@ -896,6 +896,8 @@ target_sources(melonade-desktop-tests PRIVATE
 target_sources(melonade-desktop-tests PRIVATE tests/GameStateTests.cpp)
 # the app's map search for Battle Network 5's wide overworld (gamestate/BattleNetworkRing.cpp)
 target_sources(melonade-desktop-tests PRIVATE tests/BattleNetworkRingTests.cpp "${APP_CPP}/gamestate/BattleNetworkRing.cpp")
+# and Kirby Super Star Ultra's levels
+target_sources(melonade-desktop-tests PRIVATE tests/KirbyRingTests.cpp "${APP_CPP}/gamestate/KirbyRing.cpp")
 
 # EXPAND's own drawing for the Battle Network games (BattleNetworkWide.cpp), without mGBA
 target_sources(melonade-desktop-tests PRIVATE tests/BattleNetworkWideTests.cpp "${APP_CPP}/BattleNetworkWide.cpp")

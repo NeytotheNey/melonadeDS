@@ -310,13 +310,22 @@ PokeDaisy's auto zoom. For the carts PokeDaisy's field read knows (Platinum US r
 
 ### MegaMan Battle Network 5
 
-(Double Team DS, USA, `A5TE`; `gamestate/BattleNetworkMap.cpp` and `BattleNetworkRing.cpp`.) The top screen is engine B's, all 2D, so its wings are drawn on the GPU 2D shadow path (`GPU::SetShadow2DWideB`, OpenGL and Compute). Engine B's wide lines draw only their wings, over its backdrop color; the middle stays the CPU's.
+(Double Team DS, USA, `A5TE`; `gamestate/BattleNetworkMap.cpp` and `BattleNetworkRing.cpp`.) The top screen is engine B's, all 2D, so its wings are drawn on the GPU 2D shadow path (`GPU::SetShadow2DWideMap`, OpenGL and Compute). Engine B's wide lines draw only their wings, over its backdrop color; the middle stays the CPU's.
 
 - **Overworld:** BG1 and BG2 are 512x256 rings that the game fills only around the screen. The whole map is in main RAM at `0x0218825C`: width and height in tiles (u8 each), the offsets of its two layers (u32 each, from there), then text BG entries. The scroll is the screen's middle from the map's middle, but its high bits aren't reliable, so before each frame `BattleNetworkRing::fill` compares the places 512 and 256 pixels apart with the tiles on the screen. At least 7 of 8 have to match. The hidden columns go into the shadow's own copy of the maps (`WideMap`), never into the game's VRAM. They reach 112 pixels past each edge.
 - **Battle:** known by BG0-2's control registers and the solid tile with which BG0 covers the screen's outer 8 columns. BG1, the backdrop, repeats into the wings, and the covered columns are drawn like the wings (`Wide_TrimEdges`).
 - **No layer on:** the wings show the backdrop color, as before a battle.
 - **Characters:** the game draws them past the edges too (seen at X -62 and 312). A sprite's X has 9 bits, so one past an edge can be read as either side; the shadow draws it at the nearer edge.
 - **Limits:** the camera zoomed out shows black above, below and past the 112 pixels; affine and mosaic sprites are left out of the wings; GAME OVER, a 256 wide picture, keeps black wings.
+
+### Kirby Super Star Ultra
+
+(USA, `YKWE`; `gamestate/KirbyMap.cpp` and `KirbyRing.cpp`.) The levels are engine A's, all 2D, and drawn like Battle Network 5's overworld: `GPU::SetShadow2DWideMap`, only the wings, with the hidden ring columns in the shadow's own copy.
+
+- **The level:** described in main RAM at `0x0209F340`: its size in pixels (+4, u16 width and height), the background's size (+0x14), and pointers to the grid (+0x2C), the blocks (+0x34) and the background (+0x3C). The grid has a u16 for each 24x24 pixel block, whose top bit is a flag. A block is 3x3 tile entries. The background is a plain map of entries. The entries have no palette there, so they get the palette of the ring's.
+- **Layers:** BG1 is the level, BG2 the background, both 512x256 rings of 256-color tiles. At least 7 of 8 tiles on the screen have to match the level, or the wings stay black.
+- **Ends:** both layers end with the level, so a level's start and a room as wide as the screen have black wings.
+- **Limits:** the game places enemies near the native screen's right edge (sprites seen up to X 284), so they can appear inside the wing. BG0 and BG3, off in the levels seen, are left out of the wings.
 
 ### Gen 5 notes
 
