@@ -205,8 +205,27 @@ TEST(LanSession, leaveEndsAJoin)
     CHECK(WaitUntil([&] { return session.getState() == LanState::Connecting; }));
     session.leave();
     CHECK(session.getState() == LanState::Idle);
+    CHECK(joined.wait_for(std::chrono::seconds(1)) == std::future_status::ready);
     CHECK(!joined.get());
     CHECK(session.getState() == LanState::Idle);
+}
+
+// Guests look for each other on the host's port, which on one computer is the host itself: it may not count them twice
+TEST(LanSession, threePlayersOnOneComputer)
+{
+    LanSession host, first, second;
+    if (!HostOrSkip(host, 4))
+        return;
+    CHECK(first.join("First", LOCALHOST));
+    CHECK(second.join("Second", LOCALHOST));
+    auto hasThree = [](LanSession& session) { return session.getPlayers().size() == 3 && ConnectedPlayers(session) == 3; };
+    CHECK(WaitUntil([&] { return hasThree(host) && hasThree(first) && hasThree(second); }));
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    CHECK(hasThree(host) && hasThree(first) && hasThree(second));
+
+    first.leave();
+    CHECK(WaitUntil([&] { return host.getPlayers().size() == 2 && second.getPlayers().size() == 2; }));
+    CHECK(second.getState() == LanState::Joined);
 }
 
 // Both DS have their wifi on before there's a session
@@ -279,6 +298,32 @@ TEST(LanSession, requestToConnectWaitsForTheHost)
     u64 timestamp;
     CHECK_EQ((int)request.size(), host.receivePacket(data, &timestamp));
     CHECK_EQ(0xB0, (int)data[12]);
+    CHECK_EQ(0, host.receivePacket(data, &timestamp));
+}
+
+// A third DS asks to join while the host's DS waits for the second one's replies
+TEST(LanSession, requestToConnectOutlivesAWaitForReplies)
+{
+    LanSession host, guest, late;
+    host.begin();
+    guest.begin();
+    late.begin();
+    if (!HostOrSkip(host, 3))
+        return;
+    CHECK(guest.join("Guest", LOCALHOST));
+    CHECK(late.join("Late", LOCALHOST));
+    CHECK(WaitUntil([&] { return ConnectedPlayers(host) == 3; }));
+
+    std::vector<u8> request(46), replies(15 * 1024);
+    request[12] = 0xB0;
+    request[38] = 1;
+    host.process();
+    late.sendPacket(request.data(), (int)request.size(), 1000);
+    CHECK_EQ(0, (int)host.receiveReplies(replies.data(), 1000, 1 << 1));
+
+    u8 data[2048];
+    u64 timestamp;
+    CHECK_EQ((int)request.size(), host.receivePacket(data, &timestamp));
     CHECK_EQ(0, host.receivePacket(data, &timestamp));
 }
 

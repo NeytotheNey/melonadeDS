@@ -73,7 +73,7 @@ public:
 
     // For the UI, any thread. The first three fail while a session is on, and after close().
     bool host(const std::string& playerName, int maxPlayers);
-    // Blocks for up to 5 s, or longer for a host name that has to be looked up; leave() makes it fail
+    // Blocks for up to 5 s, or longer for a host name that has to be looked up; leave() makes it fail soon
     bool join(const std::string& playerName, const std::string& address);
     bool startDiscovery();
     void stopDiscovery();
@@ -84,7 +84,7 @@ public:
     LanState getState() const { return state.load(); }
     // Whether other players are, or are about to be, in the game
     bool isLinked() const;
-    // A copy made ten times a second, so this never waits for the emulator thread
+    // A copy made at least ten times a second, so this never waits for the emulator thread
     std::vector<LanPlayer> getPlayers();
     std::vector<LanGame> getGames();
 
@@ -120,8 +120,8 @@ private:
     std::thread idleThread;
     std::condition_variable idleWake;
     bool isClosed = false;
-    // Counts the sessions and leaves, so a join knows whether it's still wanted
-    int connectTicket = 0;
+    // Counts the sessions and leaves, so a join knows whether it's still wanted; written with [lock] held
+    std::atomic_int connectTicket = 0;
     // The DS's own wifi, and whether [lan] was told that it's on
     bool isWifiOn = false;
     // The emulator thread used [lan] since the idle thread last looked

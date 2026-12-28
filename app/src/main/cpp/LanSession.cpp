@@ -12,6 +12,8 @@ namespace MelonDSAndroid
 
 // Well below ENet's shortest timeout (5 s), and above the core's longest single wait (25 ms)
 const auto IDLE_INTERVAL = std::chrono::milliseconds(100);
+// Once the game is paused: the other players' pings include it
+const auto PAUSED_INTERVAL = std::chrono::milliseconds(10);
 // A blocking receive that took this long found nothing: the core's limit is 25 ms, in whole milliseconds
 const auto RECEIVE_TIMEOUT = std::chrono::milliseconds(24);
 const int INSTANCE = 0;
@@ -47,7 +49,7 @@ bool LanSession::join(const std::string& playerName, const std::string& address)
 
     // Outside the lock, as it blocks and nothing else has this object yet
     auto next = std::make_unique<LAN>();
-    if (!next->StartClient(playerName.c_str(), address.c_str()))
+    if (!next->StartClient(playerName.c_str(), address.c_str(), [&] { return connectTicket.load() != ticket; }))
         next.reset();
     return finishConnecting(ticket, std::move(next), LanState::Joined);
 }
@@ -209,14 +211,16 @@ void LanSession::updatePlayers()
 void LanSession::runIdleThread()
 {
     std::unique_lock guard(lock);
+    bool isPaused = false;
     while (!isClosed)
     {
         idleWake.wait(guard, [this] { return isClosed || lan; });
-        idleWake.wait_for(guard, IDLE_INTERVAL, [this] { return isClosed; });
+        idleWake.wait_for(guard, isPaused && isOn ? PAUSED_INTERVAL : IDLE_INTERVAL, [this] { return isClosed; });
         if (isClosed || !lan)
             continue;
 
-        if (!std::exchange(isEmulatorActive, false))
+        isPaused = !std::exchange(isEmulatorActive, false);
+        if (isPaused)
             lan->ProcessIdle();
         updatePlayers();
     }
