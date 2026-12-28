@@ -20,8 +20,8 @@ struct GbaVideoMemory
 };
 
 /**
- * EXPAND for Mega Man Battle Network (USA): one frame's scene past the 240x160 screen. The map comes from the whole one the game keeps in main RAM,
- * a battle's backdrop repeats, and sprites are the game's own.
+ * EXPAND for the first four Mega Man Battle Network games: one frame's scene past the 240x160 screen. The map comes from the whole one the game keeps in
+ * main RAM, a battle's backdrop repeats, and sprites are the game's own.
  */
 class BattleNetworkWide
 {
@@ -31,11 +31,11 @@ public:
     /** The most pixels of one drawRow(). */
     static constexpr int MAX_ROW_WIDTH = 1024;
 
-    /** Whether the ROM with this CRC32 is the game. */
+    /** Whether the ROM with this CRC32 is one of the games. */
     static bool isKnown(melonDS::u32 romCrc32);
 
-    /** [memory] as it is at the end of a frame, and unchanged while this is used. */
-    explicit BattleNetworkWide(const GbaVideoMemory& memory);
+    /** [memory] of the known game [romCrc32] as it is at the end of a frame, and unchanged while this is used. */
+    BattleNetworkWide(melonDS::u32 romCrc32, const GbaVideoMemory& memory);
 
     GameState::Scene getScene() const { return scene; }
     /** The view of [width] x [height] pixels from [left], [top] of the screen on: [frame], the game's own picture, with the scene around it. */
@@ -46,6 +46,15 @@ public:
 private:
     static constexpr int LAYERS = 4;
 
+    struct Game
+    {
+        melonDS::u32 romCrc32;
+        // Where the map is in main RAM
+        melonDS::u32 mapAddress;
+        // The map is BG1 up to this BG; a BG after it has its own scroll and repeats
+        int lastMapLayer;
+    };
+    static const Game GAMES[];
     enum class Source { None, Map, Repeat };
     struct Layer
     {
@@ -72,12 +81,14 @@ private:
         bool isBlended;
     };
 
+    static const Game* findGame(melonDS::u32 romCrc32);
+    bool isLayerOn(int layer) const { return readIo(0) >> 8 >> layer & 1; }
     bool isUsualSetup() const;
     bool readMap();
     // The tiles on the screen that aren't the map's in its layers [first] to [last], if they are scrolled so and the screen's first pixel is at [x], [y] of the map; stops at [limit]
     int countMisses(int first, int last, int scrollX, int scrollY, int x, int y, int limit) const;
-    // Whether BG1 isn't mostly the map's first tile, the empty one, which another screen can have there too
-    bool isBackdropFull() const;
+    // Whether BG2 is a battle's panels and nothing else
+    bool arePanelsShown() const;
     bool isTextShown() const;
     void readSprites();
     void readColors();
@@ -87,12 +98,13 @@ private:
     melonDS::u16 readIo(melonDS::u32 address) const { return memory.io[address / 2]; }
     const melonDS::u16* shownEntries(int layer) const;
 
+    const Game& game;
     GbaVideoMemory memory;
     GameState::Scene scene = GameState::Menu;
     bool isKnownScene = false;
     int mapWidth = 0;
     int mapHeight = 0;
-    // BG1 to BG3; BG0 has none
+    // BG1 to the last map layer; BG0 has none
     std::array<const melonDS::u16*, LAYERS> mapEntries = {};
     std::array<Layer, LAYERS> layers;
     std::vector<Sprite> sprites;

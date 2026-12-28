@@ -374,12 +374,13 @@ The player places the wide top screen in the normal layout editor. Each layout v
 
 ### Mega Man Battle Network
 
-(USA, CRC32 `1D347971`; `cpp/BattleNetworkWide.cpp`, called by `GbaWideView`.) Our own code, over plain memory: after each frame it draws only what is outside the game's 240×160 frame, from VRAM, OAM, the palette, the registers and the map in RAM. It hooks nothing.
+(1 USA, CRC32 `1D347971`; 2 USA, `6D961F82`; 3 White Europe, `23D0A981`; 4 Red Sun USA, `2120695C`; `cpp/BattleNetworkWide.cpp`, called by `GbaWideView`.) Our own code, over plain memory: after each frame it draws only what is outside the game's 240×160 frame, from VRAM, OAM, the palette, the registers and the map in RAM. It hooks nothing.
 
-- **Map:** the game fills its 256x256 BGs only around the screen, but keeps the whole map at `0x02011000`: width and height in tiles (u8 each), the offsets of BG1's to BG3's entries (u32 each, from there), then text BG entries. The scroll is the screen's middle from the map's middle, but its high bits aren't reliable, so the places 256 pixels apart are compared with the tiles on the screen and the best one is taken. At least 7 of 8 have to match. Off the map the game shows each layer's first tile, an empty one.
-- **Net:** BG1 is a backdrop with its own scroll, and repeats.
-- **Battle:** the map has only the backdrop, as BG1, which repeats. The panels, BG2, end with the screen.
+- **Map:** the game fills its 256x256 BGs only around the screen, but keeps the whole map at `0x02011000` (3: `0x02010800`, 4: `0x02014000`): width and height in tiles (u8 each), the offsets of the entries of BG1 to BG3, in 4 of BG1 and BG2 (u32 each, from there), then text BG entries. The scroll is the screen's middle from the map's middle, but its high bits aren't reliable, so the places 256 pixels apart are compared with the tiles on the screen and the best one is taken. At least 7 of 8 have to match. Off the map the game shows each layer's first tile, an empty one.
+- **Net:** BG1, in 4 BG3, is a backdrop with its own scroll, and repeats. In the rooms of 4 it is off.
+- **Battle:** known by the panels, which are all there is on BG2: rows 9 to 18 of its first 30 columns, in 1 rows 7 and 8 too. They end with the screen. BG1, the backdrop, repeats. 4 has both windows on there, with everything on inside and outside them.
+- **No layer on**, as between two rooms: the sides show the backdrop color.
 - **Sprites:** the game's own from OAM, each at the nearer edge, as their positions wrap. The game draws them up to about 60 pixels past the screen, so a wider view misses some. Rotated ones are left out.
-- **Fades:** the brightness effect and blended sprites are drawn as mGBA does.
+- **Fades:** the brightness effect and blended sprites are drawn as mGBA does. The mosaic just before a battle isn't: the sides stay sharp.
 - **Other screens** (full menus, the jack-in, the title) have black sides, which follow a flash to white.
-- **Camera scene:** text when BG0 isn't empty, else field; battle; fade while the brightness effect is on; menu for other screens.
+- **Camera scene:** text when BG0 isn't empty, else field; battle; fade while the brightness effect is on or no layer is; menu for other screens.

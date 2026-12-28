@@ -10,31 +10,38 @@ using melonDS::u8;
 using melonDS::u16;
 using melonDS::u32;
 
-static constexpr u32 ROM_CRC32 = 0x1D347971;
-
 // Registers
 static constexpr u32 DISPCNT = 0x00;
 static constexpr u32 BG0CNT = 0x08;
 static constexpr u32 BG0HOFS = 0x10;
+static constexpr u32 WININ = 0x48;
+static constexpr u32 WINOUT = 0x4A;
 static constexpr u32 BLDCNT = 0x50;
 static constexpr u32 BLDALPHA = 0x52;
 static constexpr u32 BLDY = 0x54;
+static constexpr u16 DISPCNT_MODE = 7;
 static constexpr u16 DISPCNT_LINEAR_SPRITES = 1 << 6;
 static constexpr u16 DISPCNT_FORCED_BLANK = 1 << 7;
 static constexpr u16 DISPCNT_SPRITES = 1 << 12;
+static constexpr u16 DISPCNT_ANY_LAYER = 0x1F00;
 
-// The field, the net and battles: mode 0, BG1 to BG3 on and no window
-static constexpr u16 SETUP_MASK = 0xE007 | DISPCNT_FORCED_BLANK | 0x0E00;
-static constexpr u16 SETUP = 0x0E00;
-// Where their 32x32 entries are; any priority, tiles and colors
+static constexpr u16 DISPCNT_WINDOWS = 0xE000;
+// A window that leaves everything on, inside or outside of it
+static constexpr u16 WINDOW_ALL_ON = 0x3F3F;
+
+// Where the 32x32 entries of the field, the net and battles are; any priority, tiles and colors
 static constexpr u16 LAYER_SETUP_MASK = 0xDF00;
 static constexpr u16 LAYER_SETUP[4] = { 0x1C00, 0x1D00, 0x1E00, 0x1F00 };
 static constexpr int RING_TILES = 32;
 
-// The map in main RAM: width and height in tiles (u8 each), u16 0, the offsets of BG1's to BG3's entries (u32 each, from here), then the entries
+// The map in main RAM: width and height in tiles (u8 each), u16, the offsets of the layers' entries (u32 each, from here), then the entries
 static constexpr u32 RAM_SIZE = 0x40000;
-static constexpr u32 MAP_ADDRESS = 0x11000;
-static constexpr u32 MAP_ENTRIES_OFFSET = 0x10;
+
+// A battle's panels on BG2's 32x32 tiles; the first game has two more rows above them
+static constexpr int PANEL_COLUMNS = 30;
+static constexpr int FIRST_PANEL_ROW = 9;
+static constexpr int END_PANEL_ROW = 19;
+static constexpr int ROWS_ABOVE_PANELS = 2;
 
 // An eighth of a layer's tiles on the screen: a screen that isn't the map, or a map that's still being set up
 static constexpr int TOO_MANY_MISSES = 30 * 20 / 8;
@@ -52,20 +59,38 @@ static constexpr u8 BACKDROP_LAYER = 5;
 static constexpr int SPRITE_WIDTHS[16] = { 8, 16, 8, 8, 16, 32, 8, 8, 32, 32, 16, 8, 64, 64, 32, 8 };
 static constexpr int SPRITE_HEIGHTS[16] = { 8, 8, 16, 8, 16, 8, 32, 8, 32, 16, 32, 8, 64, 32, 64, 8 };
 
-bool BattleNetworkWide::isKnown(u32 romCrc32)
+const BattleNetworkWide::Game BattleNetworkWide::GAMES[] = {
+    { 0x1D347971, 0x11000, 3 }, // Mega Man Battle Network (USA)
+    { 0x6D961F82, 0x11000, 3 }, // 2 (USA)
+    { 0x23D0A981, 0x10800, 3 }, // 3 White (Europe)
+    { 0x2120695C, 0x14000, 2 }, // 4 Red Sun (USA)
+};
+
+const BattleNetworkWide::Game* BattleNetworkWide::findGame(u32 romCrc32)
 {
-    return romCrc32 == ROM_CRC32;
+    const Game* game = std::find_if(std::begin(GAMES), std::end(GAMES), [&](const Game& game) { return game.romCrc32 == romCrc32; });
+    return game == std::end(GAMES) ? nullptr : game;
 }
 
-BattleNetworkWide::BattleNetworkWide(const GbaVideoMemory& memory) : memory(memory)
+bool BattleNetworkWide::isKnown(u32 romCrc32)
 {
-    bool isFading = (readIo(BLDCNT) & 0x80) != 0 && (readIo(BLDY) & 0x1F) != 0;
-    if (isUsualSetup() && readMap())
+    return findGame(romCrc32) != nullptr;
+}
+
+BattleNetworkWide::BattleNetworkWide(u32 romCrc32, const GbaVideoMemory& memory) : game(*findGame(romCrc32)), memory(memory)
+{
+    // Between two rooms or screens nothing is on: the backdrop color goes on past the screen
+    const bool isBlank = !(readIo(DISPCNT) & (DISPCNT_ANY_LAYER | DISPCNT_FORCED_BLANK));
+    const bool isFading = isBlank || ((readIo(BLDCNT) & 0x80) != 0 && (readIo(BLDY) & 0x1F) != 0);
+    isKnownScene = isBlank;
+    const bool isUsual = isUsualSetup();
+    if (isUsual && readMap())
     {
         // The scroll is the screen's middle from the map's middle, but only sure within the 32x32 tiles: of the places that far apart, the one that fits the screen best is right
         const int ringSize = RING_TILES * 8;
-        const int scrollX = readIo(BG0HOFS + 8), scrollY = readIo(BG0HOFS + 10);
-        const bool isOneMap = scrollX == readIo(BG0HOFS + 12) && scrollY == readIo(BG0HOFS + 14);
+        const int last = game.lastMapLayer, first = last - 1;
+        const int scrollX = readIo(BG0HOFS + last * 4), scrollY = readIo(BG0HOFS + last * 4 + 2);
+        const bool isOneMap = scrollX == readIo(BG0HOFS + first * 4) && scrollY == readIo(BG0HOFS + first * 4 + 2);
         const int firstX = ((scrollX + mapWidth * 4 - SCREEN_WIDTH / 2) & (ringSize - 1)) - ringSize;
         const int firstY = ((scrollY + mapHeight * 4 - SCREEN_HEIGHT / 2) & (ringSize - 1)) - ringSize;
         int misses = TOO_MANY_MISSES * 2;
@@ -74,7 +99,7 @@ BattleNetworkWide::BattleNetworkWide(const GbaVideoMemory& memory) : memory(memo
         {
             for (int x = firstX; x < mapWidth * 8; x += ringSize)
             {
-                int missesHere = countMisses(2, 3, scrollX, scrollY, x, y, misses);
+                int missesHere = countMisses(first, last, scrollX, scrollY, x, y, misses);
                 if (missesHere < misses)
                 {
                     isKnownScene = true;
@@ -88,24 +113,22 @@ BattleNetworkWide::BattleNetworkWide(const GbaVideoMemory& memory) : memory(memo
         if (isKnownScene)
         {
             scene = isTextShown() ? GameState::Text : GameState::Field;
-            // BG1 is the map's floor, or on the net a backdrop with a scroll of its own
-            bool isFloor = readIo(BG0HOFS + 4) == scrollX && readIo(BG0HOFS + 6) == scrollY && countMisses(1, 1, scrollX, scrollY, mapX, mapY, TOO_MANY_MISSES) < TOO_MANY_MISSES;
+            // With three layers BG1 is the map's floor, or on the net a backdrop with a scroll of its own
+            bool isFloor = first == 1 || (readIo(BG0HOFS + 4) == scrollX && readIo(BG0HOFS + 6) == scrollY && countMisses(1, 1, scrollX, scrollY, mapX, mapY, TOO_MANY_MISSES) < TOO_MANY_MISSES);
             for (int i = 1; i < LAYERS; i++)
             {
-                layers[i].source = i > 1 || isFloor ? Source::Map : Source::Repeat;
+                layers[i].source = i <= last && (i > 1 || isFloor) ? Source::Map : Source::Repeat;
                 layers[i].x = mapX;
                 layers[i].y = mapY;
             }
         }
-
-        // A battle's map has only the backdrop, as BG1, put on the 32x32 tiles as for a scroll of 0; its panels, BG2, end with the screen
-        const int backdropX = mapWidth * 4 - SCREEN_WIDTH / 2, backdropY = mapHeight * 4 - SCREEN_HEIGHT / 2;
-        if (!isKnownScene && isBackdropFull() && countMisses(1, 1, 0, 0, backdropX, backdropY, TOO_MANY_MISSES) < TOO_MANY_MISSES)
-        {
-            isKnownScene = true;
-            scene = GameState::Battle;
-            layers[1].source = Source::Repeat;
-        }
+    }
+    // The backdrop is BG1; the panels, BG2, end with the screen
+    if (isUsual && !isKnownScene && arePanelsShown())
+    {
+        isKnownScene = true;
+        scene = GameState::Battle;
+        layers[1].source = Source::Repeat;
     }
 
     if (isFading)
@@ -118,6 +141,8 @@ BattleNetworkWide::BattleNetworkWide(const GbaVideoMemory& memory) : memory(memo
     {
         u16 control = readIo(BG0CNT + i * 2);
         Layer& layer = layers[i];
+        if (!isLayerOn(i))
+            layer.source = Source::None;
         layer.tiles = reinterpret_cast<const u8*>(memory.vram) + (control >> 2 & 3) * 0x4000;
         layer.is256Color = (control & 0x80) != 0;
         layer.priority = control & 3;
@@ -134,8 +159,16 @@ BattleNetworkWide::BattleNetworkWide(const GbaVideoMemory& memory) : memory(memo
 
 bool BattleNetworkWide::isUsualSetup() const
 {
-    if ((readIo(DISPCNT) & SETUP_MASK) != SETUP)
+    const u16 display = readIo(DISPCNT);
+    if (display & (DISPCNT_MODE | DISPCNT_FORCED_BLANK))
         return false;
+    if ((display & DISPCNT_WINDOWS) && ((readIo(WININ) & WINDOW_ALL_ON) != WINDOW_ALL_ON || (readIo(WINOUT) & WINDOW_ALL_ON) != WINDOW_ALL_ON))
+        return false;
+    for (int i = 1; i <= game.lastMapLayer; i++)
+    {
+        if (!isLayerOn(i))
+            return false;
+    }
     for (int i = 0; i < LAYERS; i++)
     {
         if ((readIo(BG0CNT + i * 2) & LAYER_SETUP_MASK) != LAYER_SETUP[i])
@@ -146,17 +179,18 @@ bool BattleNetworkWide::isUsualSetup() const
 
 bool BattleNetworkWide::readMap()
 {
-    const u8* map = memory.ram + MAP_ADDRESS;
+    const u8* map = memory.ram + game.mapAddress;
+    const u32 entriesOffset = 4 + game.lastMapLayer * 4;
     mapWidth = map[0];
     mapHeight = map[1];
     const u32 layerSize = mapWidth * mapHeight * 2;
-    if (layerSize == 0 || MAP_ADDRESS + MAP_ENTRIES_OFFSET + 3 * layerSize > RAM_SIZE)
+    if (layerSize == 0 || game.mapAddress + entriesOffset + game.lastMapLayer * layerSize > RAM_SIZE)
         return false;
-    for (int i = 1; i < LAYERS; i++)
+    for (int i = 1; i <= game.lastMapLayer; i++)
     {
         u32 offset;
         std::memcpy(&offset, map + i * 4, sizeof(offset));
-        if (offset != MAP_ENTRIES_OFFSET + (i - 1) * layerSize)
+        if (offset != entriesOffset + (i - 1) * layerSize)
             return false;
         mapEntries[i] = reinterpret_cast<const u16*>(map + offset);
     }
@@ -194,11 +228,21 @@ int BattleNetworkWide::countMisses(int first, int last, int scrollX, int scrollY
     return misses;
 }
 
-bool BattleNetworkWide::isBackdropFull() const
+bool BattleNetworkWide::arePanelsShown() const
 {
-    const u16* entries = shownEntries(1);
-    const int size = RING_TILES * RING_TILES;
-    return std::count(entries, entries + size, mapEntries[1][0]) < size / 2;
+    const u16* entries = shownEntries(2);
+    const u16 empty = entries[RING_TILES * RING_TILES - 1];
+    int panelTiles = 0;
+    for (int i = 0; i < RING_TILES * RING_TILES; i++)
+    {
+        const int column = i % RING_TILES, row = i / RING_TILES;
+        if (entries[i] == empty)
+            continue;
+        if (column >= PANEL_COLUMNS || row < FIRST_PANEL_ROW - ROWS_ABOVE_PANELS || row >= END_PANEL_ROW)
+            return false;
+        panelTiles += row >= FIRST_PANEL_ROW;
+    }
+    return panelTiles > PANEL_COLUMNS * (END_PANEL_ROW - FIRST_PANEL_ROW) / 2;
 }
 
 bool BattleNetworkWide::isTextShown() const
