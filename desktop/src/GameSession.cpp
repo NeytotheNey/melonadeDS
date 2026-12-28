@@ -703,6 +703,7 @@ bool GameSession::BootFirmware(bool isDsi)
     opts.BiosDir = dsDir;
     opts.BootScreen = true;
     opts.HasMemoryExpansion = false;
+    opts.DoubleArm9Clock = false;
     GameConfigKey.clear();
     ApplyLayout();
     RomConfig none;
@@ -796,6 +797,7 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
         return FailBoot();
 
     DecideHardcore();
+    opts.DoubleArm9Clock = opts.DoubleArm9Arg || game.DoubleArm9Clock;
     opts.HasMemoryExpansion = GbaSlotOf(game, commandLine) == RomConfig::GbaSlot::MemoryExpansion;
     auto instance = MakeInstance(std::move(args));
     if (!LoadCartAndSave(*instance, path, romFile, commandLine))

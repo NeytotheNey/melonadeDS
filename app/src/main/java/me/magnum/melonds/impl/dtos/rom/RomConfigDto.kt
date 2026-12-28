@@ -23,6 +23,8 @@ data class RomConfigDto(
     val mods: RomModsConfigDto? = null,
     @SerializedName("screensSwapped")
     val screensSwapped: Boolean? = null,
+    @SerializedName("doubleArm9Clock")
+    val doubleArm9Clock: Boolean? = null,
 ) {
 
     companion object {
@@ -35,6 +37,7 @@ data class RomConfigDto(
                 romConfig.customName,
                 RomModsConfigDto.fromModel(romConfig.mods),
                 romConfig.screensSwapped,
+                romConfig.doubleArm9Clock,
             )
         }
     }
@@ -48,6 +51,7 @@ data class RomConfigDto(
             customName = customName,
             mods = mods?.toModel() ?: RomModsConfig(),
             screensSwapped = screensSwapped == true,
+            doubleArm9Clock = doubleArm9Clock == true,
         )
     }
 }

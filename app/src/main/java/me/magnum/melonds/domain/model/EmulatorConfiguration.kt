@@ -37,6 +37,8 @@ data class EmulatorConfiguration(
         // The WideMelon camera's 3D rows above and below the top screen at launch, or 0; changed with the width.
         val wideViewMargin: Int = 0,
         val consoleType: ConsoleType,
+        // DS mode only: the emulated ARM9 at twice its clock; read when the game starts, not by config updates
+        val doubleArm9Clock: Boolean = false,
         val soundEnabled: Boolean,
         val muteFastForwardAudio: Boolean,
         val audioInterpolation: AudioInterpolation,

@@ -114,6 +114,7 @@ object DebugLog {
         fun found(uri: Any?) = if (uri != null) "found" else "missing"
 
         lines.add("console_type" to configuration.consoleType.name)
+        lines.add("double_arm9_clock" to configuration.doubleArm9Clock)
         if (configuration.useCustomBios || configuration.consoleType == ConsoleType.DSi) {
             lines.add("bios" to "custom files")
             if (configuration.consoleType == ConsoleType.DS) {

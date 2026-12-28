@@ -27,6 +27,7 @@ class RomDetailsUiMapper(
     suspend fun mapRomConfigToUi(romConfig: RomConfig): RomConfigUiModel {
         return RomConfigUiModel(
             runtimeConsoleType = romConfig.runtimeConsoleType,
+            doubleArm9Clock = romConfig.doubleArm9Clock,
             runtimeMicSource = romConfig.runtimeMicSource,
             layoutId = romConfig.layoutId,
             layoutName = romConfig.layoutId?.let { layoutsRepository.getLayout(it)?.name } ?: layoutsRepository.getGlobalLayoutPlaceholder().name,

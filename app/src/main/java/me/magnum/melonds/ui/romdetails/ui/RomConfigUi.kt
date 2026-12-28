@@ -33,6 +33,7 @@ import me.magnum.melonds.ui.common.component.dialog.TextInputDialog
 import me.magnum.melonds.ui.common.component.dialog.rememberTextInputDialogState
 import me.magnum.melonds.ui.common.preference.ActionLauncherItem
 import me.magnum.melonds.ui.common.preference.SingleChoiceItem
+import me.magnum.melonds.ui.common.preference.SwitchItem
 import me.magnum.melonds.ui.layouts.LayoutSelectorActivity
 import me.magnum.melonds.ui.romdetails.model.RomConfigUiModel
 import me.magnum.melonds.ui.romdetails.model.RomConfigUiState
@@ -108,6 +109,14 @@ private fun Content(
                     onConfigUpdate(RomConfigUpdateEvent.RuntimeConsoleUpdate(RuntimeConsoleType.entries[it]))
                 },
                 enabled = !rom.isDsiWareTitle,
+            )
+            SwitchItem(
+                name = stringResource(id = R.string.double_cpu_speed),
+                caption = stringResource(id = R.string.double_cpu_speed_description),
+                isOn = romConfig.doubleArm9Clock,
+                onToggle = { onConfigUpdate(RomConfigUpdateEvent.DoubleArm9ClockUpdate(it)) },
+                // A DSi sets its own ARM9 clock
+                enabled = !rom.isDsiWareTitle && romConfig.runtimeConsoleType != RuntimeConsoleType.DSi,
             )
 
             val micSourceOptions = stringArrayResource(id = R.array.game_runtime_mic_source_options)

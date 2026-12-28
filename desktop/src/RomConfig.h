@@ -19,6 +19,8 @@ struct RomConfig
     enum class MicSource { Default, None, Blow, Device };
 
     Console ConsoleType = Console::Default;
+    // DS mode only: the emulated ARM9 at twice its clock (NDS::DoubleARM9Clock)
+    bool DoubleArm9Clock = false;
     MicSource Mic = MicSource::Default;
     // the name the library shows instead of the banner's title ("ROM display name" in the app); empty: the banner's
     std::string CustomName;
@@ -48,7 +50,7 @@ struct RomConfig
     bool IsDefault() const { return *this == RomConfig(); }
     bool operator==(const RomConfig& o) const
     {
-        return ConsoleType == o.ConsoleType && Mic == o.Mic && CustomName == o.CustomName && Gba == o.Gba && GbaRomPath == o.GbaRomPath
+        return ConsoleType == o.ConsoleType && DoubleArm9Clock == o.DoubleArm9Clock && Mic == o.Mic && CustomName == o.CustomName && Gba == o.Gba && GbaRomPath == o.GbaRomPath
             && LayoutId == o.LayoutId && WideViewWidth == o.WideViewWidth && WideOff == o.WideOff && WideCamera == o.WideCamera
             && WideCameraMaxWidth == o.WideCameraMaxWidth && WideCameraReturnToCenter == o.WideCameraReturnToCenter
             && WideCameraZoom == o.WideCameraZoom && WideCameraZoomOnText == o.WideCameraZoomOnText && GbaExpand == o.GbaExpand

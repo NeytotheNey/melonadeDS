@@ -59,6 +59,7 @@ MelonDSAndroid::EmulatorConfiguration MelonDSAndroidConfiguration::buildEmulator
     jint wideViewMargin = env->GetIntField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "wideViewMargin", "I"));
     jobject consoleTypeEnum = env->GetObjectField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "consoleType", "Lme/magnum/melonds/domain/model/ConsoleType;"));
     jint consoleType = env->GetIntField(consoleTypeEnum, env->GetFieldID(consoleTypeEnumClass, "consoleType", "I"));
+    jboolean doubleArm9Clock = env->GetBooleanField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "doubleArm9Clock", "Z"));
     jboolean soundEnabled = env->GetBooleanField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "soundEnabled", "Z"));
     jboolean muteFastForwardAudio = env->GetBooleanField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "muteFastForwardAudio", "Z"));
     jint volume = env->GetIntField(emulatorConfiguration, env->GetFieldID(emulatorConfigurationClass, "volume", "I"));
@@ -127,6 +128,7 @@ MelonDSAndroid::EmulatorConfiguration MelonDSAndroidConfiguration::buildEmulator
     finalEmulatorConfiguration.wideViewWidth = wideViewWidth;
     finalEmulatorConfiguration.wideViewMargin = wideViewMargin;
     finalEmulatorConfiguration.consoleType = consoleType;
+    finalEmulatorConfiguration.doubleArm9Clock = doubleArm9Clock;
     finalEmulatorConfiguration.audioSettings = MelonDSAndroid::AudioSettings {
         .soundEnabled = (bool) soundEnabled,
         .muteFastForwardAudio = (bool) muteFastForwardAudio,
