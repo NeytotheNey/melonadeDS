@@ -136,6 +136,8 @@ typedef struct
     bool useJit;
     bool syncRtcToDevice;
     int consoleType;
+    // Per game, DS only: the ARM9 at twice its clock (NDS::DoubleARM9Clock), latched when the game starts
+    bool doubleArm9Clock;
     AudioSettings audioSettings;
     int rewindEnabled;
     int rewindCaptureSpacingSeconds;

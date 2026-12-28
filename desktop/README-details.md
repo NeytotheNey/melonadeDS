@@ -444,7 +444,7 @@ it can't start the game (the app's `CarriedOverKeyFilter`).
 the mouse on a game for half a second, the app's long press): the app's ROM settings for what the desktop applies when the game
 boots. The game's art or crest, its name and PLAY (which has the focus; Start presses it from anywhere) are over two tabs, switched with
 L / R. Configuration has Display name (the on-screen keyboard; X goes back to the banner's title), Boot system (Default, which follows
-Settings > BIOS and firmware > Console, DS or DSi; locked to DSi for a DSiWare title, as the app does) and GBA slot (None by default as in the app, GBA
+Settings > BIOS and firmware > Console, DS or DSi; locked to DSi for a DSiWare title, as the app does), Double CPU speed (off by default, no effect in DSi mode; the emulated ARM9 runs at twice its clock from the game's start, for games that slow down) and GBA slot (None by default as in the app, GBA
 ROM with its file through the file dialog and its save next to it as `--gba` does, Rumble Pak, Memory expansion, or a [Motion Pak](#motion-pak), Homebrew or Retail; the file is
 kept while another slot is chosen), Layout (the game's own, the app's `layoutId`, or "Use global layout", its default; the list as
 in Settings), Microphone source (Default, which follows Settings > Audio, or the game's own), [Save backups](#save-backups) and Reset to defaults, for both tabs. Mods has Widescreen (the app's Mods tab section, its rows, words and options: Use widescreen, which turns on at `widescreen_default`'s ratio, else 16:9, and shows as on while
@@ -456,7 +456,7 @@ wide layout pick is left out, as the desktop picks its layouts its own way), Lua
 They're kept by the ROM's
 RetroAchievements hash, so they survive the file being moved or renamed and every copy of the game shares them (by path for a ROM
 rc_hash refuses). Changes are stored at once and apply the next time the game starts, from the
-library or the command line. The command line beats them: `--rom-config` for the run, then `--console`, `--gba` and the `--wide` flags.
+library or the command line. The command line beats them: `--rom-config` for the run, then `--console`, `--arm9-double`, `--gba` and the `--wide` flags.
 `--open library/settings` opens the first game's, `--open library/settings/mods` its Mods tab with the focus on the script folder.
 PLAY only takes a press that began on this screen, as on the details.
 
@@ -713,7 +713,7 @@ file's size and time, what was read, the icon as 32x32 RGBA, the whole ROM's `cr
 `play_history` table (last played, by path, so it outlives rescans and covers games started from the command line) and, since schema
 version 2, a `rom_config` table: each game's own settings by its `game` key, the ROM's RetroAchievements hash (or its path when rc_hash
 refuses it), one row per field that differs from the default under the app's `RomConfigDto` names and values (`runtimeConsoleType` =
-`DS`/`DSi`, `customName`, `gbaSlotConfig.type` = `GbaRom`/`RumblePak`/`MemoryExpansion`/`MotionPakHomebrew`/`MotionPakRetail`, `gbaSlotConfig.gbaRomPath`, `layoutId`, and its
+`DS`/`DSi`, `doubleArm9Clock` = `true`, `customName`, `gbaSlotConfig.type` = `GbaRom`/`RumblePak`/`MemoryExpansion`/`MotionPakHomebrew`/`MotionPakRetail`, `gbaSlotConfig.gbaRomPath`, `layoutId`, and its
 `mods` widescreen fields: `mods.wideViewWidth`, `mods.wideOff`, `mods.wideCamera`, `mods.wideCameraMaxWidth`, `mods.wideCameraReturnToCenter`,
 `mods.wideCameraZoom`, `mods.wideCameraZoomOnText`, `mods.gbaExpand`, numbers and `true`/`false` as text, a value that doesn't read counting as the default;
 rows with other keys are left alone). `runtimeMicSource` = `NONE`/`BLOW`/`DEVICE`, and

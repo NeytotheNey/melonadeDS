@@ -295,6 +295,7 @@ private:
         if (!IsGba)
         {
             DrawConsole(app, config);
+            DrawDoubleArm9Clock(app, config);
             DrawLayout(app, config);
             DrawMicSource(app, config);
             DrawGbaSlot(app, config);
@@ -313,6 +314,18 @@ private:
         Track("reset");
     }
 
+    // Default: the Console setting's
+    static bool IsDsiDefault(App& app)
+    {
+        Host& host = app.GetHost();
+        return host.Settings && host.Settings->GetString("console_type", "ds") == "dsi";
+    }
+
+    bool BootsAsDsi(App& app, const RomConfig& config) const
+    {
+        return Entry.DsiWare || config.ConsoleType == RomConfig::Console::Dsi || (config.ConsoleType == RomConfig::Console::Default && IsDsiDefault(app));
+    }
+
     void DrawConsole(App& app, RomConfig& config)
     {
         // a DSiWare title only boots as a DSi
@@ -321,14 +334,11 @@ private:
             SelectorRow(app, "##console", "Boot system", nullptr, {"DSi (DSiWare)"}, 0, false, false, false);
             return;
         }
-        Host& host = app.GetHost();
-        // Default: the Console setting's, which it says
-        bool isDsiDefault = host.Settings && host.Settings->GetString("console_type", "ds") == "dsi";
-        bool isDsi = config.ConsoleType == RomConfig::Console::Dsi || (config.ConsoleType == RomConfig::Console::Default && isDsiDefault);
+        bool isDsiDefault = IsDsiDefault(app);
         std::vector<std::string> names;
         for (RomConfig::Console console : kConsoles)
             names.push_back(console == RomConfig::Console::Default ? isDsiDefault ? "Default (DSi)" : "Default (DS)" : RomConfig::ConsoleName(console));
-        int picked = SelectorRow(app, "##console", "Boot system", isDsi ? "DSi needs its BIOS, firmware and NAND (Settings > BIOS and firmware)"
+        int picked = SelectorRow(app, "##console", "Boot system", BootsAsDsi(app, config) ? "DSi needs its BIOS, firmware and NAND (Settings > BIOS and firmware)"
             : "Applies when the game starts", names, IndexOf(kConsoles, config.ConsoleType));
         Track("console", true);
         if (picked >= 0)
@@ -336,6 +346,18 @@ private:
             config.ConsoleType = kConsoles[picked];
             Store(app, config);
         }
+    }
+
+    void DrawDoubleArm9Clock(App& app, RomConfig& config)
+    {
+        // a DSi sets its own ARM9 clock
+        if (ToggleRow(app, "##doublearm9clock", 0, "Double CPU speed", "For games that slow down. Uses more power.", config.DoubleArm9Clock, false,
+                !BootsAsDsi(app, config)))
+        {
+            config.DoubleArm9Clock = !config.DoubleArm9Clock;
+            Store(app, config);
+        }
+        Track("doublearm9clock");
     }
 
     void DrawLayout(App& app, const RomConfig& config)

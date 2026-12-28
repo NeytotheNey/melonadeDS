@@ -588,6 +588,8 @@
 
     <string name="rom_settings">Rom settings</string> <!-- Accessibility string. Should not use acronyms -->
     <string name="label_rom_config_console">Boot system</string>
+    <string name="double_cpu_speed">Double CPU speed</string>
+    <string name="double_cpu_speed_description">For games that slow down. Uses more power.</string>
     <string name="label_rom_config_custom_name">ROM display name</string>
     <string name="label_rom_config_gba_slot">GBA slot</string>
     <string name="label_rom_config_gba_rom_path">GBA ROM path</string>

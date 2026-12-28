@@ -568,6 +568,7 @@ class AndroidEmulatorManager(
             useCustomBios = mustUseCustomBios,
             showBootScreen = baseConfiguration.showBootScreen && mustUseCustomBios,
             consoleType = getRomOptionOrDefault(rom.config.runtimeConsoleType, baseConfiguration.consoleType),
+            doubleArm9Clock = rom.config.doubleArm9Clock,
             micSource = getRomOptionOrDefault(rom.config.runtimeMicSource, baseConfiguration.micSource),
             wideViewWidth = romWideViewWidth,
             wideViewMargin = romWideViewMargin,

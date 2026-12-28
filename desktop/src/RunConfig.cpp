@@ -197,6 +197,7 @@ std::shared_ptr<MelonDSAndroid::EmulatorConfiguration> MakeConfiguration(const O
     // not with --fixed-time, whose runs start the same every time
     config->syncRtcToDevice = opts.Core.SyncsRtcToDevice && !opts.FixedTime;
     config->consoleType = opts.ConsoleType;
+    config->doubleArm9Clock = opts.DoubleArm9Clock;
     config->audioSettings = AudioSettings {
         .soundEnabled = opts.Audio,
         .muteFastForwardAudio = false,

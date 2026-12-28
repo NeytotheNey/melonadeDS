@@ -15,6 +15,7 @@ namespace
 {
 
 constexpr const char* kConsoleKey = "runtimeConsoleType";
+constexpr const char* kDoubleArm9ClockKey = "doubleArm9Clock";
 constexpr const char* kMicKey = "runtimeMicSource";
 constexpr const char* kNameKey = "customName";
 constexpr const char* kGbaKey = "gbaSlotConfig.type";
@@ -207,8 +208,8 @@ const char* MicValue(RomConfig::MicSource s)
 
 const std::vector<std::string>& RomConfig::Keys()
 {
-    static const std::vector<std::string> keys = {kConsoleKey, kMicKey, kNameKey, kGbaKey, kGbaRomKey, kLayoutKey, kWideViewWidthKey, kWideOffKey,
-        kWideCameraKey, kWideCameraMaxWidthKey, kWideCameraReturnToCenterKey, kWideCameraZoomKey, kWideCameraZoomOnTextKey, kGbaExpandKey,
+    static const std::vector<std::string> keys = {kConsoleKey, kDoubleArm9ClockKey, kMicKey, kNameKey, kGbaKey, kGbaRomKey, kLayoutKey, kWideViewWidthKey,
+        kWideOffKey, kWideCameraKey, kWideCameraMaxWidthKey, kWideCameraReturnToCenterKey, kWideCameraZoomKey, kWideCameraZoomOnTextKey, kGbaExpandKey,
         kLuaScriptFolderKey, kLuaScriptsKey};
     return keys;
 }
@@ -223,6 +224,8 @@ std::map<std::string, std::string> RomConfig::ToFields() const
     std::map<std::string, std::string> fields;
     if (ConsoleType != Console::Default)
         fields[kConsoleKey] = ConsoleValue(ConsoleType);
+    if (DoubleArm9Clock)
+        fields[kDoubleArm9ClockKey] = "true";
     if (Mic != MicSource::Default)
         fields[kMicKey] = MicValue(Mic);
     if (!CustomName.empty())
@@ -267,6 +270,7 @@ RomConfig RomConfig::FromFields(const std::map<std::string, std::string>& fields
     };
     std::string console = get(kConsoleKey);
     c.ConsoleType = console == "DS" ? Console::Ds : console == "DSi" ? Console::Dsi : Console::Default;
+    c.DoubleArm9Clock = get(kDoubleArm9ClockKey) == "true";
     std::string mic = get(kMicKey);
     for (MicSource s : {MicSource::None, MicSource::Blow, MicSource::Device})
     {
@@ -415,6 +419,8 @@ std::string RomConfig::Describe() const
     auto add = [&](const std::string& part) { text += (text.empty() ? "" : ", ") + part; };
     if (ConsoleType != Console::Default)
         add(std::string("console ") + ConsoleName(ConsoleType));
+    if (DoubleArm9Clock)
+        add("double CPU speed");
     if (Mic != MicSource::Default)
         add(std::string("microphone ") + MicSourceName(Mic));
     if (Gba != GbaSlot::None)

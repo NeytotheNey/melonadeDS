@@ -189,6 +189,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | Flag | What it does |
 |---|---|
 | `--console ds\|dsi`, `--dsi-bios DIR` | the console for this run (`console_type`, `dsi_bios_dir`); DSi needs `--bios` too |
+| `--arm9-double` | the emulated ARM9 at twice its clock for this run, whatever the game's "Double CPU speed" says; nothing in DSi mode |
 | `--bios DIR` | the official `bios9.bin`, `bios7.bin` (and `firmware.bin`) in DIR, for the run (`bios_dir`, `use_custom_bios`); without it, FreeBIOS and a generated firmware |
 | `--boot-screen` | boot through the firmware instead of directly (`show_bios`); needs `--bios` |
 | `--gba ROM\|rumble` | a GBA ROM in slot 2, or `rumble`: the Rumble Pak in the GBA slot for the command line's game, over its game settings (a game's own GBA slot setting does it from the menus) |

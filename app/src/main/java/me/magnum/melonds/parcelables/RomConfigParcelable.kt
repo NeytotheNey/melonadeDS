@@ -45,6 +45,7 @@ class RomConfigParcelable : Parcelable {
                 gbaExpand = parcel.readInt() != 0,
             ),
             screensSwapped = parcel.readInt() != 0,
+            doubleArm9Clock = parcel.readInt() != 0,
         )
     }
 
@@ -78,6 +79,7 @@ class RomConfigParcelable : Parcelable {
         dest.writeInt(if (romConfig.mods.wideCameraZoomOnText) 1 else 0)
         dest.writeInt(if (romConfig.mods.gbaExpand) 1 else 0)
         dest.writeInt(if (romConfig.screensSwapped) 1 else 0)
+        dest.writeInt(if (romConfig.doubleArm9Clock) 1 else 0)
     }
 
     override fun describeContents(): Int {

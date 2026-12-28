@@ -7,6 +7,7 @@ import java.util.UUID
 
 sealed class RomConfigUpdateEvent {
     data class RuntimeConsoleUpdate(val newRuntimeConsole: RuntimeConsoleType) : RomConfigUpdateEvent()
+    data class DoubleArm9ClockUpdate(val enabled: Boolean) : RomConfigUpdateEvent()
     data class RuntimeMicSourceUpdate(val newRuntimeMicSource: RuntimeMicSource) : RomConfigUpdateEvent()
     data class LayoutUpdate(val newLayoutId: UUID?) : RomConfigUpdateEvent()
     data class GbaSlotTypeUpdated(val type: RomGbaSlotConfigUiModel.Type) : RomConfigUpdateEvent()

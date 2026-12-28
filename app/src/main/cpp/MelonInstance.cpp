@@ -119,6 +119,7 @@ MelonInstance::MelonInstance(int instanceId, std::shared_ptr<EmulatorConfigurati
     else
     {
         nds = new NDS(std::move(*args), this);
+        nds->DoubleARM9Clock = configuration->doubleArm9Clock;
     }
 
 #ifdef MELONADE_DEBUG_TOOLS
