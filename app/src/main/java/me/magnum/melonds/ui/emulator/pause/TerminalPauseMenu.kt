@@ -47,6 +47,7 @@ import me.magnum.melonds.ui.common.terminal.TerminalSegment
 import me.magnum.melonds.ui.common.terminal.TerminalTabRow
 import me.magnum.melonds.ui.common.terminal.TerminalText
 import me.magnum.melonds.ui.common.terminal.TerminalTheme
+import me.magnum.melonds.ui.emulator.multiplayer.MultiplayerController
 import me.magnum.melonds.ui.common.terminal.spaced
 import me.magnum.melonds.ui.common.terminal.terminalCaps
 
@@ -59,6 +60,7 @@ class PauseMenuActions(
     val onPerformanceOverlayChanged: (Boolean) -> Unit,
     val onDeleteSlot: suspend (SaveStateSlot) -> List<SaveStateSlot>?,
     val loadSlots: suspend () -> List<SaveStateSlot>,
+    val multiplayer: MultiplayerController,
 )
 
 /** The pause menu in the Terminal look, filling its host, which forwards its keys to [PauseMenuState.handleKey]; [dimWhileCovered] is for a display that shows nothing else meanwhile. */

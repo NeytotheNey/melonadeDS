@@ -284,7 +284,17 @@ private fun ConfirmButtons(state: PauseMenuState, question: String, confirm: Str
 private fun Modifier.confirmButton(tag: String) = testTag(tag).focusProperties { canFocus = false }
 
 @Composable
-internal fun ToolsTab(state: PauseMenuState, actions: PauseMenuActions, rowHeight: Dp, modifier: Modifier) = Column(modifier) {
+internal fun ToolsTab(state: PauseMenuState, actions: PauseMenuActions, rowHeight: Dp, modifier: Modifier) {
+    val multiplayerStep = state.multiplayerStep
+    if (multiplayerStep != null) {
+        MultiplayerPage(state, multiplayerStep, actions.multiplayer, rowHeight, modifier)
+    } else {
+        ToolRows(state, actions, rowHeight, modifier)
+    }
+}
+
+@Composable
+private fun ToolRows(state: PauseMenuState, actions: PauseMenuActions, rowHeight: Dp, modifier: Modifier) = Column(modifier) {
     val content = state.content
     content.options[PauseEntry.CHEATS]?.let {
         MenuRow("pause_cheats", R.string.cheats, R.string.pause_menu_cheats_summary, rowHeight) { actions.onOptionSelected(it) }
@@ -294,6 +304,9 @@ internal fun ToolsTab(state: PauseMenuState, actions: PauseMenuActions, rowHeigh
     }
     content.options[PauseEntry.ACHIEVEMENTS]?.let {
         MenuRow("pause_achievements", R.string.achievements, R.string.pause_menu_achievements_summary, rowHeight) { actions.onOptionSelected(it) }
+    }
+    if (PauseEntry.MULTIPLAYER in content.options) {
+        MenuRow(PauseMenuState.TAG_MULTIPLAYER, R.string.multiplayer, R.string.multiplayer_summary, rowHeight) { state.openMultiplayer(MultiplayerStep.START) }
     }
     state.isPerformanceOverlayEnabled?.let { enabled ->
         MenuRow("pause_perf_overlay", R.string.performance_overlay, R.string.pause_menu_performance_overlay_summary, rowHeight, enabled) {
@@ -333,7 +346,7 @@ private fun SystemRows(content: PauseMenuContent, actions: PauseMenuActions, onR
 }
 
 @Composable
-private fun MenuRow(tag: String, title: Int, summary: Int, height: Dp, on: Boolean? = null, onClick: () -> Unit) {
+internal fun MenuRow(tag: String, title: Int, summary: Int, height: Dp, on: Boolean? = null, onClick: () -> Unit) {
     val item = rememberMenuItem(tag, onClick)
     PauseMenuRow(stringResource(title), stringResource(summary), on, item.onClick, item.focused, height, item.modifier)
 }

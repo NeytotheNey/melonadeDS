@@ -15,6 +15,7 @@ import me.magnum.melonds.domain.model.SaveStateSlot
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.repositories.SaveStatesRepository
 import me.magnum.melonds.domain.services.EmulatorManager
+import me.magnum.melonds.domain.services.MultiplayerManager
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.emulator.EmulatorSession
 import me.magnum.melonds.ui.emulator.model.EmulatorState
@@ -26,6 +27,7 @@ class SaveStateActions(
     private val emulatorState: StateFlow<EmulatorState>,
     private val emulatorManager: EmulatorManager,
     private val emulatorSession: EmulatorSession,
+    private val multiplayerManager: MultiplayerManager,
     private val saveStatesRepository: SaveStatesRepository,
     private val screenshotFrameBufferProvider: ScreenshotFrameBufferProvider,
     private val toastEvent: MutableSharedFlow<ToastEvent>,
@@ -71,6 +73,9 @@ class SaveStateActions(
             if (!slot.exists) {
                 toastEvent.emit(ToastEvent.StateStateDoesNotExist)
                 emulatorManager.resumeEmulator()
+            } else if (multiplayerManager.isPlayingWithOthers()) {
+                toastEvent.emit(ToastEvent.NotAvailableWhilePlayingWithOthers)
+                emulatorManager.resumeEmulator()
             } else if (rom == null) {
                 emulatorManager.resumeEmulator()
             } else if (!loadRomStateAndResume(rom) { slot }.first) {
@@ -107,6 +112,10 @@ class SaveStateActions(
             is EmulatorState.RunningRom -> {
                 if (emulatorSession.areSaveStateLoadsAllowed()) {
                     sessionCoroutineScope.launch {
+                        if (multiplayerManager.isPlayingWithOthers()) {
+                            toastEvent.emit(ToastEvent.NotAvailableWhilePlayingWithOthers)
+                            return@launch
+                        }
                         val (isLoaded, quickSlot) = loadRomStateAndResume(currentState.rom) {
                             saveStatesRepository.getRomQuickSaveStateSlot(currentState.rom)
                         }

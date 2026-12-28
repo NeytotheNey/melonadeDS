@@ -468,6 +468,11 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     }
     u32 nLines = nds->RunFrame();
     isDsOnline.store(nds->Wifi.IsOnline(), std::memory_order_relaxed);
+    if (bool isPlaying = isPlayingWithOthers(); isPlaying != wasPlayingWithOthers)
+    {
+        wasPlayingWithOthers = isPlaying;
+        frontendContext.eventMessenger->onPlayingWithOthersChanged(isPlaying);
+    }
     if (restoreCompShownHalves)
         nds->GPU.CompShownHalves = savedCompShownHalves;
     retroAchievementsManager->FrameUpdate();

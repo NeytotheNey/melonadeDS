@@ -16,6 +16,9 @@ enum class EmulatorEventType(val event: Int) {
     /** A multiplayer session, join or discovery started or ended (`i32`, 0 or 1). */
     EventMultiplayerSessionChanged(105),
 
+    /** Multiplayer or online play started or ended (`i32`, 0 or 1). */
+    EventPlayingWithOthersChanged(106),
+
     /** RA achievement primed, with the achievement ID (`i64`). */
     EventRAAchievementPrimed(200),
 

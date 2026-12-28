@@ -10,6 +10,8 @@ import me.magnum.melonds.domain.model.emulator.LuaScriptImage
 import me.magnum.melonds.domain.model.emulator.LuaScriptModule
 import me.magnum.melonds.domain.model.emulator.LuaScriptOptionValue
 import me.magnum.melonds.domain.model.emulator.LuaScriptSetup
+import me.magnum.melonds.domain.model.multiplayer.MultiplayerGame
+import me.magnum.melonds.domain.model.multiplayer.MultiplayerPlayer
 import me.magnum.melonds.domain.model.retroachievements.RASimpleAchievement
 import me.magnum.melonds.domain.model.retroachievements.RASimpleLeaderboard
 import me.magnum.melonds.domain.model.retroachievements.RASimpleRuntimeAchievement
@@ -249,6 +251,28 @@ object MelonEmulator {
 
     /** Ends multiplayer for the running game; before anything waits for the emulator thread, which can sit in a frame while the host is paused. */
     external fun closeMultiplayerSession()
+
+    /** Whether a multiplayer session or online play is on or connecting; like all multiplayer calls it can wait, so not on the main thread. */
+    external fun isPlayingWithOthers(): Boolean
+
+    /** The session's status, a MultiplayerStatus ordinal; without a DS game the multiplayer calls do nothing. */
+    external fun getMultiplayerStatus(): Int
+
+    external fun getMultiplayerPlayers(): Array<MultiplayerPlayer>
+
+    external fun getMultiplayerGames(): Array<MultiplayerGame>
+
+    /** Starts a session with [playerName] in UTF-8; false if it failed or one is on already. */
+    external fun hostMultiplayer(playerName: ByteArray, maxPlayers: Int): Boolean
+
+    /** As [hostMultiplayer], but blocks for up to 5 s; [leaveMultiplayer] makes it fail. */
+    external fun joinMultiplayer(playerName: ByteArray, address: ByteArray): Boolean
+
+    external fun leaveMultiplayer()
+
+    external fun startMultiplayerDiscovery(): Boolean
+
+    external fun stopMultiplayerDiscovery()
 
 	external fun stopEmulation()
 

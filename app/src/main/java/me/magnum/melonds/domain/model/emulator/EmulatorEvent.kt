@@ -17,6 +17,8 @@ sealed class EmulatorEvent {
     data object SaveWriteFailed : EmulatorEvent()
     // A load, a rewind, a reset or an exit waits for the game to finish its save
     data object SaveFinishing : EmulatorEvent()
+    // Multiplayer or online play started or ended
+    data class PlayingWithOthersChanged(val isPlaying: Boolean) : EmulatorEvent()
     // scriptId is the script's position in the list sent at launch
     data class LuaScriptStopped(val scriptId: Int, val scriptName: String, val error: String) : EmulatorEvent()
     data class LuaSwapScreens(val scriptId: Int, val swapped: Boolean) : EmulatorEvent()

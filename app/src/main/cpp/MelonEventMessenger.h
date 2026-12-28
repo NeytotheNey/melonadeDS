@@ -19,6 +19,8 @@ public:
 
     // A session, a join or a discovery started or ended; any thread. Only Android has something to do then (its Wi-Fi locks)
     virtual void onMultiplayerSessionChanged(bool isOn) {}
+    // EmulatorCore::isPlayingWithOthers() changed; emulator thread, after a frame
+    virtual void onPlayingWithOthersChanged(bool isPlaying) {}
 
     virtual void onAchievementPrimed(long achievementId) = 0;
     virtual void onAchievementTriggered(long achievementId) = 0;

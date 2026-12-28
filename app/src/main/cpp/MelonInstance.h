@@ -317,6 +317,8 @@ private:
     std::atomic_bool sleeping = false;
     // As of the last frame
     std::atomic_bool isDsOnline = false;
+    // What the messenger was last told; emulator thread only
+    bool wasPlayingWithOthers = false;
     std::atomic<float> motionData[6] = { 0.0f, 0.0f, 9.80665f, 0.0f, 0.0f, 0.0f };
 
     std::unique_ptr<RetroAchievements::RetroAchievementsManager> retroAchievementsManager;

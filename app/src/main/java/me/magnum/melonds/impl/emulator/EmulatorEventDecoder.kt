@@ -52,6 +52,7 @@ internal object EmulatorEventDecoder {
                 EmulatorEvent.VulkanFailed(wasRunning, if (data.getInt() != 0) VideoRenderer.OPENGL else VideoRenderer.SOFTWARE)
             }
             EmulatorEventType.EventSaveFinishing -> EmulatorEvent.SaveFinishing
+            EmulatorEventType.EventPlayingWithOthersChanged -> EmulatorEvent.PlayingWithOthersChanged(data.getInt() != 0)
             EmulatorEventType.EventRAAchievementPrimed,
             EmulatorEventType.EventRAAchievementTriggered,
             EmulatorEventType.EventRAAchievementUnprimed,

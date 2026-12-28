@@ -70,6 +70,7 @@ internal class PauseMenuHost(
         },
         onDeleteSlot = { slot -> viewModel.deleteSaveStateSlot(slot) },
         loadSlots = { viewModel.loadSaveStateSlots() },
+        multiplayer = viewModel.multiplayer,
     )
 
     /** The menu on [activity]'s window, or a touch blocker there while the menu is on the presentation. */

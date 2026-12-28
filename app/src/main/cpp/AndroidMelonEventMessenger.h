@@ -11,6 +11,7 @@ public:
     void onEmulatorStop(melonDS::Platform::StopReason reason) override;
     void onVulkanFailed(bool wasRunning, bool isOpenGlUsed) override;
     void onMultiplayerSessionChanged(bool isOn) override;
+    void onPlayingWithOthersChanged(bool isPlaying) override;
 
     void onAchievementPrimed(long achievementId) override;
     void onAchievementTriggered(long achievementId) override;
@@ -47,6 +48,7 @@ private:
     static constexpr int EVENT_EMULATOR_STOP = 102;
     static constexpr int EVENT_VULKAN_FAILED = 103;
     static constexpr int EVENT_MULTIPLAYER_SESSION_CHANGED = 105;
+    static constexpr int EVENT_PLAYING_WITH_OTHERS_CHANGED = 106;
 
     static constexpr int EVENT_RA_ACHIEVEMENT_PRIMED = 200;
     static constexpr int EVENT_RA_ACHIEVEMENT_TRIGGERED = 201;
