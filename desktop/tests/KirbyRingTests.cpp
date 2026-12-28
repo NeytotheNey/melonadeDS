@@ -65,6 +65,7 @@ struct Level
 
     bool fill(int x, int y, int backgroundX, int backgroundY)
     {
+        ring.assign(ring.size(), 0x7777);
         screen = {nullptr, {x, backgroundX}, {y, backgroundY}};
         for (int layer = 0; layer < 2; layer++)
             for (int row = screen.scrollY[layer] / 8; row <= (screen.scrollY[layer] + 191) / 8; row++)
@@ -117,6 +118,25 @@ TEST(KirbyRing, theWingsEndWithTheLevel)
     CHECK(room.fill(4, 9, 4, 8));
     CHECK_EQ(room.wings.left[1], 4);
     CHECK_EQ(room.wings.right[1], 4);
+}
+
+TEST(KirbyRing, anEighthOfTheTilesMayDiffer)
+{
+    // 33 columns and 25 rows: 103 of the 825 tiles
+    for (int layer = 0; layer < 2; layer++)
+    {
+        Level level(2400, 216, 672);
+        CHECK(level.fill(300, 12, 100, 4));
+        auto spoil = [&](int first, int last)
+        {
+            for (int i = first; i < last; i++)
+                level.ring[Level::entry(layer, level.screen.scrollX[layer] / 8 + i % 33, level.screen.scrollY[layer] / 8 + i / 33)] ^= 0x400;
+        };
+        spoil(1, 104);
+        CHECK(KirbyRing::fill(level.ram.data(), RAM_SIZE, INFO, level.screen, level.wings));
+        spoil(104, 105);
+        CHECK(!KirbyRing::fill(level.ram.data(), RAM_SIZE, INFO, level.screen, level.wings));
+    }
 }
 
 TEST(KirbyRing, anotherScreenIsNotTheLevel)
