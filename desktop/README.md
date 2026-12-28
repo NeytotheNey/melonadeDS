@@ -323,6 +323,7 @@ F10 = fit of the focused detached window.
 | `desktop_fit_top`, `desktop_fit_bottom` | `aspect`, `integer`, `stretch` | each screen's fit when detached, F10 |
 | `desktop_fullscreen_mode` | `borderless`, `exclusive` | how the main window goes fullscreen (F11, or Settings > Screens > Fullscreen); changed while it is, it switches at once |
 | `desktop_bottom_no_title`, `desktop_bottom_on_top` | `true`, `false` | the second window without a title bar, always on top |
+| `desktop_multiplayer_address` | an IPv4 address | the last one typed on the Multiplayer page |
 | `desktop_theme` | `system`, `light`, `dark`, `manila` | the menus' theme, `manila` a light one on cream yellow; `system` follows Windows' app mode, or on Linux the desktop portal's color scheme (light without a portal) |
 | `terminal_accent` | `melon`, `orange`, `cyan`, `pink` | the color of the menus' controls (the app's key, default `melon`) |
 | `terminal_effects` | `full`, `low`, `off` | how much the menus move: everything, only short wipes, or nothing (the app's key, default `full`) |
@@ -350,6 +351,7 @@ Dear ImGui screens in `src/ui/`, one file each, on a small stack (`ui/Ui.cpp`): 
 | Launch card | A starting game's crest on its color, which splits into the two screens (Effects on Full). [more](README-details.md#launch-card) |
 | Pause menu | Esc, Guide, or Select + Start held: Resume and four tabs (L / R), Game, States, Tools and System, beside the frozen game. Start resumes from anywhere in it. [more](README-details.md#pause-menu) |
 | Mods | The Lua scripts on a game's Mods tab: the script folder, each script's switch and options. The pause menu's Mods starts or stops a script for this session only. [more](README-details.md#mods) |
+| Multiplayer | Wireless play of DS games over the home network, with other copies on PCs or Android: the pause menu's Tools > Multiplayer. [more](README-details.md#local-multiplayer) |
 | Cheats | Action Replay codes for DS games: an XML or usrcheat.dat database, and your own cheats and folders. For GBA games your own codes, and .cheats and .cht files. Settings > Cheats, and the pause menu's Tools tab for the running game. Off in hardcore. [more](README-details.md#cheats) |
 | Save state / Load state | The app's nine slots next to the ROM (`<rom>.ml0`, the quick slot, to `.ml8`; `<rom>.gba.ml0` to `.gba.ml8` for a GBA game), each with a screenshot, on the pause menu's States tab. Saving over a used slot asks first; Y, X or Delete deletes one. [more](README-details.md#save-state-and-load-state) |
 | Rewind | The states the game kept every few seconds, in a row at the bottom or top edge: pick one to go back to it. Off until Settings > Saves and rewind has it on. [more](README-details.md#rewind) |
@@ -635,7 +637,7 @@ A scripted check, e.g. comparing renderers on the same frame:
 
 - The JIT runs without fast memory unless `--fastmem` asks for it. [more](README-details.md#jit)
 - The screens are drawn with the app's filters, deband, layouts and backgrounds, but not with its on-screen controls. [more](README-details.md#drawing-layouts-and-pacing)
-- No local multiplayer or camera. The microphone is off by default.
+- No camera. The microphone is off by default.
 - GBA games (mGBA) have the in-game save, save backups and the nine savestate slots, and one picture that fills the window. They have no
   layouts here yet, so a script's layout options aren't shown and its `set_layout` changes nothing.
 - The library reads banner titles in Windows' display language (English when the banner has none in it); the app reads English.

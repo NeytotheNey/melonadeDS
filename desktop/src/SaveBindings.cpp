@@ -50,6 +50,7 @@ void LeaveGame(Ui::App& ui, GameSession& session, std::function<void()> leave)
         leave();
         return;
     }
+    session.LeaveMultiplayer();
     session.AfterSave([&, leave = std::move(leave)] { WriteAndLeave(ui, session, leave); });
 }
 

@@ -460,6 +460,17 @@ bool GameSession::HardcoreNow()
     return achievements.GetSession().Active ? achievements.IsHardcoreSession() : BootHardcore.load();
 }
 
+bool GameSession::IsPlayingWithOthers() const
+{
+    return Emu && Emu->isPlayingWithOthers();
+}
+
+void GameSession::LeaveMultiplayer()
+{
+    if (Ds)
+        Ds->getLanSession()->leave();
+}
+
 void GameSession::RefreshTouchRect()
 {
     Frontend::Rect r = windows.BottomRect();
@@ -996,6 +1007,7 @@ bool GameSession::WriteSaves()
     if (!Emu)
         return true;
     bool wasRunning = !emuThread.IsPaused();
+    LeaveMultiplayer();
     emuThread.Pause(false);
     bool areWritten = false;
     std::atomic_bool isDone = false;
