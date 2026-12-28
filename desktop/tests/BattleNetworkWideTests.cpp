@@ -158,6 +158,51 @@ TEST(BattleNetworkWide, aroundARoomIsTheBackdropColor)
     CHECK(moment.isMapAroundFrame(-80, 137));
 }
 
+TEST(BattleNetworkWide, theFloorAloneIsEnoughToFindThePlace)
+{
+    // The layers over it are empty, so they fit everywhere
+    Moment moment(140, 94);
+    moment.show(552, 456);
+    for (int row = 0; row < 94; row++)
+        for (int column = 0; column < 140; column++)
+        {
+            moment.setMap(1, column, row, moment.mapTile(column, row));
+            moment.setMap(2, column, row, 0);
+        }
+    std::copy_n(moment.vram.begin() + 0x1E * 0x400, 0x400, moment.vram.begin() + 0x1D * 0x400);
+    std::fill_n(moment.vram.begin() + 0x1E * 0x400, 0x400, 0);
+    CHECK_EQ((int) GameState::Field, (int) moment.draw());
+    CHECK(moment.isMapAroundFrame(552, 456));
+}
+
+TEST(BattleNetworkWide, aBackdropWithTheMapsScrollIsNotTheFloor)
+{
+    Moment moment(140, 94);
+    moment.show(296, 456);
+    // 100 tiles that aren't the map's, in front so that the sides show them
+    moment.io[5] = 0x1D00;
+    for (int i = 0; i < 100; i++)
+        moment.shown(1, (moment.io[10] >> 3) + i % 5, (moment.io[11] >> 3) + i / 5) = 5;
+    CHECK_EQ((int) GameState::Field, (int) moment.draw());
+    CHECK_EQ(moment.color(5), moment.at(256, 0));
+}
+
+TEST(BattleNetworkWide, aHundredOtherTilesInOneLayerStillFit)
+{
+    // In the fourth game BG1 is always the map's, too
+    for (int layer : { 1, 2 })
+    {
+        Moment moment(140, 94, layer == 1 ? FOURTH_GAME : FIRST_GAME);
+        moment.show(296, 456);
+        if (layer == 2)
+            moment.io[10] = 0;
+        for (int i = 0; i < 100; i++)
+            moment.shown(layer, (moment.io[12] >> 3) + 5 + i % 10, (moment.io[13] >> 3) + i / 10) = 15;
+        CHECK_EQ((int) GameState::Field, (int) moment.draw());
+        CHECK(moment.isMapAroundFrame(296, 456));
+    }
+}
+
 TEST(BattleNetworkWide, aBackdropWithItsOwnScrollRepeats)
 {
     Moment moment(140, 94);

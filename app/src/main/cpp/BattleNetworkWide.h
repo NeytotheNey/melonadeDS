@@ -85,6 +85,9 @@ private:
     bool isLayerOn(int layer) const { return readIo(0) >> 8 >> layer & 1; }
     bool isUsualSetup() const;
     bool readMap();
+    bool haveSameScroll(int layer, int otherLayer) const;
+    // Sets placeX and placeY to where the screen is on the map, by its layers from [first] on; false if it is nowhere
+    bool findPlace(int first);
     // The tiles on the screen that aren't the map's in its layers [first] to [last], if they are scrolled so and the screen's first pixel is at [x], [y] of the map; stops at [limit]
     int countMisses(int first, int last, int scrollX, int scrollY, int x, int y, int limit) const;
     // Whether BG2 is a battle's panels and nothing else
@@ -104,6 +107,9 @@ private:
     bool isKnownScene = false;
     int mapWidth = 0;
     int mapHeight = 0;
+    // Where the screen's first pixel is on the map
+    int placeX = 0;
+    int placeY = 0;
     // BG1 to the last map layer; BG0 has none
     std::array<const melonDS::u16*, LAYERS> mapEntries = {};
     std::array<Layer, LAYERS> layers;
