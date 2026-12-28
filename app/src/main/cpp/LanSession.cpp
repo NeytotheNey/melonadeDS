@@ -14,8 +14,11 @@ namespace MelonDSAndroid
 const auto IDLE_INTERVAL = std::chrono::milliseconds(100);
 // Once the game is paused: the other players' pings include it
 const auto PAUSED_INTERVAL = std::chrono::milliseconds(10);
-// A blocking receive that took this long found nothing: the core's limit is 25 ms, in whole milliseconds
-const auto RECEIVE_TIMEOUT = std::chrono::milliseconds(24);
+const int LAN_RECEIVE_TIMEOUT = 25; // ms, as in the core
+// A blocking receive that took this long found nothing, as the core counts whole milliseconds
+const auto RECEIVE_TIMEOUT = std::chrono::milliseconds(LAN_RECEIVE_TIMEOUT - 1);
+// How long a frame that something waits for waits for the host in all: more than between two DS that both run
+const auto MAX_AWAITED_TIME = std::chrono::milliseconds(50);
 const int INSTANCE = 0;
 
 LanSession::LanSession(std::function<void(bool isOn)> onChanged) : onChanged(std::move(onChanged))
@@ -68,8 +71,10 @@ bool LanSession::startDiscovery()
 
 void LanSession::stopDiscovery()
 {
+    std::unique_ptr<LAN> ended;
+    std::lock_guard guard(lock);
     if (state.load() == LanState::Discovering)
-        leave();
+        ended = takeSession();
 }
 
 void LanSession::leave()
@@ -89,15 +94,20 @@ void LanSession::stopSession(bool isClosing)
     std::unique_ptr<LAN> ended;
     {
         std::lock_guard guard(lock);
-        ended = std::move(lan);
-        connectTicket++;
-        isOn = false;
+        ended = takeSession();
         isClosed |= isClosing;
-        setState(LanState::Idle);
-        updatePlayers();
     }
     idleWake.notify_all();
-    // [ended] says goodbye in its destructor, outside the lock, as it waits for the answers
+}
+
+std::unique_ptr<LAN> LanSession::takeSession()
+{
+    std::unique_ptr<LAN> ended = std::move(lan);
+    connectTicket++;
+    isOn = false;
+    setState(LanState::Idle);
+    updatePlayers();
+    return ended;
 }
 
 static bool isSessionOn(LanState state)
@@ -226,6 +236,12 @@ void LanSession::runIdleThread()
     }
 }
 
+void LanSession::setFrameAwaited(std::function<bool()> source)
+{
+    std::lock_guard guard(lock);
+    isFrameAwaited = std::move(source);
+}
+
 void LanSession::process()
 {
     if (!isOn.load(std::memory_order_relaxed))
@@ -349,8 +365,12 @@ int LanSession::receiveHostPacket(u8* data, u64* timestamp)
     if (!canUseLan())
         return hostGone;
 
+    // A paused host leaves a DS frame waiting 2000 times; without the waits it still takes what has arrived
+    bool mustEndFrame = frameReceiveTime > MAX_AWAITED_TIME && isFrameAwaited && isFrameAwaited();
+    lan->SetRecvTimeout(mustEndFrame ? 0 : LAN_RECEIVE_TIMEOUT);
     auto start = steady_clock::now();
     int length = lan->RecvHostPacket(INSTANCE, data, timestamp);
+    lan->SetRecvTimeout(LAN_RECEIVE_TIMEOUT);
     addReceiveTime(start);
     return length;
 }

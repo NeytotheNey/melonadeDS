@@ -1,4 +1,5 @@
 // Multiplayer sessions over 127.0.0.1, without the emulator: two real ones, and one with a host that sends nonsense
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -62,12 +63,12 @@ struct FakeHost
     ENetHost* Host = nullptr;
     ENetPeer* Guest = nullptr;
 
-    FakeHost()
+    explicit FakeHost(int port = LAN_PORT)
     {
         enet_initialize();
         ENetAddress address;
         address.host = ENET_HOST_ANY;
-        address.port = LAN_PORT;
+        address.port = (u16)port;
         Host = enet_host_create(&address, 16, 2, 0, 0);
     }
     ~FakeHost()
@@ -75,6 +76,16 @@ struct FakeHost
         if (Host)
             enet_host_destroy(Host);
         enet_deinitialize();
+    }
+
+    // Another guest as raw ENet, connected to the first one from its address; for that it leaves the host's port alone
+    bool ConnectTo(ENetAddress address)
+    {
+        Guest = enet_host_connect(Host, &address, 2, 0);
+        ENetEvent event;
+        bool isConnected = enet_host_service(Host, &event, 1000) > 0 && event.type == ENET_EVENT_TYPE_CONNECT;
+        enet_host_flush(Host);
+        return isConnected;
     }
 
     // Runs the connection for [time], and notes the guest once it's there
@@ -197,9 +208,10 @@ TEST(LanSession, closedSessionStartsNoMore)
     CHECK(!session.join("Guest", LOCALHOST));
 }
 
-// Nobody hosts there, so the join would block for seconds
+// The host never answers, so the join would block for seconds
 TEST(LanSession, leaveEndsAJoin)
 {
+    FakeHost silent;
     LanSession session;
     std::future<bool> joined = std::async(std::launch::async, [&] { return session.join("Guest", LOCALHOST); });
     CHECK(WaitUntil([&] { return session.getState() == LanState::Connecting; }));
@@ -325,6 +337,152 @@ TEST(LanSession, requestToConnectOutlivesAWaitForReplies)
     u64 timestamp;
     CHECK_EQ((int)request.size(), host.receivePacket(data, &timestamp));
     CHECK_EQ(0, host.receivePacket(data, &timestamp));
+}
+
+// One that floods the host with frames that are no replies, some of them requests to connect
+TEST(LanSession, floodingPeerHoldsNoCallUp)
+{
+    LanSession host, guest;
+    host.begin();
+    guest.begin();
+    if (!HostOrSkip(host, 2))
+        return;
+    CHECK(guest.join("Guest", LOCALHOST));
+    CHECK(WaitUntil([&] { return ConnectedPlayers(host) == 2; }));
+
+    std::atomic_bool isDone = false;
+    std::thread flood([&]
+    {
+        std::vector<u8> beacon(46), request(46);
+        beacon[12] = 0x80;
+        request[12] = 0xB0;
+        request[38] = 1;
+        for (int i = 0; !isDone; i++)
+        {
+            std::vector<u8>& frame = i % 4 ? beacon : request;
+            guest.sendPacket(frame.data(), (int)frame.size(), 1000);
+            // as many as one player can send, and still some room for the others' tests
+            if (i % 16 == 0)
+                std::this_thread::sleep_for(std::chrono::microseconds(100));
+        }
+    });
+    std::vector<u8> data(15 * 1024);
+    u64 timestamp;
+    auto longest = std::chrono::steady_clock::duration::zero();
+    auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(600);
+    while (std::chrono::steady_clock::now() < end)
+    {
+        auto start = std::chrono::steady_clock::now();
+        CHECK_EQ(0, (int)host.receiveReplies(data.data(), 1000, 1 << 1));
+        longest = std::max(longest, std::chrono::steady_clock::now() - start);
+        start = std::chrono::steady_clock::now();
+        host.process();
+        (void)host.receiveHostPacket(data.data(), &timestamp);
+        longest = std::max(longest, std::chrono::steady_clock::now() - start);
+    }
+    isDone = true;
+    flood.join();
+    CHECK(longest < std::chrono::milliseconds(150));
+}
+
+// A guest that says it's the host: its player list and its frames in the host's name don't count
+TEST(LanSession, guestCannotActAsAnother)
+{
+    FakeHost host, other(0);
+    if (!host.Host)
+    {
+        std::printf("skipped: port %d is in use\n", LAN_PORT);
+        return;
+    }
+    LanSession guest;
+    std::future<bool> joined = std::async(std::launch::async, [&] { return guest.join("Guest", LOCALHOST); });
+    host.Run(3000);
+    host.Send(0, ClientInit(1, 4));
+    host.Run(100);
+    CHECK(joined.get());
+    LAN::Player second = MakePlayer(2, 1);
+    second.Address = host.Guest->address.host;
+    host.Send(0, PlayerList({MakePlayer(0, 2), MakePlayer(1, 1), second}));
+    host.Run(100);
+    CHECK(WaitUntil([&] { return guest.getPlayers().size() == 3; }));
+    CHECK(other.ConnectTo(host.Guest->address));
+
+    other.Send(0, PlayerList({MakePlayer(0, 2)}));
+    other.Run(200);
+    CHECK_EQ(3, (int)guest.getPlayers().size());
+
+    guest.begin();
+    u8 data[2048];
+    u64 timestamp;
+    std::string received;
+    CHECK(WaitUntil([&]
+    {
+        other.Send(1, MpFrame(0, 0, 4, "fake"));
+        other.Send(1, MpFrame(2, 0, 4, "real"));
+        int length = guest.receivePacket(data, &timestamp);
+        if (length > 0)
+            received.assign((char*)data, length);
+        return length > 0;
+    }));
+    CHECK(received == "real");
+}
+
+TEST(LanSession, newPlayerHasNotTheLastOnesName)
+{
+    LanSession host, guest;
+    if (!HostOrSkip(host, 2))
+        return;
+    CHECK(guest.join("Guest", LOCALHOST));
+    CHECK(WaitUntil([&] { return ConnectedPlayers(host) == 2; }));
+    guest.leave();
+    CHECK(WaitUntil([&] { return host.getPlayers().size() == 1; }));
+
+    // one that connects and doesn't say who it is
+    FakeHost next(0);
+    ENetAddress address;
+    enet_address_set_host(&address, LOCALHOST.c_str());
+    address.port = LAN_PORT;
+    CHECK(next.ConnectTo(address));
+    CHECK(WaitUntil([&] { return host.getPlayers().size() == 2; }));
+    CHECK(host.getPlayers()[1].name.empty());
+}
+
+// The host is paused, so this guest's frame waits for it; asked for, the frame has to end soon, but one with a short wait goes on as usual
+TEST(LanSession, awaitedFrameStopsWaitingForAPausedHost)
+{
+    LanSession host, guest;
+    std::atomic_bool isAwaited = false;
+    guest.setFrameAwaited([&] { return isAwaited.load(); });
+    host.begin();
+    guest.begin();
+    if (!HostOrSkip(host, 2))
+        return;
+    CHECK(guest.join("Guest", LOCALHOST));
+
+    u8 data[2048];
+    u64 timestamp;
+    auto timeOf = [&](int receives)
+    {
+        guest.process();
+        auto start = std::chrono::steady_clock::now();
+        for (int i = 0; i < receives; i++)
+            (void)guest.receiveHostPacket(data, &timestamp);
+        return std::chrono::steady_clock::now() - start;
+    };
+    CHECK(timeOf(8) > std::chrono::milliseconds(150));
+    isAwaited = true;
+    // as many as a DS makes in a frame
+    CHECK(timeOf(2000) < std::chrono::milliseconds(300));
+    CHECK(guest.getState() == LanState::Joined);
+}
+
+TEST(LanSession, searchEndsOnlyASearch)
+{
+    LanSession host;
+    if (!HostOrSkip(host, 2))
+        return;
+    host.stopDiscovery();
+    CHECK(host.getState() == LanState::Hosting);
 }
 
 TEST(LanSession, nonsenseFromTheHostIsDropped)

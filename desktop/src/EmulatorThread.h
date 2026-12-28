@@ -146,6 +146,8 @@ private:
     std::optional<std::chrono::steady_clock::time_point> SaveDeadline, SaveNoticeTime;
 
     std::atomic_bool Paused = false;
+    // A pause or a command waits for the frame to end; set and cleared under Lock
+    std::atomic_bool IsFrameAwaited = false;
     std::atomic_bool LimitFps = true;
     std::atomic_bool FastForward = false;
     std::atomic<float> FastForwardSpeed = 0;

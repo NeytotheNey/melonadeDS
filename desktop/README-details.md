@@ -200,7 +200,7 @@ page is `src/ui/MultiplayerScreen.cpp`, its logic `src/Multiplayer.cpp`. A sessi
   creates the game's room, as guests then talk to each other directly.
 - Several copies on one PC work when the copy that hosts the session also creates the room in the game: only one copy can have port 7064.
 - While a session is on, or the DS is online, fast forward, rewind and loading states are refused. Saving a state works.
-- A paused host stops its guests' games too; a guest's state save waits until the host goes on.
+- A paused host stops its guests' games too.
 
 ### Adaptive 3D
 

@@ -88,6 +88,9 @@ public:
     std::vector<LanPlayer> getPlayers();
     std::vector<LanGame> getGames();
 
+    // [source] says, on the emulator thread, whether something waits for its frame to end: a pause, a stop or a command
+    void setFrameAwaited(std::function<bool()> source);
+
     // For the emulator thread: once before each frame, then the core's Platform::MP_* calls
     void process();
     void begin();
@@ -107,6 +110,8 @@ private:
     // Makes [connected] the session's, or drops it when it's null or the player left since startConnecting()
     bool finishConnecting(int ticket, std::unique_ptr<melonDS::LAN> connected, LanState next);
     void stopSession(bool isClosing);
+    // With [lock] held; what it gives says goodbye as it's destroyed, for up to 0.2 s, so that comes after the lock
+    std::unique_ptr<melonDS::LAN> takeSession();
     // The rest are called with [lock] held
     void setState(LanState next);
     bool canUseLan();
@@ -128,6 +133,7 @@ private:
     bool isEmulatorActive = false;
     LanStats stats;
     std::chrono::nanoseconds frameReceiveTime {};
+    std::function<bool()> isFrameAwaited;
 
     const std::function<void(bool isOn)> onChanged;
     std::atomic<LanState> state = LanState::Idle;

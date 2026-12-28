@@ -6,6 +6,8 @@
 #include <string>
 #include <thread>
 
+#include <enet/enet.h>
+
 #include "LanSession.h"
 #include "Multiplayer.h"
 #include "Test.h"
@@ -70,9 +72,12 @@ TEST(Multiplayer, joinsOffTheThreadAndNoticesALostHost)
     CHECK(session->getState() == LanState::Idle);
 }
 
-// Nobody hosts there. A cancelled join tells nothing, and neither the next game nor the app's end waits for it.
+// The host never answers. A cancelled join tells nothing, and neither the next game nor the app's end waits for it.
 TEST(Multiplayer, cancelledJoinEndsSoonAndSilently)
 {
+    enet_initialize();
+    ENetAddress address {ENET_HOST_ANY, 7064};
+    ENetHost* silent = enet_host_create(&address, 1, 2, 0, 0);
     auto start = std::chrono::steady_clock::now();
     auto session = std::make_shared<LanSession>(), next = std::make_shared<LanSession>();
     std::string notice;
@@ -99,6 +104,9 @@ TEST(Multiplayer, cancelledJoinEndsSoonAndSilently)
     }
     CHECK(next->getState() == LanState::Idle);
     CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(4));
+    if (silent)
+        enet_host_destroy(silent);
+    enet_deinitialize();
 }
 
 TEST(Multiplayer, failedJoinIsAProblemUntilThePageCloses)
