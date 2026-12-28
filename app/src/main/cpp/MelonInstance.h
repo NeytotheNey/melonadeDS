@@ -311,7 +311,7 @@ private:
     NDS* nds;
     std::shared_ptr<Net> net;
     // Before the console is made, whose wifi uses it
-    const std::shared_ptr<LanSession> lanSession = std::make_shared<LanSession>();
+    const std::shared_ptr<LanSession> lanSession;
 
     std::atomic_bool sleeping = false;
     std::atomic<float> motionData[6] = { 0.0f, 0.0f, 9.80665f, 0.0f, 0.0f, 0.0f };

@@ -1,4 +1,5 @@
 // Multiplayer sessions over 127.0.0.1, without the emulator: two real ones, and one with a host that sends nonsense
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -159,12 +160,14 @@ TEST(LanSession, guestJoinsAndLeaves)
 
 TEST(LanSession, guestNoticesThatTheHostLeft)
 {
-    LanSession host, guest;
+    std::atomic_int guestStarts = 0, guestEnds = 0;
+    LanSession host, guest([&](bool isOn) { isOn ? guestStarts++ : guestEnds++; });
     if (!HostOrSkip(host, 2))
         return;
     CHECK(guest.join("Guest", LOCALHOST));
     host.leave();
     CHECK(WaitUntil([&] { return guest.getState() == LanState::Lost; }));
+    CHECK(guestStarts == 1 && guestEnds == 1);
     u8 data[2048];
     u64 timestamp;
     CHECK_EQ(-1, guest.receiveHostPacket(data, &timestamp));

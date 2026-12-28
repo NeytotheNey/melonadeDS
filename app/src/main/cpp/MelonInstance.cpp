@@ -88,6 +88,7 @@ MelonInstance::MelonInstance(int instanceId, std::shared_ptr<EmulatorConfigurati
     instanceId(instanceId),
     consoleType(consoleType),
     net(net),
+    lanSession(std::make_shared<LanSession>([](bool isOn) { frontendContext.eventMessenger->onMultiplayerSessionChanged(isOn); })),
     currentConfiguration(configuration),
     screenshotRenderer(std::move(screenshotRenderer)),
     rewindManager(configuration->rewindEnabled, configuration->rewindLengthSeconds, configuration->rewindCaptureSpacingSeconds, REWIND_BUFFER_SIZE, REWIND_SCREENSHOT_SIZE)

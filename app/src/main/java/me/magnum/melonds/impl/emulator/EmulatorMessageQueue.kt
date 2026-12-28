@@ -93,7 +93,8 @@ class EmulatorMessageQueue(private val eventHandler: EventHandler) {
         }
     }
 
-    fun stop() {
+    /** [onStopped] runs on the queue's thread after the last event, unless the queue wasn't running. */
+    fun stop(onStopped: () -> Unit = {}) {
         handler.post {
             if (!isRunning) {
                 return@post
@@ -109,6 +110,7 @@ class EmulatorMessageQueue(private val eventHandler: EventHandler) {
             inputStream = null
             messagesFileDescriptor = null
             closeMessagePipe()
+            onStopped()
         }
     }
 

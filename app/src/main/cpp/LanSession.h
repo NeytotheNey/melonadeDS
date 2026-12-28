@@ -4,6 +4,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -64,7 +65,8 @@ struct LanStats
 class LanSession
 {
 public:
-    LanSession();
+    // [onChanged] hears when a session, a join or a discovery starts (true) or ends (false); any thread, and it may not call back
+    explicit LanSession(std::function<void(bool isOn)> onChanged = nullptr);
     LanSession(const LanSession&) = delete;
     LanSession& operator=(const LanSession&) = delete;
     ~LanSession();
@@ -104,6 +106,7 @@ private:
     bool finishConnecting(int ticket, std::unique_ptr<melonDS::LAN> connected, LanState next);
     void stopSession(bool isClosing);
     // The rest are called with [lock] held
+    void setState(LanState next);
     bool canUseLan();
     void addReceiveTime(std::chrono::steady_clock::time_point start);
     void updatePlayers();
@@ -124,6 +127,7 @@ private:
     LanStats stats;
     std::chrono::nanoseconds frameReceiveTime {};
 
+    const std::function<void(bool isOn)> onChanged;
     std::atomic<LanState> state = LanState::Idle;
     // Whether the emulator thread has a session to use, so it takes no lock without one
     std::atomic_bool isOn = false;

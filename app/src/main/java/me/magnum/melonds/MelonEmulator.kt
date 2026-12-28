@@ -247,6 +247,9 @@ object MelonEmulator {
 
     external fun resetEmulation()
 
+    /** Ends multiplayer for the running game; before anything waits for the emulator thread, which can sit in a frame while the host is paused. */
+    external fun closeMultiplayerSession()
+
 	external fun stopEmulation()
 
     fun saveState(path: Uri): Boolean {

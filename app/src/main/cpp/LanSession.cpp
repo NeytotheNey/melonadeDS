@@ -16,7 +16,9 @@ const auto IDLE_INTERVAL = std::chrono::milliseconds(100);
 const auto RECEIVE_TIMEOUT = std::chrono::milliseconds(24);
 const int INSTANCE = 0;
 
-LanSession::LanSession() = default;
+LanSession::LanSession(std::function<void(bool isOn)> onChanged) : onChanged(std::move(onChanged))
+{
+}
 
 LanSession::~LanSession()
 {
@@ -89,11 +91,23 @@ void LanSession::stopSession(bool isClosing)
         connectTicket++;
         isOn = false;
         isClosed |= isClosing;
-        state = LanState::Idle;
+        setState(LanState::Idle);
         updatePlayers();
     }
     idleWake.notify_all();
     // [ended] says goodbye in its destructor, outside the lock, as it waits for the answers
+}
+
+static bool isSessionOn(LanState state)
+{
+    return state != LanState::Idle && state != LanState::Lost;
+}
+
+void LanSession::setState(LanState next)
+{
+    LanState last = state.exchange(next);
+    if (onChanged && isSessionOn(last) != isSessionOn(next))
+        onChanged(isSessionOn(next));
 }
 
 bool LanSession::startConnecting(LanState next, int& ticket)
@@ -106,7 +120,7 @@ bool LanSession::startConnecting(LanState next, int& ticket)
 
     ended = std::move(lan);
     ticket = ++connectTicket;
-    state = next;
+    setState(next);
     if (!idleThread.joinable())
         idleThread = std::thread([this] { runIdleThread(); });
     return true;
@@ -119,7 +133,7 @@ bool LanSession::finishConnecting(int ticket, std::unique_ptr<LAN> connected, La
         if (ticket != connectTicket)
             return false;
 
-        state = connected ? next : LanState::Idle;
+        setState(connected ? next : LanState::Idle);
         if (!connected)
             return false;
 
@@ -175,7 +189,7 @@ void LanSession::updatePlayers()
         }
         if (current == LanState::Joined && isHostGone)
         {
-            state = LanState::Lost;
+            setState(LanState::Lost);
             isOn = false;
             next.clear();
             lan.reset();

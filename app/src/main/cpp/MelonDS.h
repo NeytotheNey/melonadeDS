@@ -126,6 +126,8 @@ namespace MelonDSAndroid {
     extern bool loadRewindState(melonDS::RewindSaveState rewindSaveState);
     extern RewindWindow getRewindWindow();
     extern bool takeScreenshot(int& width, int& height);
+    // Before anything waits for the emulator thread to end the game; any thread
+    extern void closeMultiplayerSession();
     extern void stop();
     extern void cleanup();
 }

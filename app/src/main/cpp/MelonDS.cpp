@@ -670,6 +670,19 @@ namespace MelonDSAndroid
         return false;
     }
 
+    void closeMultiplayerSession()
+    {
+        std::shared_ptr<LanSession> session;
+        {
+            std::lock_guard lock(presentationMutex);
+            if (instance)
+                session = instance->getLanSession();
+        }
+        // Outside the lock, as it waits for the other players
+        if (session)
+            session->close();
+    }
+
     void stop()
     {
         core->stop();

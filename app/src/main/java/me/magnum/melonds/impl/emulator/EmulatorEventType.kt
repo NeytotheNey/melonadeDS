@@ -13,6 +13,9 @@ enum class EmulatorEventType(val event: Int) {
     /** A load, a rewind, a reset or an exit waits for the game to finish its save; no data. */
     EventSaveFinishing(104),
 
+    /** A multiplayer session, join or discovery started or ended (`i32`, 0 or 1). */
+    EventMultiplayerSessionChanged(105),
+
     /** RA achievement primed, with the achievement ID (`i64`). */
     EventRAAchievementPrimed(200),
 

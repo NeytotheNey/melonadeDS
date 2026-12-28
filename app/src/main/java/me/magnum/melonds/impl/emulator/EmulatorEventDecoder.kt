@@ -61,7 +61,8 @@ internal object EmulatorEventDecoder {
             EmulatorEventType.EventRALeaderboardAttemptCanceled,
             EmulatorEventType.EventRALeaderboardAttemptCompleted,
             EmulatorEventType.EventLuaScriptStopped,
-            EmulatorEventType.EventLuaDataSaved -> null
+            EmulatorEventType.EventLuaDataSaved,
+            EmulatorEventType.EventMultiplayerSessionChanged -> null
             EmulatorEventType.EventLuaSwapScreens -> {
                 val scriptId = data.getInt()
                 EmulatorEvent.LuaSwapScreens(scriptId, data.getInt() != 0)
