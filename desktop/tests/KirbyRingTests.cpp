@@ -19,7 +19,7 @@ static constexpr u16 PALETTE = 0xE000;
 // A level of 24x24 pixel blocks over a background, with a ring that holds only what the screen shows and junk in the other columns
 struct Level
 {
-    int width[2], height[2];
+    int width[2], height[2], backgroundColumns;
     std::vector<u8> ram = std::vector<u8>(RAM_SIZE);
     std::vector<u16> ring = std::vector<u16>(2 * KirbyRing::kEntries, 0x7777);
     KirbyRing::Screen screen{};
@@ -27,7 +27,7 @@ struct Level
 
     void write(u32 address, u16 value) { std::memcpy(&ram[address], &value, 2); }
 
-    Level(int levelWidth, int levelHeight, int backgroundWidth) : width{levelWidth, backgroundWidth}, height{levelHeight, 216}
+    Level(int levelWidth, int levelHeight, int backgroundWidth) : width{levelWidth, backgroundWidth}, height{levelHeight, 216}, backgroundColumns(backgroundWidth / 8)
     {
         write(INFO + 0x04, (u16) width[0]);
         write(INFO + 0x06, (u16) height[0]);
@@ -51,10 +51,10 @@ struct Level
 
     static int block(int column, int row) { return (column * 7 + row * 13) % 100; }
 
-    static u16 tile(int layer, int column, int row)
+    u16 tile(int layer, int column, int row) const
     {
         if (layer == 1)
-            return (u16) ((column * 7919 + row * 104729) % 1021);
+            return (u16) (((column + 2 * backgroundColumns) % backgroundColumns * 7919 + row % 27 * 104729) % 1021);
         return (u16) (block(column / 3, row / 3) * 9 + row % 3 * 3 + column % 3 + 1);
     }
 
@@ -82,10 +82,10 @@ struct Level
         {
             int x = screen.scrollX[layer];
             for (int row = screen.scrollY[layer] / 8; row <= (screen.scrollY[layer] + 191) / 8; row++)
-                for (int pixel = x - wings.left[layer]; pixel < x + 256 + wings.right[layer]; pixel++)
+                for (int column = (x - wings.left[layer]) >> 3; column <= (x + 255 + wings.right[layer]) >> 3; column++)
                 {
-                    int at = entry(layer, pixel / 8, row);
-                    if ((wings.mapSet[at] ? wings.map[at] : ring[at]) != (tile(layer, pixel / 8, row) | PALETTE))
+                    int at = entry(layer, column, row);
+                    if ((wings.mapSet[at] ? wings.map[at] : ring[at]) != (tile(layer, column, row) | PALETTE))
                         return false;
                 }
         }
@@ -99,6 +99,19 @@ TEST(KirbyRing, theWingsShowTheLevelWhereverTheScreenIs)
     for (int x = 0; x <= 2400 - 256; x += 13)
     {
         CHECK(level.fill(x, 12, x / 8 + 4, 4));
+        CHECK(level.areWingsRight());
+    }
+}
+
+// The forest of Spring Breeze's stage 1: its background is 336 pixels wide and repeats
+TEST(KirbyRing, aNarrowBackgroundRepeats)
+{
+    Level level(888, 216, 336);
+    for (int x = 0; x <= 888 - 256; x += 7)
+    {
+        CHECK(level.fill(x, 12, x / 2 + 2, 4));
+        CHECK_EQ(level.wings.left[1], level.wings.left[0]);
+        CHECK_EQ(level.wings.right[1], level.wings.right[0]);
         CHECK(level.areWingsRight());
     }
 }

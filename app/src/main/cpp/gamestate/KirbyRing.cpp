@@ -50,22 +50,22 @@ bool fill(const u8* ram, u32 ramSize, u32 info, const Screen& screen, Wings& win
     const int height[2] = {read16(info + kLevelSize + 2), read16(info + kBackgroundSize + 2)};
     if (!grid || !blocks || !background)
         return false;
-    for (int layer = 0; layer < 2; layer++)
-    {
-        if (width[layer] < 256 || height[layer] < 192 || screen.scrollX[layer] + 256 > width[layer] || screen.scrollY[layer] + 192 > height[layer])
-            return false;
-    }
+    // The background may be smaller than what shows of it, as it repeats
+    if (screen.scrollX[0] + 256 > width[0] || screen.scrollY[0] + 192 > height[0] || width[1] < 8 || height[1] < 8)
+        return false;
 
+    auto repeat = [](int position, int size) { return (position % size + size) % size; };
     auto mapEntry = [&](int layer, int column, int row) -> u16
     {
         if (layer == 1)
-            return read16(background + (row * (width[1] / 8) + column) * 2);
+            return read16(background + (repeat(row, height[1] / 8) * (width[1] / 8) + repeat(column, width[1] / 8)) * 2);
         u16 block = read16(grid + (row / kBlockTiles * (width[0] / (8 * kBlockTiles)) + column / kBlockTiles) * 2) & kBlockMask;
         return read16(blocks + (block * kBlockTiles * kBlockTiles + row % kBlockTiles * kBlockTiles + column % kBlockTiles) * 2);
     };
 
     wings.map.assign(2 * kEntries, 0);
     wings.mapSet.assign(2 * kEntries, false);
+    const int left = std::min(screen.scrollX[0], kWingPixels), right = std::min(width[0] - 256 - screen.scrollX[0], kWingPixels);
     for (int layer = 0; layer < 2; layer++)
     {
         const int firstColumn = screen.scrollX[layer] >> 3, firstRow = screen.scrollY[layer] >> 3;
@@ -83,21 +83,18 @@ bool fill(const u8* ram, u32 ramSize, u32 info, const Screen& screen, Wings& win
 
         for (int row = firstRow; row < firstRow + rows; row++)
         {
-            for (int column = std::max(firstColumn - kLeftColumns, 0); column < std::min(firstColumn + 64 - kLeftColumns, width[layer] / 8); column++)
+            for (int column = firstColumn - kLeftColumns; column < firstColumn + 64 - kLeftColumns; column++)
             {
-                if (column >= firstColumn && column < firstColumn + columns)
+                if ((column >= firstColumn && column < firstColumn + columns) || (layer == 0 && (column < 0 || column >= width[0] / 8)))
                     continue;
                 int entry = ringEntry(layer, column, row);
                 wings.map[entry] = mapEntry(layer, column, row) | palette;
                 wings.mapSet[entry] = true;
             }
         }
-        wings.left[layer] = std::min(screen.scrollX[layer], kWingPixels);
-        wings.right[layer] = std::min(width[layer] - 256 - screen.scrollX[layer], kWingPixels);
+        wings.left[layer] = left;
+        wings.right[layer] = right;
     }
-    // The background ends with the level
-    wings.left[1] = std::min(wings.left[1], wings.left[0]);
-    wings.right[1] = std::min(wings.right[1], wings.right[0]);
     return true;
 }
 
