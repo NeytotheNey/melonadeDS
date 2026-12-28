@@ -14,7 +14,7 @@ namespace MelonDSAndroid
 
 /**
  * EXPAND: a known GBA game's scene past the 240x160 screen. PokeDaisy's code draws the Pokemon games (gbawide/README.md); one core at a time uses it, as that
- * code has global state. BattleNetworkWide draws Mega Man Battle Network.
+ * code has global state. BattleNetworkWide draws the Mega Man Battle Network games.
  */
 class GbaWideView
 {

@@ -3,7 +3,7 @@
 Three mods, all set per game in ROM details → Mods tab, and stored in `RomConfig.mods` (`RomModsConfig`). Nothing runs unless it is switched on for that game.
 
 - **WideMelon** widens the 3D view past the DS's 256 columns.
-- **EXPAND** draws the Pokemon GBA games and Mega Man Battle Network past the edges of their 240×160 screen.
+- **EXPAND** draws the Pokemon GBA games and the first four Mega Man Battle Network games past the edges of their 240×160 screen.
 - **Lua scripts** read and change input and memory, draw on the screens, add screen effects and control a few emulator settings.
 
 New to scripts? Start with [docs/lua-guide.md](docs/lua-guide.md). This file is the quick reference. Exact rules, limits, edge cases and how the code works are in [docs/mods-details.md](docs/mods-details.md), linked as "more". Paths are under `app/src/main/` unless they start with `melonDS-android-lib/`.
@@ -304,12 +304,12 @@ Double Team DS (USA) is a 2D game, which WideMelon alone leaves with black wings
 
 ## EXPAND for GBA games
 
-EXPAND shows more of a GBA game than its 240×160 screen: the map goes on past the edges, and a battle's background spreads to the sides, in the Pokemon games its boxes too. The code that draws the Pokemon games is PokeDaisy's (GPL-3.0). Credits are in [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md). Mega Man Battle Network's is our own.
+EXPAND shows more of a GBA game than its 240×160 screen: the map goes on past the edges, and a battle's background spreads to the sides, in the Pokemon games its boxes too. The code that draws the Pokemon games is PokeDaisy's (GPL-3.0). Credits are in [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md). The code for the Mega Man Battle Network games is our own.
 
-- It is off until you turn it on in the game's Mods tab. The row shows only for a game it knows: Ruby, Sapphire, Emerald, FireRed, LeafGreen and some ROM hacks, Pokemon Unbound among them, and Mega Man Battle Network (USA), the first one. A game is known by the CRC32 of its whole ROM, so a patched ROM counts as another game.
+- It is off until you turn it on in the game's Mods tab. The row shows only for a game it knows: Ruby, Sapphire, Emerald, FireRed, LeafGreen and some ROM hacks, Pokemon Unbound among them, and Mega Man Battle Network 1 (USA), 2 (USA), 3 White (Europe) and 4 Red Sun (USA). A game is known by the CRC32 of its whole ROM, so a patched ROM counts as another game.
 - The view takes the shape of the window, or on Android of the layout's screen. The built-in GBA layouts then give the screen all the room above the buttons, or in landscape all of it, under the buttons. Wider than 3:2 adds columns at the sides, taller adds rows above and below.
 - The camera is WideMelon's, with the same controls: Camera, Return to center when moving and Auto zoom in on text. It zooms out to 2x, or less when the view reaches 768×640. The right stick and a drag look around at every zoom, 1x too, up to one whole view away from the player. Text (unless its auto zoom is off), battles and menus go back to 1x in the middle.
-- Mega Man Battle Network's full menus and the jack-in have black sides, and its battlefield stays 6 panels wide. The game draws characters only up to about 60 pixels past its screen, so zoomed out some are missing.
+- In the Mega Man Battle Network games, full menus and the jack-in have black sides, and the battlefield stays 6 panels wide. The games draw characters only up to about 60 pixels past their screen, so zoomed out some are missing.
 - The game itself doesn't change: save states, the save and achievements are the same with EXPAND on or off. The 240×160 of the game's own screen are its own picture, except while FireRed shows its preview of a forest or cave, which EXPAND dims. Script drawings stay on those 240×160: they move with them, and are cut off where the view ends.
 
 [more](docs/mods-details.md#expand-for-gba-games)

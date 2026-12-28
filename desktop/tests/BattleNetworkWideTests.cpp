@@ -1,4 +1,4 @@
-// The app's BattleNetworkWide: Mega Man Battle Network's scene past the 240x160 screen, on a made-up map
+// The app's BattleNetworkWide: the Mega Man Battle Network games' scene past the 240x160 screen, on a made-up map
 #include "Test.h"
 #include "BattleNetworkWide.h"
 
@@ -16,15 +16,27 @@ static constexpr int VIEW_WIDTH = 284;
 static constexpr int SIDE = (VIEW_WIDTH - 240) / 2;
 static constexpr int FRAME_PIXEL = 0x123456;
 
-// A map of plain tiles, each of one color, in the room setup: BG1 to BG3 scroll together. Only BG2 has colors; the others are empty but for what a test puts there.
+struct GameMap
+{
+    u32 romCrc32;
+    u32 address;
+    int layers;
+};
+static constexpr GameMap FIRST_GAME = { 0x1D347971, 0x11000, 3 };
+static constexpr GameMap SECOND_GAME = { 0x6D961F82, 0x11000, 3 };
+static constexpr GameMap THIRD_GAME = { 0x23D0A981, 0x10800, 3 };
+static constexpr GameMap FOURTH_GAME = { 0x2120695C, 0x14000, 2 };
+
+// A map of plain tiles, each of one color, in the room setup: the map's layers scroll together. Only BG2 has colors; the others are empty but for what a test puts there.
 struct Moment
 {
     int width, height;
+    GameMap game;
     std::vector<u16> io = std::vector<u16>(512), palette = std::vector<u16>(512), vram = std::vector<u16>(0xC000), oam = std::vector<u16>(512, 0x0200);
     std::vector<u8> ram = std::vector<u8>(0x40000);
     std::vector<u32> frame = std::vector<u32>(240 * 160, FRAME_PIXEL), view = std::vector<u32>(VIEW_WIDTH * 160);
 
-    Moment(int width, int height) : width(width), height(height)
+    Moment(int width, int height, GameMap game = FIRST_GAME) : width(width), height(height), game(game)
     {
         for (int color = 1; color < 512; color++)
             palette[color] = (u16) (color * 37 & 0x7FFF);
@@ -38,8 +50,9 @@ struct Moment
         u16 controls[4] = { 0x1C08, 0x1D03, 0x3E02, 0x3F01 };
         std::memcpy(&io[4], controls, sizeof(controls));
         u32 layerSize = width * height * 2;
-        u32 header[4] = { (u32) (width | height << 8), 0x10, 0x10 + layerSize, 0x10 + 2 * layerSize };
-        std::memcpy(&ram[0x11000], header, sizeof(header));
+        u32 entries = 4 + game.layers * 4;
+        u32 header[4] = { (u32) (width | height << 8), entries, entries + layerSize, entries + 2 * layerSize };
+        std::memcpy(&ram[game.address], header, entries);
         for (int row = 0; row < height; row++)
             for (int column = 0; column < width; column++)
                 setMap(2, column, row, mapTile(column, row));
@@ -53,7 +66,7 @@ struct Moment
         return (u16) ((hash % 15 + 1) | (hash / 15 % 16) << 12);
     }
 
-    void setMap(int layer, int column, int row, u16 entry) { std::memcpy(&ram[0x11010 + ((layer - 1) * height + row) * width * 2 + column * 2], &entry, 2); }
+    void setMap(int layer, int column, int row, u16 entry) { std::memcpy(&ram[game.address + 4 + game.layers * 4 + ((layer - 1) * height + row) * width * 2 + column * 2], &entry, 2); }
 
     u16& shown(int layer, int column, int row) { return vram[(0x1C + layer) * 0x400 + (row & 31) * 32 + (column & 31)]; }
 
@@ -61,7 +74,7 @@ struct Moment
     void show(int x, int y)
     {
         int scrollX = x + 120 - width * 4, scrollY = y + 80 - height * 4;
-        for (int layer = 1; layer < 4; layer++)
+        for (int layer = 1; layer <= game.layers; layer++)
         {
             io[8 + layer * 2] = (u16) (scrollX & 0x1FF);
             io[9 + layer * 2] = (u16) (scrollY & 0x1FF);
@@ -85,7 +98,7 @@ struct Moment
 
     GameState::Scene draw()
     {
-        BattleNetworkWide wide({ io.data(), palette.data(), vram.data(), oam.data(), ram.data() });
+        BattleNetworkWide wide(game.romCrc32, { io.data(), palette.data(), vram.data(), oam.data(), ram.data() });
         wide.draw(frame.data(), view.data(), -SIDE, 0, VIEW_WIDTH, 160);
         return wide.getScene();
     }
@@ -102,6 +115,14 @@ struct Moment
                     return false;
             }
         return true;
+    }
+
+    // A battle's panels: BG2 is tile 9 in 30 columns from [firstRow] on, and tile 8 around them
+    void showPanels(int firstRow)
+    {
+        for (int row = 0; row < 32; row++)
+            for (int column = 0; column < 32; column++)
+                shown(2, column, row) = column < 30 && row >= firstRow && row < 19 ? 9 : 8;
     }
 
     // 16x16, all of one color of the sprites' first palette
@@ -156,35 +177,101 @@ TEST(BattleNetworkWide, aBackdropWithItsOwnScrollRepeats)
     CHECK_EQ(moment.color(3), moment.at(-1, 8));
 }
 
-TEST(BattleNetworkWide, aBattleHasOnlyItsBackdropAtTheSides)
+TEST(BattleNetworkWide, everyGamesMapIsFound)
 {
-    Moment moment(46, 36);
-    moment.show(64, 64);
-    for (int row = 0; row < 36; row++)
-        for (int column = 0; column < 46; column++)
-            moment.setMap(1, column, row, column || row ? 7 : 0);
-    std::fill_n(moment.vram.begin() + 0x1D * 0x400, 0x400, 7);
-    // The panels aren't the map's
-    std::fill_n(moment.vram.begin() + 0x1E * 0x400, 0x400, 9);
-    moment.io[14] = 392;
-    CHECK_EQ((int) GameState::Battle, (int) moment.draw());
-    CHECK_EQ(moment.color(7), moment.at(-1, 100));
-    CHECK_EQ(moment.color(7), moment.at(240, 100));
-    CHECK_EQ(FRAME_PIXEL, moment.at(0, 100));
-
-    // A backdrop that moves
-    moment.io[10] = 200;
-    moment.io[11] = 90;
-    CHECK_EQ((int) GameState::Battle, (int) moment.draw());
+    for (GameMap game : { FIRST_GAME, SECOND_GAME, THIRD_GAME, FOURTH_GAME })
+    {
+        Moment moment(140, 94, game);
+        moment.show(296, 456);
+        CHECK_EQ((int) GameState::Field, (int) moment.draw());
+        CHECK(moment.isMapAroundFrame(296, 456));
+    }
 }
 
-TEST(BattleNetworkWide, anEmptyScreenIsNotABattle)
+TEST(BattleNetworkWide, theFourthGamesBackdropIsBG3)
+{
+    Moment moment(140, 94, FOURTH_GAME);
+    moment.show(-80, 456);
+    std::fill_n(moment.vram.begin() + 0x1F * 0x400, 0x400, 5);
+    // Behind the map
+    moment.io[7] = 0x3F03;
+    CHECK_EQ((int) GameState::Field, (int) moment.draw());
+    CHECK_EQ(moment.color(5), moment.at(-1, 0));
+    CHECK_EQ(moment.mapColor(160, 456), moment.at(240, 0));
+
+    // Its rooms have it off
+    moment.io[0] = 0x1740;
+    CHECK_EQ((int) GameState::Field, (int) moment.draw());
+    CHECK(moment.isMapAroundFrame(-80, 456));
+}
+
+TEST(BattleNetworkWide, theOtherGamesNeedAllLayers)
+{
+    Moment moment(140, 94, THIRD_GAME);
+    moment.show(296, 456);
+    moment.io[0] = 0x1740;
+    CHECK_EQ((int) GameState::Menu, (int) moment.draw());
+}
+
+TEST(BattleNetworkWide, aBattleHasOnlyItsBackdropAtTheSides)
+{
+    for (GameMap game : { FIRST_GAME, SECOND_GAME, THIRD_GAME, FOURTH_GAME })
+    {
+        Moment moment(140, 94, game);
+        moment.show(296, 456);
+        std::fill_n(moment.vram.begin() + 0x1D * 0x400, 0x400, 7);
+        moment.showPanels(game.romCrc32 == FIRST_GAME.romCrc32 ? 7 : 9);
+        CHECK_EQ((int) GameState::Battle, (int) moment.draw());
+        CHECK_EQ(moment.color(7), moment.at(-1, 100));
+        CHECK_EQ(moment.color(7), moment.at(240, 100));
+        CHECK_EQ(FRAME_PIXEL, moment.at(0, 100));
+
+        // A backdrop that moves, and broken panels
+        moment.io[10] = 200;
+        moment.io[11] = 90;
+        moment.shown(1, 24, 11) = 5;
+        for (int column = 5; column < 20; column++)
+            moment.shown(2, column, 12) = 8;
+        CHECK_EQ((int) GameState::Battle, (int) moment.draw());
+        CHECK_EQ(moment.color(5), moment.at(-8, 0));
+        CHECK_EQ(moment.color(7), moment.at(-9, 0));
+    }
+}
+
+TEST(BattleNetworkWide, aLayerThatIsNotOnlyPanelsIsNotABattle)
 {
     Moment moment(62, 44);
     moment.show(100, 60);
-    std::fill_n(moment.vram.begin() + 0x1E * 0x400, 0x400, 9);
-    std::fill_n(moment.vram.begin() + 0x1D * 0x400, 0x400, 0);
+    for (auto [column, row] : { std::pair(30, 12), std::pair(0, 19), std::pair(29, 6) })
+    {
+        moment.showPanels(9);
+        moment.shown(2, column, row) = 9;
+        CHECK_EQ((int) GameState::Menu, (int) moment.draw());
+    }
+    // Nothing at all
+    moment.showPanels(19);
     CHECK_EQ((int) GameState::Menu, (int) moment.draw());
+}
+
+TEST(BattleNetworkWide, aWindowThatHidesNothingIsAllowed)
+{
+    Moment moment(62, 44, FOURTH_GAME);
+    moment.showPanels(9);
+    moment.io[0] = 0x7F60;
+    moment.io[0x48 / 2] = moment.io[0x4A / 2] = 0x3F3F;
+    CHECK_EQ((int) GameState::Battle, (int) moment.draw());
+    moment.io[0x4A / 2] = 0x3F3B;
+    CHECK_EQ((int) GameState::Menu, (int) moment.draw());
+}
+
+TEST(BattleNetworkWide, withNoLayerOnTheSidesAreTheBackdropColor)
+{
+    Moment moment(62, 44);
+    moment.palette[0] = 0x7FFF;
+    moment.io[0] = 0x0040;
+    CHECK_EQ((int) GameState::Fade, (int) moment.draw());
+    CHECK_EQ(0xFFFFFF, moment.at(-1, 0));
+    CHECK_EQ(FRAME_PIXEL, moment.at(0, 0));
 }
 
 TEST(BattleNetworkWide, anotherScreenHasBlackSidesThatFollowAFlash)
@@ -232,7 +319,7 @@ TEST(BattleNetworkWide, aViewBesideTheScreenIsAllMap)
 {
     Moment moment(140, 94);
     moment.show(296, 456);
-    BattleNetworkWide wide({ moment.io.data(), moment.palette.data(), moment.vram.data(), moment.oam.data(), moment.ram.data() });
+    BattleNetworkWide wide(moment.game.romCrc32, { moment.io.data(), moment.palette.data(), moment.vram.data(), moment.oam.data(), moment.ram.data() });
     for (auto [left, top] : { std::pair(-300, 20), std::pair(250, 20), std::pair(-20, -200), std::pair(-20, 170) })
     {
         wide.draw(moment.frame.data(), moment.view.data(), left, top, VIEW_WIDTH, 30);
@@ -276,9 +363,10 @@ TEST(BattleNetworkWide, aBrokenMapHeaderIsNotRead)
     CHECK_EQ((int) GameState::Menu, (int) moment.draw());
 }
 
-TEST(BattleNetworkWide, onlyTheKnownRomIsKnown)
+TEST(BattleNetworkWide, onlyTheKnownRomsAreKnown)
 {
-    CHECK(BattleNetworkWide::isKnown(0x1D347971));
+    for (GameMap game : { FIRST_GAME, SECOND_GAME, THIRD_GAME, FOURTH_GAME })
+        CHECK(BattleNetworkWide::isKnown(game.romCrc32));
     CHECK(!BattleNetworkWide::isKnown(0x1D347970));
 }
 

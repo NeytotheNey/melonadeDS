@@ -104,7 +104,7 @@ u32* GbaWideView::draw(const u32* frame)
 u32* GbaWideView::drawBattleNetwork(const u32* frame)
 {
     const struct GBA& gba = *static_cast<struct GBA*>(core->board);
-    BattleNetworkWide wide({ gba.memory.io, gba.video.palette, gba.video.vram, gba.video.oam.raw, reinterpret_cast<const u8*>(gba.memory.wram) });
+    BattleNetworkWide wide(romCrc32, { gba.memory.io, gba.video.palette, gba.video.vram, gba.video.oam.raw, reinterpret_cast<const u8*>(gba.memory.wram) });
     wide.draw(frame, pixels.data(), offsetX - sideMargin, offsetY - rowMargin, getWidth(), getHeight());
     scene.store(wide.getScene(), std::memory_order_relaxed);
     return pixels.data();
