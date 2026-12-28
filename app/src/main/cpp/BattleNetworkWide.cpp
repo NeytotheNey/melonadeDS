@@ -86,40 +86,19 @@ BattleNetworkWide::BattleNetworkWide(u32 romCrc32, const GbaVideoMemory& memory)
     const bool isUsual = isUsualSetup();
     if (isUsual && readMap())
     {
-        // The scroll is the screen's middle from the map's middle, but only sure within the 32x32 tiles: of the places that far apart, the one that fits the screen best is right
-        const int ringSize = RING_TILES * 8;
-        const int last = game.lastMapLayer, first = last - 1;
-        const int scrollX = readIo(BG0HOFS + last * 4), scrollY = readIo(BG0HOFS + last * 4 + 2);
-        const bool isOneMap = scrollX == readIo(BG0HOFS + first * 4) && scrollY == readIo(BG0HOFS + first * 4 + 2);
-        const int firstX = ((scrollX + mapWidth * 4 - SCREEN_WIDTH / 2) & (ringSize - 1)) - ringSize;
-        const int firstY = ((scrollY + mapHeight * 4 - SCREEN_HEIGHT / 2) & (ringSize - 1)) - ringSize;
-        int misses = TOO_MANY_MISSES * 2;
-        int mapX = 0, mapY = 0;
-        for (int y = firstY; isOneMap && y < mapHeight * 8; y += ringSize)
-        {
-            for (int x = firstX; x < mapWidth * 8; x += ringSize)
-            {
-                int missesHere = countMisses(first, last, scrollX, scrollY, x, y, misses);
-                if (missesHere < misses)
-                {
-                    isKnownScene = true;
-                    misses = missesHere;
-                    mapX = x;
-                    mapY = y;
-                }
-            }
-        }
-
+        const int last = game.lastMapLayer;
+        const bool isOneMap = haveSameScroll(last - 1, last);
+        // BG1 is the map's floor, or in the games with three layers on the net a backdrop with a scroll of its own. The floor is compared too: the layers over it can be empty
+        bool isFloor = isOneMap && haveSameScroll(1, last) && findPlace(1);
+        isKnownScene = isFloor || (isOneMap && findPlace(last - 1));
         if (isKnownScene)
         {
             scene = isTextShown() ? GameState::Text : GameState::Field;
-            // With three layers BG1 is the map's floor, or on the net a backdrop with a scroll of its own
-            bool isFloor = first == 1 || (readIo(BG0HOFS + 4) == scrollX && readIo(BG0HOFS + 6) == scrollY && countMisses(1, 1, scrollX, scrollY, mapX, mapY, TOO_MANY_MISSES) < TOO_MANY_MISSES);
             for (int i = 1; i < LAYERS; i++)
             {
                 layers[i].source = i <= last && (i > 1 || isFloor) ? Source::Map : Source::Repeat;
-                layers[i].x = mapX;
-                layers[i].y = mapY;
+                layers[i].x = placeX;
+                layers[i].y = placeY;
             }
         }
     }
@@ -195,6 +174,39 @@ bool BattleNetworkWide::readMap()
         mapEntries[i] = reinterpret_cast<const u16*>(map + offset);
     }
     return true;
+}
+
+bool BattleNetworkWide::haveSameScroll(int layer, int otherLayer) const
+{
+    return readIo(BG0HOFS + layer * 4) == readIo(BG0HOFS + otherLayer * 4) && readIo(BG0HOFS + layer * 4 + 2) == readIo(BG0HOFS + otherLayer * 4 + 2);
+}
+
+bool BattleNetworkWide::findPlace(int first)
+{
+    // The scroll is the screen's middle from the map's middle, but only sure within the 32x32 tiles: of the places that far apart, the one that fits the screen best is right
+    const int ringSize = RING_TILES * 8;
+    const int last = game.lastMapLayer;
+    const int scrollX = readIo(BG0HOFS + last * 4), scrollY = readIo(BG0HOFS + last * 4 + 2);
+    const int firstX = ((scrollX + mapWidth * 4 - SCREEN_WIDTH / 2) & (ringSize - 1)) - ringSize;
+    const int firstY = ((scrollY + mapHeight * 4 - SCREEN_HEIGHT / 2) & (ringSize - 1)) - ringSize;
+    int misses = TOO_MANY_MISSES * (last - first + 1);
+    bool isFound = false;
+    for (int y = firstY; y < mapHeight * 8; y += ringSize)
+    {
+        for (int x = firstX; x < mapWidth * 8; x += ringSize)
+        {
+            int missesHere = countMisses(first, last, scrollX, scrollY, x, y, misses);
+            if (missesHere < misses)
+            {
+                isFound = true;
+                misses = missesHere;
+                placeX = x;
+                placeY = y;
+            }
+        }
+    }
+    // A backdrop with the map's scroll by chance isn't the floor
+    return isFound && countMisses(first, first, scrollX, scrollY, placeX, placeY, TOO_MANY_MISSES) < TOO_MANY_MISSES;
 }
 
 const u16* BattleNetworkWide::shownEntries(int layer) const

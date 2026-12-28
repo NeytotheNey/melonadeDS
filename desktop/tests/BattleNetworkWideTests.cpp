@@ -158,6 +158,23 @@ TEST(BattleNetworkWide, aroundARoomIsTheBackdropColor)
     CHECK(moment.isMapAroundFrame(-80, 137));
 }
 
+TEST(BattleNetworkWide, theFloorAloneIsEnoughToFindThePlace)
+{
+    // The layers over it are empty, so they fit everywhere
+    Moment moment(140, 94);
+    moment.show(552, 456);
+    for (int row = 0; row < 94; row++)
+        for (int column = 0; column < 140; column++)
+        {
+            moment.setMap(1, column, row, moment.mapTile(column, row));
+            moment.setMap(2, column, row, 0);
+        }
+    std::copy_n(moment.vram.begin() + 0x1E * 0x400, 0x400, moment.vram.begin() + 0x1D * 0x400);
+    std::fill_n(moment.vram.begin() + 0x1E * 0x400, 0x400, 0);
+    CHECK_EQ((int) GameState::Field, (int) moment.draw());
+    CHECK(moment.isMapAroundFrame(552, 456));
+}
+
 TEST(BattleNetworkWide, aBackdropWithItsOwnScrollRepeats)
 {
     Moment moment(140, 94);
