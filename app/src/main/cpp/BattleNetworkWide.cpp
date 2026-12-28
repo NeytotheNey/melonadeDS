@@ -88,8 +88,9 @@ BattleNetworkWide::BattleNetworkWide(u32 romCrc32, const GbaVideoMemory& memory)
     {
         const int last = game.lastMapLayer;
         const bool isOneMap = haveSameScroll(last - 1, last);
-        // BG1 is the map's floor, or in the games with three layers on the net a backdrop with a scroll of its own. The floor is compared too: the layers over it can be empty
-        bool isFloor = isOneMap && haveSameScroll(1, last) && findPlace(1);
+        // BG1 is the map's floor, or in the games with three layers on the net a backdrop with a scroll of its own, by chance the map's.
+        // The floor is compared too: the layers over it can be empty
+        bool isFloor = isOneMap && haveSameScroll(1, last) && findPlace(1) && (last == 2 || countMisses(1, 1, readIo(BG0HOFS + 4), readIo(BG0HOFS + 6), placeX, placeY, TOO_MANY_MISSES) < TOO_MANY_MISSES);
         isKnownScene = isFloor || (isOneMap && findPlace(last - 1));
         if (isKnownScene)
         {
@@ -205,8 +206,7 @@ bool BattleNetworkWide::findPlace(int first)
             }
         }
     }
-    // A backdrop with the map's scroll by chance isn't the floor
-    return isFound && countMisses(first, first, scrollX, scrollY, placeX, placeY, TOO_MANY_MISSES) < TOO_MANY_MISSES;
+    return isFound;
 }
 
 const u16* BattleNetworkWide::shownEntries(int layer) const
