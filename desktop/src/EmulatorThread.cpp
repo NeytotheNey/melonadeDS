@@ -156,6 +156,7 @@ void EmulatorThread::Start(SDL_Window* window, SDL_GLContext context, std::uniqu
     Held = kNoFrame;
     Emu = std::move(instance);
     Ds = ds;
+    Lan = ds ? ds->getLanSession() : nullptr;
     Hooks = std::move(callbacks);
     Handle = std::thread([this, window, context] { Run(window, context); });
 }
@@ -226,6 +227,8 @@ void EmulatorThread::AddCommand(std::function<void(Instance&)> run, bool isAfter
 
 void EmulatorThread::RequestFinish()
 {
+    if (Lan)
+        Lan->close();
     {
         std::lock_guard guard(Lock);
         FinishRequested = true;
@@ -235,6 +238,8 @@ void EmulatorThread::RequestFinish()
 
 void EmulatorThread::Stop()
 {
+    if (Lan)
+        Lan->close();
     {
         std::lock_guard guard(Lock);
         FinishRequested = true;

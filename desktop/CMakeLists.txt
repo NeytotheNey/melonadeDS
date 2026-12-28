@@ -869,6 +869,11 @@ target_sources(melonade-desktop-tests PRIVATE
     src/NetSetup.h
     "${APP_CPP}/PlatformCommon.cpp")
 target_link_libraries(melonade-desktop-tests PRIVATE net-utils)
+# the multiplayer sessions, two in this process over 127.0.0.1
+target_sources(melonade-desktop-tests PRIVATE
+    tests/LanSessionTests.cpp
+    "${APP_CPP}/LanSession.cpp"
+    "${APP_CPP}/LanSession.h")
 # a firmware.bin as a start reads it (src/RunOptions.h), with the platform's file calls and log, which the other tests use too
 target_sources(melonade-desktop-tests PRIVATE
     tests/FirmwareFileTests.cpp

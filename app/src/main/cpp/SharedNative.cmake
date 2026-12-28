@@ -32,6 +32,7 @@ add_library(
         "${MELONADE_SHARED_DIR}/DSiSupport.cpp"
         "${MELONADE_SHARED_DIR}/EmulatorArgsBuilder.cpp"
         "${MELONADE_SHARED_DIR}/FrontendContext.cpp"
+        "${MELONADE_SHARED_DIR}/LanSession.cpp"
         "${MELONADE_SHARED_DIR}/MelonInstance.cpp"
         "${MELONADE_SHARED_DIR}/MelonInstanceLua.cpp"
         "${MELONADE_SHARED_DIR}/MelonInstanceRender.cpp"

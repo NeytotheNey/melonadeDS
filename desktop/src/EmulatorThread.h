@@ -18,7 +18,7 @@
 #include "renderer/FramePacing.h"
 #include "types.h"
 
-namespace MelonDSAndroid { class EmulatorCore; class MelonInstance; }
+namespace MelonDSAndroid { class EmulatorCore; class LanSession; class MelonInstance; }
 
 namespace Frontend
 {
@@ -126,6 +126,8 @@ private:
     std::unique_ptr<Instance> Emu;
     // Emu in a DS game, null for another core; set before the thread starts
     MelonDSAndroid::MelonInstance* Ds = nullptr;
+    // [Ds]'s, closed before a wait for the thread, as a frame can wait very long for another player; UI thread
+    std::shared_ptr<MelonDSAndroid::LanSession> Lan;
     Callbacks Hooks;
     std::thread Handle;
 

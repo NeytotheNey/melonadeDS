@@ -167,6 +167,7 @@ MelonInstance::~MelonInstance()
     // Normally done in stop(), but the scripts can't outlive the NDS, which their API (and their __gc metamethods) use
     luaEngine.stop();
     frameQueue.clear();
+    lanSession->close();
     net->UnregisterInstance(instanceId);
     delete nds;
 }
@@ -333,6 +334,8 @@ void MelonInstance::start()
 void MelonInstance::reset()
 {
     nds->Reset();
+    // The core's reset turns the wifi off without a word
+    lanSession->end();
     setBatteryLevels();
     setDateTime();
 
@@ -373,6 +376,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
         return LINES_PER_FRAME;
 
     auto frameStart = std::chrono::steady_clock::now();
+    lanSession->process();
     u32 requestedView = requestedWideView.load(std::memory_order_relaxed);
     wideViewWidth = (int) (requestedView & 0xFFFF);
     wideViewMargin = (int) (requestedView >> 16);

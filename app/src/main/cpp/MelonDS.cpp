@@ -29,7 +29,6 @@
 #include "RewindManager.h"
 #include "ThreadPlacement.h"
 #include "ROMManager.h"
-#include "MPInterface.h"
 #include "AndroidCameraHandler.h"
 #include "renderer/ScreenshotRenderer.h"
 #include "renderer/FrameQueue.h"
@@ -439,8 +438,6 @@ namespace MelonDSAndroid
 
     u32 loop(int64_t presentDueTimeNs)
     {
-        if (instance)
-            MPInterface::Get().Process();
         runAudioOutputTrimBeforeFrame(*core);
         u32 lines = core->runFrame(presentDueTimeNs);
         runPendingAudioOutputTrim(*core);

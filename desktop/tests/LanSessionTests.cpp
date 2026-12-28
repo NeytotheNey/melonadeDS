@@ -1,0 +1,299 @@
+// Multiplayer sessions over 127.0.0.1, without the emulator: two real ones, and one with a host that sends nonsense
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <future>
+#include <memory>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "LanSession.h"
+#include "Test.h"
+#include "net/LAN.h"
+
+using namespace melonDS;
+using MelonDSAndroid::LanPlayer;
+using MelonDSAndroid::LanSession;
+using MelonDSAndroid::LanState;
+
+namespace
+{
+
+const std::string LOCALHOST = "127.0.0.1";
+constexpr int LAN_PORT = 7064;
+// Below ENet's shortest timeout (5 s), so a goodbye that wasn't sent fails a test
+constexpr std::chrono::seconds WAIT_LIMIT {3};
+
+bool WaitUntil(const std::function<bool()>& isDone)
+{
+    auto end = std::chrono::steady_clock::now() + WAIT_LIMIT;
+    while (!isDone())
+    {
+        if (std::chrono::steady_clock::now() > end)
+            return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return true;
+}
+
+int ConnectedPlayers(LanSession& session)
+{
+    int count = 0;
+    for (const LanPlayer& player : session.getPlayers())
+        count += !player.isConnecting;
+    return count;
+}
+
+// The protocol's port is fixed, so another copy on this computer can have it
+bool HostOrSkip(LanSession& session, int maxPlayers)
+{
+    if (session.host("Host", maxPlayers))
+        return true;
+    std::printf("skipped: port %d is in use\n", LAN_PORT);
+    return false;
+}
+
+// A host made of raw ENet, to send what a real one never would
+struct FakeHost
+{
+    ENetHost* Host = nullptr;
+    ENetPeer* Guest = nullptr;
+
+    FakeHost()
+    {
+        enet_initialize();
+        ENetAddress address;
+        address.host = ENET_HOST_ANY;
+        address.port = LAN_PORT;
+        Host = enet_host_create(&address, 16, 2, 0, 0);
+    }
+    ~FakeHost()
+    {
+        if (Host)
+            enet_host_destroy(Host);
+        enet_deinitialize();
+    }
+
+    // Runs the connection for [time], and notes the guest once it's there
+    void Run(int time)
+    {
+        ENetEvent event;
+        while (enet_host_service(Host, &event, time) > 0)
+        {
+            if (event.type == ENET_EVENT_TYPE_CONNECT)
+            {
+                Guest = event.peer;
+                return;
+            }
+            if (event.type == ENET_EVENT_TYPE_RECEIVE)
+                enet_packet_destroy(event.packet);
+        }
+    }
+
+    void Send(int channel, const std::vector<u8>& data)
+    {
+        enet_peer_send(Guest, channel, enet_packet_create(data.data(), data.size(), ENET_PACKET_FLAG_RELIABLE));
+        enet_host_flush(Host);
+    }
+};
+
+std::vector<u8> ClientInit(u8 id, u8 maxPlayers)
+{
+    return {1, 'L', 'A', 'N', 'P', 1, 0, 0, 0, id, maxPlayers};
+}
+
+std::vector<u8> PlayerList(const std::vector<LAN::Player>& players)
+{
+    std::vector<u8> data(2 + 16 * sizeof(LAN::Player));
+    data[0] = 3;
+    data[1] = (u8)players.size();
+    memcpy(&data[2], players.data(), players.size() * sizeof(LAN::Player));
+    return data;
+}
+
+LAN::Player MakePlayer(int id, u32 status)
+{
+    LAN::Player player {};
+    player.ID = id;
+    memset(player.Name, 'x', sizeof(player.Name));
+    memcpy(&player.Status, &status, sizeof(status));
+    return player;
+}
+
+std::vector<u8> MpFrame(u32 sender, u32 type, u32 length, const std::string& text)
+{
+    MPPacketHeader header {0x4946494E, sender, type, length, 1000};
+    std::vector<u8> data(sizeof(header));
+    memcpy(data.data(), &header, sizeof(header));
+    data.insert(data.end(), text.begin(), text.end());
+    return data;
+}
+
+}
+
+// The idle threads alone keep these two connected, as nothing calls process()
+TEST(LanSession, guestJoinsAndLeaves)
+{
+    LanSession host, guest;
+    if (!HostOrSkip(host, 2))
+        return;
+    CHECK(host.getState() == LanState::Hosting);
+    CHECK(!host.host("Again", 2));
+    CHECK(guest.join("Guest", LOCALHOST));
+    CHECK(guest.getState() == LanState::Joined);
+    CHECK(WaitUntil([&] { return ConnectedPlayers(host) == 2 && ConnectedPlayers(guest) == 2; }));
+
+    std::vector<LanPlayer> players = guest.getPlayers();
+    CHECK(players[0].name == "Host" && players[0].isHost && !players[0].isLocal);
+    CHECK(players[1].name == "Guest" && !players[1].isHost && players[1].isLocal);
+
+    guest.leave();
+    CHECK(guest.getState() == LanState::Idle);
+    CHECK_EQ(0, ConnectedPlayers(guest));
+    CHECK(WaitUntil([&] { return ConnectedPlayers(host) == 1; }));
+    CHECK(guest.join("Guest", LOCALHOST));
+    CHECK(WaitUntil([&] { return ConnectedPlayers(host) == 2; }));
+}
+
+TEST(LanSession, guestNoticesThatTheHostLeft)
+{
+    LanSession host, guest;
+    if (!HostOrSkip(host, 2))
+        return;
+    CHECK(guest.join("Guest", LOCALHOST));
+    host.leave();
+    CHECK(WaitUntil([&] { return guest.getState() == LanState::Lost; }));
+    u8 data[2048];
+    u64 timestamp;
+    CHECK_EQ(-1, guest.receiveHostPacket(data, &timestamp));
+    // and it can host in turn
+    CHECK(guest.host("Guest", 2));
+}
+
+TEST(LanSession, fullSessionTakesNoOneElse)
+{
+    LanSession host, guest, late;
+    if (!HostOrSkip(host, 2))
+        return;
+    CHECK(guest.join("Guest", LOCALHOST));
+    CHECK(!late.join("Late", LOCALHOST));
+    CHECK(late.getState() == LanState::Idle);
+    CHECK(WaitUntil([&] { return ConnectedPlayers(host) == 2; }));
+}
+
+TEST(LanSession, closedSessionStartsNoMore)
+{
+    LanSession session;
+    if (!HostOrSkip(session, 2))
+        return;
+    session.close();
+    CHECK(session.getState() == LanState::Idle);
+    CHECK(!session.host("Host", 2));
+    CHECK(!session.join("Guest", LOCALHOST));
+}
+
+// Nobody hosts there, so the join would block for seconds
+TEST(LanSession, leaveEndsAJoin)
+{
+    LanSession session;
+    std::future<bool> joined = std::async(std::launch::async, [&] { return session.join("Guest", LOCALHOST); });
+    CHECK(WaitUntil([&] { return session.getState() == LanState::Connecting; }));
+    session.leave();
+    CHECK(session.getState() == LanState::Idle);
+    CHECK(!joined.get());
+    CHECK(session.getState() == LanState::Idle);
+}
+
+// Both DS have their wifi on before there's a session
+TEST(LanSession, commandsAndRepliesGoAcross)
+{
+    LanSession host, guest;
+    host.begin();
+    guest.begin();
+    if (!HostOrSkip(host, 2))
+        return;
+    CHECK(guest.join("Guest", LOCALHOST));
+    CHECK(WaitUntil([&] { return ConnectedPlayers(host) == 2 && ConnectedPlayers(guest) == 2; }));
+
+    std::string command = "command", reply = "reply";
+    std::future<u16> replies = std::async(std::launch::async, [&]
+    {
+        std::vector<u8> data(15 * 1024);
+        u16 result = 0;
+        // the first ones can go before the guest listens
+        WaitUntil([&]
+        {
+            host.process();
+            host.sendCommand((u8*)command.data(), (int)command.size(), 1000);
+            result = host.receiveReplies(data.data(), 1000, 1 << 1);
+            return result != 0;
+        });
+        return !memcmp(data.data(), reply.data(), reply.size()) ? result : (u16)0;
+    });
+
+    u8 data[2048];
+    u64 timestamp = 0;
+    CHECK(WaitUntil([&] { return guest.receivePacket(data, &timestamp) == (int)command.size(); }));
+    CHECK_EQ(1000, (int)timestamp);
+    // the host is known to be on, or this would be -1
+    CHECK(guest.receiveHostPacket(data, &timestamp) >= 0);
+    CHECK_EQ((int)reply.size(), guest.sendReply((u8*)reply.data(), (int)reply.size(), 1000, 1));
+    CHECK_EQ(1 << 1, (int)replies.get());
+
+    MelonDSAndroid::LanStats stats = host.takeStats();
+    CHECK(stats.commandsSent > 0);
+    CHECK_EQ(stats.commandsSent, stats.repliesExpected);
+    CHECK_EQ(stats.repliesExpected - 1, stats.repliesMissed);
+}
+
+TEST(LanSession, nonsenseFromTheHostIsDropped)
+{
+    FakeHost host;
+    if (!host.Host)
+    {
+        std::printf("skipped: port %d is in use\n", LAN_PORT);
+        return;
+    }
+    LanSession guest;
+    std::future<bool> joined = std::async(std::launch::async, [&] { return guest.join("Guest", LOCALHOST); });
+    host.Run(3000);
+    CHECK(host.Guest != nullptr);
+    host.Send(0, {});
+    host.Send(0, {1});
+    host.Send(0, ClientInit(0, 2));
+    host.Send(0, ClientInit(200, 2));
+    host.Send(0, ClientInit(1, 200));
+    host.Send(0, ClientInit(1, 2));
+    host.Run(100);
+    CHECK(joined.get());
+
+    host.Send(0, {});
+    host.Send(0, {3, 2, 0});
+    host.Send(0, PlayerList({MakePlayer(1000000, 2), MakePlayer(-5, 1), MakePlayer(0, 77)}));
+    host.Run(100);
+    CHECK(WaitUntil([&] { return guest.getPlayers().size() == 2; }));
+    std::vector<LanPlayer> players = guest.getPlayers();
+    CHECK_EQ(31, (int)players[0].name.size());
+    CHECK(players[0].isHost && !players[0].isLocal);
+    CHECK(players[1].isLocal);
+
+    // shorter than a header, from no possible player, longer than it is, and a good one
+    u8 data[2048];
+    u64 timestamp;
+    guest.begin();
+    std::string received;
+    CHECK(WaitUntil([&]
+    {
+        host.Send(1, {1, 2, 3});
+        host.Send(1, MpFrame(40, 0, 4, "bad1"));
+        host.Send(1, MpFrame(0, 0, 4000, "bad2"));
+        host.Send(1, MpFrame(0, 0, 4, "good"));
+        int length = guest.receivePacket(data, &timestamp);
+        if (length > 0)
+            received.assign((char*)data, length);
+        return length > 0;
+    }));
+    CHECK(received == "good");
+}

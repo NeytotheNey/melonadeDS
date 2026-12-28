@@ -1,0 +1,357 @@
+#include <algorithm>
+#include <bit>
+#include <utility>
+#include "LanSession.h"
+#include "net/LAN.h"
+
+using namespace melonDS;
+using std::chrono::steady_clock;
+
+namespace MelonDSAndroid
+{
+
+// Well below ENet's shortest timeout (5 s), and above the core's longest single wait (25 ms)
+const auto IDLE_INTERVAL = std::chrono::milliseconds(100);
+// A blocking receive that took this long found nothing: the core's limit is 25 ms, in whole milliseconds
+const auto RECEIVE_TIMEOUT = std::chrono::milliseconds(24);
+const int INSTANCE = 0;
+
+LanSession::LanSession() = default;
+
+LanSession::~LanSession()
+{
+    close();
+    if (idleThread.joinable())
+        idleThread.join();
+}
+
+bool LanSession::host(const std::string& playerName, int maxPlayers)
+{
+    int ticket;
+    if (!startConnecting(LanState::Connecting, ticket))
+        return false;
+
+    auto next = std::make_unique<LAN>();
+    if (!next->StartHost(playerName.c_str(), maxPlayers))
+        next.reset();
+    return finishConnecting(ticket, std::move(next), LanState::Hosting);
+}
+
+bool LanSession::join(const std::string& playerName, const std::string& address)
+{
+    int ticket;
+    if (!startConnecting(LanState::Connecting, ticket))
+        return false;
+
+    // Outside the lock, as it blocks and nothing else has this object yet
+    auto next = std::make_unique<LAN>();
+    if (!next->StartClient(playerName.c_str(), address.c_str()))
+        next.reset();
+    return finishConnecting(ticket, std::move(next), LanState::Joined);
+}
+
+bool LanSession::startDiscovery()
+{
+    int ticket;
+    if (!startConnecting(LanState::Discovering, ticket))
+        return false;
+
+    auto next = std::make_unique<LAN>();
+    if (!next->StartDiscovery())
+        next.reset();
+    return finishConnecting(ticket, std::move(next), LanState::Discovering);
+}
+
+void LanSession::stopDiscovery()
+{
+    if (state.load() == LanState::Discovering)
+        leave();
+}
+
+void LanSession::leave()
+{
+    stopSession(false);
+}
+
+void LanSession::close()
+{
+    stopSession(true);
+}
+
+void LanSession::stopSession(bool isClosing)
+{
+    // First, so the emulator thread stops taking the lock again and again
+    isOn = false;
+    std::unique_ptr<LAN> ended;
+    {
+        std::lock_guard guard(lock);
+        ended = std::move(lan);
+        connectTicket++;
+        isOn = false;
+        isClosed |= isClosing;
+        state = LanState::Idle;
+        updatePlayers();
+    }
+    idleWake.notify_all();
+    // [ended] says goodbye in its destructor, outside the lock, as it waits for the answers
+}
+
+bool LanSession::startConnecting(LanState next, int& ticket)
+{
+    std::unique_ptr<LAN> ended;
+    std::lock_guard guard(lock);
+    LanState current = state.load();
+    if (isClosed || current == LanState::Connecting || current == LanState::Hosting || current == LanState::Joined)
+        return false;
+
+    ended = std::move(lan);
+    ticket = ++connectTicket;
+    state = next;
+    if (!idleThread.joinable())
+        idleThread = std::thread([this] { runIdleThread(); });
+    return true;
+}
+
+bool LanSession::finishConnecting(int ticket, std::unique_ptr<LAN> connected, LanState next)
+{
+    {
+        std::lock_guard guard(lock);
+        if (ticket != connectTicket)
+            return false;
+
+        state = connected ? next : LanState::Idle;
+        if (!connected)
+            return false;
+
+        lan = std::move(connected);
+        stats = {};
+        frameReceiveTime = {};
+        // The game may have turned its wifi on before the session started
+        if (isWifiOn && next != LanState::Discovering)
+            lan->Begin(INSTANCE);
+        updatePlayers();
+        isOn = next != LanState::Discovering;
+    }
+    idleWake.notify_all();
+    return true;
+}
+
+std::vector<LanPlayer> LanSession::getPlayers()
+{
+    std::lock_guard guard(playersLock);
+    return players;
+}
+
+std::vector<LanGame> LanSession::getGames()
+{
+    std::lock_guard guard(lock);
+    std::vector<LanGame> games;
+    if (!lan || state.load() != LanState::Discovering)
+        return games;
+
+    for (const auto& [address, game] : lan->GetDiscoveryList())
+    {
+        std::string text = std::to_string(address >> 24) + "." + std::to_string((address >> 16) & 0xFF) + "." +
+                           std::to_string((address >> 8) & 0xFF) + "." + std::to_string(address & 0xFF);
+        games.push_back({std::move(text), game.SessionName, game.NumPlayers, game.MaxPlayers});
+    }
+    return games;
+}
+
+void LanSession::updatePlayers()
+{
+    std::vector<LanPlayer> next;
+    LanState current = state.load();
+    if (lan && (current == LanState::Hosting || current == LanState::Joined))
+    {
+        bool isHostGone = false;
+        for (const LAN::Player& player : lan->GetPlayerList())
+        {
+            // The core only marks a player this DS lost its connection to
+            if (player.Status == LAN::Player_Disconnected)
+                isHostGone |= player.ID == 0;
+            else
+                next.push_back({player.Name, player.Status == LAN::Player_Host, player.IsLocalPlayer, player.Status == LAN::Player_Connecting, player.Ping});
+        }
+        if (current == LanState::Joined && isHostGone)
+        {
+            state = LanState::Lost;
+            isOn = false;
+            next.clear();
+            lan.reset();
+        }
+    }
+
+    std::lock_guard guard(playersLock);
+    players = std::move(next);
+}
+
+void LanSession::runIdleThread()
+{
+    std::unique_lock guard(lock);
+    while (!isClosed)
+    {
+        idleWake.wait(guard, [this] { return isClosed || lan; });
+        idleWake.wait_for(guard, IDLE_INTERVAL, [this] { return isClosed; });
+        if (isClosed || !lan)
+            continue;
+
+        if (!std::exchange(isEmulatorActive, false))
+            lan->ProcessIdle();
+        updatePlayers();
+    }
+}
+
+void LanSession::process()
+{
+    if (!isOn.load(std::memory_order_relaxed))
+        return;
+
+    std::lock_guard guard(lock);
+    if (!lan)
+        return;
+
+    isEmulatorActive = true;
+    stats.frames++;
+    stats.maxFrameReceiveTime = std::max(stats.maxFrameReceiveTime, frameReceiveTime);
+    frameReceiveTime = {};
+    // Without wifi the game takes no frames, so they would pile up
+    if (isWifiOn)
+        lan->Process();
+    else
+        lan->ProcessIdle();
+}
+
+void LanSession::begin()
+{
+    std::lock_guard guard(lock);
+    isWifiOn = true;
+    if (isOn.load())
+        lan->Begin(INSTANCE);
+}
+
+void LanSession::end()
+{
+    std::lock_guard guard(lock);
+    bool wasWifiOn = std::exchange(isWifiOn, false);
+    if (wasWifiOn && isOn.load())
+        lan->End(INSTANCE);
+}
+
+bool LanSession::canUseLan()
+{
+    if (!lan)
+        return false;
+
+    isEmulatorActive = true;
+    // A loaded state can have the wifi on without begin()
+    if (!std::exchange(isWifiOn, true))
+        lan->Begin(INSTANCE);
+    return true;
+}
+
+void LanSession::addReceiveTime(steady_clock::time_point start)
+{
+    auto time = steady_clock::now() - start;
+    stats.receiveTime += time;
+    frameReceiveTime += time;
+    if (time >= RECEIVE_TIMEOUT)
+        stats.receiveTimeouts++;
+}
+
+int LanSession::sendPacket(u8* data, int length, u64 timestamp)
+{
+    if (!isOn.load(std::memory_order_relaxed))
+        return 0;
+
+    std::lock_guard guard(lock);
+    return canUseLan() ? lan->SendPacket(INSTANCE, data, length, timestamp) : 0;
+}
+
+int LanSession::receivePacket(u8* data, u64* timestamp)
+{
+    if (!isOn.load(std::memory_order_relaxed))
+        return 0;
+
+    std::lock_guard guard(lock);
+    if (!canUseLan())
+        return 0;
+
+    auto start = steady_clock::now();
+    int length = lan->RecvPacket(INSTANCE, data, timestamp);
+    addReceiveTime(start);
+    return length;
+}
+
+int LanSession::sendCommand(u8* data, int length, u64 timestamp)
+{
+    if (!isOn.load(std::memory_order_relaxed))
+        return 0;
+
+    std::lock_guard guard(lock);
+    if (!canUseLan())
+        return 0;
+
+    stats.commandsSent++;
+    return lan->SendCmd(INSTANCE, data, length, timestamp);
+}
+
+int LanSession::sendReply(u8* data, int length, u64 timestamp, u16 aid)
+{
+    if (!isOn.load(std::memory_order_relaxed))
+        return 0;
+
+    std::lock_guard guard(lock);
+    return canUseLan() ? lan->SendReply(INSTANCE, data, length, timestamp, aid) : 0;
+}
+
+int LanSession::sendAck(u8* data, int length, u64 timestamp)
+{
+    if (!isOn.load(std::memory_order_relaxed))
+        return 0;
+
+    std::lock_guard guard(lock);
+    return canUseLan() ? lan->SendAck(INSTANCE, data, length, timestamp) : 0;
+}
+
+int LanSession::receiveHostPacket(u8* data, u64* timestamp)
+{
+    // Tells the core that the DS it follows is gone, or it would wait for it forever
+    const int hostGone = -1;
+    if (!isOn.load(std::memory_order_relaxed))
+        return hostGone;
+
+    std::lock_guard guard(lock);
+    if (!canUseLan())
+        return hostGone;
+
+    auto start = steady_clock::now();
+    int length = lan->RecvHostPacket(INSTANCE, data, timestamp);
+    addReceiveTime(start);
+    return length;
+}
+
+u16 LanSession::receiveReplies(u8* data, u64 timestamp, u16 aidMask)
+{
+    if (!isOn.load(std::memory_order_relaxed))
+        return 0;
+
+    std::lock_guard guard(lock);
+    if (!canUseLan())
+        return 0;
+
+    auto start = steady_clock::now();
+    u16 replies = lan->RecvReplies(INSTANCE, data, timestamp, aidMask);
+    addReceiveTime(start);
+    stats.repliesExpected += std::popcount(aidMask);
+    stats.repliesMissed += std::popcount((u16) (aidMask & ~replies));
+    return replies;
+}
+
+LanStats LanSession::takeStats()
+{
+    std::lock_guard guard(lock);
+    return std::exchange(stats, {});
+}
+
+}

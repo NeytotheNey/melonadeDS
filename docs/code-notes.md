@@ -14,6 +14,7 @@ Facts about the code that you can't easily see from reading it.
 | [Core](#core) | A core fix, precise depth and the SporkGL mode of the Compute renderer. |
 | [GBA core (mGBA)](#gba-core-mgba) | How `GbaCore` reads, paces, plays and saves a GBA game, its save states and rewind, and what a GBA session leaves out. |
 | [Native events](#native-events) | The payload of each event from native code to Kotlin. |
+| [Multiplayer sessions (`LanSession`)](#multiplayer-sessions-lansession) | Which thread uses the network, what a pause does to the other DS, and why a game may need a second try to connect. |
 | [Lua engine](#lua-engine) | What the engine gets from the emulator core (`LuaHost`), how the DS and GBA hosts read and write memory, and the calls a GBA game leaves out. |
 | [Lua storage](#lua-storage) | The byte layout of the Lua storage blob. |
 | [Frame samples and diagnostics](#frame-samples-and-diagnostics) | Perf frame sample fields, log threads, PGO dumps and save file lookup. |
@@ -212,6 +213,16 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
 | `EventLuaDepthOfField` | script ID, strength `f32` 0-1 (0 = none), radius 0-12 DS pixels, focus x -256 to 512 and focus y -192 to 384 (DS pixels of the top screen's 256 x 192 view), focus depth 0-1 (-1 = the depth at the focus point), range 0-1 of the renderer's depth kept sharp around the focus, falloff 0-1 of depth from the range's edge to full blur |
 | `EventLuaShade` | script ID, strength `f32` 0-1 (0 = none), radius 1-16 DS pixels, range 0-1 of depth (how much farther than its neighborhood a pixel is when fully shaded), color `i32` 0xRRGGBB (shadow tint) |
 | `EventLuaSun` (sun shadows) | script ID, strength `f32` 0-1 (0 = none), direction towards the sun (3 x `f32`, normalized, depth camera's view space), up (3 x `f32`, normalized, same space), length 1-1024 view-space units (how far the march reaches), steps `i32` 1-128, bias 0-64 view-space units, softness 0-8 DS pixels, color `i32` 0xRRGGBB, near `f32` 0-1024 view-space units (nothing nearer casts; 0 = no limit) |
+
+## Multiplayer sessions (`LanSession`)
+
+- A `MelonInstance` owns one `LanSession`, which wraps the core's `LAN`. ENet isn't thread-safe, so one lock covers every use of it. Without a session the emulator thread only reads an atomic.
+- A join runs on its own `LAN` object outside the lock, since it blocks for up to 5 s, and is handed over when it worked. The goodbye of an ended session (0.2 s at most) runs outside the lock too.
+- While the emulator thread doesn't use the session for 100 ms (a pause), the session's own thread answers the other players and throws their MP frames away. Without that they drop the connection after 5 s.
+- A guest DS runs no further than its host's last frame allows, so while the host is paused the guest's emulator thread stays inside one frame, in one 25 ms wait after another. Anything that waits for that thread has to call `close()` or `leave()` first.
+- The other way round, a paused guest costs the host 25 ms for each command it sends, about 9 fps in a game with one command a frame.
+- Both sides limit their own frame rate, so each frame waits for the other one's start: the wait is the distance between the two, anything from 0 to 17 ms, plus the network. The core gives up after 25 ms.
+- A host DS that waits for players listens for about 8 ms of DS time after each beacon. When all of that falls into one emulated frame, which takes far less real time, the guest's answer comes too late and that try to connect fails. The game's next try can work.
 
 ## Lua engine
 
