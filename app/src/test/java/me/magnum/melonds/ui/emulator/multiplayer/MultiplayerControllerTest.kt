@@ -81,7 +81,7 @@ class MultiplayerControllerTest {
     fun aHostShowsItsAddressAndPlayersUntilItLeaves() {
         controller.host()
 
-        assertEquals(listOf("host Ann 2"), manager.calls)
+        assertEquals(listOf("host Ann $MAX_MULTIPLAYER_PLAYERS"), manager.calls)
         assertEquals(MultiplayerStatus.HOSTING, state.status)
         assertEquals("10.0.0.2", state.localAddress)
         assertEquals(listOf("Ann"), state.players.map { it.name })
