@@ -351,7 +351,7 @@ private:
     void DrawDoubleArm9Clock(App& app, RomConfig& config)
     {
         // a DSi sets its own ARM9 clock
-        if (ToggleRow(app, "##doublearm9clock", 0, "Double CPU speed", "For games that slow down. Uses more power.", config.DoubleArm9Clock, false,
+        if (ToggleRow(app, "##doublearm9clock", 0, "Double CPU speed", "For games that slow down in certain moments. Uses more power.", config.DoubleArm9Clock, false,
                 !BootsAsDsi(app, config)))
         {
             config.DoubleArm9Clock = !config.DoubleArm9Clock;
