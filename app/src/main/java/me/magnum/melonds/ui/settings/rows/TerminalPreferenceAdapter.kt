@@ -13,6 +13,7 @@ import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceGroupAdapter
 import androidx.preference.PreferenceViewHolder
 import androidx.preference.SeekBarPreference
+import androidx.preference.TwoStatePreference
 import me.magnum.melonds.R
 import me.magnum.melonds.common.PreferenceKeys
 import me.magnum.melonds.domain.model.TerminalAccent
@@ -47,7 +48,8 @@ class TerminalPreferenceAdapter(group: PreferenceGroup, private val fragment: Ba
 
         val listPreference = (preference as? ListPreference)?.takeUnless { it is PageListPreference }
         if (listPreference != null) bindListValue(holder, listPreference)
-        val isAdjustable = if (preference is SeekBarPreference) preference.isAdjustable else listPreference != null
+        if (preference is TwoStatePreference) row.setOnKeyListener { view, keyCode, event -> onToggleRowKey(preference, view, keyCode, event) }
+        val isAdjustable = if (preference is SeekBarPreference) preference.isAdjustable else listPreference != null || preference is TwoStatePreference
         row.setTag(R.id.terminal_row_adjustable, isAdjustable && preference.isEnabled)
         row.controlPlace = when {
             preference is AccentPreference -> TerminalRowLayout.ControlPlace.BELOW
@@ -86,6 +88,16 @@ class TerminalPreferenceAdapter(group: PreferenceGroup, private val fragment: Ba
     }
 
     private fun accentSwatches(preference: AccentPreference) = preference.entryValues.orEmpty().map { terminalAccentColor(TerminalAccent.fromPreferenceValue(it.toString())).toArgb() }
+
+    // Left turns a toggle off and Right turns it on, through the row's click, so the page hears of it as from A
+    private fun onToggleRowKey(preference: TwoStatePreference, view: View, keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) return false
+        if (!preference.isEnabled) return false
+        val isOn = (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) != view.isRtl
+        // The key up is taken too, so it doesn't move the focus
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && preference.isChecked != isOn) view.performClick()
+        return true
+    }
 
     // Left and Right pick the value before or after the current one without the panel
     private fun onListRowKey(preference: ListPreference, view: View, keyCode: Int, event: KeyEvent): Boolean {
