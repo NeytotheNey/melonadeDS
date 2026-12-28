@@ -218,6 +218,8 @@ add_executable(melonade-desktop
     src/layout/LayoutModel.h
     src/layout/Layouts.cpp
     src/layout/Layouts.h
+    src/LanRun.cpp
+    src/LanRun.h
     src/Library.cpp
     src/Library.h
     src/LibraryDb.cpp

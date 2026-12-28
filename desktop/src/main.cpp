@@ -824,8 +824,15 @@ int main(int argc, char** argv)
             session.StartFailed = true;
             return false;
         }
+        if (session.Ds && session.CommandLineGame && opts.Lan.IsOn() &&
+            !Frontend::StartLan(*session.Ds->getLanSession(), opts.Lan, Frontend::ReadFirmwareProfile(settings).Nickname))
+        {
+            session.StartFailed = true;
+            return false;
+        }
         return true;
     };
+    Frontend::LanLog lanLog;
     bool lastWideField = false;
     std::vector<s16> audioBuf(2 * 1024);
     callbacks.BeforeFrame = [&](MelonDSAndroid::EmulatorCore& instance, u32 frame)
@@ -1027,6 +1034,8 @@ int main(int argc, char** argv)
         session.CurrentFrame = frame + 1;
         if (session.Ds)
             reportDsFrame(*session.Ds, frame);
+        if (session.Ds && session.CommandLineGame && opts.Lan.IsOn())
+            lanLog.AfterFrame(*session.Ds->getLanSession());
 
         // the audio callback reads the core's audio itself; without sound it's dropped, so the ring doesn't sit full
         if (audio.IsOpen())

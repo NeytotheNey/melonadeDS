@@ -13,6 +13,7 @@
 #include "types.h"
 
 #include "CoreSettings.h"
+#include "LanRun.h"
 #include "RewindSettings.h"
 #include "RunOptions.h"
 #include "ScreenWindows.h"
@@ -107,6 +108,7 @@ struct Options
     bool AudioLog = false;     // --audio-log: the ring's fill and the ratio once a second
     std::string AudioTrace;    // --audio-trace: every callback and frame's ring fill, as a CSV
     std::string MicWav;        // --mic-wav: a WAV in place of the recording device
+    Frontend::LanOptions Lan;  // --lan-host and --lan-join
     std::string VirtualPad;    // --virtual-pad: an SDL virtual controller for tests
     // Screen look settings from ApplySettings; the presenter keeps its own copy.
     Frontend::RendererConfig Render;
