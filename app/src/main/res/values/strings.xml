@@ -293,10 +293,10 @@
     <string name="pause_menu_exit_game">Exit game</string>
     <string name="pause_menu_hint_tabs">Tabs</string>
     <string name="multiplayer">Multiplayer</string>
-    <string name="multiplayer_summary">Play with another device on your network</string>
-    <string name="multiplayer_about">For games with a local wireless mode. Both devices must be on the same network.</string>
+    <string name="multiplayer_summary">Play with other devices on your network</string>
+    <string name="multiplayer_about">For games with a local wireless mode. All devices must be on the same network.</string>
     <string name="multiplayer_host">Host</string>
-    <string name="multiplayer_host_summary">Another player joins this device</string>
+    <string name="multiplayer_host_summary">Others join this device</string>
     <string name="multiplayer_join">Join</string>
     <string name="multiplayer_join_summary">Find a game on this network</string>
     <string name="multiplayer_searching">Searching for games…</string>
@@ -309,7 +309,7 @@
     <string name="multiplayer_connecting">Connecting…</string>
     <string name="multiplayer_your_address">Your IP address: %1$s</string>
     <string name="multiplayer_no_address">No IP address. Connect to Wi-Fi.</string>
-    <string name="multiplayer_hosting_hint">Once the other player has joined, start wireless play in the game.</string>
+    <string name="multiplayer_hosting_hint">Once everyone has joined, start wireless play in the game.</string>
     <string name="multiplayer_joined_hint">You\'re connected. Start wireless play in the game.</string>
     <string name="multiplayer_player_host">Host</string>
     <string name="multiplayer_player_you">You</string>

@@ -14,7 +14,7 @@ import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.domain.services.MultiplayerManager
 
 /** The most players in a game, the host included. */
-const val MAX_MULTIPLAYER_PLAYERS = 2
+const val MAX_MULTIPLAYER_PLAYERS = 16
 
 private const val REFRESH_INTERVAL_MS = 500L
 private const val MAX_SHOWN_GAMES = 8
