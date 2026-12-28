@@ -395,6 +395,11 @@ void GameSession::SetRewind(const RewindSettings& rewind)
 
 bool GameSession::LoadRewind(MelonDSAndroid::EmulatorCore& core, int frame)
 {
+    if (core.isPlayingWithOthers())
+    {
+        fprintf(stderr, "multiplayer: a rewind is off, also during online play\n");
+        return false;
+    }
     if (!LoadRewindState(opts, core, Ds, frame))
         return false;
     // (a DS game's rewind makes none, as in the app)
@@ -416,6 +421,12 @@ void GameSession::StartRewindAfterHardcore()
 
 bool GameSession::LoadState(MelonDSAndroid::EmulatorCore& core, const std::string& file)
 {
+    // here too, as a session can start while the load waits for the game's save
+    if (core.isPlayingWithOthers())
+    {
+        fprintf(stderr, "multiplayer: loading a state is off, also during online play\n");
+        return false;
+    }
     if (!(Ds ? LoadStateFile(opts, *Ds, file) : LoadGbaStateFile(core, file)))
         return false;
     BackUpAfterStateLoad(core);

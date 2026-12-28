@@ -896,6 +896,8 @@ int main(int argc, char** argv)
                     fprintf(stderr, "--at %u:state: no state to load\n", at.Frame);
                 else if (session.HardcoreNow())
                     fprintf(stderr, "ra: --at %u:state ignored in hardcore mode\n", at.Frame);
+                else if (instance.isPlayingWithOthers())
+                    fprintf(stderr, "multiplayer: --at %u:state ignored during multiplayer or online play\n", at.Frame);
                 else if (!session.LoadState(instance, opts.StatePath))
                 {
                     fprintf(stderr, "--at %u:state: the state didn't load, stopping\n", at.Frame);
