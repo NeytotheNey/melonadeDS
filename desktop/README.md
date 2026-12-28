@@ -491,7 +491,7 @@ The camera eases in wall-clock time, so a short unthrottled run shows only part 
 
 ### EXPAND
 
-A known Pokemon GBA game's scene past its 240x160 screen ([MODS.md](../MODS.md#expand-for-gba-games)), off until its settings or `--wide` turn it on. The window's shape gives the view, also while you resize it, and the camera above works on it. [more](README-details.md#expand-in-a-window)
+A known GBA game's scene past its 240x160 screen ([MODS.md](../MODS.md#expand-for-gba-games)), off until its settings or `--wide` turn it on. The window's shape gives the view, also while you resize it, and the camera above works on it. [more](README-details.md#expand-in-a-window)
 
 ### Lua scripts
 
