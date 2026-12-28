@@ -101,7 +101,14 @@ class MultiplayerController(
             val isAllowed = manager.requestNetworkAccess()
             if (ownAttempt != attempt) return@launch
             val isStarted = isAllowed && start()
-            if (ownAttempt != attempt) return@launch
+            if (ownAttempt != attempt) {
+                // The leave came before the native side had started, so it ended nothing
+                if (isStarted) {
+                    manager.leave()
+                    refresh()
+                }
+                return@launch
+            }
             isConnecting = false
             if (!isStarted) {
                 _state.update { it.copy(problem = if (isAllowed) failure else MultiplayerProblem.NO_PERMISSION) }

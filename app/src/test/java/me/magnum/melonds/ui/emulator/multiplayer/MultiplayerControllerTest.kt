@@ -114,6 +114,16 @@ class MultiplayerControllerTest {
     }
 
     @Test
+    fun aCanceledJoinThatStillConnectsIsLeft() {
+        controller.join("10.0.0.9")
+        controller.leave()
+        manager.joinAnswer.complete(true)
+
+        assertEquals(listOf("join Ann 10.0.0.9", "leave", "leave"), manager.calls)
+        assertEquals(MultiplayerState(), state)
+    }
+
+    @Test
     fun aBadAddressIsNotJoined() {
         assertFalse(controller.joinTyped("10.0.0"))
 
