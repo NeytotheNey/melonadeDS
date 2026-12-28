@@ -150,6 +150,12 @@ bool LanSession::finishConnecting(int ticket, std::unique_ptr<LAN> connected, La
     return true;
 }
 
+bool LanSession::isLinked() const
+{
+    LanState current = getState();
+    return current == LanState::Connecting || current == LanState::Hosting || current == LanState::Joined;
+}
+
 std::vector<LanPlayer> LanSession::getPlayers()
 {
     std::lock_guard guard(playersLock);

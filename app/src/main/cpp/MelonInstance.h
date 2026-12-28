@@ -107,6 +107,7 @@ public:
     int receiveNetPacket(u8* data);
     // The game's local wireless over the network; any thread, and it may outlive the instance, which closes it
     const std::shared_ptr<LanSession>& getLanSession() const { return lanSession; }
+    bool isPlayingWithOthers() const override { return isDsOnline.load(std::memory_order_relaxed) || lanSession->isLinked(); }
 
     Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int64_t vsyncTimeNs, int64_t dueToleranceNs, int64_t upcomingFrameDueNs) override;
     void abortPresentationWait() override { frameQueue.abortPresentWait(); }
@@ -314,6 +315,8 @@ private:
     const std::shared_ptr<LanSession> lanSession;
 
     std::atomic_bool sleeping = false;
+    // As of the last frame
+    std::atomic_bool isDsOnline = false;
     std::atomic<float> motionData[6] = { 0.0f, 0.0f, 9.80665f, 0.0f, 0.0f, 0.0f };
 
     std::unique_ptr<RetroAchievements::RetroAchievementsManager> retroAchievementsManager;

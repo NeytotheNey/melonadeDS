@@ -82,6 +82,8 @@ public:
     // leave() for good, as the game ends
     void close();
     LanState getState() const { return state.load(); }
+    // Whether other players are, or are about to be, in the game
+    bool isLinked() const;
     // A copy made ten times a second, so this never waits for the emulator thread
     std::vector<LanPlayer> getPlayers();
     std::vector<LanGame> getGames();

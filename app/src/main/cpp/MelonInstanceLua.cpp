@@ -154,6 +154,11 @@ bool MelonInstance::saveLuaState(std::vector<u8>& data)
 
 bool MelonInstance::loadLuaState(const std::vector<u8>& data)
 {
+    if (isPlayingWithOthers())
+    {
+        Platform::Log(Platform::LogLevel::Warn, "A script's state isn't loaded during multiplayer or online play\n");
+        return false;
+    }
     // Like a player load: backed up, restored on failure, run between frames; the const_cast is safe as reading never writes.
     Savestate state(const_cast<u8*>(data.data()), (u32) data.size(), false);
     if (!loadStateWithBackup(&state))

@@ -69,6 +69,8 @@ public:
     /** Whether the game may be in the middle of a save (SaveManager::IsChanging). */
     virtual bool isSaving() = 0;
     // Any thread
+    /** Whether a multiplayer session or online play is on, which fast forward, a rewind or a state load would break. */
+    virtual bool isPlayingWithOthers() const { return false; }
     /** While the game is paused its saves go to their files as soon as they are whole, as the system can end the app at any moment. */
     virtual void setSavesHurriedByPause(bool hurried) = 0;
     // Any thread but the emulator thread

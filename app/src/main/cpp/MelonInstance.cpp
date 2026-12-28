@@ -467,6 +467,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
         restoreCompShownHalves = true;
     }
     u32 nLines = nds->RunFrame();
+    isDsOnline.store(nds->Wifi.IsOnline(), std::memory_order_relaxed);
     if (restoreCompShownHalves)
         nds->GPU.CompShownHalves = savedCompShownHalves;
     retroAchievementsManager->FrameUpdate();
