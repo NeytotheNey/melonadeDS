@@ -14,6 +14,7 @@
 #include "DSi.h"
 #include "DSiSupport.h"
 #include "DSi_I2C.h"
+#include "DSi_NWifi.h"
 #include "GPU3D_OpenGL.h"
 #include "GPU3D_Vulkan.h"
 #include "FrontendContext.h"
@@ -467,7 +468,9 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
         restoreCompShownHalves = true;
     }
     u32 nLines = nds->RunFrame();
-    isDsOnline.store(nds->Wifi.IsOnline(), std::memory_order_relaxed);
+    // A DSi game has a wifi module of its own, besides the DS's
+    bool isOnline = nds->Wifi.IsOnline() || (nds->ConsoleType == 1 && static_cast<DSi*>(nds)->SDIO.GetNWifi().IsOnline());
+    isDsOnline.store(isOnline, std::memory_order_relaxed);
     if (bool isPlaying = isPlayingWithOthers(); isPlaying != wasPlayingWithOthers)
     {
         wasPlayingWithOthers = isPlaying;
