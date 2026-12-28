@@ -14,7 +14,7 @@ Facts about the code that you can't easily see from reading it.
 | [Core](#core) | A core fix, precise depth and the SporkGL mode of the Compute renderer. |
 | [GBA core (mGBA)](#gba-core-mgba) | How `GbaCore` reads, paces, plays and saves a GBA game, its save states and rewind, and what a GBA session leaves out. |
 | [Native events](#native-events) | The payload of each event from native code to Kotlin. |
-| [Multiplayer sessions (`LanSession`)](#multiplayer-sessions-lansession) | Which thread uses the network, what a pause does to the other DS, and why a game may need a second try to connect. |
+| [Multiplayer sessions (`LanSession`)](#multiplayer-sessions-lansession) | Which thread uses the network, what a pause does to the other DS, and why requests to connect are kept for the host's next beacon. |
 | [Lua engine](#lua-engine) | What the engine gets from the emulator core (`LuaHost`), how the DS and GBA hosts read and write memory, and the calls a GBA game leaves out. |
 | [Lua storage](#lua-storage) | The byte layout of the Lua storage blob. |
 | [Frame samples and diagnostics](#frame-samples-and-diagnostics) | Perf frame sample fields, log threads, PGO dumps and save file lookup. |
@@ -223,7 +223,7 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
 - Android holds a low-latency Wi-Fi lock and a multicast lock while a session, a join or a discovery is on (`MultiplayerWifiLocks`, told by `EventMultiplayerSessionChanged`). The first only works with the screen on and the app in front.
 - The other way round, a paused guest costs the host 25 ms for each command it sends, about 9 fps in a game with one command a frame.
 - Both sides limit their own frame rate, so each frame waits for the other one's start: the wait is the distance between the two, anything from 0 to 17 ms, plus the network. The core gives up after 25 ms.
-- A host DS that waits for players listens for about 8 ms of DS time after each beacon. When all of that falls into one emulated frame, which takes far less real time, the guest's answer comes too late and that try to connect fails. The game's next try can work.
+- A host DS that waits for players listens for about 10 ms of DS time per beacon (every 205 ms). When all of that falls into one emulated frame, a guest's answer comes too late. So `LAN` keeps the two requests to connect (authentication and association) for up to 500 ms until the host listens again, as if the guest had sent them then. Other frames still expire after 16 ms.
 
 ## Lua engine
 

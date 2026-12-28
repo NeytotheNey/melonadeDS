@@ -251,6 +251,37 @@ TEST(LanSession, commandsAndRepliesGoAcross)
     CHECK_EQ(stats.repliesExpected - 1, stats.repliesMissed);
 }
 
+// The host DS only listens for a moment after each beacon, up to 200 ms after the guest asked
+TEST(LanSession, requestToConnectWaitsForTheHost)
+{
+    LanSession host, guest;
+    host.begin();
+    guest.begin();
+    if (!HostOrSkip(host, 2))
+        return;
+    CHECK(guest.join("Guest", LOCALHOST));
+    CHECK(WaitUntil([&] { return ConnectedPlayers(host) == 2; }));
+
+    // the core's 12 bytes, a header of 24 with the frame's type, and the authentication's step
+    std::vector<u8> beacon(46), request(46);
+    beacon[12] = 0x80;
+    request[12] = 0xB0;
+    request[38] = 1;
+    guest.sendPacket(beacon.data(), (int)beacon.size(), 1000);
+    guest.sendPacket(request.data(), (int)request.size(), 1000);
+    for (int i = 0; i < 20; i++)
+    {
+        host.process();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+
+    u8 data[2048];
+    u64 timestamp;
+    CHECK_EQ((int)request.size(), host.receivePacket(data, &timestamp));
+    CHECK_EQ(0xB0, (int)data[12]);
+    CHECK_EQ(0, host.receivePacket(data, &timestamp));
+}
+
 TEST(LanSession, nonsenseFromTheHostIsDropped)
 {
     FakeHost host;
