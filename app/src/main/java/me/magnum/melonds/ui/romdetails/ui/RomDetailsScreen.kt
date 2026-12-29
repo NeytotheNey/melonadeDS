@@ -142,10 +142,10 @@ fun RomDetailsScreen(
             var hasFocus by remember { mutableStateOf(false) }
             val pageModifier = Modifier.fillMaxSize().onFocusChanged { state -> hasFocus = state.hasFocus }.focusRequester(focusRequester)
             val isLoading = if (it == RomDetailsTab.RETRO_ACHIEVEMENTS.tabIndex) retroAchievementsUiState is RomRetroAchievementsUiState.Loading else romConfigUiState is RomConfigUiState.Loading
-            // The focus would go from the loading text to the back button
-            val takesFocus = remember(isLoading) { !isLoading && hasFocus }
+            // Else the focus would go to the back button, but on a page the player has left this would scroll back to it
+            val hadFocus = remember(isLoading) { hasFocus }
             LaunchedEffect(isLoading) {
-                if (takesFocus) focusRequester.requestFocus()
+                if (hadFocus && pagerState.targetPage == it) focusRequester.requestFocus()
             }
             when (it) {
                 RomDetailsTab.CONFIG.tabIndex -> {
