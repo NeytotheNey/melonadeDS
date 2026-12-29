@@ -66,6 +66,7 @@ import me.magnum.melonds.ui.common.terminal.TerminalTheme
 import me.magnum.melonds.ui.common.terminal.linePx
 import me.magnum.melonds.ui.common.terminal.terminalCaps
 import me.magnum.melonds.ui.common.terminal.terminalKeysInUse
+import me.magnum.melonds.ui.common.terminal.terminalShowsTabSteps
 import me.magnum.melonds.ui.romlist.RomLibraryFilter
 import me.magnum.melonds.ui.romlist.libraryOrderLabel
 
@@ -131,7 +132,7 @@ internal fun LibraryFrame(
             val pictureHeight = maxHeight - sizes.strip - insets.bottom - if (sizes.isWide) BAR_HEIGHT else sizes.info + sizes.play
             val name = if (isArt) nameWidth(sizes.isWide, gamesEnd - insets.start, pictureHeight) else 0.dp
             val labels = rememberControlLabels(controls.tabCounts)
-            val wantsSteps = terminalKeysInUse()
+            val wantsSteps = terminalShowsTabSteps()
             val controlsEnd = gamesEnd - sizes.margin
             val rowStart = oneRowStart(insets.barStart, insets.start, sizes.margin, controlsEnd, insets.top + ONE_ROW_TOP, cutouts(maxWidth, maxHeight))
             val oneRow = if (isLow) planOneRow(controlsEnd - rowStart, name, labels, state.isSearchActive, wantsSteps) else null

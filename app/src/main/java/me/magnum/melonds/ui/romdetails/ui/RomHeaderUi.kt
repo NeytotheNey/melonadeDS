@@ -60,7 +60,7 @@ import me.magnum.melonds.ui.common.terminal.TerminalSegment
 import me.magnum.melonds.ui.common.terminal.TerminalTabRow
 import me.magnum.melonds.ui.common.terminal.TerminalText
 import me.magnum.melonds.ui.common.terminal.TerminalTheme
-import me.magnum.melonds.ui.common.terminal.terminalKeysInUse
+import me.magnum.melonds.ui.common.terminal.terminalShowsTabSteps
 import me.magnum.melonds.ui.romdetails.model.RomDetailsTab
 import me.magnum.melonds.ui.theme.MelonTheme
 import java.util.Date
@@ -181,7 +181,7 @@ private fun HeaderTabs(currentPage: Int, isWide: Boolean, onTabClicked: (RomDeta
         onStep = { step -> RomDetailsTab.entries.getOrNull(currentPage + step)?.let(onTabClicked) },
         modifier = Modifier.selectableGroup(),
         // A narrow row needs its width for the names; L and R still work
-        showSteps = isWide && terminalKeysInUse(),
+        showSteps = isWide && terminalShowsTabSteps(),
     ) {
         RomDetailsTab.entries.forEach { tab ->
             val focus = rememberPixelFocus()
