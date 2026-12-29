@@ -6,6 +6,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import me.magnum.melonds.ui.common.PaddedListBringIntoViewSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,6 +31,35 @@ class LibraryScrollTest {
     fun theMarginKeepsTheNeighborsInSight() {
         assertEquals(-50, distanceToWhole(offset = 0, size = 50, contentEnd = 300, margin = 50))
         assertEquals(50, distanceToWhole(offset = 250, size = 50, contentEnd = 300, margin = 50))
+    }
+
+    @Test
+    fun theNextRowInADirectionComesJustInside() {
+        val spec = PaddedListBringIntoViewSpec(leadingPadding = 100f, trailingPadding = 60f)
+
+        assertEquals(0f, spec.calculateScrollDistance(offset = 100f, size = 80f, containerSize = 400f), 0f)
+        assertEquals(80f, spec.calculateScrollDistance(offset = 340f, size = 80f, containerSize = 400f), 0f)
+        assertEquals(-80f, spec.calculateScrollDistance(offset = 20f, size = 80f, containerSize = 400f), 0f)
+        // Also when a held direction is some rows ahead
+        assertEquals(240f, spec.calculateScrollDistance(offset = 500f, size = 80f, containerSize = 400f), 0f)
+        assertEquals(-240f, spec.calculateScrollDistance(offset = -140f, size = 80f, containerSize = 400f), 0f)
+    }
+
+    @Test
+    fun aRowPartlyUnderTheControlsComesDownInAShortList() {
+        val spec = PaddedListBringIntoViewSpec(leadingPadding = 150f, trailingPadding = 60f)
+        assertEquals(-10f, spec.calculateScrollDistance(offset = 140f, size = 80f, containerSize = 400f), 0f)
+    }
+
+    @Test
+    fun aQuarterOfTheFocusedRowIsInSightAtOnce() {
+        // The animation has the time for what is left
+        assertEquals(0, distanceToCatchUp(distance = 0, size = 80))
+        assertEquals(0, distanceToCatchUp(distance = 60, size = 80))
+        assertEquals(20, distanceToCatchUp(distance = 80, size = 80))
+        assertEquals(-20, distanceToCatchUp(distance = -80, size = 80))
+        // A held direction in slow frames
+        assertEquals(100, distanceToCatchUp(distance = 160, size = 80))
     }
 
     @Test

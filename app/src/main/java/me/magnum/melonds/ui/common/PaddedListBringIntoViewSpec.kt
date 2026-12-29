@@ -21,7 +21,7 @@ class PaddedListBringIntoViewSpec(
             leadingEdge < leadingPadding && trailingEdge > containerSize - trailingPadding -> 0f
 
             // Find the minimum scroll needed to make one of the edges coincide with the parent's edge.
-            abs(leadingEdge + leadingPadding) < abs(trailingEdge - (containerSize - trailingPadding)) -> leadingEdge - leadingPadding
+            abs(leadingEdge - leadingPadding) < abs(trailingEdge - (containerSize - trailingPadding)) -> leadingEdge - leadingPadding
             else -> trailingEdge - containerSize + trailingPadding
         }
     }
