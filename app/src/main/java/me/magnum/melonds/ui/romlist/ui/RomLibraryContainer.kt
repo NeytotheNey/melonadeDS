@@ -34,7 +34,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -164,12 +166,13 @@ internal fun KeepSelectedInView(listState: LazyListState, page: LibraryPage, sel
     // Saved with the scroll position, so that a tab comes back the way it was left
     val lastPlace = rememberSaveable { mutableStateOf("") }
     val libraryFocus = LocalLibraryFocus.current
+    val inputModeManager = LocalInputModeManager.current
     LaunchedEffect(listState, page, selectedKey, margin, animates, libraryFocus) {
         var isFirst = true
         snapshotFlow(selectedKey).collectLatest { key ->
             val index = key?.let(page::indexOf) ?: -1
-            // The focus came to it from the game beside it, and Compose has its own scroll for that
-            val isFocusMove = !isFirst && libraryFocus?.focusedGame == key
+            // Compose scrolls to a game that takes the focus, but not to one that kept it and is tapped again
+            val isFocusMove = !isFirst && libraryFocus?.focusedGame == key && inputModeManager.inputMode == InputMode.Keyboard
             isFirst = false
             if (index >= 0) {
                 scrollToNewPlace("$index $key $margin", lastPlace) {
