@@ -328,7 +328,7 @@ bool EmulatorThread::SchedulePacedFrame(FramePacingState& pacing, int64_t workNs
 void EmulatorThread::PaceNextFrame(FramePacingState& pacing, u32 lines, int64_t workNs, double& frameLimitError, double& lastTick)
 {
     // Lock the next frame's start to the display's vsync grid if possible, otherwise fall back to the timer
-    bool isFpsLimited = LimitFps.load(std::memory_order_relaxed) && !IsFinishingSave;
+    bool isFpsLimited = LimitFps.load(std::memory_order_relaxed) && !IsFinishingSave && !(Lan && Lan->isPacedByHost());
     bool isFastForward = FastForward.load(std::memory_order_relaxed);
     bool isNormalSpeed = isFpsLimited && !isFastForward;
     bool wantsPacing = isNormalSpeed && PacingVsync.load(std::memory_order_relaxed);
@@ -512,7 +512,7 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
         // the auto mode only follows frames paced at normal speed
         bool isSteady = LimitFps.load(std::memory_order_relaxed) && !FastForward.load(std::memory_order_relaxed) && !isFirstAfterPause && !IsFinishingSave;
         if (Ds)
-            Ds->updateAdaptive3D(workNs, 1'000'000'000 / EMULATOR_TARGET_FPS, isSteady);
+            Ds->updateAdaptive3D(Ds->getFrameWorkNs(workNs), 1'000'000'000 / EMULATOR_TARGET_FPS, isSteady);
 
         double frameTick = lastTick;
         PaceNextFrame(pacing, lines, workNs, frameLimitError, lastTick);

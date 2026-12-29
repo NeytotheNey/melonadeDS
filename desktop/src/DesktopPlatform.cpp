@@ -119,6 +119,12 @@ int MP_SendReply(u8* data, int len, u64 timestamp, u16 aid, void* userdata)
     return lan ? lan->sendReply(data, len, timestamp, aid) : 0;
 }
 
+int MP_SendEarlyReply(u8* data, int len, u64 timestamp, u16 aid, u64 lastCmd, void* userdata)
+{
+    auto lan = Lan(userdata);
+    return lan ? lan->sendEarlyReply(data, len, timestamp, aid, lastCmd) : 0;
+}
+
 int MP_SendAck(u8* data, int len, u64 timestamp, void* userdata)
 {
     auto lan = Lan(userdata);

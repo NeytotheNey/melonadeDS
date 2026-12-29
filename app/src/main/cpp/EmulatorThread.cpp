@@ -629,15 +629,15 @@ static void updatePerformanceHint(int64_t workNs, HelperThreads& sessionThreads,
     }
 }
 
-/** Paces the next frame to the vsync grid if possible, else by the timer; moves [lastTick] to the frame's end and returns the sleep (ms). */
-static double paceNextFrame(FramePacingState& pacing, int64_t workNs, u32 nLines, double linesPerFrame, int64_t startLeadNs, bool isClockHeld, bool isRunningOn, double& frameLimitError, double& lastTick, bool& isFpsLimited)
+/** Paces the next frame to the vsync grid if possible, else by the timer, unless [isUnlimited]; moves [lastTick] to the frame's end and returns the sleep (ms). */
+static double paceNextFrame(FramePacingState& pacing, int64_t workNs, u32 nLines, double linesPerFrame, int64_t startLeadNs, bool isClockHeld, bool isUnlimited, double& frameLimitError, double& lastTick, bool& isFpsLimited)
 {
     double sleepDuration = 0;
     double currentTick = getCurrentMillis();
     double delay = currentTick - lastTick;
 
     // Lock the next frame's start to the display's vsync grid if possible, otherwise fall back to the timer
-    isFpsLimited = limitFps.load(std::memory_order_relaxed) && !isRunningOn;
+    isFpsLimited = limitFps.load(std::memory_order_relaxed) && !isUnlimited;
     bool isNextFramePaced = isFpsLimited && !isFastForwardEnabled.load(std::memory_order_relaxed) && isFramePacingEnabled.load(std::memory_order_relaxed)
             && schedulePacedFrame(pacing, workNs, startLeadNs, isClockHeld, currentTick, sleepDuration);
 
@@ -697,6 +697,7 @@ void* emulate(void*)
     double frameLimitError = 0.0;
     bool isFirstFrameAfterPause = true;
     bool isRunningOn = false;
+    std::shared_ptr<MelonDSAndroid::LanSession> lanSession = MelonDSAndroid::getLanSession();
 
     FramePacingState pacing;
     upcomingFrameDueNs.store(0, std::memory_order_relaxed);
@@ -751,7 +752,7 @@ void* emulate(void*)
         MelonDSAndroid::updateDynamicRes(frameWorkNs, getTargetFrameDurationNs(), isSteadyFrame);
 
         bool isFpsLimited = false;
-        double sleepDuration = paceNextFrame(pacing, workNs, nLines, linesPerFrame, startLeadNs, isClockHeld, isRunningOn, frameLimitError, lastTick, isFpsLimited);
+        double sleepDuration = paceNextFrame(pacing, workNs, nLines, linesPerFrame, startLeadNs, isClockHeld, isRunningOn || (lanSession && lanSession->isPacedByHost()), frameLimitError, lastTick, isFpsLimited);
 
         recordFrameSamples(frameBeginTick, lastTick, workNs, sleepDuration, nLines, isFpsLimited, isFirstFrameAfterPause, isFrameLocked, frameDivisor,
                 isAudioDiagnosticsEnabled, audioFillAfterFrame);

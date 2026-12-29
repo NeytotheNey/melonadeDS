@@ -375,6 +375,12 @@ namespace Platform
         return emulatorInstance->getLanSession()->sendReply(data, len, timestamp, aid);
     }
 
+    int MP_SendEarlyReply(u8* data, int len, u64 timestamp, u16 aid, u64 lastCmd, void* userdata)
+    {
+        auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
+        return emulatorInstance->getLanSession()->sendEarlyReply(data, len, timestamp, aid, lastCmd);
+    }
+
     int MP_SendAck(u8* data, int len, u64 timestamp, void* userdata)
     {
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;

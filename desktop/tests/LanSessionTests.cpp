@@ -331,6 +331,130 @@ TEST(LanSession, commandsAndRepliesGoAcross)
     CHECK_EQ(stats.repliesExpected - 1, stats.repliesMissed);
 }
 
+// A guest's reply that comes before the command for it: the host has it without the guest answering
+TEST(LanSession, earlyReplyIsForTheNextCommandOnly)
+{
+    LanSession host, guest;
+    host.begin();
+    guest.begin();
+    if (!HostOrSkip(host, 2))
+        return;
+    CHECK(guest.join("Guest", LOCALHOST));
+    CHECK(WaitUntil([&] { return ConnectedPlayers(host) == 2 && ConnectedPlayers(guest) == 2; }));
+
+    std::string command = "command", early = "early reply";
+    u8 data[2048];
+    std::vector<u8> replies(15 * 1024);
+    u64 timestamp = 0;
+    auto sendCommand = [&](u64 time) { host.sendCommand((u8*)command.data(), (int)command.size(), time); };
+    auto sendEarly = [&](u64 time, u64 lastCommand) { return guest.sendEarlyReply((u8*)early.data(), (int)early.size(), time, 1, lastCommand); };
+
+    // until both know that the other one takes part, and the guest which player's DS is the host
+    u64 last = 1000;
+    CHECK(WaitUntil([&]
+    {
+        host.process();
+        guest.process();
+        sendCommand(++last);
+        while (guest.receivePacket(data, &timestamp) > 0 && timestamp != last)
+            ;
+        return timestamp == last && sendEarly(last + 5, last) > 0;
+    }));
+
+    sendCommand(last + 10);
+    CHECK_EQ(1 << 1, (int)host.receiveReplies(replies.data(), last + 10, 1 << 1));
+    CHECK(!memcmp(replies.data(), early.data(), early.size()));
+
+    // used up
+    sendCommand(last + 20);
+    CHECK_EQ(0, (int)host.receiveReplies(replies.data(), last + 20, 1 << 1));
+    // from a guest that missed the last command
+    CHECK(sendEarly(last + 25, last + 10) > 0);
+    sendCommand(last + 30);
+    CHECK_EQ(0, (int)host.receiveReplies(replies.data(), last + 30, 1 << 1));
+    // set only after the command was sent
+    CHECK(sendEarly(last + 45, last + 30) > 0);
+    sendCommand(last + 40);
+    CHECK_EQ(0, (int)host.receiveReplies(replies.data(), last + 40, 1 << 1));
+}
+
+// The host can have an early reply for the first command of a guest's pause, and then counts it as received
+TEST(LanSession, pausedGuestKeepsTheFirstCommand)
+{
+    LanSession host, guest;
+    host.begin();
+    guest.begin();
+    if (!HostOrSkip(host, 2))
+        return;
+    CHECK(guest.join("Guest", LOCALHOST));
+    CHECK(WaitUntil([&] { return ConnectedPlayers(host) == 2 && ConnectedPlayers(guest) == 2; }));
+
+    std::string command = "command", ack = "ack";
+    u8 data[2048];
+    u64 timestamp = 0;
+    u64 last = 1000;
+    CHECK(WaitUntil([&]
+    {
+        host.process();
+        guest.process();
+        host.sendCommand((u8*)command.data(), (int)command.size(), ++last);
+        while (guest.receivePacket(data, &timestamp) > 0 && timestamp != last)
+            ;
+        return timestamp == last;
+    }));
+
+    // longer than a frame waits in play, and than the time after which the session sees the pause
+    std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    for (u64 time : {2000, 3000, 4000})
+    {
+        host.sendCommand((u8*)command.data(), (int)command.size(), time);
+        host.sendAck((u8*)ack.data(), (int)ack.size(), time + 1);
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    }
+
+    CHECK_EQ((int)command.size(), guest.receiveHostPacket(data, &timestamp));
+    CHECK_EQ(2000, (int)timestamp);
+    CHECK_EQ((int)ack.size(), guest.receiveHostPacket(data, &timestamp));
+    CHECK_EQ(2001, (int)timestamp);
+    CHECK_EQ(0, guest.receiveHostPacket(data, &timestamp));
+    host.sendCommand((u8*)command.data(), (int)command.size(), 5000);
+    CHECK_EQ((int)command.size(), guest.receiveHostPacket(data, &timestamp));
+    CHECK_EQ(5000, (int)timestamp);
+}
+
+TEST(LanSession, guestIsPacedByTheHostWhileItFollowsIt)
+{
+    LanSession host, guest;
+    host.begin();
+    guest.begin();
+    if (!HostOrSkip(host, 2))
+        return;
+    CHECK(guest.join("Guest", LOCALHOST));
+    CHECK(!guest.isPacedByHost());
+    CHECK(WaitUntil([&] { return ConnectedPlayers(host) == 2 && ConnectedPlayers(guest) == 2; }));
+
+    std::string command = "command";
+    u8 data[2048];
+    u64 timestamp = 0;
+    CHECK(WaitUntil([&]
+    {
+        host.process();
+        guest.process();
+        host.sendCommand((u8*)command.data(), (int)command.size(), 1000);
+        return guest.receivePacket(data, &timestamp) > 0;
+    }));
+    CHECK(WaitUntil([&]
+    {
+        host.sendCommand((u8*)command.data(), (int)command.size(), 2000);
+        return guest.receiveHostPacket(data, &timestamp) > 0;
+    }));
+    CHECK(guest.isPacedByHost());
+    CHECK(!host.isPacedByHost());
+    for (int i = 0; i < 4; i++)
+        guest.process();
+    CHECK(!guest.isPacedByHost());
+}
+
 // The host DS only listens for a moment after each beacon, up to 200 ms after the guest asked
 TEST(LanSession, requestToConnectWaitsForTheHost)
 {

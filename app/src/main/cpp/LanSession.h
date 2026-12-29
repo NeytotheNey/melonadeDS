@@ -99,10 +99,19 @@ public:
     int receivePacket(melonDS::u8* data, melonDS::u64* timestamp);
     int sendCommand(melonDS::u8* data, int length, melonDS::u64 timestamp);
     int sendReply(melonDS::u8* data, int length, melonDS::u64 timestamp, melonDS::u16 aid);
+    // The reply to the command after the one of [lastCommand], before that command is here
+    int sendEarlyReply(melonDS::u8* data, int length, melonDS::u64 timestamp, melonDS::u16 aid, melonDS::u64 lastCommand);
     int sendAck(melonDS::u8* data, int length, melonDS::u64 timestamp);
     int receiveHostPacket(melonDS::u8* data, melonDS::u64* timestamp);
     melonDS::u16 receiveReplies(melonDS::u8* data, melonDS::u64 timestamp, melonDS::u16 aidMask);
     LanStats takeStats();
+    /**
+     * Emulator thread: whether the DS follows a host's clock, whose frames it waits for. A frame limit on top of that only
+     * makes it late, and then the host waits for it in every frame.
+     */
+    bool isPacedByHost() const;
+    /** Emulator thread: how long this frame waited for other players so far; no work of the device's own. */
+    std::chrono::nanoseconds getFrameWaitTime() const;
 
 private:
     // Replaces what's there with nothing and goes to [next]; false when a session is on or the game has ended
@@ -134,7 +143,9 @@ private:
     // The DS took a frame from this session: it has to, before it can follow a host in it
     bool hasTakenFrame = false;
     LanStats stats;
-    std::chrono::nanoseconds frameReceiveTime {};
+    std::atomic<std::chrono::nanoseconds> frameReceiveTime {};
+    // Written by the emulator thread, and with [lock] held as a session starts
+    std::atomic_int framesSinceHostFrame = 0;
     std::function<bool()> isFrameAwaited;
 
     const std::function<void(bool isOn)> onChanged;

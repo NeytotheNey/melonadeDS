@@ -122,7 +122,7 @@ public:
     // The same for the thread that runs the OpenGL work, or 0 while the emulator thread does
     pid_t getGlThreadId();
     // [workNs], or if longer the last finished frame's time from its start to the end of its OpenGL jobs; emulator thread only
-    int64_t getFrameWorkNs(int64_t workNs) const { return glThread ? std::max(workNs, glFrameWorkNs.load(std::memory_order_relaxed)) : workNs; }
+    int64_t getFrameWorkNs(int64_t workNs) const { workNs -= lanSession->getFrameWaitTime().count(); return glThread ? std::max(workNs, glFrameWorkNs.load(std::memory_order_relaxed)) : workNs; }
 #ifdef MELONADE_DEBUG_TOOLS
     // Takes and zeroes the capture readback stats the 3D renderer summed since the last call; emulator thread only.
     void takeCaptureStats(CaptureStats& stats);
