@@ -102,6 +102,48 @@ class LibraryKeysTest {
     }
 
     @Test
+    fun onlyTheDpadIsADirection() {
+        val directions = mutableListOf<Boolean>()
+        keys.onPress = { directions += it }
+
+        listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BUTTON_L1).forEach {
+            keys.handle(it, isDown = true, repeatCount = 0)
+        }
+
+        assertEquals(listOf(true, false, false, false), directions)
+    }
+
+    @Test
+    fun theDirectionThatEndsTouchModeOnTheShownGameMovesOnFromIt() {
+        val presses = mutableListOf<Boolean>()
+        keys.onPress = { presses += it }
+        keys.touchEnd = TouchEnd.ON_SHOWN_GAME
+
+        assertFalse(keys.handle(KeyEvent.KEYCODE_DPAD_DOWN, isDown = true, repeatCount = 0))
+        assertEquals(listOf(true), presses)
+    }
+
+    @Test
+    fun anyOtherKeyThatEndsTouchModeOnTheShownGameDoesNoMore() {
+        keys.onPress = { throw AssertionError("Counts as a press") }
+        keys.touchEnd = TouchEnd.ON_SHOWN_GAME
+
+        listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_TAB).forEach {
+            assertTrue(keys.handle(it, isDown = true, repeatCount = 0))
+        }
+    }
+
+    @Test
+    fun noKeyMovesOnFromAShownGameThatIsStillToTakeTheFocus() {
+        keys.touchEnd = TouchEnd.TO_SHOWN_GAME
+        assertTrue(keys.handle(KeyEvent.KEYCODE_DPAD_DOWN, isDown = true, repeatCount = 0))
+
+        // The next press, or the same one held
+        keys.touchEnd = TouchEnd.AS_USUAL
+        assertFalse(keys.handle(KeyEvent.KEYCODE_DPAD_DOWN, isDown = true, repeatCount = 1))
+    }
+
+    @Test
     fun confirmWithoutAFocusPlaysOnceAndOnTheRelease() {
         assertTrue(confirmDown())
         assertEquals(emptyList<String>(), confirms)

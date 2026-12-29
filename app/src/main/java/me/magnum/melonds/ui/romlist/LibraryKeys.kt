@@ -24,7 +24,8 @@ fun libraryKeyAction(keyCode: Int): LibraryKeyAction? = when (keyCode) {
     else -> null
 }
 
-private val MOVE_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_TAB)
+private val DIRECTION_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
+private val MOVE_KEYS = DIRECTION_KEYS + KeyEvent.KEYCODE_TAB
 private val ACT_KEYS = setOf(
     KeyEvent.KEYCODE_BUTTON_A,
     KeyEvent.KEYCODE_BUTTON_B,
@@ -33,6 +34,30 @@ private val ACT_KEYS = setOf(
     KeyEvent.KEYCODE_NUMPAD_ENTER,
     KeyEvent.KEYCODE_SPACE,
 )
+
+// Those that Android uses up to end touch mode when that brings a focus, and the other Enter, which would press what has it
+private val TOUCH_ENDING_KEYS = MOVE_KEYS + setOf(
+    KeyEvent.KEYCODE_DPAD_CENTER,
+    KeyEvent.KEYCODE_ENTER,
+    KeyEvent.KEYCODE_NUMPAD_ENTER,
+    KeyEvent.KEYCODE_SPACE,
+    KeyEvent.KEYCODE_PAGE_UP,
+    KeyEvent.KEYCODE_PAGE_DOWN,
+    KeyEvent.KEYCODE_MOVE_HOME,
+    KeyEvent.KEYCODE_MOVE_END,
+)
+
+/** What the end of touch mode leaves for the key press that caused it to do. */
+enum class TouchEnd(internal val usedUpKeys: Set<Int>) {
+    /** All that it does without the library. */
+    AS_USUAL(emptySet()),
+
+    /** The shown game just took the focus, so a direction moves on from it, and any other key did its part. */
+    ON_SHOWN_GAME(TOUCH_ENDING_KEYS - DIRECTION_KEYS),
+
+    /** The shown game is still to take the focus. */
+    TO_SHOWN_GAME(TOUCH_ENDING_KEYS),
+}
 
 /** Whether a key press is the player doing something in the library; a held direction keeps moving, while any other held key did its part already. */
 fun isLibraryPress(keyCode: Int, repeatCount: Int): Boolean {
@@ -47,9 +72,12 @@ class LibraryKeys(private val holdMs: () -> Int = ViewConfiguration::getLongPres
     var onAction: ((LibraryKeyAction) -> Unit)? = null
 
     /** Called for what [isLibraryPress] counts, before it does anything. */
-    var onPress: (() -> Unit)? = null
+    var onPress: ((isDirection: Boolean) -> Unit)? = null
 
     var confirm: ShownGameConfirm? = null
+
+    /** Set just before the key press that ended touch mode comes here, and back right after it. */
+    var touchEnd = TouchEnd.AS_USUAL
 
     private val carriedOverKeyFilter = CarriedOverKeyFilter()
 
@@ -64,8 +92,9 @@ class LibraryKeys(private val holdMs: () -> Int = ViewConfiguration::getLongPres
 
     /** Returns true for every event of the library's buttons, so Android doesn't turn them into other keys, but acts on new presses only. */
     fun handle(keyCode: Int, isDown: Boolean, repeatCount: Int, isCanceled: Boolean = false, eventTime: Long = 0): Boolean {
+        if (isDown && keyCode in touchEnd.usedUpKeys) return true
         if (isDown && isLibraryPress(keyCode, repeatCount)) {
-            onPress?.invoke()
+            onPress?.invoke(keyCode in DIRECTION_KEYS)
         }
         if (keyCode == KeyEvent.KEYCODE_BUTTON_A) return handleConfirm(isDown, repeatCount, isCanceled, eventTime)
         val action = libraryKeyAction(keyCode) ?: return false

@@ -15,6 +15,7 @@ import me.magnum.melonds.ui.common.component.romlist.LibraryFocusTarget
 import me.magnum.melonds.ui.romlist.LibraryKeyAction
 import me.magnum.melonds.ui.romlist.LibraryTab
 import me.magnum.melonds.ui.romlist.RomLibraryFilter
+import me.magnum.melonds.ui.romlist.TouchEnd
 
 /** What a tap on a game does. */
 internal enum class GameTap {
@@ -58,6 +59,14 @@ class LibraryScreenState(
 
     // The game last selected in each tab, for when a tab doesn't have the one selected now
     private val selectedByTab = HashMap<LibraryTab, String>()
+
+    // Whether a library button ends touch mode, which then has its own place for the focus
+    private var isButtonEndingTouch = false
+
+    // Whether the end of touch mode put the focus on the shown game already
+    private var isOnShownGame = false
+
+    private var didGamesLoad = false
 
     /** Whether the player uses a controller or keys rather than touch. */
     val usesKeys: Boolean get() = inputModeManager.inputMode == InputMode.Keyboard
@@ -203,13 +212,41 @@ class LibraryScreenState(
 
     /** Keys come into use, at the start or after touch: the focus goes to the shown game, as Android leaves it nowhere or on the first control. */
     fun onKeysInUse() {
+        if (isOnShownGame) {
+            isOnShownGame = false
+            return
+        }
         if (focus.request == null && focus.focusedGame == null && !(isSearchActive && focus.isInSearchField)) focus.requestShownGame()
+    }
+
+    /** Touch mode ends, and Android has yet to pass the key on: with a focus on the [shownGame] it does, while it uses the key up if it has to find one itself. */
+    fun onTouchModeEnd(shownGame: String?): TouchEnd {
+        isOnShownGame = false
+        if (isButtonEndingTouch || isCovered || isSearchActive || shownGame == null) return TouchEnd.AS_USUAL
+        val hadFocus = focus.focusedGame == shownGame
+        isOnShownGame = focus.focusGameNow(shownGame)
+        if (!isOnShownGame) focus.requestShownGame()
+        return if (hadFocus) TouchEnd.AS_USUAL else if (isOnShownGame) TouchEnd.ON_SHOWN_GAME else TouchEnd.TO_SHOWN_GAME
+    }
+
+    /** A key press while the open tab shows [shownGame] large. */
+    fun onKeyPress(isDirection: Boolean, shownGame: String?) {
+        if (isDirection && !isCovered) focus.onDirection(shownGame) else focus.onKeyPress()
+    }
+
+    /** The games are there, of which only the first time counts: a key press while they loaded dropped the request for the shown one, but had nowhere else to go. */
+    fun onGamesLoaded() {
+        if (didGamesLoad) return
+        didGamesLoad = true
+        if (usesKeys && !isCovered && !isSearchActive && focus.request == null && focus.isAtStart) focus.requestShownGame()
     }
 
     // Not every key ends touch mode on its own
     private fun useKeys() {
         if (usesKeys) return
+        isButtonEndingTouch = true
         inputModeManager.requestInputMode(InputMode.Keyboard)
+        isButtonEndingTouch = false
         focus.forgetControl()
     }
 
