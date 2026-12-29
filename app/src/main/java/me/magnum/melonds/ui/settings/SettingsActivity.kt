@@ -140,6 +140,9 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     // When the focus was placed because keys came into use; the press that did it must not move it on
     private var focusPlacedAt = 0L
 
+    // The Left or Right that moved the focus to the other side, while it is held; its repeats must not change the row it landed on, also when Up or Down goes down or up meanwhile
+    private var heldSideKey: Int? = null
+
     private var headerTitle by mutableStateOf(SettingsTitle(""))
     private var hintSet by mutableStateOf(SettingsHintSet.PAGE)
 
@@ -414,6 +417,8 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
 
     /** Opens [fragment] as a new settings page on top of the current one; Back returns. */
     fun showPage(fragment: Fragment) {
+        // A page that loads its rows later can't take the focus yet; it then waits on the open page's menu row, not on the first one, where Right would open another page
+        if (isTwoSides) mainFragment?.focusPageRow(openPage)
         supportFragmentManager.commit {
             if (isMotionOn()) setCustomAnimations(R.anim.fragment_translate_enter_push, R.anim.fragment_translate_exit_push, R.anim.fragment_translate_enter_pop, R.anim.fragment_translate_exit_pop)
             replace(R.id.settings_container, fragment)
@@ -513,9 +518,17 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN && event.eventTime <= focusPlacedAt && event.keyCode in FOCUS_KEYS) return true
+        if (event.keyCode == heldSideKey) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0) return true
+            heldSideKey = null
+        }
         if (super.dispatchKeyEvent(event)) return true
         if (!isTwoSides || event.action != KeyEvent.ACTION_DOWN) return false
         val focus = currentFocus ?: return false
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> return isOtherSideNext(focus, View.FOCUS_UP)
+            KeyEvent.KEYCODE_DPAD_DOWN -> return isOtherSideNext(focus, View.FOCUS_DOWN)
+        }
         // Toward the side the main page is on, which is the right in right-to-left layouts
         val isRtl = binding.root.layoutDirection == View.LAYOUT_DIRECTION_RTL
         val towardMain = when (event.keyCode) {
@@ -525,15 +538,24 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         }
         return when {
             towardMain && isOnPageSide(focus) -> {
+                heldSideKey = event.keyCode
                 mainFragment?.focusPageRow(openPage)
                 true
             }
             !towardMain && isOnMainSide(focus) -> {
-                focusPage(pageFragment)
+                heldSideKey = event.keyCode
+                // The open page's row is the activated one; any other row opens its own page first, as A does
+                if (focus.isActivated) focusPage(pageFragment) else focus.performClick()
                 true
             }
             else -> false
         }
+    }
+
+    // Past the first or last row of a side, Android's focus search goes on to the other side; only Left and Right may do that
+    private fun isOtherSideNext(focus: View, direction: Int): Boolean {
+        val next = focus.focusSearch(direction) ?: return false
+        return isOnMainSide(focus) && isOnPageSide(next) || isOnPageSide(focus) && isOnMainSide(next)
     }
 
     // Keys start on the main page, at the open page's row, unless Settings was opened on a page or the main page is hidden
