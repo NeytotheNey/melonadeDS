@@ -18,8 +18,8 @@ class LibraryKeysTest {
         confirm = ShownGameConfirm({ isConfirmActive }, { hasFocusedGame }) { isHeld -> confirms += if (isHeld) "settings" else "play" }
     }
 
-    private fun confirmDown(repeatCount: Int = 0, time: Long = 0, isLongPress: Boolean = false): Boolean {
-        return confirmKeys.handle(KeyEvent.KEYCODE_BUTTON_A, isDown = true, repeatCount, isLongPress = isLongPress, eventTime = time)
+    private fun confirmDown(repeatCount: Int = 0, time: Long = 0): Boolean {
+        return confirmKeys.handle(KeyEvent.KEYCODE_BUTTON_A, isDown = true, repeatCount, eventTime = time)
     }
 
     private fun confirmUp(time: Long = 100, isCanceled: Boolean = false): Boolean {
@@ -123,15 +123,21 @@ class LibraryKeysTest {
     }
 
     @Test
-    fun aLongPressFlagOrALateReleaseIsAHoldToo() {
-        confirmDown()
-        confirmDown(repeatCount = 1, time = 1, isLongPress = true)
-        confirmUp(time = 2)
-        assertEquals(listOf("settings"), confirms)
-
+    fun aLateReleaseIsAHoldToo() {
         confirmDown(time = 1000)
         confirmUp(time = 1400)
-        assertEquals(listOf("settings", "settings"), confirms)
+
+        assertEquals(listOf("settings"), confirms)
+    }
+
+    @Test
+    fun repeatsThatStartEarlyDoNotMakeAPressAHold() {
+        confirmDown()
+        confirmDown(repeatCount = 1, time = 150)
+        confirmDown(repeatCount = 2, time = 200)
+        confirmUp(time = 220)
+
+        assertEquals(listOf("play"), confirms)
     }
 
     @Test

@@ -59,15 +59,15 @@ class LibraryKeys(private val holdMs: () -> Int = ViewConfiguration::getLongPres
     private var confirmDownTime = 0L
 
     fun handle(event: KeyEvent): Boolean {
-        return handle(event.keyCode, event.action == KeyEvent.ACTION_DOWN, event.repeatCount, event.isCanceled, event.isLongPress, event.eventTime)
+        return handle(event.keyCode, event.action == KeyEvent.ACTION_DOWN, event.repeatCount, event.isCanceled, event.eventTime)
     }
 
     /** Returns true for every event of the library's buttons, so Android doesn't turn them into other keys, but acts on new presses only. */
-    fun handle(keyCode: Int, isDown: Boolean, repeatCount: Int, isCanceled: Boolean = false, isLongPress: Boolean = false, eventTime: Long = 0): Boolean {
+    fun handle(keyCode: Int, isDown: Boolean, repeatCount: Int, isCanceled: Boolean = false, eventTime: Long = 0): Boolean {
         if (isDown && isLibraryPress(keyCode, repeatCount)) {
             onPress?.invoke()
         }
-        if (keyCode == KeyEvent.KEYCODE_BUTTON_A) return handleConfirm(isDown, repeatCount, isCanceled, isLongPress, eventTime)
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_A) return handleConfirm(isDown, repeatCount, isCanceled, eventTime)
         val action = libraryKeyAction(keyCode) ?: return false
         val onAction = onAction ?: return false
         if (isDown && repeatCount == 0) {
@@ -76,7 +76,7 @@ class LibraryKeys(private val holdMs: () -> Int = ViewConfiguration::getLongPres
         return true
     }
 
-    private fun handleConfirm(isDown: Boolean, repeatCount: Int, isCanceled: Boolean, isLongPress: Boolean, eventTime: Long): Boolean {
+    private fun handleConfirm(isDown: Boolean, repeatCount: Int, isCanceled: Boolean, eventTime: Long): Boolean {
         if (carriedOverKeyFilter.shouldIgnore(KeyEvent.KEYCODE_BUTTON_A, isDown, repeatCount)) return true
         val confirm = confirm ?: return false
         val isActive = confirm.isActive()
@@ -92,7 +92,8 @@ class LibraryKeys(private val holdMs: () -> Int = ViewConfiguration::getLongPres
         if (!isConfirmTaken) return false
 
         if (isCanceled || !isActive) isConfirmPending = false
-        val isHeld = isLongPress || eventTime - confirmDownTime >= holdMs()
+        // Not the event's long press flag, which comes with the first repeat, however early that is
+        val isHeld = eventTime - confirmDownTime >= holdMs()
         if (isConfirmPending && (isHeld || !isDown)) {
             isConfirmPending = false
             confirm.onPress(isHeld)
