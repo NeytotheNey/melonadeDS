@@ -740,7 +740,9 @@ void* emulate(void*)
         int audioFillAfterFrame = isAudioDiagnosticsEnabled ? MelonDSAndroid::getAudioOutputBufferFill() : 0;
         // The pacer below gets workNs, as a frame whose OpenGL work runs into the next frame doesn't slow the game down
         int64_t frameWorkNs = MelonDSAndroid::getFrameWorkNs(workNs);
-        updatePerformanceHint(frameWorkNs, sessionThreads, emulatorThreadPinned);
+        // In a multiplayer session a frame also has to hold the way to the other players and back, so the device's own work gets half of it
+        int64_t hintWorkNs = lanSession && lanSession->isLinked() ? frameWorkNs * 2 : frameWorkNs;
+        updatePerformanceHint(hintWorkNs, sessionThreads, emulatorThreadPinned);
 
 #ifdef MELONADE_DEBUG_TOOLS
         logCaptureStats(captureStatsSum, captureStatsFrames);
