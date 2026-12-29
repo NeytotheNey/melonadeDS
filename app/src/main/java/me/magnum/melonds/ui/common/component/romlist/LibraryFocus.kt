@@ -42,6 +42,9 @@ class LibraryFocus(
     private val shownControls = mutableListOf<FocusRequester>()
     private var hasLibrary = true
 
+    // Those of the open tab's tiles that are there, by game
+    private val tiles = HashMap<String, FocusRequester>()
+
     var request by mutableStateOf<LibraryFocusRequest?>(null)
         private set
 
@@ -86,6 +89,12 @@ class LibraryFocus(
     /** For an open search: whether its field has the focus or is about to take it. */
     val isInSearchField: Boolean get() = focusedControl === searchFocusRequester || !didSearchAsk
 
+    // Whether the focus went from one control to another
+    private var didChangeControl = false
+
+    /** Whether the player has yet to choose a place for the focus: it is nowhere, on the control that Android picked, or on the open tab. */
+    val isAtStart: Boolean get() = focusedGame == null && (focusedControl == null || focusedControl === openTabFocusRequester || !didChangeControl)
+
     // What [request] came to last; before its first step, WaitForKeys in touch mode, else null
     private var currentStep: LibraryFocusStep? = null
 
@@ -112,6 +121,7 @@ class LibraryFocus(
             lastGame = null
             // With a request, Android moved the focus here as the old tab's tiles went
             if (request == null) restingGame = null
+            if (lastControl != null && lastControl !== control) didChangeControl = true
             lastControl = control
         } else if (focusedControl === control) {
             focusedControl = null
@@ -127,6 +137,14 @@ class LibraryFocus(
         if (control in shownControls) return
         onControlFocusChanged(control, isFocused = false)
         if (control === searchFocusRequester) didSearchAsk = false
+    }
+
+    fun onTileShown(key: String, tile: FocusRequester) {
+        tiles[key] = tile
+    }
+
+    fun onTileGone(key: String, tile: FocusRequester) {
+        tiles.remove(key, tile)
     }
 
     /** Takes whether there are games and tabs at all; without them nothing is asked for but the button that picks a folder. */
@@ -198,6 +216,21 @@ class LibraryFocus(
         request = null
         wantedGame = null
         currentStep = null
+    }
+
+    /** Puts the focus on the tile of [key] at once, in place of any request, so that a key press can go on from there; false when the tile isn't there. */
+    fun focusGameNow(key: String): Boolean {
+        if (focusedGame != key && tiles[key]?.let(requestFocus) != true) return false
+        dropRequest()
+        return true
+    }
+
+    /** For a direction, which goes on from a game that is about to take the focus, as the [shownGame] is when a request asks for that; with the focus nowhere it has nothing to move, and the request stays. */
+    fun onDirection(shownGame: String?) {
+        val request = request ?: return
+        val next = wantedGame?.key ?: shownGame?.takeIf { request.target is LibraryFocusTarget.GameOrFirstResult }
+        if (next != null && focusGameNow(next)) return
+        if (focusedGame != null || focusedControl != null) onKeyPress()
     }
 
     /** Drops the request for a key press, unless that press is what it waits for, as the one that ends touch mode is. */
@@ -331,6 +364,10 @@ internal fun rememberReturningFocusRequester(rom: Rom): FocusRequester {
     val focusRequester = remember { FocusRequester() }
     val libraryFocus = LocalLibraryFocus.current
     val key = rom.focusKey
+    DisposableEffect(libraryFocus, key) {
+        libraryFocus?.onTileShown(key, focusRequester)
+        onDispose { libraryFocus?.onTileGone(key, focusRequester) }
+    }
     // Only the wanted game's tile recomposes
     val wantedGame by remember(libraryFocus, key) { derivedStateOf { libraryFocus?.wantedGame?.takeIf { it.key == key } } }
     LaunchedEffect(wantedGame) {

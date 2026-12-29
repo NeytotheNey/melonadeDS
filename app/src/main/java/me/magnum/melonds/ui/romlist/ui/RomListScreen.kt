@@ -3,6 +3,7 @@ package me.magnum.melonds.ui.romlist.ui
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import android.net.Uri
 import android.os.SystemClock
+import android.view.ViewTreeObserver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -54,6 +56,7 @@ import me.magnum.melonds.ui.romlist.LibraryTab
 import me.magnum.melonds.ui.romlist.RomLibraryFilter
 import me.magnum.melonds.ui.romlist.SavedSlots
 import me.magnum.melonds.ui.romlist.ShownGameConfirm
+import me.magnum.melonds.ui.romlist.TouchEnd
 import me.magnum.melonds.ui.romlist.filterLibrary
 import me.magnum.melonds.ui.romlist.gamesForFocus
 import me.magnum.melonds.ui.romlist.offersShowAll
@@ -122,13 +125,18 @@ internal fun RomListScreen(
             selected?.let { state.rememberSelected(openPage.tab, it) }
         }
     }
-    LibraryKeysEffect(keys, state.focus::onKeyPress) { action -> state.onKeyAction(action, hasSearchDirectories, shownRom.value?.focusKey) }
+    LibraryKeysEffect(
+        keys = keys,
+        onPress = { isDirection -> state.onKeyPress(isDirection, shownRom.value?.focusKey) },
+        onAction = { action -> state.onKeyAction(action, hasSearchDirectories, shownRom.value?.focusKey) },
+    )
     ShownGameConfirmEffect(
         keys = keys,
         isActive = { hasSearchDirectories && state.playsWithoutFocus && shownRom.value != null },
         hasFocusedGame = { state.focus.focusedGame != null },
         onPress = { isHeld -> shownRom.value?.let(if (isHeld) onRomConfigClick else playRom) },
     )
+    TouchEndEffect(keys, remember(state, shownRom, hasSearchDirectories) { { state.onTouchModeEnd(shownRom.value?.focusKey.takeIf { hasSearchDirectories }) } })
 
     val hasShowAll = offersShowAll(state.filter, openPage.hasRomsBeforeFilter, isRefreshing)
     val shownGames = remember(openPage, shownView, hasShowAll, isRefreshing) {
@@ -315,7 +323,7 @@ private fun rememberShownInfo(rom: Rom, metadataSnapshot: RomMetadataSnapshot, a
 }
 
 @Composable
-private fun LibraryKeysEffect(keys: LibraryKeys, onPress: () -> Unit, onAction: (LibraryKeyAction) -> Unit) {
+private fun LibraryKeysEffect(keys: LibraryKeys, onPress: (isDirection: Boolean) -> Unit, onAction: (LibraryKeyAction) -> Unit) {
     SideEffect {
         keys.onPress = onPress
         keys.onAction = onAction
@@ -335,6 +343,23 @@ private fun ShownGameConfirmEffect(keys: LibraryKeys, isActive: () -> Boolean, h
     }
     DisposableEffect(keys) {
         onDispose { keys.confirm = null }
+    }
+}
+
+/** Calls [onTouchEnd] when touch mode ends, which is before Android looks for a focus and passes the key on. */
+@Composable
+private fun TouchEndEffect(keys: LibraryKeys, onTouchEnd: () -> TouchEnd) {
+    val view = LocalView.current
+    DisposableEffect(view, keys, onTouchEnd) {
+        val listener = ViewTreeObserver.OnTouchModeChangeListener { isInTouchMode ->
+            if (!isInTouchMode) {
+                keys.touchEnd = onTouchEnd()
+                // The key comes at once, if it was one that ended touch mode and Android didn't use it up
+                view.post { keys.touchEnd = TouchEnd.AS_USUAL }
+            }
+        }
+        view.viewTreeObserver.addOnTouchModeChangeListener(listener)
+        onDispose { view.viewTreeObserver.removeOnTouchModeChangeListener(listener) }
     }
 }
 
@@ -363,6 +388,9 @@ private fun LibraryFocusEffects(state: LibraryScreenState, viewMode: RomListView
     }
     LaunchedEffect(usesKeys, hasLibrary) {
         if (usesKeys && hasLibrary) state.onKeysInUse()
+    }
+    LaunchedEffect(games == null) {
+        if (games != null) state.onGamesLoaded()
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
