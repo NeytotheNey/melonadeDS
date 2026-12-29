@@ -758,7 +758,7 @@ void* emulate(void*)
 
         bool isFpsLimited = false;
         bool isPacedByHost = lanSession && lanSession->isPacedByHost();
-        double sleepDuration = paceNextFrame(pacing, isPacedByHost ? frameWorkNs : workNs, nLines, linesPerFrame, startLeadNs, isClockHeld, isRunningOn, isPacedByHost, frameLimitError, lastTick, isFpsLimited);
+        double sleepDuration = paceNextFrame(pacing, isPacedByHost ? workNs - lanSession->getFrameWaitTime().count() : workNs, nLines, linesPerFrame, startLeadNs, isClockHeld, isRunningOn, isPacedByHost, frameLimitError, lastTick, isFpsLimited);
 
         recordFrameSamples(frameBeginTick, lastTick, workNs, sleepDuration, nLines, isFpsLimited, isFirstFrameAfterPause, isFrameLocked, frameDivisor,
                 isAudioDiagnosticsEnabled, audioFillAfterFrame);

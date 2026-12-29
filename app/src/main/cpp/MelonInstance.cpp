@@ -693,11 +693,13 @@ bool MelonInstance::endFrame(bool isRendererAccelerated, int outputBuffer, int64
     // At most one frame waits to be pushed, so the presenter knows its due time
     glThread->WaitFor(GLThread::Reason_Frontend, glFrameEndTicket);
     frameQueue.announceFrame(presentDueTimeNs);
-    glFrameEndTicket = glThread->PostFrameEnd([this, isRendererAccelerated, outputBuffer, isSleeping, presentDueTimeNs, frameStart]()
+    // The wait for other players is no work (getFrameWorkNs)
+    auto workStart = frameStart + lanSession->getFrameWaitTime();
+    glFrameEndTicket = glThread->PostFrameEnd([this, isRendererAccelerated, outputBuffer, isSleeping, presentDueTimeNs, workStart]()
     {
         setFrameOutputLayout(renderFrame, isRendererAccelerated, outputBuffer);
         pushFrame(renderFrame, isSleeping, presentDueTimeNs);
-        glFrameWorkNs.store(std::chrono::nanoseconds(std::chrono::steady_clock::now() - frameStart).count(), std::memory_order_relaxed);
+        glFrameWorkNs.store(std::chrono::nanoseconds(std::chrono::steady_clock::now() - workStart).count(), std::memory_order_relaxed);
     });
     return isSleeping;
 }

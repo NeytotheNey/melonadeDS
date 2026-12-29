@@ -521,7 +521,7 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
             Ds->updateAdaptive3D(Ds->getFrameWorkNs(workNs), 1'000'000'000 / EMULATOR_TARGET_FPS, isSteady);
 
         double frameTick = lastTick;
-        PaceNextFrame(pacing, lines, IsPacedByHost() ? Ds->getFrameWorkNs(workNs) : workNs, frameLimitError, lastTick);
+        PaceNextFrame(pacing, lines, IsPacedByHost() ? workNs - Lan->getFrameWaitTime().count() : workNs, frameLimitError, lastTick);
         if (KeepsIntervals.load(std::memory_order_relaxed) && !isFirstAfterPause) [[unlikely]]
             Intervals.push({(int64_t)((lastTick - frameTick) * 1e6)});
         isFirstAfterPause = false;
