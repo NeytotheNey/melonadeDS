@@ -53,6 +53,7 @@ import me.magnum.melonds.ui.romlist.LibraryKeys
 import me.magnum.melonds.ui.romlist.LibraryTab
 import me.magnum.melonds.ui.romlist.RomLibraryFilter
 import me.magnum.melonds.ui.romlist.SavedSlots
+import me.magnum.melonds.ui.romlist.ShownGameConfirm
 import me.magnum.melonds.ui.romlist.filterLibrary
 import me.magnum.melonds.ui.romlist.gamesForFocus
 import me.magnum.melonds.ui.romlist.offersShowAll
@@ -122,6 +123,12 @@ internal fun RomListScreen(
         }
     }
     LibraryKeysEffect(keys, state.focus::onKeyPress) { action -> state.onKeyAction(action, hasSearchDirectories, shownRom.value?.focusKey) }
+    ShownGameConfirmEffect(
+        keys = keys,
+        isActive = { hasSearchDirectories && state.playsWithoutFocus && shownRom.value != null },
+        hasFocusedGame = { state.focus.focusedGame != null },
+        onPress = { isHeld -> shownRom.value?.let(if (isHeld) onRomConfigClick else playRom) },
+    )
 
     val hasShowAll = offersShowAll(state.filter, openPage.hasRomsBeforeFilter, isRefreshing)
     val shownGames = remember(openPage, shownView, hasShowAll, isRefreshing) {
@@ -318,6 +325,16 @@ private fun LibraryKeysEffect(keys: LibraryKeys, onPress: () -> Unit, onAction: 
             keys.onPress = null
             keys.onAction = null
         }
+    }
+}
+
+@Composable
+private fun ShownGameConfirmEffect(keys: LibraryKeys, isActive: () -> Boolean, hasFocusedGame: () -> Boolean, onPress: (isHeld: Boolean) -> Unit) {
+    SideEffect {
+        keys.confirm = ShownGameConfirm(isActive, hasFocusedGame, onPress)
+    }
+    DisposableEffect(keys) {
+        onDispose { keys.confirm = null }
     }
 }
 

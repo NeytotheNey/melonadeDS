@@ -9,7 +9,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import me.magnum.melonds.domain.model.TerminalStyle
-import me.magnum.melonds.ui.common.rememberHasShoulderButtons
+import me.magnum.melonds.ui.common.rememberIsControllerConnected
 
 private val DefaultStyle = TerminalStyle()
 private val LocalTerminalStyle = staticCompositionLocalOf { DefaultStyle }
@@ -47,9 +47,9 @@ object TerminalTheme {
 @ReadOnlyComposable
 fun terminalKeysInUse(): Boolean = LocalInputModeManager.current.inputMode == InputMode.Keyboard
 
-/** Whether tabs have their L and R boxes: also after a touch while a controller has those buttons, as they work without a focus. */
+/** Whether to show what the buttons do, as in hints and the L and R boxes of tabs: also after a touch while a controller is connected. */
 @Composable
-fun terminalShowsTabSteps(): Boolean {
-    val hasShoulderButtons = rememberHasShoulderButtons()
-    return hasShoulderButtons || terminalKeysInUse()
+fun terminalShowsKeyHints(): Boolean {
+    val isControllerConnected = rememberIsControllerConnected()
+    return isControllerConnected || terminalKeysInUse()
 }

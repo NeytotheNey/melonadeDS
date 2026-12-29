@@ -65,6 +65,9 @@ class LibraryScreenState(
     /** Whether a panel or the details cover the library, so nothing in it may take the focus. */
     val isCovered: Boolean get() = panel != null || detailsGame != null
 
+    /** Whether A goes to the shown game without a focus, which a touch leaves nowhere: with nothing over the library and no search open. */
+    val playsWithoutFocus: Boolean get() = !usesKeys && !isCovered && !isSearchActive
+
     /** The place in [page] of the game it shows large, or -1 when it has no games. */
     internal fun shownIndex(page: LibraryPage): Int = shownPlace(page.tab, page.roms.orEmpty().size, page::indexOf)
 

@@ -1,6 +1,8 @@
 package me.magnum.melonds.ui.romlist
 
 import android.view.KeyEvent
+import android.view.ViewConfiguration
+import me.magnum.melonds.ui.common.CarriedOverKeyFilter
 
 enum class LibraryKeyAction {
     PREVIOUS_TAB,
@@ -37,22 +39,63 @@ fun isLibraryPress(keyCode: Int, repeatCount: Int): Boolean {
     return keyCode in MOVE_KEYS || (repeatCount == 0 && (keyCode in ACT_KEYS || libraryKeyAction(keyCode) != null))
 }
 
+/** The confirm button on the shown game: [isActive] while it goes there without a focus, [hasFocusedGame] while a game has the focus itself, and [onPress] for a click, or a hold as soon as it is one. */
+class ShownGameConfirm(val isActive: () -> Boolean, val hasFocusedGame: () -> Boolean, val onPress: (isHeld: Boolean) -> Unit)
+
 /** Brings the library's buttons to it from the activity, since Compose only passes keys on while something in it has the focus. */
-class LibraryKeys {
+class LibraryKeys(private val holdMs: () -> Int = ViewConfiguration::getLongPressTimeout) {
     var onAction: ((LibraryKeyAction) -> Unit)? = null
 
     /** Called for what [isLibraryPress] counts, before it does anything. */
     var onPress: (() -> Unit)? = null
 
+    var confirm: ShownGameConfirm? = null
+
+    private val carriedOverKeyFilter = CarriedOverKeyFilter()
+
+    // Whether the confirm press going on is kept from Android, and whether it can still do something
+    private var isConfirmTaken = false
+    private var isConfirmPending = false
+    private var confirmDownTime = 0L
+
+    fun handle(event: KeyEvent): Boolean {
+        return handle(event.keyCode, event.action == KeyEvent.ACTION_DOWN, event.repeatCount, event.isCanceled, event.isLongPress, event.eventTime)
+    }
+
     /** Returns true for every event of the library's buttons, so Android doesn't turn them into other keys, but acts on new presses only. */
-    fun handle(keyCode: Int, isDown: Boolean, repeatCount: Int): Boolean {
+    fun handle(keyCode: Int, isDown: Boolean, repeatCount: Int, isCanceled: Boolean = false, isLongPress: Boolean = false, eventTime: Long = 0): Boolean {
         if (isDown && isLibraryPress(keyCode, repeatCount)) {
             onPress?.invoke()
         }
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_A) return handleConfirm(isDown, repeatCount, isCanceled, isLongPress, eventTime)
         val action = libraryKeyAction(keyCode) ?: return false
         val onAction = onAction ?: return false
         if (isDown && repeatCount == 0) {
             onAction(action)
+        }
+        return true
+    }
+
+    private fun handleConfirm(isDown: Boolean, repeatCount: Int, isCanceled: Boolean, isLongPress: Boolean, eventTime: Long): Boolean {
+        if (carriedOverKeyFilter.shouldIgnore(KeyEvent.KEYCODE_BUTTON_A, isDown, repeatCount)) return true
+        val confirm = confirm ?: return false
+        val isActive = confirm.isActive()
+        if (isDown && repeatCount == 0) {
+            isConfirmTaken = isActive
+            isConfirmPending = isActive
+            // Some pads renew the event's own down time with each repeat
+            confirmDownTime = eventTime
+        } else if (isDown && !isConfirmTaken && isActive && !confirm.hasFocusedGame()) {
+            // A touch came during a press on something else, whose repeats would bring the focus to a game and press that
+            isConfirmTaken = true
+        }
+        if (!isConfirmTaken) return false
+
+        if (isCanceled || !isActive) isConfirmPending = false
+        val isHeld = isLongPress || eventTime - confirmDownTime >= holdMs()
+        if (isConfirmPending && (isHeld || !isDown)) {
+            isConfirmPending = false
+            confirm.onPress(isHeld)
         }
         return true
     }

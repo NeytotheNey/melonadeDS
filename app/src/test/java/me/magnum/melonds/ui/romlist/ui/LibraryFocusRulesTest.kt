@@ -339,6 +339,24 @@ class LibraryFocusRulesTest {
         library.assertFocusOn("a")
     }
 
+    @Test
+    fun theShownGameTakesAWithoutAFocusOnlyAfterATouchOnAnOpenLibrary() {
+        assertFalse(library("a").state.playsWithoutFocus)
+
+        val state = FakeLibrary(mode = InputMode.Touch).state
+        assertTrue(state.playsWithoutFocus)
+        state.openPanel(LibraryPanel.MORE)
+        assertFalse(state.playsWithoutFocus)
+        state.closePanel()
+        state.openDetails("a")
+        assertFalse(state.playsWithoutFocus)
+        state.closeDetails()
+        state.openSearch()
+        assertFalse(state.playsWithoutFocus)
+        state.closeSearch()
+        assertTrue(state.playsWithoutFocus)
+    }
+
     // What is not on the screen
 
     @Test

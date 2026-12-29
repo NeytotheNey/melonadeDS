@@ -20,9 +20,9 @@ import java.util.Locale
 @Immutable
 data class TerminalHint(val key: String, val label: String, val shown: Boolean = true)
 
-/** The controller hints under a line, which wrap on narrow screens; they are only there while [visible], which is while keys are in use. */
+/** The controller hints under a line, which wrap on narrow screens; they are only there while [visible]. */
 @Composable
-fun TerminalHints(hints: List<TerminalHint>, modifier: Modifier = Modifier, visible: Boolean = terminalKeysInUse(), rule: Boolean = true) {
+fun TerminalHints(hints: List<TerminalHint>, modifier: Modifier = Modifier, visible: Boolean = terminalShowsKeyHints(), rule: Boolean = true) {
     if (!visible) return
     val colors = TerminalTheme.colors
     val line = if (rule) Modifier.topLine(colors.line).padding(top = 9.dp) else Modifier

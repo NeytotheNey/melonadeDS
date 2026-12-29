@@ -44,6 +44,8 @@ import me.magnum.melonds.R
 import me.magnum.melonds.databinding.ActivitySettingsBinding
 import me.magnum.melonds.domain.model.TerminalStyle
 import me.magnum.melonds.domain.repositories.SettingsRepository
+import me.magnum.melonds.ui.common.isControllerConnected
+import me.magnum.melonds.ui.common.observeControllerConnected
 import me.magnum.melonds.ui.common.terminal.TerminalColors
 import me.magnum.melonds.ui.common.terminal.terminalCaps
 import me.magnum.melonds.ui.common.terminal.terminalColors
@@ -185,7 +187,10 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         binding.root.viewTreeObserver.addOnTouchModeChangeListener(touchModeListener)
         binding.root.viewTreeObserver.addOnGlobalFocusChangeListener(focusListener)
         // The window's touch mode is only known once the views are attached to it
-        binding.root.doOnAttach { updateHints() }
+        binding.root.doOnAttach {
+            updateHints()
+            lifecycleScope.launch { observeControllerConnected().collect { updateHints() } }
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = goBack()
@@ -339,9 +344,9 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         supportFragmentManager.fragments.forEach { (it as? BasePreferenceFragment)?.refreshRows() }
     }
 
-    // The hints show only while keys are in use and never in a narrow window, and take the bottom inset from the pages while they show
+    // The hints show only while keys are in use or a controller is connected and never in a narrow window, and take the bottom inset from the pages while they show
     private fun updateHints() {
-        val showsHints = isTwoSides && !binding.root.isInTouchMode
+        val showsHints = isTwoSides && (!binding.root.isInTouchMode || isControllerConnected())
         if (binding.settingsHints.isVisible != showsHints) {
             binding.settingsHints.isVisible = showsHints
             ViewCompat.requestApplyInsets(binding.root)

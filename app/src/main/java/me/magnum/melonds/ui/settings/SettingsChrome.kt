@@ -120,7 +120,7 @@ internal enum class SettingsHintSet {
 
 private const val LEFT_RIGHT = "$TERMINAL_ARROW_BACK $TERMINAL_ARROW"
 
-/** The controller hints along the bottom of two-side Settings; the activity shows them only while keys are in use. */
+/** The controller hints along the bottom of two-side Settings; the activity decides when they show. */
 @Composable
 internal fun SettingsHints(hintSet: SettingsHintSet, sizes: SettingsSizes) {
     val select = when (hintSet) {

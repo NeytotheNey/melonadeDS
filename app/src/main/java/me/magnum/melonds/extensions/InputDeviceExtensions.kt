@@ -8,4 +8,4 @@ fun InputDevice.isController(): Boolean {
     return isEnabled && !isVirtual && (supportsSource(InputDevice.SOURCE_GAMEPAD) || supportsSource(InputDevice.SOURCE_JOYSTICK))
 }
 
-fun InputDevice.hasShoulderButtons(): Boolean = hasKeys(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1).all { it }
+fun InputDevice.hasConfirmButton(): Boolean = hasKeys(KeyEvent.KEYCODE_BUTTON_A).all { it }
