@@ -71,7 +71,8 @@ class AndroidMultiplayerManager(private val context: Context, private val permis
 // Wi-Fi, a cable, then this device's own hotspot; a mobile network or a VPN also has private addresses, but nobody nearby reaches them
 private val LOCAL_INTERFACES = listOf("wlan", "eth", "swlan", "ap")
 
-/** The address other devices on the network can reach, out of interface name and address pairs. */
+/** The address other devices can reach, out of interface name and address pairs; one per network, as a phone can be on Wi-Fi and have a hotspot. */
 internal fun pickLocalAddress(addresses: List<Pair<String, String>>): String? {
-    return LOCAL_INTERFACES.firstNotNullOfOrNull { prefix -> addresses.firstOrNull { (name, _) -> name.startsWith(prefix) }?.second }
+    val local = LOCAL_INTERFACES.flatMap { prefix -> addresses.filter { (name, _) -> name.startsWith(prefix) } }
+    return local.joinToString { (_, address) -> address }.ifEmpty { null }
 }

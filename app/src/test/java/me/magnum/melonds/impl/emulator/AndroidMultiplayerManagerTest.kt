@@ -8,8 +8,8 @@ class AndroidMultiplayerManagerTest {
 
     @Test
     fun wifiComesBeforeACableAndAHotspot() {
-        assertEquals("10.0.0.2", pickLocalAddress(listOf("ap0" to "10.0.0.4", "eth0" to "10.0.0.3", "wlan0" to "10.0.0.2")))
-        assertEquals("10.0.0.3", pickLocalAddress(listOf("ap0" to "10.0.0.4", "eth0" to "10.0.0.3")))
+        assertEquals("10.0.0.2, 10.0.0.3, 10.0.0.4", pickLocalAddress(listOf("ap0" to "10.0.0.4", "eth0" to "10.0.0.3", "wlan0" to "10.0.0.2")))
+        assertEquals("10.0.0.4", pickLocalAddress(listOf("ap0" to "10.0.0.4")))
     }
 
     @Test
