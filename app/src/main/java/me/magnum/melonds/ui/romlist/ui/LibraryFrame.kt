@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -128,7 +129,8 @@ internal fun LibraryFrame(
             LaunchedEffect(isLow) { onLowWindowChange(isLow) }
             val insets = libraryInsets()
             val isGrid = hasLibrary && controls.viewMode == RomListViewMode.TILES
-            val sizes = librarySizes(maxWidth, maxHeight - insets.top - insets.bottom).let { if (isGrid) it.copy(side = 0.dp) else it }
+            val sizesWithSide = librarySizes(maxWidth, maxHeight - insets.top - insets.bottom)
+            val sizes = if (isGrid) sizesWithSide.copy(side = 0.dp) else sizesWithSide
             val isArt = hasLibrary && controls.viewMode == RomListViewMode.GRID
             val gamesEnd = maxWidth - sizes.side - insets.end
             val pictureHeight = maxHeight - sizes.strip - insets.bottom - if (sizes.isWide) BAR_HEIGHT else sizes.info + sizes.play
@@ -137,7 +139,7 @@ internal fun LibraryFrame(
             val wantsSteps = terminalShowsKeyHints()
             val controlsEnd = gamesEnd - sizes.margin
             val rowStart = oneRowStart(insets.barStart, insets.start, sizes.margin, controlsEnd, insets.top + ONE_ROW_TOP, cutouts(maxWidth, maxHeight))
-            val oneRow = if (isLow) planOneRow(controlsEnd - rowStart, name, labels, state.isSearchActive, wantsSteps) else null
+            val oneRow = if (isLow) planOneRow(controlsEnd - rowStart, leastRoom = controlsEnd - rowStart - (sizesWithSide.side - sizes.side), name, labels, state.isSearchActive, wantsSteps) else null
             // The name takes no notice of a cutout, so it can reach less far than what keeps clear of that
             val plan = oneRow ?: planControls(controlsEnd - insets.barStart, name, margin = insets.start - insets.barStart + sizes.margin, labels, fillsRoom = !sizes.isWide, wantsSteps)
             val besideName = maxOf(insets.barStart + plan.name, insets.start + sizes.margin)
@@ -324,7 +326,7 @@ private val MIN_TITLE_WIDTH = 120.dp
 @Composable
 private fun TitleAndHints(title: String, hints: List<TerminalHint>, modifier: Modifier) {
     val color = TerminalTheme.colors.rowTitle
-    val choices = List(SPARE_KEYS.size + 1) { spared -> hints.filter { it.key !in SPARE_KEYS.take(spared) } }
+    val choices = remember(hints) { List(SPARE_KEYS.size + 1) { spared -> hints.filter { it.key !in SPARE_KEYS.take(spared) } } }
     Layout(
         contents = listOf<@Composable () -> Unit>({ TerminalText(title, Modifier.padding(end = 16.dp), TerminalTheme.typography.mono12, color, maxLines = 1) }) +
             choices.map { choice -> { TerminalHints(choice, visible = true, rule = false) } },

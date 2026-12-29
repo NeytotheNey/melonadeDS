@@ -85,12 +85,12 @@ internal fun GameGrid(
     val libraryFocus = LocalLibraryFocus.current
     val layoutDirection = LocalLayoutDirection.current
     KeepAtTop(resultsKey, roms, { gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0 }) { gridState.requestScrollToItem(0) }
-    KeepSelectedInView(scroller, page, selectedKey)
     BoxWithConstraints(modifier.fillMaxSize()) {
         val gap = if (sizes.isWide) WIDE_GAP else TALL_GAP
         val width = maxWidth - contentPadding.calculateStartPadding(layoutDirection) - contentPadding.calculateEndPadding(layoutDirection)
         val columns = gridColumns(width, gap)
         val tile = (width - gap * (columns - 1)) / columns
+        KeepSelectedInView(scroller, page, selectedKey, columns = columns)
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
             modifier = Modifier

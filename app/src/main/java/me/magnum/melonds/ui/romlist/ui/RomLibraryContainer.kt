@@ -191,15 +191,15 @@ internal fun rememberGameScroller(state: LazyGridState): GameScroller = remember
     GameScroller(state, layout, state::scrollToItem)
 }
 
-/** Scrolls to the selected game when that, its place or the [margin] changes, and to the game that is to take the focus, whose tile has to be there first; the [margin] px around it stay in view too. */
+/** Scrolls to the selected game when that, its place, the [margin] or the [columns] change, and to the game that is to take the focus, whose tile has to be there first; the [margin] px around it stay in view too. */
 @Composable
-internal fun KeepSelectedInView(scroller: GameScroller, page: LibraryPage, selectedKey: () -> String?, margin: Int = 0) {
+internal fun KeepSelectedInView(scroller: GameScroller, page: LibraryPage, selectedKey: () -> String?, margin: Int = 0, columns: Int = 1) {
     val animates = rememberTerminalMotion().wipes
     // Saved with the scroll position, so that a tab comes back the way it was left
     val lastPlace = rememberSaveable { mutableStateOf("") }
     val libraryFocus = LocalLibraryFocus.current
     val inputModeManager = LocalInputModeManager.current
-    LaunchedEffect(scroller, page, selectedKey, margin, animates, libraryFocus) {
+    LaunchedEffect(scroller, page, selectedKey, margin, columns, animates, libraryFocus) {
         var isFirst = true
         snapshotFlow(selectedKey).collectLatest { key ->
             val index = key?.let(page::indexOf) ?: -1
@@ -207,7 +207,7 @@ internal fun KeepSelectedInView(scroller: GameScroller, page: LibraryPage, selec
             val isFocusMove = !isFirst && libraryFocus?.focusedGame == key && inputModeManager.inputMode == InputMode.Keyboard
             isFirst = false
             if (index >= 0) {
-                scrollToNewPlace("$index $key $margin", lastPlace) {
+                scrollToNewPlace("$index $key $margin $columns", lastPlace) {
                     if (isFocusMove) scroller.followFocus(index, margin, animates) else scroller.bringWhole(index, margin, animates)
                 }
             }

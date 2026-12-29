@@ -127,12 +127,12 @@ internal fun planControls(width: Dp, wantedName: Dp, margin: Dp, labels: Control
     return ControlPlan(name, row = if (fillsRoom) room else labels.row(WIDE_PADDING, counts, steps).coerceAtMost(room), counts, steps)
 }
 
-/** Fits the tabs and the buttons, or the search field with its close button, into one row of a low window, which lies over the name; null where they don't fit into [room] even without the counts, so that opening the search never changes the number of rows. */
-internal fun planOneRow(room: Dp, wantedName: Dp, labels: ControlLabels, isSearching: Boolean, wantsSteps: Boolean): ControlPlan? {
+/** Fits the tabs and the buttons, or the search field with its close button, into one row of a low window, which lies over the name; null where they don't fit into [leastRoom], that of the view with the least, even without the counts, so that neither the search nor another view changes the number of rows. */
+internal fun planOneRow(room: Dp, leastRoom: Dp, wantedName: Dp, labels: ControlLabels, isSearching: Boolean, wantsSteps: Boolean): ControlPlan? {
     val leastTabs = labels.tabsOfOneRow(NARROW_PADDING, counts = false, steps = false)
     val closeWidth = CONTROL_GAP + labels.close
     val leastSearch = MIN_FIELD_WIDTH + closeWidth
-    if (leastTabs + ONE_ROW_GAP + maxOf(BUTTONS_WIDTH, leastSearch) > room) return null
+    if (leastTabs + ONE_ROW_GAP + maxOf(BUTTONS_WIDTH, leastSearch) > leastRoom) return null
     val tabsRoom = room - ONE_ROW_GAP - if (isSearching) FIELD_WIDTH + closeWidth else BUTTONS_WIDTH
     val counts = labels.tabsOfOneRow(NARROW_PADDING, counts = true, steps = false) <= tabsRoom
     val steps = wantsSteps && labels.tabsOfOneRow(NARROW_PADDING, counts, steps = true) <= tabsRoom
