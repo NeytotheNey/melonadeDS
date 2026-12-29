@@ -13,6 +13,8 @@ public:
     int bufferSize;
     int bufferOffset = 0;
     int bufferCount = 0;
+    // Where readMic goes on in this buffer
+    int bufferReadPos = 0;
     float micSampleFrac = 0;
 
     MicInputOboeCallback(int bufferSize, std::mutex& micBufferMutex);

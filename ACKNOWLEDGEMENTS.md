@@ -47,6 +47,12 @@ By SapphireRhodonite. <https://github.com/SapphireRhodonite/WatermelonDS> and it
 - The check for whether a display is one of a handheld's built-in screens is from their app.
 - SapphireRhodonite also contributed external display support, settings backup and restore, and input improvements to melonDS-android ([pull request 1479](https://github.com/rafaelvcaetano/melonDS-android/pull/1479)), which we have through the fork.
 
+### UD Nightly
+
+By Umberto-DEV. <https://github.com/Umberto-DEV/melonDS-android> and its core, <https://github.com/Umberto-DEV/melonDS-android-lib> (GPL-3.0)
+
+The fixes for loud microphone input, for changing the microphone source during a game, and for incomplete DSiWare title data follow theirs.
+
 ### melonDS DS
 
 By JesseTG. <https://github.com/JesseTG/melonds-ds> (GPL-3.0)
