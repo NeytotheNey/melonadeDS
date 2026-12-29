@@ -48,6 +48,21 @@ int ConnectedPlayers(LanSession& session)
     return count;
 }
 
+// What a DS does before it follows another one: it takes a frame from it
+bool TakesFrame(LanSession& from, LanSession& to)
+{
+    u8 frame[46] = {}, data[2048];
+    u64 timestamp;
+    bool hasTaken = WaitUntil([&]
+    {
+        from.sendPacket(frame, sizeof(frame), 1000);
+        return to.receivePacket(data, &timestamp) > 0;
+    });
+    while (to.receivePacket(data, &timestamp) > 0)
+        ;
+    return hasTaken;
+}
+
 // The protocol's port is fixed, so another copy on this computer can have it
 bool HostOrSkip(LanSession& session, int maxPlayers)
 {
@@ -184,6 +199,40 @@ TEST(LanSession, guestNoticesThatTheHostLeft)
     CHECK_EQ(-1, guest.receiveHostPacket(data, &timestamp));
     // and it can host in turn
     CHECK(guest.host("Guest", 2));
+}
+
+// A paused DS asks for its host's next frame only after the session changed, and would wait for it forever
+TEST(LanSession, hostOfAnEarlierSessionIsGone)
+{
+    LanSession host, guest;
+    u8 data[2048];
+    u64 timestamp;
+    auto follows = [&] { return guest.receiveHostPacket(data, &timestamp) >= 0; };
+    if (!HostOrSkip(host, 2))
+        return;
+    CHECK(guest.join("Guest", LOCALHOST));
+    CHECK(TakesFrame(host, guest));
+    CHECK(follows());
+
+    guest.leave();
+    CHECK(guest.join("Guest", LOCALHOST));
+    CHECK(!follows());
+    // connects to the DS again, as in a first session
+    CHECK(TakesFrame(host, guest));
+    CHECK(follows() && follows());
+
+    host.leave();
+    CHECK(WaitUntil([&] { return guest.getState() == LanState::Lost; }));
+    CHECK(host.host("Host", 2));
+    CHECK(guest.join("Guest", LOCALHOST));
+    CHECK(!follows());
+    CHECK(TakesFrame(host, guest));
+    CHECK(follows());
+
+    host.leave();
+    guest.leave();
+    CHECK(guest.host("Guest", 2));
+    CHECK(!follows());
 }
 
 TEST(LanSession, fullSessionTakesNoOneElse)
@@ -349,6 +398,7 @@ TEST(LanSession, floodingPeerHoldsNoCallUp)
         return;
     CHECK(guest.join("Guest", LOCALHOST));
     CHECK(WaitUntil([&] { return ConnectedPlayers(host) == 2; }));
+    CHECK(TakesFrame(guest, host));
 
     std::atomic_bool isDone = false;
     std::thread flood([&]
@@ -458,6 +508,7 @@ TEST(LanSession, awaitedFrameStopsWaitingForAPausedHost)
     if (!HostOrSkip(host, 2))
         return;
     CHECK(guest.join("Guest", LOCALHOST));
+    CHECK(TakesFrame(host, guest));
 
     u8 data[2048];
     u64 timestamp;

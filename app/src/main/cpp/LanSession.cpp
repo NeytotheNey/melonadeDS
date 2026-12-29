@@ -152,6 +152,7 @@ bool LanSession::finishConnecting(int ticket, std::unique_ptr<LAN> connected, La
         lan = std::move(connected);
         stats = {};
         frameReceiveTime = {};
+        hasTakenFrame = false;
         // The game may have turned its wifi on before the session started
         if (isWifiOn && next != LanState::Discovering)
             lan->Begin(INSTANCE);
@@ -320,6 +321,7 @@ int LanSession::receivePacket(u8* data, u64* timestamp)
     auto start = steady_clock::now();
     int length = lan->RecvPacket(INSTANCE, data, timestamp);
     addReceiveTime(start);
+    hasTakenFrame |= length > 0;
     return length;
 }
 
@@ -362,7 +364,8 @@ int LanSession::receiveHostPacket(u8* data, u64* timestamp)
         return hostGone;
 
     std::lock_guard guard(lock);
-    if (!canUseLan())
+    // Without a frame from this session, the DS still follows a host of an earlier one
+    if (!canUseLan() || !hasTakenFrame)
         return hostGone;
 
     // A paused host leaves a DS frame waiting 2000 times; without the waits it still takes what has arrived

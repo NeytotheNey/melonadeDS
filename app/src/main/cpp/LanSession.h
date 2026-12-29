@@ -131,6 +131,8 @@ private:
     bool isWifiOn = false;
     // The emulator thread used [lan] since the idle thread last looked
     bool isEmulatorActive = false;
+    // The DS took a frame from this session: it has to, before it can follow a host in it
+    bool hasTakenFrame = false;
     LanStats stats;
     std::chrono::nanoseconds frameReceiveTime {};
     std::function<bool()> isFrameAwaited;
