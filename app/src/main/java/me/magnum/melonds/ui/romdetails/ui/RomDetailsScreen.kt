@@ -17,12 +17,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.dp
@@ -135,10 +139,18 @@ fun RomDetailsScreen(
             state = pagerState,
         ) {
             val focusRequester = pageFocusRequesters[it]
+            var hasFocus by remember { mutableStateOf(false) }
+            val pageModifier = Modifier.fillMaxSize().onFocusChanged { state -> hasFocus = state.hasFocus }.focusRequester(focusRequester)
+            val isLoading = if (it == RomDetailsTab.RETRO_ACHIEVEMENTS.tabIndex) retroAchievementsUiState is RomRetroAchievementsUiState.Loading else romConfigUiState is RomConfigUiState.Loading
+            // The focus would go from the loading text to the back button
+            val takesFocus = remember(isLoading) { !isLoading && hasFocus }
+            LaunchedEffect(isLoading) {
+                if (takesFocus) focusRequester.requestFocus()
+            }
             when (it) {
                 RomDetailsTab.CONFIG.tabIndex -> {
                     RomConfigUi(
-                        modifier = Modifier.fillMaxSize().focusRequester(focusRequester),
+                        modifier = pageModifier,
                         contentPadding = padding,
                         rom = rom,
                         romConfigUiState = romConfigUiState,
@@ -148,7 +160,7 @@ fun RomDetailsScreen(
                 }
                 RomDetailsTab.MODS.tabIndex -> {
                     RomModsUi(
-                        modifier = Modifier.fillMaxSize().focusRequester(focusRequester),
+                        modifier = pageModifier,
                         contentPadding = padding,
                         romConfigUiState = romConfigUiState,
                         isWidescreenShown = rom.system != RomSystem.GBA,
@@ -157,7 +169,7 @@ fun RomDetailsScreen(
                 }
                 RomDetailsTab.RETRO_ACHIEVEMENTS.tabIndex -> {
                     RomRetroAchievementsUi(
-                        modifier = Modifier.fillMaxSize().focusRequester(focusRequester),
+                        modifier = pageModifier,
                         contentPadding = padding,
                         retroAchievementsUiState = retroAchievementsUiState,
                         // In the light theme a game's tint is too pale for bars on the ground
