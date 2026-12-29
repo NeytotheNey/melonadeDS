@@ -53,6 +53,8 @@ By Umberto-DEV. <https://github.com/Umberto-DEV/melonDS-android> and its core, <
 
 Fixes for the JIT and the DS's DTCM memory, which make many games run faster and stop a crash. They are taken from their core (commits `fd758240`, `20cf21d7`, `3ad4e940`, `f76940fc`, `ac5e6ba0` and `137c4ba7`).
 
+The fixes for loud microphone input, for changing the microphone source during a game, and for incomplete DSiWare title data follow theirs.
+
 ### melonDS DS
 
 By JesseTG. <https://github.com/JesseTG/melonds-ds> (GPL-3.0)

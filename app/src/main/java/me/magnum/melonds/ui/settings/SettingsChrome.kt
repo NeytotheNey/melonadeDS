@@ -111,7 +111,7 @@ internal enum class SettingsHintSet {
     /** On a page. */
     PAGE,
 
-    /** On a page, on a list value or slider that Left and Right change. */
+    /** On a page, on a list value, slider or toggle that Left and Right change. */
     PAGE_ADJUST,
 
     /** In a list setting's panel of values. */
