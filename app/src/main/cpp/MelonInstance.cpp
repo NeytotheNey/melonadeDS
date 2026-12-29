@@ -230,6 +230,7 @@ bool MelonInstance::loadRom(std::string romPath, std::string sramPath)
     auto loadedCart = nds->NDSCartSlot.GetCart();
     gameState.setCart(loadedCart ? loadedCart->GetROM() : nullptr, loadedCart ? loadedCart->GetROMLength() : 0);
     battleNetworkMap.setCart(loadedCart ? loadedCart->GetROM() : nullptr, loadedCart ? loadedCart->GetROMLength() : 0);
+    kirbyMap.setCart(loadedCart ? loadedCart->GetROM() : nullptr, loadedCart ? loadedCart->GetROMLength() : 0);
 
     return true;
 }

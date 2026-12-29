@@ -302,6 +302,10 @@ The list of known games is in [Pokemon game state](docs/mods-details.md#pokemon-
 
 Double Team DS (USA) is a 2D game, which WideMelon alone leaves with black wings. For this game the wings show the map on the net and in the real world, and the backdrop in battles. The battlefield stays 6 panels wide. It is on whenever widescreen is, except with Smooth 2D edges. Other screens keep black wings. [more](docs/mods-details.md#megaman-battle-network-5)
 
+### Kirby Super Star Ultra
+
+The levels of the USA version go on into the wings, up to the level's own ends. It is on whenever widescreen is, except with Smooth 2D edges. Menus and other screens keep black wings, and new enemies can appear inside the right wing. [more](docs/mods-details.md#kirby-super-star-ultra)
+
 ## EXPAND for GBA games
 
 EXPAND shows more of a GBA game than its 240×160 screen: the map goes on past the edges, and a battle's background spreads to the sides, in the Pokemon games its boxes too. The code that draws the Pokemon games is PokeDaisy's (GPL-3.0). Credits are in [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md). The code for the Mega Man Battle Network games is our own.

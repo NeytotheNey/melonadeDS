@@ -28,6 +28,7 @@
 #include "debug/DebugProperties.h"
 #include "scripting/LuaEngine.h"
 #include "gamestate/BattleNetworkMap.h"
+#include "gamestate/KirbyMap.h"
 #include "gamestate/GameState.h"
 
 using namespace melonDS;
@@ -334,6 +335,7 @@ private:
     // Before luaEngine, which uses it until the scripts stop (melon.game.state())
     GameState gameState;
     BattleNetworkMap battleNetworkMap;
+    KirbyMap kirbyMap;
     LuaEngine luaEngine;
     // EmulatorConfiguration::luaDrawingsInScreenshots for the emulator thread, since the configuration can be replaced on another thread
     std::atomic_bool luaDrawingsInScreenshots = false;
@@ -433,8 +435,8 @@ private:
     bool canShadow2DWideBattles = false;
     // Whether field edge carry can be on; set by updateRenderer() for applyShadow2DMode().
     bool canWideField = false;
-    // Whether Battle Network 5's overworld can go in the wings; set by updateRenderer() for applyShadow2DMode().
-    bool canWideBattleNetwork = false;
+    // Whether Battle Network 5's or Kirby Super Star Ultra's map can go in the wings; set by updateRenderer() for applyShadow2DMode().
+    bool canWideMapGame = false;
     // Whether White 2 weather can go in the wings; set by updateRenderer() for applyShadow2DMode().
     bool canWideWeather = false;
     bool isShadow2DOverridden = false;

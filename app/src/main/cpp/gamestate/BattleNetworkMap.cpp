@@ -92,20 +92,20 @@ void BattleNetworkMap::apply(melonDS::NDS* nds)
         // BG0 is the HUD; BG3, the backdrop, is one screen wide and repeats
         static constexpr u32 kModes = WideModes(Wide_Off, Wide_Draw, Wide_Draw, Wide_Draw, Wide_Draw);
         static constexpr u32 kExtents = ((u32) BattleNetworkRing::kWingPixels << 8) | ((u32) BattleNetworkRing::kWingPixels << 16) | (0xFFu << 24);
-        nds->GPU.SetShadow2DWideB(kModes, kExtents, kExtents, kRingStart, map, mapSet);
+        nds->GPU.SetShadow2DWideMap(1, kModes, kExtents, kExtents, kRingStart, map, mapSet);
     }
     else if (isBattle(nds))
     {
         // Only the backdrop, one screen wide and repeating, goes on; there are no more panels
         static constexpr u32 kModes = WideModes(Wide_Off, Wide_Draw, Wide_Off, Wide_Off, Wide_Draw) | Wide_TrimEdges;
         static constexpr u32 kExtents = 0xFFu << 8;
-        nds->GPU.SetShadow2DWideB(kModes, kExtents, kExtents, 0, map, mapSet);
+        nds->GPU.SetShadow2DWideMap(1, kModes, kExtents, kExtents, 0, map, mapSet);
     }
     else if ((nds->GPU.GPU2D_B.DispCnt & 0x1F00) == 0)
     {
         // A plain color, as before a battle: no layer is on
         static constexpr u32 kModes = WideModes(Wide_Off, Wide_Off, Wide_Off, Wide_Off, Wide_Draw);
-        nds->GPU.SetShadow2DWideB(kModes, 0, 0, 0, map, mapSet);
+        nds->GPU.SetShadow2DWideMap(1, kModes, 0, 0, 0, map, mapSet);
     }
 }
 
