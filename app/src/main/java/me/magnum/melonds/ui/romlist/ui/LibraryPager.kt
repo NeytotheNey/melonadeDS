@@ -4,8 +4,10 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
@@ -66,7 +68,7 @@ internal class LibraryViewState(
     val onGameAtEnd: (ShownGame?) -> Unit,
 )
 
-/** The open tab's games as pictures, or the tabs' lists side by side; from the controls, keys come in at the game that is shown large, and stop at the edges. */
+/** The open tab's games as pictures, or the tabs' lists or grids side by side; from the controls, keys come in at the game that is shown large, and stop at the edges. */
 @Composable
 internal fun LibraryContent(state: LibraryScreenState, viewMode: RomListViewMode, pages: List<LibraryPage>, view: LibraryViewState, room: ContentRoom, modifier: Modifier) {
     val libraryFocus = LocalLibraryFocus.current
@@ -94,11 +96,20 @@ internal fun LibraryContent(state: LibraryScreenState, viewMode: RomListViewMode
         // Keeps the places of the view that isn't shown
         val viewStates = rememberSaveableStateHolder()
         viewStates.SaveableStateProvider(viewMode) {
-            if (viewMode == RomListViewMode.LIST) {
-                Box(edges) { LibraryLists(state, pages, view, room) }
-            } else {
+            when (viewMode) {
+                RomListViewMode.LIST -> Box(edges) {
+                    LibraryLists(state, pages, view, room) { page, shownKey ->
+                        RomRows(page, shownKey, view.metadata, view.art, view.actions, room.padding, view.resultsKey)
+                    }
+                }
+                RomListViewMode.TILES -> Box(edges) {
+                    val gridRoom = ContentRoom(room.sizes, room.padding + PaddingValues(vertical = GRID_EDGE))
+                    LibraryLists(state, pages, view, gridRoom) { page, shownKey ->
+                        GameGrid(page, shownKey, view.metadata, view.art, view.actions, room.sizes, gridRoom.padding, view.resultsKey)
+                    }
+                }
                 // D-pad goes by the bounds of the group, which must not reach under the controls as the picture does
-                LibraryPictures(state, openPage, view, room, edges)
+                RomListViewMode.GRID, RomListViewMode.MOSAIC -> LibraryPictures(state, openPage, view, room, edges)
             }
         }
     }
@@ -162,9 +173,9 @@ private fun ShownPicture(roms: List<Rom>, page: LibraryPage, shownKey: () -> Str
     )
 }
 
-/** The tabs' lists in a pager; a swipe opens its tab as a tap would. */
+/** The tabs in a pager, with the [games] of each as a list or a grid; a swipe opens its tab as a tap would. */
 @Composable
-private fun LibraryLists(state: LibraryScreenState, pages: List<LibraryPage>, view: LibraryViewState, room: ContentRoom) {
+private fun LibraryLists(state: LibraryScreenState, pages: List<LibraryPage>, view: LibraryViewState, room: ContentRoom, games: @Composable (page: LibraryPage, shownKey: () -> String?) -> Unit) {
     val libraryFocus = LocalLibraryFocus.current
     val openTab = state.tab
     val openPage = openTab.ordinal
@@ -218,7 +229,7 @@ private fun LibraryLists(state: LibraryScreenState, pages: List<LibraryPage>, vi
             CompositionLocalProvider(LocalLibraryFocus provides libraryFocus.takeIf { isOpen }) {
                 val libraryPage = pages[page]
                 LibraryPageContainer(libraryPage, view, room) {
-                    RomRows(libraryPage, rememberShownKey(state, libraryPage), view.metadata, view.art, view.actions, room.padding, view.resultsKey)
+                    games(libraryPage, rememberShownKey(state, libraryPage))
                 }
             }
         }

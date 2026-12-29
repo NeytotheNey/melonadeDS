@@ -100,7 +100,7 @@ internal fun GameStrip(
         val chip = if (sizes.isWide) ((maxWidth - startInset - SELECTED_GROWTH) / roms.size.coerceAtLeast(1)).coerceIn(artSize + CHIP_ART_GAP, MAX_WIDE_CHIP) else TALL_CHIP
         val chipPx = with(LocalDensity.current) { chip.toPx() }
         // The neighbors stay in sight, so there is always one to tap
-        KeepSelectedInView(listState, page, selectedKey, margin = chipPx.toInt())
+        KeepSelectedInView(rememberGameScroller(listState), page, selectedKey, margin = chipPx.toInt())
         val insetPx = with(LocalDensity.current) { startInset.toPx() }
         val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val bringIntoViewSpec = remember(chipPx, insetPx, isRtl) { PaddedListBringIntoViewSpec(chipPx + if (isRtl) 0f else insetPx, chipPx + if (isRtl) insetPx else 0f) }
@@ -134,6 +134,21 @@ private fun Modifier.stripLines(color: Color, hasBottomLine: Boolean): Modifier 
     if (hasBottomLine) drawRect(color, topLeft = Offset(0f, size.height - line), size = size.copy(height = line))
 }
 
+/** Makes a picture of [rom] a button for its [actions], read out by its [title]. */
+@Composable
+internal fun Modifier.gameButton(rom: Rom, title: String, isSelected: Boolean, actions: GameActions): Modifier = combinedClickable(
+    interactionSource = null,
+    indication = null,
+    onClickLabel = stringResource(if (isSelected) R.string.play else R.string.pixel_hint_select),
+    role = Role.Button,
+    onLongClickLabel = stringResource(R.string.rom_tile_settings),
+    onLongClick = { actions.onSettings(rom) },
+    onClick = { actions.onTap(rom) },
+).semantics {
+    contentDescription = title
+    selected = isSelected
+}
+
 /** One game of the strip on black in its tint, or in black on its tint; the selected one has the two swapped. */
 @Composable
 private fun GameChip(rom: Rom, title: String, cover: GameCover?, isSelected: Boolean, art: GameArtSource, actions: GameActions, artSize: Dp, modifier: Modifier) {
@@ -151,19 +166,7 @@ private fun GameChip(rom: Rom, title: String, cover: GameCover?, isSelected: Boo
             .then(focus.modifier)
             .drawBehind { drawRect(if (isTintGround) tint.value else if (colors.dark) colors.ground else colors.ink) }
             .then(if (focus.showsRing) Modifier.terminalBox(border = if (hasLightRing) colors.text else ink, borderWidth = 2.dp, borderInset = if (hasLightRing) 0.dp else 1.dp) else Modifier)
-            .combinedClickable(
-                interactionSource = null,
-                indication = null,
-                onClickLabel = stringResource(if (isSelected) R.string.play else R.string.pixel_hint_select),
-                role = Role.Button,
-                onLongClickLabel = stringResource(R.string.rom_tile_settings),
-                onLongClick = { actions.onSettings(rom) },
-                onClick = { actions.onTap(rom) },
-            )
-            .semantics {
-                contentDescription = title
-                selected = isSelected
-            },
+            .gameButton(rom, title, isSelected, actions),
         contentAlignment = Alignment.Center,
     ) {
         val selectedSize = artSize + SELECTED_GROWTH

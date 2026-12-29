@@ -40,7 +40,7 @@ internal fun RomRows(
     val listState = rememberLazyListState()
     val moves = rememberTerminalMotion().wipes
     KeepAtTop(resultsKey, roms, { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }) { listState.requestScrollToItem(0) }
-    KeepSelectedInView(listState, page, selectedKey)
+    KeepSelectedInView(rememberGameScroller(listState), page, selectedKey)
     LazyColumn(modifier.fillMaxSize(), state = listState, contentPadding = contentPadding) {
         items(roms, key = { it.focusKey }) { rom ->
             val key = rom.focusKey

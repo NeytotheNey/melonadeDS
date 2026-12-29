@@ -162,12 +162,18 @@ class LibraryLayoutTest {
         assertEquals(109f + 18f, nameWidth(isWide = false, width = 412.dp, height = 560.dp).value, 1f)
     }
 
-    private fun oneRow(room: Float, fontScale: Float = 1f, count: String = "15", isSearching: Boolean = false, steps: Boolean = false, name: Float = 101f): ControlPlan? {
-        return planOneRow(room.dp, name.dp, labels(fontScale, count), isSearching, wantsSteps = steps)
+    private fun oneRow(room: Float, fontScale: Float = 1f, count: String = "15", isSearching: Boolean = false, steps: Boolean = false, name: Float = 101f, leastRoom: Float = room): ControlPlan? {
+        return planOneRow(room.dp, leastRoom.dp, name.dp, labels(fontScale, count), isSearching, wantsSteps = steps)
     }
 
     /** What the tabs leave of the row for the search field. */
     private fun ControlPlan.field(fontScale: Float = 1f): Float = (row - tabs - 16.dp - 6.dp - labels(fontScale, "15").close).value
+
+    @Test
+    fun aViewWithMoreRoomKeepsTheRowsOfTheOneWithTheLeast() {
+        assertNull(oneRow(room = 600f, leastRoom = 300f))
+        assertEquals(oneRow(room = 600f), oneRow(room = 600f, leastRoom = 500f))
+    }
 
     @Test
     fun onACoverScreenHeldSidewaysTheRowLiesOverTheNameAndHasRoomForTheSteps() {

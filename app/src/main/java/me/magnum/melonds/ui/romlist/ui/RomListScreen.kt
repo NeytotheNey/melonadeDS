@@ -164,6 +164,7 @@ internal fun RomListScreen(
         position = {
             shownRom.value?.let { stringResource(R.string.terminal_library_position, openPage.indexOf(it.focusKey) + 1, openPage.roms?.size ?: 0) }
         },
+        title = { shownRom.value?.let { metadataSnapshot.metadataFor(it).displayTitle(it) } },
     )
     val controls = LibraryControls(
         tabCounts = remember(pages) { pages.mapNotNull { page -> page.roms?.let { page.tab to it.size } }.toMap() },
@@ -197,7 +198,7 @@ internal fun RomListScreen(
             },
             details = { sizes, bottomInset, modifier ->
                 val shownInfo = shownRom.value?.let { rememberShownInfo(it, metadataSnapshot, art, loadSavedSlots) }
-                val isArt = shownView != RomListViewMode.LIST
+                val isArt = shownView == RomListViewMode.GRID
                 if (sizes.isWide) {
                     GameSide(shownInfo, sizes, isArt, bottomInset, openDetails, playShown, openShownSettings, modifier)
                 } else if (shownInfo != null) {
@@ -506,6 +507,13 @@ private annotation class LibraryPreviews
 @Composable
 private fun PreviewRomListScreenList() {
     PreviewScreen(RomListViewMode.LIST)
+}
+
+@LibraryPreviews
+@Preview(widthDp = 640, heightDp = 480, uiMode = UI_MODE_NIGHT_YES)
+@Composable
+private fun PreviewRomListScreenGrid() {
+    PreviewScreen(RomListViewMode.TILES)
 }
 
 @LibraryPreviews
