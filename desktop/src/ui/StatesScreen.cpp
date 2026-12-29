@@ -61,6 +61,15 @@ bool IsHardcore(App& app)
     return host.HardcoreSession && host.HardcoreSession();
 }
 
+bool RefusesWithOthers(App& app)
+{
+    Host& host = app.GetHost();
+    if (!host.PlayingWithOthers || !host.PlayingWithOthers())
+        return false;
+    app.Toast(NOT_WITH_OTHERS);
+    return true;
+}
+
 // ---- the slots
 
 PauseSlots::PauseSlots()
@@ -257,6 +266,8 @@ void PauseSlots::Load(App& app, int number)
         app.Toast("Loading states is off in hardcore mode");
         return;
     }
+    if (RefusesWithOthers(app))
+        return;
     List(app);
     if (!Exists(number))
     {

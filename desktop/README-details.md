@@ -188,7 +188,19 @@ The DS's Wi-Fi goes through melonDS's user-mode network (Slirp), as in the app: 
 internet through the computer, with no rights or setup. A game online can also reach this computer's own services (as 10.64.0.1) and the
 home network, as on Android. It runs on a thread of its own (`src/NetSetup.cpp`), which starts with the DS's first
 packet, as a name lookup without an answer can take many seconds; a stopping game waits 0.3 s for it at most. `--no-sync` and hidden runs
-have no network; the test switch `MELONADE_TEST_WIFI=1` gives them one. Local multiplayer isn't there yet.
+have no network; the test switch `MELONADE_TEST_WIFI=1` gives them one.
+
+### Local multiplayer
+
+The pause menu's Tools > Multiplayer (`--open pause/multiplayer`, DS games only, not the firmware) hosts a session or joins one, found in
+the network or by the host's IP address. The session is the core's `LAN` (`src/net/LAN.cpp`), so melonDS's own PC app can take part. The
+page is `src/ui/MultiplayerScreen.cpp`, its logic `src/Multiplayer.cpp`. A session ends with the game.
+
+- The host's firewall must allow UDP 7063 (the search) and 7064 (the game). Guests need 7064 too when three or more play and a guest
+  creates the game's room, as guests then talk to each other directly.
+- Several copies on one PC work when the copy that hosts the session also creates the room in the game: only one copy can have port 7064.
+- While a session is on, or the DS is online, fast forward, rewind and loading states are refused. Saving a state works.
+- A paused host stops its guests' games too.
 
 ### Adaptive 3D
 
@@ -342,7 +354,7 @@ The [layout](README.md#layouts-and-backgrounds) for the run, over the game's own
 
 Syntax: `--open SCREEN`
 
-Open a menu screen at the start: `library` (or `start`), `library/details` or `library/settings` (the first game's details or game settings once the scan is done), `library/settings/mods` (its Mods tab, at the Lua scripts), `pause`, `pause/save`, `pause/load`, `pause/layout`, `pause/mods`, `pause/mods/options/ID` (a script's options by its id, from 0), `pause/cheats` (the running game's cheat folders; not in hardcore), `cheats` (the games with cheats), `pause/achievements` (the RetroAchievements list, once the game's achievements have loaded, or after about 600 frames when they don't), `settings` (its menu), `settings/video` (or `display`, `controls`, `audio`, `performance`, `library`, `saves`, `achievements`, `cheats`, `emulation`, `appearance`: the page that has them now, see [Settings screen](#settings-screen)), `settings/achievements/login` (the RetroAchievements login panel; not with `--no-ra`), `layouts` (the global layout's list), `layout-editor` (the [layout editor](README.md#layout-editor) on the layout in use), `layout-editor/new`, `layout-editor/ID` (a custom layout by its id), `input`, `keyboard`; with a game, once its first frame is shown.
+Open a menu screen at the start: `library` (or `start`), `library/details` or `library/settings` (the first game's details or game settings once the scan is done), `library/settings/mods` (its Mods tab, at the Lua scripts), `pause`, `pause/save`, `pause/load`, `pause/layout`, `pause/mods`, `pause/mods/options/ID` (a script's options by its id, from 0), `pause/cheats` (the running game's cheat folders; not in hardcore), `cheats` (the games with cheats), `pause/multiplayer` (the Multiplayer page; DS games only), `pause/achievements` (the RetroAchievements list, once the game's achievements have loaded, or after about 600 frames when they don't), `settings` (its menu), `settings/video` (or `display`, `controls`, `audio`, `performance`, `library`, `saves`, `achievements`, `cheats`, `emulation`, `appearance`: the page that has them now, see [Settings screen](#settings-screen)), `settings/achievements/login` (the RetroAchievements login panel; not with `--no-ra`), `layouts` (the global layout's list), `layout-editor` (the [layout editor](README.md#layout-editor) on the layout in use), `layout-editor/new`, `layout-editor/ID` (a custom layout by its id), `input`, `keyboard`; with a game, once its first frame is shown.
 
 ### `--state`
 

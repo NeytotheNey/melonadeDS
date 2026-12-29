@@ -24,6 +24,10 @@ class EmulatorFrontendInput(
     var fastForwardEnabled = false
         private set
     private var fastForwardHoldActive = false
+    // From a refused press until its release, as a held key sends the press again
+    private var isFastForwardHoldRefused = false
+    // A script can ask every frame, so it's told once per multiplayer or online session
+    private var isScriptFastForwardRefused = false
     /** Whether fast-forward runs, by toggle or hold input; only the toggle shows on the on-screen button. */
     val isFastForwardActive: Boolean
         get() = fastForwardEnabled || fastForwardHoldActive
@@ -45,29 +49,54 @@ class EmulatorFrontendInput(
     }
 
     override fun onFastForwardPressed() {
+        if (viewModel.isPlayingWithOthers.value) {
+            viewModel.onRefusedWhilePlayingWithOthers()
+            return
+        }
         viewModel.luaUiOverrides.onPlayerChanged(LuaUiSetting.FAST_FORWARD)
         setFastForwardEnabled(!fastForwardEnabled)
     }
 
     override fun onFastForwardHoldPressed() {
+        if (viewModel.isPlayingWithOthers.value) {
+            if (!isFastForwardHoldRefused) viewModel.onRefusedWhilePlayingWithOthers()
+            isFastForwardHoldRefused = true
+            return
+        }
         setFastForwardHoldActive(true)
     }
 
     override fun onFastForwardHoldReleased() {
+        isFastForwardHoldRefused = false
         setFastForwardHoldActive(false)
     }
 
     /** Sets the fast-forward toggle, for Lua scripts and for restoring it when they stop. */
     fun setFastForwardFromScript(enabled: Boolean) {
+        if (enabled && viewModel.isPlayingWithOthers.value) {
+            if (!isScriptFastForwardRefused) viewModel.onRefusedWhilePlayingWithOthers()
+            isScriptFastForwardRefused = true
+            return
+        }
         if (fastForwardEnabled != enabled) {
             setFastForwardEnabled(enabled)
         }
     }
 
+    /** Stops fast-forward when multiplayer or online play starts. */
+    fun onPlayingWithOthersChanged(isPlaying: Boolean) {
+        isScriptFastForwardRefused = false
+        if (!isPlaying || !isFastForwardActive) return
+        fastForwardHoldActive = false
+        setFastForwardEnabled(false)
+        viewModel.onRefusedWhilePlayingWithOthers()
+    }
+
     /** Turns fast-forward off when a session starts, re-applying requests this session's scripts already made. */
     fun resetFastForward() {
         fastForwardHoldActive = false
-        setFastForwardEnabled(viewModel.luaUiOverrides.getScriptValue(LuaUiSetting.FAST_FORWARD) ?: false)
+        val isAskedByScript = viewModel.luaUiOverrides.getScriptValue(LuaUiSetting.FAST_FORWARD) ?: false
+        setFastForwardEnabled(isAskedByScript && !viewModel.isPlayingWithOthers.value)
     }
 
     /** Stops a held fast-forward when key events stop reaching the input handler, since the release may never arrive. */

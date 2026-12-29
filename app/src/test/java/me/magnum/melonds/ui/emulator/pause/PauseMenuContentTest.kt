@@ -28,4 +28,9 @@ class PauseMenuContentTest {
     fun theFirmwareHasNoGameSettings() {
         assertFalse(PauseEntry.GAME_SETTINGS in PauseMenuContent(PauseMenu(null, FirmwarePauseMenuOption.entries, null, null)).options)
     }
+
+    @Test
+    fun theFirmwareHasNoMultiplayer() {
+        assertFalse(PauseEntry.MULTIPLAYER in PauseMenuContent(PauseMenu(null, FirmwarePauseMenuOption.entries, null, null)).options)
+    }
 }

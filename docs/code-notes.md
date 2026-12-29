@@ -14,6 +14,7 @@ Facts about the code that you can't easily see from reading it.
 | [Core](#core) | A core fix, precise depth and the SporkGL mode of the Compute renderer. |
 | [GBA core (mGBA)](#gba-core-mgba) | How `GbaCore` reads, paces, plays and saves a GBA game, its save states and rewind, and what a GBA session leaves out. |
 | [Native events](#native-events) | The payload of each event from native code to Kotlin. |
+| [Multiplayer sessions (`LanSession`)](#multiplayer-sessions-lansession) | Which thread uses the network, what a pause does to the other DS, and why requests to connect are kept for the host's next beacon. |
 | [Lua engine](#lua-engine) | What the engine gets from the emulator core (`LuaHost`), how the DS and GBA hosts read and write memory, and the calls a GBA game leaves out. |
 | [Lua storage](#lua-storage) | The byte layout of the Lua storage blob. |
 | [Frame samples and diagnostics](#frame-samples-and-diagnostics) | Perf frame sample fields, log threads, PGO dumps and save file lookup. |
@@ -213,6 +214,26 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
 | `EventLuaDepthOfField` | script ID, strength `f32` 0-1 (0 = none), radius 0-12 DS pixels, focus x -256 to 512 and focus y -192 to 384 (DS pixels of the top screen's 256 x 192 view), focus depth 0-1 (-1 = the depth at the focus point), range 0-1 of the renderer's depth kept sharp around the focus, falloff 0-1 of depth from the range's edge to full blur |
 | `EventLuaShade` | script ID, strength `f32` 0-1 (0 = none), radius 1-16 DS pixels, range 0-1 of depth (how much farther than its neighborhood a pixel is when fully shaded), color `i32` 0xRRGGBB (shadow tint) |
 | `EventLuaSun` (sun shadows) | script ID, strength `f32` 0-1 (0 = none), direction towards the sun (3 x `f32`, normalized, depth camera's view space), up (3 x `f32`, normalized, same space), length 1-1024 view-space units (how far the march reaches), steps `i32` 1-128, bias 0-64 view-space units, softness 0-8 DS pixels, color `i32` 0xRRGGBB, near `f32` 0-1024 view-space units (nothing nearer casts; 0 = no limit) |
+
+## Multiplayer sessions (`LanSession`)
+
+- A `MelonInstance` owns one `LanSession`, which wraps the core's `LAN`. ENet isn't thread-safe, so one lock covers every use of it. Without a session the emulator thread only reads an atomic.
+- A join runs on its own `LAN` object outside the lock, since it blocks for up to 5 s, and is handed over when it worked. The goodbye of an ended session (0.2 s at most) runs outside the lock too.
+- While the emulator thread doesn't use the session for 100 ms (a pause), the session's own thread answers the other players every 10 ms and throws their MP frames away. Without that they drop the connection after 5 s.
+- A guest DS runs no further than its host's last frame allows, so while the host is paused the guest's emulator thread stays inside one frame, in one 25 ms wait after another. Anything that waits for that thread has to call `close()` or `leave()` first; on Android `stopEmulator()` does, before it queues the stop on `EmulatorControl`; on the PC `GameSession::LeaveMultiplayer()`.
+- A DS that paused as a guest still follows its host when the session changes meanwhile, and the core's `LAN` object of the new session has never seen that host, so it can't report it gone: the DS would wait for it forever. A DS can only follow a host after it took that host's association answer with `receivePacket`. So until a session gave the DS a frame there, `receiveHostPacket` says that the host is gone.
+- Android holds a low-latency Wi-Fi lock and a multicast lock while a session, a join or a discovery is on (`MultiplayerWifiLocks`, told by `EventMultiplayerSessionChanged`). The first only works with the screen on and the app in front.
+- Fast-forward, rewind and state loads are off while `isPlayingWithOthers()`. The core refuses the loads itself. Android stops fast-forward on `EventPlayingWithOthersChanged`, which the emulator thread sends after the first frame that differs, so a session hosted from the pause menu stops it one frame after the resume.
+- Android's pause menu shows the session through `MultiplayerController`, which reads it twice a second while its page is open. The session itself goes on with the menu closed. The page has its own number keys for the address, since the menu can be on a second screen, whose window never gets the keyboard.
+- Android 17 blocks the sockets without the runtime permission `ACCESS_LOCAL_NETWORK`, which the page asks for on Host and on Join, before the discovery starts.
+- A VPN that covers the app takes its broadcasts and often its local traffic. The page only says so (`isVpnOn`, asked while it's open); the sockets aren't bound around the VPN.
+- Else a pause, a state save or a reset waits with `LanSession::setFrameAwaited`: while something waits for the frame's end and the frame has spent 50 ms on its host, receives take what has arrived and no longer wait, so the frame ends at once. The guest's DS is then up to one frame ahead of its host's, which the game's link survives. Between two running DS a frame doesn't reach the 50 ms.
+- The other way round, a paused guest costs the host 25 ms for each command it sends, about 9 fps in a game with one command a frame.
+- Both sides limit their own frame rate, so each frame waits for the other one's start: the wait is the distance between the two, anything from 0 to 17 ms, plus the network. The core gives up after 25 ms.
+- A host DS that waits for players listens for about 10 ms of DS time per beacon (every 205 ms). When all of that falls into one emulated frame, a guest's answer comes too late. So `LAN` keeps the two requests to connect (authentication and association) for up to 500 ms until the host listens again, as if the guest had sent them then. Other frames still expire after 16 ms.
+- Three or more players: a DS only needs the DS that created the room in the game, but that one's copy may be a guest of the session. So the guests connect to each other too, on port 7064, which each guest listens on when it's free. Two guests that connect to each other at the same time keep both connections, and `LAN` sends each frame over one. A guest on the host's own device can't have the port, so with several copies on one PC the session's host has to create the room.
+- melonDS's PC app as a guest listens on a random port: it connects to our guests, but two melonDS guests don't reach each other, so there too the session's host should create the room.
+- While a host DS waits for replies, `LAN::RecvReplies` keeps another DS's requests to connect for the next `RecvPacket`. Thrown away with the late replies, they kept a third player out of every game.
 
 ## Lua engine
 

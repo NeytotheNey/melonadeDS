@@ -37,6 +37,18 @@ void AndroidMelonEventMessenger::onVulkanFailed(bool wasRunning, bool isOpenGlUs
     MelonDSAndroid::fireEmulatorEvent(EVENT_VULKAN_FAILED, sizeof(data), &data);
 }
 
+void AndroidMelonEventMessenger::onMultiplayerSessionChanged(bool isOn)
+{
+    int32_t data = isOn ? 1 : 0;
+    MelonDSAndroid::fireEmulatorEvent(EVENT_MULTIPLAYER_SESSION_CHANGED, sizeof(data), &data);
+}
+
+void AndroidMelonEventMessenger::onPlayingWithOthersChanged(bool isPlaying)
+{
+    int32_t data = isPlaying ? 1 : 0;
+    MelonDSAndroid::fireEmulatorEvent(EVENT_PLAYING_WITH_OTHERS_CHANGED, sizeof(data), &data);
+}
+
 void AndroidMelonEventMessenger::onAchievementPrimed(long achievementId)
 {
     int64_t achievementIdLong = (int64_t) achievementId;

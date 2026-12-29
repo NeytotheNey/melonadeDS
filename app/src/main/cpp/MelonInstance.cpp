@@ -14,6 +14,7 @@
 #include "DSi.h"
 #include "DSiSupport.h"
 #include "DSi_I2C.h"
+#include "DSi_NWifi.h"
 #include "GPU3D_OpenGL.h"
 #include "GPU3D_Vulkan.h"
 #include "FrontendContext.h"
@@ -88,6 +89,7 @@ MelonInstance::MelonInstance(int instanceId, std::shared_ptr<EmulatorConfigurati
     instanceId(instanceId),
     consoleType(consoleType),
     net(net),
+    lanSession(std::make_shared<LanSession>([](bool isOn) { frontendContext.eventMessenger->onMultiplayerSessionChanged(isOn); })),
     currentConfiguration(configuration),
     screenshotRenderer(std::move(screenshotRenderer)),
     rewindManager(configuration->rewindEnabled, configuration->rewindLengthSeconds, configuration->rewindCaptureSpacingSeconds, REWIND_BUFFER_SIZE, REWIND_SCREENSHOT_SIZE)
@@ -167,6 +169,7 @@ MelonInstance::~MelonInstance()
     // Normally done in stop(), but the scripts can't outlive the NDS, which their API (and their __gc metamethods) use
     luaEngine.stop();
     frameQueue.clear();
+    lanSession->close();
     net->UnregisterInstance(instanceId);
     delete nds;
 }
@@ -333,6 +336,8 @@ void MelonInstance::start()
 void MelonInstance::reset()
 {
     nds->Reset();
+    // The core's reset turns the wifi off without a word
+    lanSession->end();
     setBatteryLevels();
     setDateTime();
 
@@ -373,6 +378,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
         return LINES_PER_FRAME;
 
     auto frameStart = std::chrono::steady_clock::now();
+    lanSession->process();
     u32 requestedView = requestedWideView.load(std::memory_order_relaxed);
     wideViewWidth = (int) (requestedView & 0xFFFF);
     wideViewMargin = (int) (requestedView >> 16);
@@ -462,6 +468,14 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
         restoreCompShownHalves = true;
     }
     u32 nLines = nds->RunFrame();
+    // A DSi game has a wifi module of its own, besides the DS's
+    bool isOnline = nds->Wifi.IsOnline() || (nds->ConsoleType == 1 && static_cast<DSi*>(nds)->SDIO.GetNWifi().IsOnline());
+    isDsOnline.store(isOnline, std::memory_order_relaxed);
+    if (bool isPlaying = isPlayingWithOthers(); isPlaying != wasPlayingWithOthers)
+    {
+        wasPlayingWithOthers = isPlaying;
+        frontendContext.eventMessenger->onPlayingWithOthersChanged(isPlaying);
+    }
     if (restoreCompShownHalves)
         nds->GPU.CompShownHalves = savedCompShownHalves;
     retroAchievementsManager->FrameUpdate();

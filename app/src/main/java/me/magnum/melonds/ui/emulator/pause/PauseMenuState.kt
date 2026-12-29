@@ -28,6 +28,13 @@ enum class SaveStateMode {
     LOAD,
 }
 
+/** The steps of the Multiplayer page on the Tools tab; a session shows in place of any of them. */
+enum class MultiplayerStep {
+    START,
+    JOIN,
+    ADDRESS,
+}
+
 /** The pause menu's look, frozen frame, open tab, save or load mode and controller focus; the host forwards its keys to [handleKey]. */
 @Stable
 class PauseMenuState internal constructor(content: PauseMenuContent, style: TerminalStyle, dark: Boolean, screenCount: Int) {
@@ -82,6 +89,10 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
     var isResetPending by mutableStateOf(false)
         private set
 
+    /** The open step of the Multiplayer page, null while the Tools tab shows its rows. */
+    var multiplayerStep by mutableStateOf<MultiplayerStep?>(null)
+        private set
+
     private val isConfirming: Boolean get() = pendingDelete != null || isResetPending
 
     /** The slot being deleted off the main thread; the host runs the delete and reports back to [onSlotDeleted]. */
@@ -115,6 +126,7 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
         if (mode == SaveStateMode.LOAD && !newContent.allowsLoad) mode = SaveStateMode.SAVE
         if (mode == SaveStateMode.SAVE && !newContent.allowsSave) mode = SaveStateMode.LOAD
         if (tab !in newContent.tabs) openTab(PauseMenuTab.GAME)
+        if (PauseEntry.MULTIPLAYER !in newContent.options) closeMultiplayer()
         if (newContent.hasSlots && slots.isEmpty()) slots = emptySlots()
         slotListing++
     }
@@ -126,10 +138,12 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
 
     /** Opens [tab] with the focus on [focusTag], or on the tab's first item. */
     fun openTab(tab: PauseMenuTab, focusTag: String? = null) {
-        // Reopening the open tab without a focus tag changes nothing, so its focus and any open confirm stay
+        if (tab == this.tab && focusTag == null) closeMultiplayer()
+        // Reopening the open tab without a focus tag changes nothing else, so its focus and any open confirm stay
         if (tab !in tabs || (tab == this.tab && focusTag == null)) return
         pendingDelete = null
         isResetPending = false
+        multiplayerStep = null
         this.tab = tab
         focus.focused = focusTag ?: if (tab == PauseMenuTab.GAME) TAG_RESUME else null
         // A tab still composed from a quick round trip won't register again to claim a null focus
@@ -139,7 +153,20 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
     // The screen whose items keys may act on: the open tab, or none while a confirm (driven from here) is up
     private val currentScreen: PauseMenuTab? get() = if (isConfirming) null else tab
 
-    /** Cancels an open confirm or goes back to the Game tab; returns false when already on Game with nothing to cancel, so the caller closes the menu. */
+    /** Opens [step] of the Multiplayer page with the focus on its first item. */
+    fun openMultiplayer(step: MultiplayerStep) {
+        if (tab != PauseMenuTab.TOOLS || step == multiplayerStep) return
+        multiplayerStep = step
+        focus.focused = null
+    }
+
+    private fun closeMultiplayer() {
+        if (multiplayerStep == null) return
+        multiplayerStep = null
+        focus.focused = TAG_MULTIPLAYER
+    }
+
+    /** Cancels an open confirm, goes a step back or goes back to the Game tab; returns false when already on Game with nothing to cancel, so the caller closes the menu. */
     fun back(): Boolean {
         if (pendingDelete != null) {
             cancelDelete()
@@ -148,6 +175,21 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
         if (isResetPending) {
             cancelReset()
             return true
+        }
+        when (multiplayerStep) {
+            null -> Unit
+            MultiplayerStep.START -> {
+                closeMultiplayer()
+                return true
+            }
+            MultiplayerStep.JOIN -> {
+                openMultiplayer(MultiplayerStep.START)
+                return true
+            }
+            MultiplayerStep.ADDRESS -> {
+                openMultiplayer(MultiplayerStep.JOIN)
+                return true
+            }
         }
         if (tab == PauseMenuTab.GAME) return false
         openTab(PauseMenuTab.GAME)
@@ -305,6 +347,7 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
     companion object {
         const val TAG_RESUME = "pause_resume"
         const val TAG_RESET = "pause_reset"
+        const val TAG_MULTIPLAYER = "pause_multiplayer"
         const val TAG_CONFIRM = "pause_confirm"
         const val TAG_CONFIRM_CANCEL = "pause_confirm_cancel"
 

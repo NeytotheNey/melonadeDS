@@ -36,7 +36,6 @@
 #include "MelonLog.h"
 #include "MonotonicClock.h"
 #include "debug/DebugLog.h"
-#include "net/MPInterface.h"
 
 using namespace melonDS;
 
@@ -343,55 +342,55 @@ namespace Platform
     void MP_Begin(void* userdata)
     {
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
-        MPInterface::Get().Begin(emulatorInstance->getInstanceId());
+        emulatorInstance->getLanSession()->begin();
     }
 
     void MP_End(void* userdata)
     {
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
-        MPInterface::Get().End(emulatorInstance->getInstanceId());
+        emulatorInstance->getLanSession()->end();
     }
 
     int MP_SendPacket(u8* data, int len, u64 timestamp, void* userdata)
     {
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
-        return MPInterface::Get().SendPacket(emulatorInstance->getInstanceId(), data, len, timestamp);
+        return emulatorInstance->getLanSession()->sendPacket(data, len, timestamp);
     }
 
     int MP_RecvPacket(u8* data, u64* timestamp, void* userdata)
     {
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
-        return MPInterface::Get().RecvPacket(emulatorInstance->getInstanceId(), data, timestamp);
+        return emulatorInstance->getLanSession()->receivePacket(data, timestamp);
     }
 
     int MP_SendCmd(u8* data, int len, u64 timestamp, void* userdata)
     {
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
-        return MPInterface::Get().SendCmd(emulatorInstance->getInstanceId(), data, len, timestamp);
+        return emulatorInstance->getLanSession()->sendCommand(data, len, timestamp);
     }
 
     int MP_SendReply(u8* data, int len, u64 timestamp, u16 aid, void* userdata)
     {
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
-        return MPInterface::Get().SendReply(emulatorInstance->getInstanceId(), data, len, timestamp, aid);
+        return emulatorInstance->getLanSession()->sendReply(data, len, timestamp, aid);
     }
 
     int MP_SendAck(u8* data, int len, u64 timestamp, void* userdata)
     {
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
-        return MPInterface::Get().SendAck(emulatorInstance->getInstanceId(), data, len, timestamp);
+        return emulatorInstance->getLanSession()->sendAck(data, len, timestamp);
     }
 
     int MP_RecvHostPacket(u8* data, u64* timestamp, void* userdata)
     {
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
-        return MPInterface::Get().RecvHostPacket(emulatorInstance->getInstanceId(), data, timestamp);
+        return emulatorInstance->getLanSession()->receiveHostPacket(data, timestamp);
     }
 
     u16 MP_RecvReplies(u8* data, u64 timestamp, u16 aidmask, void* userdata)
     {
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
-        return MPInterface::Get().RecvReplies(emulatorInstance->getInstanceId(), data, timestamp, aidmask);
+        return emulatorInstance->getLanSession()->receiveReplies(data, timestamp, aidmask);
     }
 
     int Net_SendPacket(u8* data, int len, void* userdata)

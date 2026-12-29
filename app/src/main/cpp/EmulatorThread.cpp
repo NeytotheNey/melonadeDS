@@ -15,6 +15,7 @@
 #include <MelonDSAudio.h>
 #include "AndroidMelonEventMessenger.h"
 #include "EmulatorMessageQueueJNI.h"
+#include "LanSession.h"
 #include "MelonDSAndroidInterface.h"
 #include "PerfJNI.h"
 #include "ThreadPlacement.h"
@@ -125,6 +126,10 @@ void EmulatorThread::start()
     targetFps = coreTargetFps.load();
     isFastForwardEnabled = false;
     MelonDSAndroid::setAudioFastForwardActive(false);
+
+    // Else a frame that waits for a paused host would hold up a pause, a state save, a reset or a stop
+    if (auto session = MelonDSAndroid::getLanSession())
+        session->setFrameAwaited([] { return paused.load(); });
 
     pthread_create(&emuThread, NULL, emulate, NULL);
     pthread_setname_np(emuThread, "EmulatorThread");

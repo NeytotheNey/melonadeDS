@@ -591,6 +591,12 @@ Java_me_magnum_melonds_MelonEmulator_getRewindWindow(JNIEnv* env, jobject thiz) 
 }
 
 JNIEXPORT void JNICALL
+Java_me_magnum_melonds_MelonEmulator_closeMultiplayerSession(JNIEnv* env, jobject thiz)
+{
+    MelonDSAndroid::closeMultiplayerSession();
+}
+
+JNIEXPORT void JNICALL
 Java_me_magnum_melonds_MelonEmulator_stopEmulation(JNIEnv* env, jobject thiz)
 {
     EmulatorThread::stopAndJoin();

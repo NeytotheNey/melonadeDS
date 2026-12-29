@@ -100,6 +100,7 @@ add_library(
         ${ANDROID-CPP}/MelonDSNandJNI.cpp
         ${ANDROID-CPP}/MicInputOboeCallback.cpp
         ${ANDROID-CPP}/NativeGlContext.cpp
+        ${ANDROID-CPP}/MultiplayerJNI.cpp
         ${ANDROID-CPP}/OboeCallback.cpp
         ${ANDROID-CPP}/OpenGLContext.cpp
         ${ANDROID-CPP}/PerfJNI.cpp

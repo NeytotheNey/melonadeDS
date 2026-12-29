@@ -29,7 +29,6 @@
 #include "RewindManager.h"
 #include "ThreadPlacement.h"
 #include "ROMManager.h"
-#include "MPInterface.h"
 #include "AndroidCameraHandler.h"
 #include "renderer/ScreenshotRenderer.h"
 #include "renderer/FrameQueue.h"
@@ -439,8 +438,6 @@ namespace MelonDSAndroid
 
     u32 loop(int64_t presentDueTimeNs)
     {
-        if (instance)
-            MPInterface::Get().Process();
         runAudioOutputTrimBeforeFrame(*core);
         u32 lines = core->runFrame(presentDueTimeNs);
         runPendingAudioOutputTrim(*core);
@@ -671,6 +668,25 @@ namespace MelonDSAndroid
             return core->takeScreenshot(width, height);
 
         return false;
+    }
+
+    std::shared_ptr<LanSession> getLanSession()
+    {
+        std::lock_guard lock(presentationMutex);
+        return instance ? instance->getLanSession() : nullptr;
+    }
+
+    bool isPlayingWithOthers()
+    {
+        std::lock_guard lock(presentationMutex);
+        return core && core->isPlayingWithOthers();
+    }
+
+    void closeMultiplayerSession()
+    {
+        // Outside the lock, as it waits for the other players
+        if (auto session = getLanSession())
+            session->close();
     }
 
     void stop()

@@ -170,6 +170,11 @@ size_t MelonInstance::serializeState(u8* buffer, size_t size)
 
 bool MelonInstance::deserializeState(const u8* data, size_t size)
 {
+    if (isPlayingWithOthers())
+    {
+        Platform::Log(Platform::LogLevel::Warn, "A state isn't loaded during multiplayer or online play\n");
+        return false;
+    }
     if (size > UINT32_MAX)
         return false;
 

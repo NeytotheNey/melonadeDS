@@ -1,15 +1,19 @@
 package me.magnum.melonds.ui.emulator.pause
 
+import kotlinx.coroutines.CoroutineScope
 import me.magnum.melonds.domain.model.SaveStateSlot
 import me.magnum.melonds.domain.model.TerminalStyle
 import me.magnum.melonds.domain.model.rom.RomSystem
+import me.magnum.melonds.impl.retroachievements.fakeOf
 import me.magnum.melonds.ui.emulator.component.EmulatorOverlayTracker
 import me.magnum.melonds.ui.emulator.model.EmulatorOverlay
 import me.magnum.melonds.ui.emulator.model.PauseMenu
+import me.magnum.melonds.ui.emulator.multiplayer.MultiplayerController
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.coroutines.EmptyCoroutineContext
 
 class PauseMenuStateTest {
 
@@ -98,7 +102,7 @@ class PauseMenuStateTest {
     @Test
     fun aResetOnlyHappensOnceConfirmed() {
         val picked = mutableListOf<PauseMenuOption>()
-        val actions = PauseMenuActions({}, { picked += it }, {}, {}, {}, { null }, { emptyList() })
+        val actions = PauseMenuActions({}, { picked += it }, {}, {}, {}, { null }, { emptyList() }, MultiplayerController(fakeOf(), fakeOf(), CoroutineScope(EmptyCoroutineContext)))
         val state = state()
         state.requestReset()
         assertFalse(state.isResetPending)
@@ -138,5 +142,49 @@ class PauseMenuStateTest {
         overlays.removeActiveOverlay(EmulatorOverlay.PAUSE_MENU)
         assertFalse(overlays.isOnlyActiveOverlay(EmulatorOverlay.PAUSE_MENU))
         assertEquals(1, cleared)
+    }
+
+    @Test
+    fun backLeavesTheMultiplayerPageStepByStep() {
+        val state = state()
+        state.openTab(PauseMenuTab.TOOLS)
+        state.openMultiplayer(MultiplayerStep.START)
+        state.openMultiplayer(MultiplayerStep.JOIN)
+        state.openMultiplayer(MultiplayerStep.ADDRESS)
+
+        assertTrue(state.back())
+        assertEquals(MultiplayerStep.JOIN, state.multiplayerStep)
+        assertTrue(state.back())
+        assertEquals(MultiplayerStep.START, state.multiplayerStep)
+        assertTrue(state.back())
+        assertEquals(null, state.multiplayerStep)
+        assertEquals(PauseMenuTab.TOOLS, state.tab)
+        assertEquals(PauseMenuState.TAG_MULTIPLAYER, state.focus.focused)
+    }
+
+    @Test
+    fun aTabSwitchClosesTheMultiplayerPage() {
+        val state = state()
+        state.openMultiplayer(MultiplayerStep.START)
+        assertEquals(null, state.multiplayerStep)
+
+        state.openTab(PauseMenuTab.TOOLS)
+        state.openMultiplayer(MultiplayerStep.START)
+        state.switchTab(1)
+        state.switchTab(-1)
+
+        assertEquals(PauseMenuTab.TOOLS, state.tab)
+        assertEquals(null, state.multiplayerStep)
+    }
+
+    @Test
+    fun aTapOnTheOpenToolsTabClosesTheMultiplayerPage() {
+        val state = state()
+        state.openTab(PauseMenuTab.TOOLS)
+        state.openMultiplayer(MultiplayerStep.JOIN)
+
+        state.openTab(PauseMenuTab.TOOLS)
+
+        assertEquals(null, state.multiplayerStep)
     }
 }
