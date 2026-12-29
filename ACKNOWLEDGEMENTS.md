@@ -10,7 +10,7 @@ If we missed you or got something wrong, please open an issue and we'll fix it.
 
 By Arisotura and the melonDS team. <https://melonds.kuribo64.net> (GPL-3.0-or-later)
 
-The DS and DSi emulator at the heart of this app. We also follow later melonDS work in our core, such as the 2D accuracy fixes that came with their "blackmagic3" merge.
+The DS and DSi emulator at the heart of this app. We also follow later melonDS work in our core, such as the 2D accuracy fixes that came with their "blackmagic3" merge. A fix for a sound memory leak by OrCat Studios is from there too.
 
 ### melonDS-android and melonDS-android-lib
 
@@ -50,6 +50,8 @@ By SapphireRhodonite. <https://github.com/SapphireRhodonite/WatermelonDS> and it
 ### UD Nightly
 
 By Umberto-DEV. <https://github.com/Umberto-DEV/melonDS-android> and its core, <https://github.com/Umberto-DEV/melonDS-android-lib> (GPL-3.0)
+
+Fixes for the JIT and the DS's DTCM memory, which make many games run faster and stop a crash. They are taken from their core (commits `fd758240`, `20cf21d7`, `3ad4e940`, `f76940fc`, `ac5e6ba0` and `137c4ba7`).
 
 The fixes for loud microphone input, for changing the microphone source during a game, and for incomplete DSiWare title data follow theirs.
 
