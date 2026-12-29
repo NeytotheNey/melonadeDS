@@ -306,6 +306,12 @@ void EmulatorThread::ResetPacing(FramePacingState& pacing, int64_t dueNs)
     UpcomingDueNs.store(dueNs, std::memory_order_relaxed);
 }
 
+// Then a frame starts right away, as the DS itself waits for the host, and only its vsync is planned
+bool EmulatorThread::IsPacedByHost() const
+{
+    return Lan && Lan->isPacedByHost();
+}
+
 bool EmulatorThread::SchedulePacedFrame(FramePacingState& pacing, int64_t workNs)
 {
     const DisplayVsyncTracker* tracker = Tracker.load(std::memory_order_acquire);
@@ -320,7 +326,7 @@ bool EmulatorThread::SchedulePacedFrame(FramePacingState& pacing, int64_t workNs
 
     // Published before sleeping so that the UI thread knows whether this frame can still be due on the vsync it's presenting
     UpcomingDueNs.store(pacing.nextFrameDueNs, std::memory_order_relaxed);
-    if (startNs > currentNs)
+    if (startNs > currentNs && !IsPacedByHost())
         SleepUntilMs(startNs / 1000000.0);
     return true;
 }
@@ -328,7 +334,7 @@ bool EmulatorThread::SchedulePacedFrame(FramePacingState& pacing, int64_t workNs
 void EmulatorThread::PaceNextFrame(FramePacingState& pacing, u32 lines, int64_t workNs, double& frameLimitError, double& lastTick)
 {
     // Lock the next frame's start to the display's vsync grid if possible, otherwise fall back to the timer
-    bool isFpsLimited = LimitFps.load(std::memory_order_relaxed) && !IsFinishingSave && !(Lan && Lan->isPacedByHost());
+    bool isFpsLimited = LimitFps.load(std::memory_order_relaxed) && !IsFinishingSave;
     bool isFastForward = FastForward.load(std::memory_order_relaxed);
     bool isNormalSpeed = isFpsLimited && !isFastForward;
     bool wantsPacing = isNormalSpeed && PacingVsync.load(std::memory_order_relaxed);
@@ -358,7 +364,7 @@ void EmulatorThread::PaceNextFrame(FramePacingState& pacing, u32 lines, int64_t 
     ResetPacing(pacing, pacing.framePacer.unlockFromRunning());
     // fast forward at its speed, or as fast as it can (the app's applyFastForwardPacing)
     float ffSpeed = FastForwardSpeed.load();
-    if (isFpsLimited && (!isFastForward || ffSpeed > 0))
+    if (isFpsLimited && !IsPacedByHost() && (!isFastForward || ffSpeed > 0))
         LimitFrame(lines, isFastForward ? ffSpeed : 1.0, frameLimitError, lastTick);
     else
     {
@@ -515,7 +521,7 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
             Ds->updateAdaptive3D(Ds->getFrameWorkNs(workNs), 1'000'000'000 / EMULATOR_TARGET_FPS, isSteady);
 
         double frameTick = lastTick;
-        PaceNextFrame(pacing, lines, workNs, frameLimitError, lastTick);
+        PaceNextFrame(pacing, lines, IsPacedByHost() ? Ds->getFrameWorkNs(workNs) : workNs, frameLimitError, lastTick);
         if (KeepsIntervals.load(std::memory_order_relaxed) && !isFirstAfterPause) [[unlikely]]
             Intervals.push({(int64_t)((lastTick - frameTick) * 1e6)});
         isFirstAfterPause = false;

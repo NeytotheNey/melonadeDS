@@ -118,6 +118,8 @@ private:
     void ResetPacing(FramePacingState& pacing, int64_t dueNs);
     // Paces the next frame to the vsync grid if possible, else by the timer.
     void PaceNextFrame(FramePacingState& pacing, melonDS::u32 lines, int64_t workNs, double& frameLimitError, double& lastTick);
+    // LanSession::isPacedByHost
+    bool IsPacedByHost() const;
     // FramePacingState::schedulePacedFrame and the sleep: false when frames can't be locked to the display, so the caller uses the timer
     bool SchedulePacedFrame(FramePacingState& pacing, int64_t workNs);
     // The timer limiter (addFrameLimitStep): sleeps off the rest of the time [lines] should take at [speed], carrying the error
