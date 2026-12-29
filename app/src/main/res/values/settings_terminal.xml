@@ -17,7 +17,7 @@
     <dimen name="terminal_value_icon_size">32dp</dimen>
     <dimen name="terminal_value_icon_gap">12dp</dimen>
     <dimen name="terminal_group_label_min_height">28dp</dimen>
-    <!-- Tag of a row whose value Left and Right step: a list value or a slider -->
+    <!-- Tag of a row whose value Left and Right change: a list value, a slider or a toggle -->
     <item name="terminal_row_adjustable" type="id" />
 
     <string-array name="terminal_accent_options">

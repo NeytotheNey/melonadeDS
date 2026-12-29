@@ -21,6 +21,8 @@ class TouchscreenInputHandler(
     override fun onTouch(v: View, event: MotionEvent): Boolean {
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
+                // Moves arrive at once, not batched to the next display frame
+                v.requestUnbufferedDispatch(event)
                 inputListener.onKeyPress(Input.TOUCHSCREEN)
                 inputListener.onTouch(normalizeTouchCoordinates(event, screenArea(v)))
             }

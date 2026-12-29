@@ -3,6 +3,7 @@ package me.magnum.melonds.impl.dsi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.domain.repositories.DSiWareMetadataRepository
+import java.io.DataInputStream
 import java.net.URL
 
 class NusDSiWareMetadataRepository : DSiWareMetadataRepository {
@@ -18,7 +19,8 @@ class NusDSiWareMetadataRepository : DSiWareMetadataRepository {
         // Only 520 bytes are needed
         val tmdMetadata = ByteArray(520)
         connection.getInputStream().use {
-            it.read(tmdMetadata)
+            // One read can return fewer bytes
+            DataInputStream(it).readFully(tmdMetadata)
         }
 
         tmdMetadata
