@@ -66,6 +66,7 @@ import me.magnum.melonds.ui.common.terminal.TerminalTheme
 import me.magnum.melonds.ui.common.terminal.linePx
 import me.magnum.melonds.ui.common.terminal.terminalCaps
 import me.magnum.melonds.ui.common.terminal.terminalKeysInUse
+import me.magnum.melonds.ui.common.terminal.terminalShowsKeyHints
 import me.magnum.melonds.ui.romlist.RomLibraryFilter
 import me.magnum.melonds.ui.romlist.libraryOrderLabel
 
@@ -131,7 +132,7 @@ internal fun LibraryFrame(
             val pictureHeight = maxHeight - sizes.strip - insets.bottom - if (sizes.isWide) BAR_HEIGHT else sizes.info + sizes.play
             val name = if (isArt) nameWidth(sizes.isWide, gamesEnd - insets.start, pictureHeight) else 0.dp
             val labels = rememberControlLabels(controls.tabCounts)
-            val wantsSteps = terminalKeysInUse()
+            val wantsSteps = terminalShowsKeyHints()
             val controlsEnd = gamesEnd - sizes.margin
             val rowStart = oneRowStart(insets.barStart, insets.start, sizes.margin, controlsEnd, insets.top + ONE_ROW_TOP, cutouts(maxWidth, maxHeight))
             val oneRow = if (isLow) planOneRow(controlsEnd - rowStart, name, labels, state.isSearchActive, wantsSteps) else null
@@ -157,7 +158,7 @@ internal fun LibraryFrame(
                 Row(Modifier.fillMaxSize()) {
                     Column(Modifier.weight(1f)) {
                         GamesArea(Modifier.weight(1f), isArt, room, insets.statusBar, header, content)
-                        if (hasFoot) LibraryBar(hasLibrary, isMenuOpen = state.panel == LibraryPanel.MORE, status, sizes, insets)
+                        if (hasFoot) LibraryBar(state, hasLibrary, status, sizes, insets)
                     }
                     val line = TerminalTheme.colors.line
                     Box(Modifier.fillMaxHeight().width(sizes.side + insets.end)) {
@@ -282,11 +283,11 @@ private fun LibraryHeader(sizes: LibrarySizes, insets: LibraryInsets, plan: Cont
     }
 }
 
-/** The line under the games of a wide window: where the shown game is in its tab, then the hints while keys are in use, else the order. */
+/** The line under the games of a wide window: where the shown game is in its tab, then the hints for the controller, or without one the order. */
 @Composable
-private fun LibraryBar(hasLibrary: Boolean, isMenuOpen: Boolean, status: LibraryStatus, sizes: LibrarySizes, insets: LibraryInsets) {
+private fun LibraryBar(state: LibraryScreenState, hasLibrary: Boolean, status: LibraryStatus, sizes: LibrarySizes, insets: LibraryInsets) {
     val colors = TerminalTheme.colors
-    val keysInUse = terminalKeysInUse()
+    val showsHints = terminalShowsKeyHints()
     Row(
         Modifier
             .fillMaxWidth()
@@ -298,10 +299,11 @@ private fun LibraryBar(hasLibrary: Boolean, isMenuOpen: Boolean, status: Library
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val position = status.position()
-        val text = if (keysInUse) position.orEmpty() else status.text()
+        val text = if (showsHints) position.orEmpty() else status.text()
         TerminalText(text, Modifier.padding(end = 16.dp), TerminalTheme.typography.mono12, colors.dim, maxLines = 1)
-        val playsGame = position != null && LocalLibraryFocus.current?.playsGame == true
-        if (keysInUse) BarHints(if (isMenuOpen) menuHints() else libraryHints(hasLibrary, playsGame), Modifier.weight(1f))
+        val keysInUse = terminalKeysInUse()
+        val playsGame = position != null && if (keysInUse) state.focus.playsGame else hasLibrary && state.playsWithoutFocus
+        if (showsHints) BarHints(if (state.panel == LibraryPanel.MORE) menuHints() else libraryHints(hasLibrary, playsGame, canSelect = keysInUse), Modifier.weight(1f))
     }
 }
 
@@ -328,10 +330,10 @@ private fun BarHints(hints: List<TerminalHint>, modifier: Modifier) {
 @Composable
 internal fun menuHints(): List<TerminalHint> = listOf(TerminalHint("A", stringResource(R.string.pixel_hint_select)), TerminalHint("B", stringResource(R.string.pixel_hint_back)))
 
-/** The library's controller buttons; only A and START do anything without [hasGames], and A selects a control unless it [playsGame]. */
+/** The library's controller buttons; only A and START do anything without [hasGames], and A [playsGame], else selects a control if it [canSelect], as it can't after a touch. */
 @Composable
-private fun libraryHints(hasGames: Boolean, playsGame: Boolean): List<TerminalHint> {
-    val select = TerminalHint("A", stringResource(if (playsGame) R.string.play else R.string.pixel_hint_select))
+private fun libraryHints(hasGames: Boolean, playsGame: Boolean, canSelect: Boolean): List<TerminalHint> {
+    val select = TerminalHint("A", stringResource(if (playsGame) R.string.play else R.string.pixel_hint_select), shown = playsGame || canSelect)
     val more = TerminalHint("START", stringResource(R.string.rom_library_more))
     if (!hasGames) return listOf(select, more)
     return listOf(

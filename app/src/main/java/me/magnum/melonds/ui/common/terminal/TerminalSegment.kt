@@ -69,7 +69,7 @@ fun TerminalTabRow(
     nextTag: String,
     onStep: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    showSteps: Boolean = terminalKeysInUse(),
+    showSteps: Boolean = terminalShowsKeyHints(),
     tabs: @Composable RowScope.() -> Unit,
 ) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

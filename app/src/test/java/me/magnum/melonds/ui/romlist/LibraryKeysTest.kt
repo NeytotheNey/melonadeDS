@@ -11,6 +11,21 @@ class LibraryKeysTest {
     private val actions = mutableListOf<LibraryKeyAction>()
     private val keys = LibraryKeys().apply { onAction = { actions += it } }
 
+    private var isConfirmActive = true
+    private var hasFocusedGame = false
+    private val confirms = mutableListOf<String>()
+    private val confirmKeys = LibraryKeys(holdMs = { 400 }).apply {
+        confirm = ShownGameConfirm({ isConfirmActive }, { hasFocusedGame }) { isHeld -> confirms += if (isHeld) "settings" else "play" }
+    }
+
+    private fun confirmDown(repeatCount: Int = 0, time: Long = 0): Boolean {
+        return confirmKeys.handle(KeyEvent.KEYCODE_BUTTON_A, isDown = true, repeatCount, eventTime = time)
+    }
+
+    private fun confirmUp(time: Long = 100, isCanceled: Boolean = false): Boolean {
+        return confirmKeys.handle(KeyEvent.KEYCODE_BUTTON_A, isDown = false, repeatCount = 0, isCanceled = isCanceled, eventTime = time)
+    }
+
     @Test
     fun onlyTheNewPressActsButTheWholePressIsTaken() {
         assertTrue(keys.handle(KeyEvent.KEYCODE_BUTTON_Y, isDown = true, repeatCount = 0))
@@ -84,5 +99,123 @@ class LibraryKeysTest {
         keys.handle(KeyEvent.KEYCODE_BUTTON_X, isDown = true, repeatCount = 0)
 
         assertEquals(listOf("press", "press", "SEARCH"), events)
+    }
+
+    @Test
+    fun confirmWithoutAFocusPlaysOnceAndOnTheRelease() {
+        assertTrue(confirmDown())
+        assertEquals(emptyList<String>(), confirms)
+
+        assertTrue(confirmUp())
+        assertEquals(listOf("play"), confirms)
+    }
+
+    @Test
+    fun aHeldConfirmOpensTheSettingsOnceAndItsReleaseDoesNothing() {
+        confirmDown()
+        assertTrue(confirmDown(repeatCount = 1, time = 399))
+        assertEquals(emptyList<String>(), confirms)
+
+        assertTrue(confirmDown(repeatCount = 2, time = 400))
+        assertTrue(confirmDown(repeatCount = 3, time = 450))
+        assertTrue(confirmUp(time = 500))
+        assertEquals(listOf("settings"), confirms)
+    }
+
+    @Test
+    fun aLateReleaseIsAHoldToo() {
+        confirmDown(time = 1000)
+        confirmUp(time = 1400)
+
+        assertEquals(listOf("settings"), confirms)
+    }
+
+    @Test
+    fun repeatsThatStartEarlyDoNotMakeAPressAHold() {
+        confirmDown()
+        confirmDown(repeatCount = 1, time = 150)
+        confirmDown(repeatCount = 2, time = 200)
+        confirmUp(time = 220)
+
+        assertEquals(listOf("play"), confirms)
+    }
+
+    @Test
+    fun aCanceledConfirmDoesNothing() {
+        confirmDown()
+        assertTrue(confirmUp(isCanceled = true))
+
+        assertEquals(emptyList<String>(), confirms)
+    }
+
+    @Test
+    fun confirmGoesToTheFocusWhileThereIsOne() {
+        isConfirmActive = false
+
+        assertFalse(confirmDown())
+        assertFalse(confirmDown(repeatCount = 1, time = 500))
+        assertFalse(confirmUp(time = 600))
+        assertEquals(emptyList<String>(), confirms)
+    }
+
+    @Test
+    fun aConfirmThatBeganElsewhereNeverPlaysWhenATouchComesInBetween() {
+        isConfirmActive = false
+        assertFalse(confirmDown())
+        isConfirmActive = true
+
+        // Taken, or it would bring the focus to a game and press that
+        assertTrue(confirmDown(repeatCount = 1, time = 500))
+        assertTrue(confirmUp(time = 600))
+        assertEquals(emptyList<String>(), confirms)
+
+        confirmDown(time = 1000)
+        confirmUp(time = 1100)
+        assertEquals(listOf("play"), confirms)
+    }
+
+    @Test
+    fun aConfirmThatBeganOnAGameStaysWithItWhenATouchComesInBetween() {
+        isConfirmActive = false
+        hasFocusedGame = true
+        confirmDown()
+        isConfirmActive = true
+
+        assertFalse(confirmDown(repeatCount = 1, time = 500))
+        assertFalse(confirmUp(time = 600))
+        assertEquals(emptyList<String>(), confirms)
+    }
+
+    @Test
+    fun aConfirmThatLosesTheShownGameDoesNothingButIsStillTaken() {
+        confirmDown()
+        isConfirmActive = false
+        assertTrue(confirmDown(repeatCount = 1, time = 400))
+        isConfirmActive = true
+
+        assertTrue(confirmDown(repeatCount = 2, time = 450))
+        assertTrue(confirmUp(time = 500))
+        assertEquals(emptyList<String>(), confirms)
+    }
+
+    @Test
+    fun aConfirmHeldSinceAnotherScreenIsTakenAndDoesNothing() {
+        listOf(true, false).forEach {
+            isConfirmActive = it
+            assertTrue(confirmDown(repeatCount = 7, time = 900))
+            assertTrue(confirmUp(time = 950))
+        }
+
+        assertEquals(emptyList<String>(), confirms)
+    }
+
+    @Test
+    fun otherConfirmKeysAreLeftToAndroid() {
+        listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SPACE).forEach {
+            assertFalse(confirmKeys.handle(it, isDown = true, repeatCount = 0))
+            assertFalse(confirmKeys.handle(it, isDown = false, repeatCount = 0))
+        }
+
+        assertEquals(emptyList<String>(), confirms)
     }
 }

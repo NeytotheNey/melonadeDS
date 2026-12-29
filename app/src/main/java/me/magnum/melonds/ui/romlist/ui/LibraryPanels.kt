@@ -23,9 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -56,7 +54,7 @@ import me.magnum.melonds.ui.common.terminal.TerminalTheme
 import me.magnum.melonds.ui.common.terminal.spaced
 import me.magnum.melonds.ui.common.terminal.terminalBox
 import me.magnum.melonds.ui.common.terminal.terminalCaps
-import me.magnum.melonds.ui.common.terminal.terminalKeysInUse
+import me.magnum.melonds.ui.common.terminal.terminalShowsKeyHints
 import me.magnum.melonds.ui.romlist.LibraryKeys
 import me.magnum.melonds.ui.romlist.RomLibraryFilter
 
@@ -74,7 +72,7 @@ enum class LibraryPanel {
     MORE,
 }
 
-/** A full-size page over the library: [header] with a close button beside it, [content], and in a wide window the hints while keys are in use. */
+/** A full-size page over the library: [header] with a close button beside it, [content], and in a wide window the hints. */
 @Composable
 internal fun LibraryPage(title: String, tag: String, onClose: () -> Unit, modifier: Modifier = Modifier, header: @Composable (Modifier) -> Unit, content: @Composable (Modifier) -> Unit) {
     BackHandler(onBack = onClose)
@@ -102,7 +100,7 @@ internal fun LibraryPage(title: String, tag: String, onClose: () -> Unit, modifi
             TerminalBoxButton(stringResource(R.string.close), onClose, Modifier.testTag("library_close").focusProperties { canFocus = false }, compact = true)
         }
         content(Modifier.widthIn(max = PAGE_WIDTH).fillMaxWidth().weight(1f))
-        TerminalHints(menuHints(), visible = terminalKeysInUse() && isWideWindow())
+        TerminalHints(menuHints(), visible = terminalShowsKeyHints() && isWideWindow())
     }
 }
 
@@ -244,7 +242,7 @@ internal fun MoreMenu(
             item(R.string.action_boot_dsi_firmware) { onFirmwareBoot(ConsoleType.DSi) },
         ),
         // The menu's window gets the keys in place of the activity, and Android would turn START into a press of A
-        modifier = Modifier.onPreviewKeyEvent { keys.handle(it.nativeKeyEvent.keyCode, it.type == KeyEventType.KeyDown, it.nativeKeyEvent.repeatCount) },
+        modifier = Modifier.onPreviewKeyEvent { keys.handle(it.nativeKeyEvent) },
     )
 }
 

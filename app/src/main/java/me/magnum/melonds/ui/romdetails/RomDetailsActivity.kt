@@ -3,6 +3,7 @@ package me.magnum.melonds.ui.romdetails
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -52,6 +53,8 @@ class RomDetailsActivity : AppCompatActivity() {
 
     @Inject
     lateinit var settingsRepository: SettingsRepository
+
+    private val keys = RomDetailsKeys()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -121,6 +124,7 @@ class RomDetailsActivity : AppCompatActivity() {
                     saveBackupsUiState = saveBackups,
                     retroAchievementsUiState = retroAchievementsUiState,
                     isOpenedFromGame = isOpenedFromGame,
+                    keys = keys,
                     onNavigateBack = {
                         // Up goes to the ROM list, which would leave the game's task
                         if (isOpenedFromGame) finish() else onNavigateUp()
@@ -154,6 +158,10 @@ class RomDetailsActivity : AppCompatActivity() {
         romDetailsViewModel.refreshLuaScriptsHardcoreState()
         romDetailsViewModel.reloadRom()
         romDetailsViewModel.syncLuaScripts()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        return keys.handle(event.keyCode, event.action == KeyEvent.ACTION_DOWN, event.repeatCount, event.isCanceled) || super.dispatchKeyEvent(event)
     }
 
     private fun launchViewAchievementIntent(achievementUrl: String) {

@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import me.magnum.melonds.domain.model.ControllerConfiguration
 import me.magnum.melonds.domain.model.Input
 import me.magnum.melonds.domain.model.InputConfig
+import me.magnum.melonds.extensions.isController
 import me.magnum.melonds.extensions.removeFirst
 import me.magnum.melonds.ui.emulator.model.ConnectedControllersState
 
@@ -49,7 +50,7 @@ class ConnectedControllerManager : InputManager.InputDeviceListener {
 
     override fun onInputDeviceAdded(deviceId: Int) {
         InputDevice.getDevice(deviceId)?.let { device ->
-            if (isValidController(device)) {
+            if (device.isController()) {
                 _managedControllers.update {
                     it.toMutableList().apply {
                         add(device)
@@ -77,7 +78,7 @@ class ConnectedControllerManager : InputManager.InputDeviceListener {
             val mutableList = it.toMutableList()
             mutableList.removeFirst { it.id == deviceId }
             InputDevice.getDevice(deviceId)?.let {
-                if (isValidController(it)) {
+                if (it.isController()) {
                     mutableList.add(it)
                 }
             }
@@ -117,17 +118,13 @@ class ConnectedControllerManager : InputManager.InputDeviceListener {
             val deviceList = mutableListOf<InputDevice>()
             InputDevice.getDeviceIds().forEach {
                 InputDevice.getDevice(it)?.let { device ->
-                    if (isValidController(device)) {
+                    if (device.isController()) {
                         deviceList.add(device)
                     }
                 }
             }
             deviceList
         }
-    }
-
-    private fun isValidController(device: InputDevice): Boolean {
-        return device.isEnabled && !device.isVirtual && (device.supportsSource(InputDevice.SOURCE_GAMEPAD) || device.supportsSource(InputDevice.SOURCE_JOYSTICK))
     }
 
     /** Checks that the [controllers] together bind the system buttons, since split controllers like JoyCons work only as a pair. */

@@ -359,7 +359,7 @@ class RomListActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        return libraryKeys.handle(event.keyCode, event.action == KeyEvent.ACTION_DOWN, event.repeatCount) || super.dispatchKeyEvent(event)
+        return libraryKeys.handle(event) || super.dispatchKeyEvent(event)
     }
 
     private fun onLowWindowChange(isLow: Boolean) {
