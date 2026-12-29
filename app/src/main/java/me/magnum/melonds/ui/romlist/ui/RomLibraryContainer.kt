@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -162,15 +163,22 @@ internal fun KeepSelectedInView(listState: LazyListState, page: LibraryPage, sel
     val animates = rememberTerminalMotion().wipes
     // Saved with the scroll position, so that a tab comes back the way it was left
     val lastPlace = rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(listState, page, selectedKey, margin, animates) {
+    val libraryFocus = LocalLibraryFocus.current
+    LaunchedEffect(listState, page, selectedKey, margin, animates, libraryFocus) {
+        var isFirst = true
         snapshotFlow(selectedKey).collectLatest { key ->
             val index = key?.let(page::indexOf) ?: -1
+            // The focus came to it from the game beside it, and Compose has its own scroll for that
+            val isFocusMove = !isFirst && libraryFocus?.focusedGame == key
+            isFirst = false
             if (index >= 0) {
-                scrollToNewPlace("$index $key $margin", lastPlace) { listState.bringWhole(index, margin, animates) }
+                scrollToNewPlace("$index $key $margin", lastPlace) {
+                    if (isFocusMove) listState.followFocus(index, margin, animates) else listState.bringWhole(index, margin, animates)
+                }
             }
         }
     }
-    val wantedGame = LocalLibraryFocus.current?.wantedGame
+    val wantedGame = libraryFocus?.wantedGame
     LaunchedEffect(wantedGame, page) {
         val index = wantedGame?.let { page.indexOf(it.key) } ?: -1
         if (index >= 0) {
@@ -185,6 +193,34 @@ internal suspend fun scrollToNewPlace(place: String, last: MutableState<String>,
     last.value = ""
     scroll()
     last.value = place
+}
+
+/** Shows part of the item at [index] at once and leaves the rest to Compose's animation, or shows it whole without one; the focus would move the wrong way from an item too far out of sight. */
+private suspend fun LazyListState.followFocus(index: Int, margin: Int, animates: Boolean) {
+    if (!animates) stopScroll()
+    while (true) {
+        val items = layoutInfo.visibleItemsInfo
+        if (items.isEmpty()) return
+        val item = items.firstOrNull { it.index == index }
+        if (item != null) {
+            val distance = distanceToWhole(item.offset, item.size, layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding, margin)
+            dispatchRawDelta((if (animates) distanceToCatchUp(distance, item.size) else distance).toFloat())
+            return
+        }
+        // Just enough for one more item, as the sizes of those out of sight aren't known
+        val step = if (index < items.first().index) {
+            (items.first().offset - layoutInfo.viewportStartOffset - 1).coerceAtMost(-1)
+        } else {
+            (items.last().offset + items.last().size - layoutInfo.viewportEndOffset + 1).coerceAtLeast(1)
+        }
+        if (dispatchRawDelta(step.toFloat()) == 0f) return
+    }
+}
+
+/** The part of the [distance] to an item that can't wait for the animation, so that a quarter of its [size] is always in sight. */
+internal fun distanceToCatchUp(distance: Int, size: Int): Int {
+    val rest = size * 3 / 4
+    return distance - distance.coerceIn(-rest, rest)
 }
 
 /** Scrolls no further than it takes to show all of the item at [index] with [margin] px around it; one out of sight comes at once. */
