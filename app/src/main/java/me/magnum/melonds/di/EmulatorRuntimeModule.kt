@@ -19,11 +19,13 @@ import me.magnum.melonds.domain.model.camera.DSiCameraSourceType
 import me.magnum.melonds.domain.repositories.RomsRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.domain.services.EmulatorManager
+import me.magnum.melonds.domain.services.MultiplayerManager
 import me.magnum.melonds.impl.lua.LuaScriptDataStore
 import me.magnum.melonds.impl.camera.DSiCameraSourceMultiplexer
 import me.magnum.melonds.impl.camera.PhysicalDSiCameraSource
 import me.magnum.melonds.impl.camera.StaticImageDSiCameraSource
 import me.magnum.melonds.impl.emulator.AndroidEmulatorManager
+import me.magnum.melonds.impl.emulator.AndroidMultiplayerManager
 import me.magnum.melonds.impl.emulator.EmulatorSession
 import me.magnum.melonds.impl.emulator.LifecycleOwnerProvider
 import me.magnum.melonds.impl.emulator.SaveBackupManager
@@ -129,6 +131,12 @@ object EmulatorRuntimeModule {
             luaScriptDataStore,
             romsRepository,
         )
+    }
+
+    @Provides
+    @ActivityRetainedScoped
+    fun provideMultiplayerManager(@ApplicationContext context: Context, permissionHandler: PermissionHandler): MultiplayerManager {
+        return AndroidMultiplayerManager(context, permissionHandler)
     }
 
     @Provides

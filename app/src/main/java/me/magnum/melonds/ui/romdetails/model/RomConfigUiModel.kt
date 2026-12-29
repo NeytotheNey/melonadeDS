@@ -7,6 +7,7 @@ import java.util.UUID
 
 data class RomConfigUiModel(
     val runtimeConsoleType: RuntimeConsoleType = RuntimeConsoleType.DEFAULT,
+    val doubleArm9Clock: Boolean = false,
     val runtimeMicSource: RuntimeMicSource = RuntimeMicSource.DEFAULT,
     val layoutId: UUID? = null,
     val layoutName: String? = null,

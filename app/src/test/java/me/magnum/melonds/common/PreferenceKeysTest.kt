@@ -26,6 +26,7 @@ class PreferenceKeysTest {
         PreferenceKeys.VIDEO_COLOR_DITHERING,
         PreferenceKeys.FPS_COUNTER_POSITION,
         PreferenceKeys.LIBRETRO_METADATA_ENABLED,
+        PreferenceKeys.MULTIPLAYER_ADDRESS,
     )
 
     // Constant name to key

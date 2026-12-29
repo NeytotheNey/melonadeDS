@@ -21,6 +21,15 @@ class RomConfigParcelableTest {
         }
     }
 
+    @Test
+    fun double_arm9_clock_survives_the_round_trip() {
+        listOf(true, false).forEach { doubleArm9Clock ->
+            val config = RomConfig(screensSwapped = !doubleArm9Clock, doubleArm9Clock = doubleArm9Clock)
+
+            assertEquals(config, roundTrip(config))
+        }
+    }
+
     private fun roundTrip(config: RomConfig): RomConfig {
         val parcel = Parcel.obtain()
         try {

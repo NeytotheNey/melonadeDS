@@ -31,15 +31,16 @@ A fork of the [melonDS Android port](https://github.com/rafaelvcaetano/melonDS-a
 *  Controller button styles
 *  Revamped layout editor
 *  WideMelon widescreen (also EXPAND from PokeDaisy)
-*  Upscaled display capture
+*  Upscaled display capture (White 2 and Golden Sun Dark Dawn titles)
 *  Smooth gradients
 *  Precise depth
 *  Settings and save backups
 *  Performance overlay
 *  Windows and Linux app
 *  Rewind
+*  Local multiplayer over your network
 
-No local multiplayer or DSi SD cards. Slow on 32 bit devices.
+No DSi SD cards. Slow on 32 bit devices.
 
 # Renderers
 |Renderer|Resolution|What it is|

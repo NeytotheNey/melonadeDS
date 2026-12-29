@@ -609,6 +609,14 @@ bool App::OpenPath(const std::string& path)
         Push(MakeSettingsScreen("cheats"));
         Push(MakeCheatGamesScreen());
     }
+    else if (path == "pause/multiplayer")
+    {
+        if (!game || (HostPtr->IsGba && HostPtr->IsGba()) || (HostPtr->IsFirmware && HostPtr->IsFirmware()))
+            return false;
+        if (Stack.empty())
+            OpenPause();
+        Push(MakeMultiplayerScreen(*this));
+    }
     else if (path == "pause/achievements")
     {
         // the session's achievement list, while it has a game with achievements

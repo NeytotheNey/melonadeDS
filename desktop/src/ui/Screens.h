@@ -35,6 +35,8 @@ std::unique_ptr<Screen> MakePauseScreen();
 std::unique_ptr<Screen> MakePendingUnlocksQuestion(std::function<void()> stop);
 // the pause menu's Mods: the session's scripts, each with a switch for this session only and its Options (ui/ModsScreen.cpp)
 std::unique_ptr<Screen> MakeModsScreen();
+// The pause menu's Multiplayer: hosting, joining and the session's players; only while a DS game runs.
+std::unique_ptr<Screen> MakeMultiplayerScreen(App& app);
 // The pause menu's Achievements by set and progress; shown while HasAchievementList.
 std::unique_ptr<Screen> MakeAchievementsScreen();
 // the running game's RetroAchievements session has its game loaded, with achievements

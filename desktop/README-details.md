@@ -188,7 +188,19 @@ The DS's Wi-Fi goes through melonDS's user-mode network (Slirp), as in the app: 
 internet through the computer, with no rights or setup. A game online can also reach this computer's own services (as 10.64.0.1) and the
 home network, as on Android. It runs on a thread of its own (`src/NetSetup.cpp`), which starts with the DS's first
 packet, as a name lookup without an answer can take many seconds; a stopping game waits 0.3 s for it at most. `--no-sync` and hidden runs
-have no network; the test switch `MELONADE_TEST_WIFI=1` gives them one. Local multiplayer isn't there yet.
+have no network; the test switch `MELONADE_TEST_WIFI=1` gives them one.
+
+### Local multiplayer
+
+The pause menu's Tools > Multiplayer (`--open pause/multiplayer`, DS games only, not the firmware) hosts a session or joins one, found in
+the network or by the host's IP address. The session is the core's `LAN` (`src/net/LAN.cpp`), so melonDS's own PC app can take part. The
+page is `src/ui/MultiplayerScreen.cpp`, its logic `src/Multiplayer.cpp`. A session ends with the game.
+
+- The host's firewall must allow UDP 7063 (the search) and 7064 (the game). Guests need 7064 too when three or more play and a guest
+  creates the game's room, as guests then talk to each other directly.
+- Several copies on one PC work when the copy that hosts the session also creates the room in the game: only one copy can have port 7064.
+- While a session is on, or the DS is online, fast forward, rewind and loading states are refused. Saving a state works.
+- A paused host stops its guests' games too.
 
 ### Adaptive 3D
 
@@ -342,7 +354,7 @@ The [layout](README.md#layouts-and-backgrounds) for the run, over the game's own
 
 Syntax: `--open SCREEN`
 
-Open a menu screen at the start: `library` (or `start`), `library/details` or `library/settings` (the first game's details or game settings once the scan is done), `library/settings/mods` (its Mods tab, at the Lua scripts), `pause`, `pause/save`, `pause/load`, `pause/layout`, `pause/mods`, `pause/mods/options/ID` (a script's options by its id, from 0), `pause/cheats` (the running game's cheat folders; not in hardcore), `cheats` (the games with cheats), `pause/achievements` (the RetroAchievements list, once the game's achievements have loaded, or after about 600 frames when they don't), `settings` (its menu), `settings/video` (or `display`, `controls`, `audio`, `performance`, `library`, `saves`, `achievements`, `cheats`, `emulation`, `appearance`: the page that has them now, see [Settings screen](#settings-screen)), `settings/achievements/login` (the RetroAchievements login panel; not with `--no-ra`), `layouts` (the global layout's list), `layout-editor` (the [layout editor](README.md#layout-editor) on the layout in use), `layout-editor/new`, `layout-editor/ID` (a custom layout by its id), `input`, `keyboard`; with a game, once its first frame is shown.
+Open a menu screen at the start: `library` (or `start`), `library/details` or `library/settings` (the first game's details or game settings once the scan is done), `library/settings/mods` (its Mods tab, at the Lua scripts), `pause`, `pause/save`, `pause/load`, `pause/layout`, `pause/mods`, `pause/mods/options/ID` (a script's options by its id, from 0), `pause/cheats` (the running game's cheat folders; not in hardcore), `cheats` (the games with cheats), `pause/multiplayer` (the Multiplayer page; DS games only), `pause/achievements` (the RetroAchievements list, once the game's achievements have loaded, or after about 600 frames when they don't), `settings` (its menu), `settings/video` (or `display`, `controls`, `audio`, `performance`, `library`, `saves`, `achievements`, `cheats`, `emulation`, `appearance`: the page that has them now, see [Settings screen](#settings-screen)), `settings/achievements/login` (the RetroAchievements login panel; not with `--no-ra`), `layouts` (the global layout's list), `layout-editor` (the [layout editor](README.md#layout-editor) on the layout in use), `layout-editor/new`, `layout-editor/ID` (a custom layout by its id), `input`, `keyboard`; with a game, once its first frame is shown.
 
 ### `--state`
 
@@ -444,7 +456,7 @@ it can't start the game (the app's `CarriedOverKeyFilter`).
 the mouse on a game for half a second, the app's long press): the app's ROM settings for what the desktop applies when the game
 boots. The game's art or crest, its name and PLAY (which has the focus; Start presses it from anywhere) are over two tabs, switched with
 L / R. Configuration has Display name (the on-screen keyboard; X goes back to the banner's title), Boot system (Default, which follows
-Settings > BIOS and firmware > Console, DS or DSi; locked to DSi for a DSiWare title, as the app does) and GBA slot (None by default as in the app, GBA
+Settings > BIOS and firmware > Console, DS or DSi; locked to DSi for a DSiWare title, as the app does), Double CPU speed (off by default, no effect in DSi mode; the emulated ARM9 runs at twice its clock from the game's start, for games that slow down) and GBA slot (None by default as in the app, GBA
 ROM with its file through the file dialog and its save next to it as `--gba` does, Rumble Pak, Memory expansion, or a [Motion Pak](#motion-pak), Homebrew or Retail; the file is
 kept while another slot is chosen), Layout (the game's own, the app's `layoutId`, or "Use global layout", its default; the list as
 in Settings), Microphone source (Default, which follows Settings > Audio, or the game's own), [Save backups](#save-backups) and Reset to defaults, for both tabs. Mods has Widescreen (the app's Mods tab section, its rows, words and options: Use widescreen, which turns on at `widescreen_default`'s ratio, else 16:9, and shows as on while
@@ -456,7 +468,7 @@ wide layout pick is left out, as the desktop picks its layouts its own way), Lua
 They're kept by the ROM's
 RetroAchievements hash, so they survive the file being moved or renamed and every copy of the game shares them (by path for a ROM
 rc_hash refuses). Changes are stored at once and apply the next time the game starts, from the
-library or the command line. The command line beats them: `--rom-config` for the run, then `--console`, `--gba` and the `--wide` flags.
+library or the command line. The command line beats them: `--rom-config` for the run, then `--console`, `--arm9-double`, `--gba` and the `--wide` flags.
 `--open library/settings` opens the first game's, `--open library/settings/mods` its Mods tab with the focus on the script folder.
 PLAY only takes a press that began on this screen, as on the details.
 
@@ -713,7 +725,7 @@ file's size and time, what was read, the icon as 32x32 RGBA, the whole ROM's `cr
 `play_history` table (last played, by path, so it outlives rescans and covers games started from the command line) and, since schema
 version 2, a `rom_config` table: each game's own settings by its `game` key, the ROM's RetroAchievements hash (or its path when rc_hash
 refuses it), one row per field that differs from the default under the app's `RomConfigDto` names and values (`runtimeConsoleType` =
-`DS`/`DSi`, `customName`, `gbaSlotConfig.type` = `GbaRom`/`RumblePak`/`MemoryExpansion`/`MotionPakHomebrew`/`MotionPakRetail`, `gbaSlotConfig.gbaRomPath`, `layoutId`, and its
+`DS`/`DSi`, `doubleArm9Clock` = `true`, `customName`, `gbaSlotConfig.type` = `GbaRom`/`RumblePak`/`MemoryExpansion`/`MotionPakHomebrew`/`MotionPakRetail`, `gbaSlotConfig.gbaRomPath`, `layoutId`, and its
 `mods` widescreen fields: `mods.wideViewWidth`, `mods.wideOff`, `mods.wideCamera`, `mods.wideCameraMaxWidth`, `mods.wideCameraReturnToCenter`,
 `mods.wideCameraZoom`, `mods.wideCameraZoomOnText`, `mods.gbaExpand`, numbers and `true`/`false` as text, a value that doesn't read counting as the default;
 rows with other keys are left alone). `runtimeMicSource` = `NONE`/`BLOW`/`DEVICE`, and

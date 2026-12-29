@@ -78,6 +78,7 @@
 #include "MicDevices.h"
 #include "MicInput.h"
 #include "MotionInput.h"
+#include "Multiplayer.h"
 #include "Secret.h"
 #include "Presenter.h"
 #include "layout/Layouts.h"
@@ -824,8 +825,15 @@ int main(int argc, char** argv)
             session.StartFailed = true;
             return false;
         }
+        if (session.Ds && session.CommandLineGame && opts.Lan.IsOn() &&
+            !Frontend::StartLan(*session.Ds->getLanSession(), opts.Lan, Frontend::ReadFirmwareProfile(settings).Nickname))
+        {
+            session.StartFailed = true;
+            return false;
+        }
         return true;
     };
+    Frontend::LanLog lanLog;
     bool lastWideField = false;
     std::vector<s16> audioBuf(2 * 1024);
     callbacks.BeforeFrame = [&](MelonDSAndroid::EmulatorCore& instance, u32 frame)
@@ -888,6 +896,8 @@ int main(int argc, char** argv)
                     fprintf(stderr, "--at %u:state: no state to load\n", at.Frame);
                 else if (session.HardcoreNow())
                     fprintf(stderr, "ra: --at %u:state ignored in hardcore mode\n", at.Frame);
+                else if (instance.isPlayingWithOthers())
+                    fprintf(stderr, "multiplayer: --at %u:state ignored during multiplayer or online play\n", at.Frame);
                 else if (!session.LoadState(instance, opts.StatePath))
                 {
                     fprintf(stderr, "--at %u:state: the state didn't load, stopping\n", at.Frame);
@@ -1027,6 +1037,8 @@ int main(int argc, char** argv)
         session.CurrentFrame = frame + 1;
         if (session.Ds)
             reportDsFrame(*session.Ds, frame);
+        if (session.Ds && session.CommandLineGame && opts.Lan.IsOn())
+            lanLog.AfterFrame(*session.Ds->getLanSession());
 
         // the audio callback reads the core's audio itself; without sound it's dropped, so the ring doesn't sit full
         if (audio.IsOpen())
@@ -1070,8 +1082,11 @@ int main(int argc, char** argv)
     };
 
     // Menus draw over the game only when a screen, toast, keyboard or RA popup is up.
+    // before the menus, whose page uses it until it closes
+    Frontend::Multiplayer multiplayer;
     Ui::App ui;
     Ui::Host host;
+    host.Play = &multiplayer;
     callbacks.OnLongSave = [&] { messenger->Post([&] { ui.Toast("The game is finishing its save"); }); };
     bool uiBuilt = false;
     windows.MainOverlay = [&]
@@ -1125,10 +1140,26 @@ int main(int argc, char** argv)
     };
     session.UpdateFastForward = [&]
     {
-        bool on = session.Emu && !ui.IsOpen() && (ffHold || session.FfToggle);
+        bool on = session.Emu && !ui.IsOpen() && (ffHold || session.FfToggle) && !session.IsPlayingWithOthers();
         emuThread.SetFastForwardSpeed(opts.FastForwardSpeed);
         emuThread.SetFastForward(on);
         audio.SetFastForward(on, opts.FastForwardSpeed);
+    };
+    // Each pass: the multiplayer session, and fast forward, which stops as others start to play along
+    bool wasWithOthers = false;
+    auto updateMultiplayer = [&]
+    {
+        if (std::string notice = multiplayer.Update(session.Ds ? session.Ds->getLanSession() : nullptr); !notice.empty())
+            ui.Toast(notice);
+        bool isWithOthers = session.IsPlayingWithOthers();
+        if (isWithOthers == wasWithOthers)
+            return;
+        wasWithOthers = isWithOthers;
+        if (isWithOthers && emuThread.IsFastForward())
+            ui.Toast(Ui::NOT_WITH_OTHERS);
+        if (isWithOthers)
+            session.FfToggle = false;
+        session.UpdateFastForward();
     };
     // the rumble the game asks for (the Rumble Pak), on the pad that played last
     messenger->OnRumble = [&](int durationMs) { input.Rumble(durationMs); };
@@ -1165,6 +1196,8 @@ int main(int argc, char** argv)
             session.RefreshTouchRect();
             redraw = true;
         }
+        else if (setting == Frontend::LuaUiSetting::FastForward && value && session.IsPlayingWithOthers())
+            ui.Toast(Ui::NOT_WITH_OTHERS);
         else if (setting == Frontend::LuaUiSetting::FastForward)
         {
             session.FfToggle = value;
@@ -1504,10 +1537,17 @@ int main(int argc, char** argv)
         case Action::FastForwardHold:
             ffHold = down;
             session.UpdateFastForward();
+            if (down && !ui.IsOpen() && session.IsPlayingWithOthers())
+                ui.Toast(Ui::NOT_WITH_OTHERS);
             break;
         case Action::FastForward:
             if (!session.Emu || ui.IsOpen())
                 break;
+            if (session.IsPlayingWithOthers())
+            {
+                ui.Toast(Ui::NOT_WITH_OTHERS);
+                break;
+            }
             luaSession.OnPlayerChanged(Frontend::LuaUiSetting::FastForward);
             session.FfToggle = !session.FfToggle;
             session.UpdateFastForward();
@@ -1522,6 +1562,11 @@ int main(int argc, char** argv)
             if (!save && host.HardcoreSession())
             {
                 ui.Toast("Loading states is off in hardcore mode");
+                break;
+            }
+            if (!save && session.IsPlayingWithOthers())
+            {
+                ui.Toast(Ui::NOT_WITH_OTHERS);
                 break;
             }
             if (!save && !std::filesystem::exists(session.Slots.StatePath(0), ec))
@@ -1579,6 +1624,8 @@ int main(int argc, char** argv)
                 ui.Toast("Rewind is not enabled");
             else if (host.HardcoreSession())
                 ui.Toast("Rewind is off in hardcore mode");
+            else if (session.IsPlayingWithOthers())
+                ui.Toast(Ui::NOT_WITH_OTHERS);
             else
                 ui.Push(Ui::MakeRewindScreen());
             break;
@@ -2267,6 +2314,7 @@ int main(int argc, char** argv)
             session.UpdateFastForward();
         }
         session.StartRewindAfterHardcore();
+        updateMultiplayer();
         takeSleepStep(sleepHold.OnPass(session.AreSavesPending(), isPlayerPaused(), nowMs()));
         redraw = redraw || sleepHold.WantsPresents();
         session.UpdatePlayTime();

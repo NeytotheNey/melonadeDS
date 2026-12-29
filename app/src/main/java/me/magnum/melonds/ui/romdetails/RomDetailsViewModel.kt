@@ -172,6 +172,7 @@ class RomDetailsViewModel @Inject constructor(
         val currentRomConfig = _romConfig.value
         val newRomConfig = when(event) {
             is RomConfigUpdateEvent.RuntimeConsoleUpdate -> currentRomConfig.copy(runtimeConsoleType = event.newRuntimeConsole)
+            is RomConfigUpdateEvent.DoubleArm9ClockUpdate -> currentRomConfig.copy(doubleArm9Clock = event.enabled)
             is RomConfigUpdateEvent.RuntimeMicSourceUpdate -> currentRomConfig.copy(runtimeMicSource = event.newRuntimeMicSource)
             is RomConfigUpdateEvent.LayoutUpdate -> currentRomConfig.copy(layoutId = event.newLayoutId)
             is RomConfigUpdateEvent.GbaSlotTypeUpdated -> currentRomConfig.let {

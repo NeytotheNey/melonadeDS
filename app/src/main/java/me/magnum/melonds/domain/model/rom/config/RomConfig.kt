@@ -11,6 +11,8 @@ data class RomConfig(
     val mods: RomModsConfig = RomModsConfig(),
     // Whether the player left the screens swapped by hand, which the game then starts with
     val screensSwapped: Boolean = false,
+    // DS mode only: the emulated ARM9 runs at twice its clock, from the game's start
+    val doubleArm9Clock: Boolean = false,
 ) {
 
     /** This launch config with the settings of [newest] that apply during a game: the layout and the microphone source. */

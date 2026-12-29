@@ -37,6 +37,8 @@
 -keep class me.magnum.melonds.domain.model.emulator.LuaScriptModule { *; }
 -keep class me.magnum.melonds.domain.model.emulator.LuaScriptImage { *; }
 -keep class me.magnum.melonds.domain.model.DSiWareTitle { *; }
+-keep class me.magnum.melonds.domain.model.multiplayer.MultiplayerPlayer { *; }
+-keep class me.magnum.melonds.domain.model.multiplayer.MultiplayerGame { *; }
 -keep class me.magnum.melonds.domain.model.VideoRenderer { *; }
 -keep class me.magnum.melonds.domain.model.retroachievements.RASimpleAchievement { *; }
 -keep class me.magnum.melonds.domain.model.retroachievements.RASimpleLeaderboard { *; }

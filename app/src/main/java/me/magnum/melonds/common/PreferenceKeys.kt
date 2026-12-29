@@ -90,6 +90,9 @@ object PreferenceKeys {
     // ROM list layout (list or grid), set from the launcher's view menu, with no preference screen
     const val ROM_LIST_VIEW_MODE = "rom_list_view_mode"
 
+    // The IP address typed last in the pause menu's Multiplayer page, with no preference screen
+    const val MULTIPLAYER_ADDRESS = "multiplayer_address"
+
     // Timestamp (ms) of the newest process exit already looked at by ExitReasonReporter, with no preference screen
     const val DEBUG_LAST_REPORTED_EXIT_MS = "debug_last_reported_exit_ms"
 

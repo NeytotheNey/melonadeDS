@@ -99,6 +99,9 @@ class AndroidEmulatorManager(
     /** The running game's save, and the mark that stops the ROM details screen restoring a backup over it. */
     private class SramSession(val location: SramLocation, val runningGame: SaveBackupManager.RunningGame, val isGba: Boolean)
 
+    // Used on the message queue's thread only
+    private val multiplayerWifiLocks = MultiplayerWifiLocks(context)
+
     private val messageQueue = EmulatorMessageQueue { type, data ->
         when (type) {
             EmulatorEventType.EventRAAchievementPrimed,
@@ -117,6 +120,7 @@ class AndroidEmulatorManager(
                 luaScriptSession.onScriptStopped(scriptId, error)
             }
             EmulatorEventType.EventLuaDataSaved -> luaScriptSession.onDataSaved()
+            EmulatorEventType.EventMultiplayerSessionChanged -> multiplayerWifiLocks.setHeld(data.getInt() != 0)
             else -> EmulatorEventDecoder.decodeEmulatorEvent(type, data)?.let { _emulatorEvents.tryEmit(it) }
         }
     }
@@ -506,7 +510,13 @@ class AndroidEmulatorManager(
         }
     }
 
-    override suspend fun stopEmulator() = withContext(controlDispatcher) {
+    override suspend fun stopEmulator() {
+        // Not on the control thread, where a call that waits for the emulator thread can be stuck until this
+        withContext(Dispatchers.IO) { MelonEmulator.closeMultiplayerSession() }
+        withContext(controlDispatcher) { stopOnControlThread() }
+    }
+
+    private fun stopOnControlThread() {
         synchronized(sessionLock) {
             DebugLog.event { "Stop" }
             // First, since the native stop can take seconds
@@ -517,7 +527,8 @@ class AndroidEmulatorManager(
             luaScriptSession.saveLuaData()
             luaScriptSession.clearLuaScripts()
             cameraManager.stopCurrentCameraSource()
-            messageQueue.stop()
+            // An end event the queue didn't read anymore
+            messageQueue.stop { multiplayerWifiLocks.setHeld(false) }
         }
     }
 
@@ -568,6 +579,7 @@ class AndroidEmulatorManager(
             useCustomBios = mustUseCustomBios,
             showBootScreen = baseConfiguration.showBootScreen && mustUseCustomBios,
             consoleType = getRomOptionOrDefault(rom.config.runtimeConsoleType, baseConfiguration.consoleType),
+            doubleArm9Clock = rom.config.doubleArm9Clock,
             micSource = getRomOptionOrDefault(rom.config.runtimeMicSource, baseConfiguration.micSource),
             wideViewWidth = romWideViewWidth,
             wideViewMargin = romWideViewMargin,

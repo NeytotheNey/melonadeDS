@@ -14,6 +14,7 @@ class RomConfigLiveSettingsTest {
         customName = "Launched",
         mods = RomModsConfig(wideCamera = false, luaScripts = listOf(RomLuaScript("a.lua", enabled = true))),
         screensSwapped = false,
+        doubleArm9Clock = false,
     )
 
     private val edited = RomConfig(
@@ -24,6 +25,7 @@ class RomConfigLiveSettingsTest {
         customName = "Edited",
         mods = RomModsConfig(wideCamera = true, luaScripts = listOf(RomLuaScript("a.lua", enabled = false))),
         screensSwapped = true,
+        doubleArm9Clock = true,
     )
 
     @Test

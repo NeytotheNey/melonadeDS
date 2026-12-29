@@ -57,6 +57,7 @@ import me.magnum.melonds.domain.repositories.RomsRepository
 import me.magnum.melonds.domain.repositories.SaveStatesRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.domain.services.EmulatorManager
+import me.magnum.melonds.domain.services.MultiplayerManager
 import me.magnum.melonds.impl.lua.LuaScriptFolderSync
 import me.magnum.melonds.impl.lua.LuaScriptStorage
 import me.magnum.melonds.impl.diagnostics.DebugLog
@@ -84,6 +85,7 @@ import me.magnum.melonds.ui.emulator.model.RumbleEvent
 import me.magnum.melonds.ui.emulator.model.ToastEvent
 import me.magnum.melonds.domain.model.rewind.RewindSaveState
 import me.magnum.melonds.ui.emulator.lua.LuaUiOverrides
+import me.magnum.melonds.ui.emulator.multiplayer.MultiplayerController
 import me.magnum.melonds.ui.emulator.pause.PauseMenuOption
 import me.magnum.melonds.ui.emulator.pause.PauseMenuState
 import me.magnum.melonds.ui.emulator.pause.RomPauseMenuOption
@@ -108,6 +110,7 @@ class EmulatorViewModel @Inject constructor(
     private val uiLayoutProvider: UILayoutProvider,
     private val emulatorManager: EmulatorManager,
     private val emulatorSession: EmulatorSession,
+    private val multiplayerManager: MultiplayerManager,
     private val retroAchievementsSubmissionHandler: RetroAchievementsSubmissionHandler,
     private val performanceLogger: PerformanceLogger,
     private val luaScriptStorage: LuaScriptStorage,
@@ -184,6 +187,7 @@ class EmulatorViewModel @Inject constructor(
         _emulatorState,
         emulatorManager,
         emulatorSession,
+        multiplayerManager,
         saveStatesRepository,
         screenshotFrameBufferProvider,
         _toastEvent,
@@ -191,6 +195,12 @@ class EmulatorViewModel @Inject constructor(
         sessionCoroutineScope,
     )
     val stateSavedEvent = saveStateActions.stateSavedEvent
+
+    val multiplayer = MultiplayerController(multiplayerManager, settingsRepository, sessionCoroutineScope)
+
+    private val _isPlayingWithOthers = MutableStateFlow(false)
+    /** Whether multiplayer or online play is on as of the last frame, for fast-forward, which can't wait for the native answer. */
+    val isPlayingWithOthers = _isPlayingWithOthers.asStateFlow()
 
     private val luaSessionRequests = LuaSessionRequests(emulatorManager)
     val luaUiEvent = luaSessionRequests.uiEvent
@@ -689,9 +699,15 @@ class EmulatorViewModel @Inject constructor(
                     RomPauseMenuOption.GAME_SETTINGS -> openGameSettings()
                     // The menu's States tab picks the slot and calls saveStateToSlot or loadStateFromSlot
                     RomPauseMenuOption.SAVE_STATE,
-                    RomPauseMenuOption.LOAD_STATE -> Unit
+                    RomPauseMenuOption.LOAD_STATE,
+                    // A page of the menu's Tools tab
+                    RomPauseMenuOption.MULTIPLAYER -> Unit
                     RomPauseMenuOption.REWIND -> {
                         sessionCoroutineScope.launch {
+                            if (refuseWhilePlayingWithOthers()) {
+                                emulatorManager.resumeEmulator()
+                                return@launch
+                            }
                             val rewindWindow = emulatorManager.getRewindWindow()
                             _uiEvent.emit(EmulatorUiEvent.ShowRewindWindow(rewindWindow, settingsRepository.getRewindWindowPosition()))
                         }
@@ -772,12 +788,22 @@ class EmulatorViewModel @Inject constructor(
             return
         }
 
-        saveStateActions.onPauseRequested()
         sessionCoroutineScope.launch {
+            if (refuseWhilePlayingWithOthers()) return@launch
+            saveStateActions.onPauseRequested()
             emulatorManager.pauseEmulator()
             val rewindWindow = emulatorManager.getRewindWindow()
             _uiEvent.emit(EmulatorUiEvent.ShowRewindWindow(rewindWindow, settingsRepository.getRewindWindowPosition()))
         }
+    }
+
+    /** Tells the player that something isn't available now if multiplayer or online play is on. */
+    private suspend fun refuseWhilePlayingWithOthers(): Boolean {
+        return multiplayerManager.isPlayingWithOthers().also { if (it) onRefusedWhilePlayingWithOthers() }
+    }
+
+    fun onRefusedWhilePlayingWithOthers() {
+        _toastEvent.tryEmit(ToastEvent.NotAvailableWhilePlayingWithOthers)
     }
 
     fun rewindToState(rewindSaveState: RewindSaveState) {
@@ -802,6 +828,8 @@ class EmulatorViewModel @Inject constructor(
         sessionCoroutineScope.notifyNewSessionStarted()
         resolvedRomUri = null
         openPauseMenu = null
+        multiplayer.reset()
+        _isPlayingWithOthers.value = false
         emulatorSession.reset()
         retroAchievementsGameSession.forgetSessionJob()
         _emulatorState.value = newState
@@ -821,6 +849,7 @@ class EmulatorViewModel @Inject constructor(
                     }
                     EmulatorEvent.SaveWriteFailed -> _toastEvent.tryEmit(ToastEvent.SaveWriteFailed)
                     EmulatorEvent.SaveFinishing -> { /* The toast is shown from init */ }
+                    is EmulatorEvent.PlayingWithOthersChanged -> _isPlayingWithOthers.value = it.isPlaying
                     is EmulatorEvent.LuaScriptStopped -> luaSessionRequests.send(LuaUiEvent.ScriptStopped(it.scriptId, it.scriptName, it.error))
                     is EmulatorEvent.LuaSwapScreens -> luaSessionRequests.send(LuaUiEvent.Request(LuaUiSetting.SWAP_SCREENS, it.scriptId, it.swapped))
                     is EmulatorEvent.LuaShowControls -> luaSessionRequests.send(LuaUiEvent.Request(LuaUiSetting.SHOW_CONTROLS, it.scriptId, it.visible))
@@ -993,6 +1022,8 @@ class EmulatorViewModel @Inject constructor(
             // Only while this session loaded a script, even if they have all been switched off since
             RomPauseMenuOption.MODS -> emulatorSession.areLuaScriptsAllowed() && emulatorManager.getLuaScripts().isNotEmpty()
             RomPauseMenuOption.VIEW_ACHIEVEMENTS -> emulatorSession.areRetroAchievementsEnabled()
+            // The GBA core has no multiplayer
+            RomPauseMenuOption.MULTIPLAYER -> !emulatorSession.isGbaSession()
             // A GBA game has one screen
             RomPauseMenuOption.SWAP_SCREENS -> !emulatorSession.isGbaSession()
             RomPauseMenuOption.MOVE_TO_OTHER_SCREEN -> emulatorSession.isGbaSession() && builtInPanels.getBottomPanelId() != null

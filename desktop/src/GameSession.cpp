@@ -395,6 +395,11 @@ void GameSession::SetRewind(const RewindSettings& rewind)
 
 bool GameSession::LoadRewind(MelonDSAndroid::EmulatorCore& core, int frame)
 {
+    if (core.isPlayingWithOthers())
+    {
+        fprintf(stderr, "multiplayer: a rewind is off, also during online play\n");
+        return false;
+    }
     if (!LoadRewindState(opts, core, Ds, frame))
         return false;
     // (a DS game's rewind makes none, as in the app)
@@ -416,6 +421,12 @@ void GameSession::StartRewindAfterHardcore()
 
 bool GameSession::LoadState(MelonDSAndroid::EmulatorCore& core, const std::string& file)
 {
+    // here too, as a session can start while the load waits for the game's save
+    if (core.isPlayingWithOthers())
+    {
+        fprintf(stderr, "multiplayer: loading a state is off, also during online play\n");
+        return false;
+    }
     if (!(Ds ? LoadStateFile(opts, *Ds, file) : LoadGbaStateFile(core, file)))
         return false;
     BackUpAfterStateLoad(core);
@@ -458,6 +469,17 @@ std::string GameSession::SavePathOf(const std::string& path) const
 bool GameSession::HardcoreNow()
 {
     return achievements.GetSession().Active ? achievements.IsHardcoreSession() : BootHardcore.load();
+}
+
+bool GameSession::IsPlayingWithOthers() const
+{
+    return Emu && Emu->isPlayingWithOthers();
+}
+
+void GameSession::LeaveMultiplayer()
+{
+    if (Ds)
+        Ds->getLanSession()->leave();
 }
 
 void GameSession::RefreshTouchRect()
@@ -703,6 +725,7 @@ bool GameSession::BootFirmware(bool isDsi)
     opts.BiosDir = dsDir;
     opts.BootScreen = true;
     opts.HasMemoryExpansion = false;
+    opts.DoubleArm9Clock = false;
     GameConfigKey.clear();
     ApplyLayout();
     RomConfig none;
@@ -796,6 +819,7 @@ bool GameSession::Boot(const std::string& path, bool commandLine, std::string ro
         return FailBoot();
 
     DecideHardcore();
+    opts.DoubleArm9Clock = opts.DoubleArm9Arg || game.DoubleArm9Clock;
     opts.HasMemoryExpansion = GbaSlotOf(game, commandLine) == RomConfig::GbaSlot::MemoryExpansion;
     auto instance = MakeInstance(std::move(args));
     if (!LoadCartAndSave(*instance, path, romFile, commandLine))
@@ -994,6 +1018,7 @@ bool GameSession::WriteSaves()
     if (!Emu)
         return true;
     bool wasRunning = !emuThread.IsPaused();
+    LeaveMultiplayer();
     emuThread.Pause(false);
     bool areWritten = false;
     std::atomic_bool isDone = false;

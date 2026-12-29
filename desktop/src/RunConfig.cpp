@@ -44,7 +44,7 @@ bool LuaDrawingsInStatePictures(const Frontend::Settings& settings)
 Options::RenderToggles ReadToggles(const Options& opts, const Frontend::Settings& settings)
 {
     Options::RenderToggles t;
-    t.HiresCapture = settings.GetBool("video_hires_capture", false);
+    t.HiresCapture = settings.GetBool("video_hires_capture", true);
     t.Filter2D = settings.GetBool("video_filter_2d", false) ? (opts.Filter2DMode >= 2 ? opts.Filter2DMode : 1) : 0;
     t.SharperRotated2D = settings.GetBool("video_sharper_rotated_2d", false);
     t.EdgeMarking = settings.GetBool("video_edge_marking", true);
@@ -197,6 +197,7 @@ std::shared_ptr<MelonDSAndroid::EmulatorConfiguration> MakeConfiguration(const O
     // not with --fixed-time, whose runs start the same every time
     config->syncRtcToDevice = opts.Core.SyncsRtcToDevice && !opts.FixedTime;
     config->consoleType = opts.ConsoleType;
+    config->doubleArm9Clock = opts.DoubleArm9Clock;
     config->audioSettings = AudioSettings {
         .soundEnabled = opts.Audio,
         .muteFastForwardAudio = false,

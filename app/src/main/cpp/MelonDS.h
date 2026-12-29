@@ -10,6 +10,7 @@
 #include "AndroidCameraHandler.h"
 #include "Configuration.h"
 #include "FrontendContext.h"
+#include "LanSession.h"
 #include "MelonEventMessenger.h"
 #include "MelonTypes.h"
 #include "RewindManager.h"
@@ -126,6 +127,11 @@ namespace MelonDSAndroid {
     extern bool loadRewindState(melonDS::RewindSaveState rewindSaveState);
     extern RewindWindow getRewindWindow();
     extern bool takeScreenshot(int& width, int& height);
+    /** The running DS game's multiplayer session, null without a game or with a GBA game; any thread. */
+    extern std::shared_ptr<LanSession> getLanSession();
+    extern bool isPlayingWithOthers();
+    // Before anything waits for the emulator thread to end the game; any thread
+    extern void closeMultiplayerSession();
     extern void stop();
     extern void cleanup();
 }

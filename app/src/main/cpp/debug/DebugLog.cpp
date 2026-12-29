@@ -461,8 +461,8 @@ void logGameStart(NDS& nds, const char* reason, bool hasRomCrc32, uint32_t romCr
 {
     resetFrameState();
 
-    LOG_INFO_QUEUED(LOG_TAG_CPU, "core %s: console=%s jit=%d arm9_bios=%s arm7_bios=%s arm9_exception_base=%08X",
-            reason, nds.ConsoleType == 1 ? "DSi" : "DS", nds.IsJITEnabled() ? 1 : 0,
+    LOG_INFO_QUEUED(LOG_TAG_CPU, "core %s: console=%s arm9_clock_shift=%u jit=%d arm9_bios=%s arm7_bios=%s arm9_exception_base=%08X",
+            reason, nds.ConsoleType == 1 ? "DSi" : "DS", nds.ARM9ClockShift, nds.IsJITEnabled() ? 1 : 0,
             nds.IsLoadedARM9BIOSKnownNative() ? "native" : "not native (FreeBIOS or unknown)",
             nds.IsLoadedARM7BIOSKnownNative() ? "native" : "not native (FreeBIOS or unknown)", nds.ARM9.ExceptionBase);
 

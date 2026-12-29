@@ -308,6 +308,8 @@ private:
         if (hasStates && !IsHardcore(app) && app.GetHost().Settings->GetBool("enable_rewind", false))
             buttons.push_back({"##rewind", "Rewind", [](PauseScreen&, App& app)
             {
+                if (RefusesWithOthers(app))
+                    return;
                 // in the menu's place, as leaving it goes back to the game
                 app.CloseAll();
                 app.Push(MakeRewindScreen());
@@ -408,6 +410,9 @@ private:
         if (HasAchievementList(host))
             rows.push_back({"##achievements", "Achievements", "RetroAchievements progress",
                 [](PauseScreen&, App& app) { app.Push(MakeAchievementsScreen()); }});
+        if (!IsGba(app) && !IsFirmware(app))
+            rows.push_back({"##multiplayer", "Multiplayer", "Play with others on your network",
+                [](PauseScreen&, App& app) { app.Push(MakeMultiplayerScreen(app)); }});
         rows.push_back({"##overlay", "Performance overlay", "FPS, CPU, GPU, RAM and temperature", [](PauseScreen&, App& app)
         {
             bool isOn = app.GetHost().Settings->GetBool("perf_overlay_enabled", false);

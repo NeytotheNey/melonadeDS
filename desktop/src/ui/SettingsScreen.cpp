@@ -514,7 +514,7 @@ private:
         DrawRenderer(app);
         DrawResolution(app, soft);
         SectionLabel(app, "Enhancements");
-        Toggle(app, "video_hires_capture", "Upscaled display capture", "Keeps copied screens, like the White 2 title, sharp when upscaled", false);
+        Toggle(app, "video_hires_capture", "Upscaled display capture", "Keeps copied screens, like the White 2 and Golden Sun Dark Dawn titles, sharp when upscaled", true);
         Toggle(app, "video_filter_2d", "Smooth 2D edges", "Smooths jagged 2D edges at 2x and above", false);
         Toggle(app, "video_sharper_rotated_2d", "Sharper rotated 2D", "Draws rotated and scaled 2D at full resolution", false);
         if (renderer == "compute")

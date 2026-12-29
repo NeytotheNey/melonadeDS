@@ -142,6 +142,10 @@ public:
     void EndPlayTime() { PlayTime.Stop(); }
     // Hardcore state on any thread: the session's once begun, else what the game booted with.
     bool HardcoreNow();
+    // UI thread: a multiplayer session or online play is on, which fast forward, a rewind or a state load would break
+    bool IsPlayingWithOthers() const;
+    // UI thread, before anything waits for the emulator thread: a frame that waits for a paused player only ends with the session
+    void LeaveMultiplayer();
 
     // Any thread: something the game saved, in its save or the firmware, is about to be written
     bool AreSavesPending();

@@ -254,7 +254,7 @@
     <string name="pixel_hint_open">Open</string>
     <!-- Left and right move between the two sides of Settings -->
     <string name="pixel_hint_side">Side</string>
-    <!-- Left and right step a list value or a slider in Settings -->
+    <!-- Left and right change a list value, a slider or a toggle in Settings -->
     <string name="pixel_hint_adjust">Adjust</string>
     <string name="pixel_hint_pick">Pick</string>
     <string name="pixel_previous_tab">Previous tab</string>
@@ -292,6 +292,36 @@
     <string name="pause_menu_exit_summary">Back to the game list</string>
     <string name="pause_menu_exit_game">Exit game</string>
     <string name="pause_menu_hint_tabs">Tabs</string>
+    <string name="multiplayer">Multiplayer</string>
+    <string name="multiplayer_summary">Play with other devices on your network</string>
+    <string name="multiplayer_about">For games with a local wireless mode. All devices must be on the same network.</string>
+    <string name="multiplayer_vpn_on">A VPN is on. Other devices may not find or reach this one.</string>
+    <string name="multiplayer_host">Host</string>
+    <string name="multiplayer_host_summary">Others join this device</string>
+    <string name="multiplayer_join">Join</string>
+    <string name="multiplayer_join_summary">Find a game on this network</string>
+    <string name="multiplayer_searching">Searching for games…</string>
+    <string name="multiplayer_game_summary">Players: %1$d/%2$d, %3$s</string>
+    <string name="multiplayer_enter_address">Enter an address</string>
+    <string name="multiplayer_enter_address_summary">If the game isn\'t in the list</string>
+    <string name="multiplayer_ip_address">IP address</string>
+    <string name="multiplayer_erase">Erase</string>
+    <string name="multiplayer_join_address">Join this address</string>
+    <string name="multiplayer_connecting">Connecting…</string>
+    <string name="multiplayer_your_address">Your IP address: %1$s</string>
+    <string name="multiplayer_no_address">No IP address. Connect to Wi-Fi.</string>
+    <string name="multiplayer_hosting_hint">Once everyone has joined, start wireless play in the game.</string>
+    <string name="multiplayer_joined_hint">You\'re connected. Start wireless play in the game.</string>
+    <string name="multiplayer_player_host">Host</string>
+    <string name="multiplayer_player_you">You</string>
+    <string name="multiplayer_ping">%1$d ms</string>
+    <string name="multiplayer_leave">Leave</string>
+    <string name="multiplayer_no_permission">Allow access to nearby devices in Android\'s app settings to play with others.</string>
+    <string name="multiplayer_host_failed">Can\'t host. Check that Wi-Fi is on and try again.</string>
+    <string name="multiplayer_join_failed">Can\'t join. Check the address, and that the other player is hosting on the same network.</string>
+    <string name="multiplayer_bad_address">This isn\'t an IP address. It looks like 192.168.1.20.</string>
+    <string name="multiplayer_lost">The connection was lost. Host or join again.</string>
+    <string name="multiplayer_not_available">Not available during multiplayer or online play</string>
     <string name="saved">Saved</string>
     <string name="loaded">Loaded</string>
     <string name="title_activity_settings">Settings</string>
@@ -482,7 +512,7 @@
     <string name="deband_summary">Smooths banding in gradients and backgrounds</string>
     <string name="gba_screen_colors">GBA screen colors</string>
     <string name="gba_screen_colors_summary">Softer colors for GBA games, like the GBA games on Switch Online</string>
-    <string name="hires_capture_summary">Keeps copied screens, like the White 2 title, sharp when upscaled</string>
+    <string name="hires_capture_summary">Keeps copied screens, like the White 2 and Golden Sun Dark Dawn titles, sharp when upscaled</string>
     <string name="renderer">Renderer</string>
     <string name="renderer_vulkan_unavailable">Vulkan isn\'t available on this device, so games use OpenGL</string>
     <string name="dsi_camera_source">DSi camera source</string>
@@ -588,6 +618,8 @@
 
     <string name="rom_settings">Rom settings</string> <!-- Accessibility string. Should not use acronyms -->
     <string name="label_rom_config_console">Boot system</string>
+    <string name="double_cpu_speed">Double CPU speed</string>
+    <string name="double_cpu_speed_description">For games that slow down in certain moments. Uses more power.</string>
     <string name="label_rom_config_custom_name">ROM display name</string>
     <string name="label_rom_config_gba_slot">GBA slot</string>
     <string name="label_rom_config_gba_rom_path">GBA ROM path</string>

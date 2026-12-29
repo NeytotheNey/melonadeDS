@@ -13,6 +13,7 @@
 #include "types.h"
 
 #include "CoreSettings.h"
+#include "LanRun.h"
 #include "RewindSettings.h"
 #include "RunOptions.h"
 #include "ScreenWindows.h"
@@ -91,6 +92,8 @@ struct Options
     // the files of a DSi boot (console_type dsi), which the configuration points at while the game runs
     struct DsiFiles { std::string Bios9, Bios7, Firmware, Nand, DsBios9, DsBios7; } Dsi;
     int ConsoleType = 0;       // console_type: 0 DS, 1 DSi
+    bool DoubleArm9Arg = false; // --arm9-double, over the games' own settings
+    bool DoubleArm9Clock = false; // what the booted game runs with, set at each boot
     // fast_forward_speed_multiplier, 0 for unlimited; the UI thread writes it while the emulator thread reads it (MakeConfiguration)
     std::atomic<float> FastForwardSpeed = 0;
     bool FixedTime = false;    // the RTC starts at FixedDateTime instead of now
@@ -105,6 +108,7 @@ struct Options
     bool AudioLog = false;     // --audio-log: the ring's fill and the ratio once a second
     std::string AudioTrace;    // --audio-trace: every callback and frame's ring fill, as a CSV
     std::string MicWav;        // --mic-wav: a WAV in place of the recording device
+    Frontend::LanOptions Lan;  // --lan-host and --lan-join
     std::string VirtualPad;    // --virtual-pad: an SDL virtual controller for tests
     // Screen look settings from ApplySettings; the presenter keeps its own copy.
     Frontend::RendererConfig Render;

@@ -256,12 +256,15 @@ void Usage()
         "\n"
         "  --virtual-pad xbox|switch|ps|generic  an SDL virtual controller (generic: one with no mapping), for --ui-script's\n"
         "                              pad and axis steps\n"
+        "  --lan-host PLAYERS          host a local multiplayer session as the game starts, for tests, and log its numbers\n"
+        "  --lan-join ADDRESS          join the session at that address the same way\n"
         "  --audio-log                 the sound's buffer fill and ratio once a second\n"
         "  --audio-wav FILE.wav        what the audio callback plays, before the volume\n"
         "  --mic-wav FILE.wav          the device microphone's sound, over and over, in place of the real device\n"
         "  --audio-trace FILE.csv      every callback's and frame's buffer fill, with the times\n"
         "  --console ds|dsi            the console (DSi needs --bios and --dsi-bios: bios9/7, firmware, nand.bin)\n"
         "  --dsi-bios DIR              the DSi BIOS folder\n"
+        "  --arm9-double               the emulated ARM9 at twice its clock (DS mode only)\n"
         "  --sharper-rotated-2d, --gl-seams, --no-edge-marking   the app's renderer settings\n"
         "  --gba rumble                the Rumble Pak in the GBA slot\n"
         "\n"
@@ -507,6 +510,7 @@ bool ParseArgs(int argc, char** argv, Options& opts)
         else if (arg == "--ldmdirect") opts.LdmDirect = atoi(next().c_str()) ? 1 : 0;
         else if (arg == "--bios") { setting("bios_dir", text(next().c_str())); setting("use_custom_bios", picojson::value(true)); }
         else if (arg == "--console") setting("console_type", text(next().c_str()));
+        else if (arg == "--arm9-double") opts.DoubleArm9Arg = true;
         else if (arg == "--dsi-bios") setting("dsi_bios_dir", text(next().c_str()));
         else if (arg == "--gba") opts.GbaRomPath = next();
         else if (arg == "--sav") opts.SavePath = next();
@@ -759,6 +763,12 @@ bool ParseArgs(int argc, char** argv, Options& opts)
         else if (arg == "--audio-trace") opts.AudioTrace = next();
         else if (arg == "--mic-wav") opts.MicWav = next();
         else if (arg == "--virtual-pad") opts.VirtualPad = next();
+        else if (arg == "--lan-host")
+        {
+            opts.Lan.HostPlayers = atoi(next().c_str());
+            if (opts.Lan.HostPlayers < 2 || opts.Lan.HostPlayers > 16) { fprintf(stderr, "bad --lan-host (2 to 16 players)\n"); return false; }
+        }
+        else if (arg == "--lan-join") opts.Lan.JoinAddress = next();
         else if (arg == "--frames") opts.Frames = strtoul(next().c_str(), nullptr, 0);
         else if (arg == "--game-state") opts.GameState = true;
         else if (arg == "--no-wide-battles") opts.WideBattles = false;

@@ -461,6 +461,12 @@ class SharedPreferencesSettingsRepository(
         )
     }
 
+    override fun getMultiplayerAddress(): String = preferences.getString(PreferenceKeys.MULTIPLAYER_ADDRESS, "").orEmpty()
+
+    override fun setMultiplayerAddress(address: String) {
+        preferences.edit { putString(PreferenceKeys.MULTIPLAYER_ADDRESS, address) }
+    }
+
     override fun useCustomBios(): Boolean {
         return preferences.getBoolean("use_custom_bios", false)
     }

@@ -12,7 +12,7 @@
 #include "cheats/CheatModel.h"
 #include "layout/LayoutEditing.h"
 
-namespace Frontend { class Settings; class Input; class Library; class MetadataSync; class Layouts; class Backgrounds; class LuaSession; class Achievements; class BadgeCache; class Cheats; }
+namespace Frontend { class Settings; class Input; class Library; class MetadataSync; class Layouts; class Backgrounds; class LuaSession; class Achievements; class BadgeCache; class Cheats; class Multiplayer; }
 
 namespace Ui
 {
@@ -36,6 +36,9 @@ struct RewindList
     // the game's frame now, and the pictures' size
     int CurrentFrame = 0, Width = 0, Height = 0;
 };
+
+// why a rewind, a state load or fast forward was refused
+constexpr const char* NOT_WITH_OTHERS = "Not available during multiplayer or online play";
 
 struct Host
 {
@@ -69,6 +72,10 @@ struct Host
     // the running game's session is hardcore (no state loads, no Lua), and a game started now would be (the game settings' Mods tab)
     std::function<bool()> HardcoreSession;
     std::function<bool()> HardcoreAtNextStart;
+    // the running game is in a multiplayer session or online: no rewind, state loads or fast forward
+    std::function<bool()> PlayingWithOthers;
+    // the running DS game's multiplayer session (the pause menu's Multiplayer)
+    Frontend::Multiplayer* Play = nullptr;
 
     std::function<bool()> GameRunning;
     // the game running is a GBA one: one screen, and no layouts

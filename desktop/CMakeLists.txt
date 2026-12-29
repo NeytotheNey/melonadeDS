@@ -218,6 +218,8 @@ add_executable(melonade-desktop
     src/layout/LayoutModel.h
     src/layout/Layouts.cpp
     src/layout/Layouts.h
+    src/LanRun.cpp
+    src/LanRun.h
     src/Library.cpp
     src/Library.h
     src/LibraryDb.cpp
@@ -237,6 +239,8 @@ add_executable(melonade-desktop
     src/MetadataSync.cpp
     src/MetadataSync.h
     src/MetadataSyncInternal.h
+    src/Multiplayer.cpp
+    src/Multiplayer.h
     src/NetSetup.cpp
     src/NetSetup.h
     src/overlay/FrameIntervals.cpp
@@ -404,6 +408,7 @@ add_executable(melonade-desktop
     src/ui/LuaOptionControls.cpp
     src/ui/LuaOptionControls.h
     src/ui/ModsScreen.cpp
+    src/ui/MultiplayerScreen.cpp
     src/ui/PanelScreen.cpp
     src/ui/PauseLayout.cpp
     src/ui/PauseLayout.h
@@ -869,6 +874,14 @@ target_sources(melonade-desktop-tests PRIVATE
     src/NetSetup.h
     "${APP_CPP}/PlatformCommon.cpp")
 target_link_libraries(melonade-desktop-tests PRIVATE net-utils)
+# the multiplayer sessions, two in this process over 127.0.0.1
+target_sources(melonade-desktop-tests PRIVATE
+    tests/LanSessionTests.cpp
+    tests/MultiplayerTests.cpp
+    src/Multiplayer.cpp
+    src/Multiplayer.h
+    "${APP_CPP}/LanSession.cpp"
+    "${APP_CPP}/LanSession.h")
 # a firmware.bin as a start reads it (src/RunOptions.h), with the platform's file calls and log, which the other tests use too
 target_sources(melonade-desktop-tests PRIVATE
     tests/FirmwareFileTests.cpp

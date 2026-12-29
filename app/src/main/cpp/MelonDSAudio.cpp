@@ -48,6 +48,7 @@ static std::atomic<uint32_t> audioSessionGeneration = 0;
 
 // Only used with audioOutputMutex held, so the audio control thread, setup and cleanup never race on it
 static std::shared_ptr<oboe::AudioStream> micInputStream;
+// Changed and read with micBufferMutex held, as the emulator thread reads the mic from it
 static std::shared_ptr<MicInputOboeCallback> micInputCallback;
 
 static MelonDSAndroid::AudioSettings currentAudioSettings;
@@ -70,7 +71,7 @@ static int actualMicSource = 0;
 // Set by the UI thread (the player) and the emulator thread (the game), read by the emulator and audio control threads
 static std::atomic_bool isMicInputEnabled = true;
 static std::atomic_bool isMicOn = false;
-static int micBufferReadPos = 0;
+static int micBlowReadPos = 0;
 
 namespace MelonDSAndroid
 {
@@ -236,7 +237,7 @@ namespace MelonDSAndroid
 
     void setupMicInputStream()
     {
-        micInputCallback = std::make_shared<MicInputOboeCallback>(MIC_BUFFER_SIZE, micBufferMutex);
+        auto callback = std::make_shared<MicInputOboeCallback>(MIC_BUFFER_SIZE, micBufferMutex);
         oboe::AudioStreamBuilder micStreamBuilder;
         micStreamBuilder.setChannelCount(1);
         micStreamBuilder.setFramesPerCallback(1024);
@@ -248,15 +249,18 @@ namespace MelonDSAndroid
         micStreamBuilder.setPerformanceMode(oboe::PerformanceMode::None);
         micStreamBuilder.setSharingMode(oboe::SharingMode::Exclusive);
         micStreamBuilder.setUsage(oboe::Usage::Game);
-        micStreamBuilder.setDataCallback(micInputCallback);
+        micStreamBuilder.setDataCallback(callback);
 
         oboe::Result micResult = micStreamBuilder.openStream(micInputStream);
         if (micResult != oboe::Result::OK)
         {
             actualMicSource = 1;
             melonDS::Platform::Log(melonDS::Platform::LogLevel::Error, "Failed to init mic audio stream");
-            micInputCallback = nullptr;
+            return;
         }
+
+        std::lock_guard<std::mutex> lock(micBufferMutex);
+        micInputCallback = callback;
     }
 
     void cleanupMicInputStream()
@@ -326,6 +330,7 @@ namespace MelonDSAndroid
 
         int micBufferLength;
         s16* micBuffer;
+        int* readPos;
 
         if (micSource == 2)
         {
@@ -338,19 +343,21 @@ namespace MelonDSAndroid
             }
             micBufferLength = MIC_BUFFER_SIZE / sizeof(s16);
             micBuffer = micInputCallback->buffer;
+            readPos = &micInputCallback->bufferReadPos;
         }
         else
         {
             micBufferLength = sizeof(mic_blow) / sizeof(s16);
             micBuffer = (s16*) &mic_blow[0];
+            readPos = &micBlowReadPos;
         }
 
         int readlength = 0;
         while (readlength < maxlength)
         {
             int thislen = maxlength - readlength;
-            if ((micBufferReadPos + thislen) > micBufferLength)
-                thislen = micBufferLength - micBufferReadPos;
+            if ((*readPos + thislen) > micBufferLength)
+                thislen = micBufferLength - *readPos;
 
             if (micSource == 2)
             {
@@ -363,11 +370,11 @@ namespace MelonDSAndroid
             if (!thislen)
                 break;
 
-            memcpy(data, &micBuffer[micBufferReadPos], thislen * sizeof(s16));
+            memcpy(data, &micBuffer[*readPos], thislen * sizeof(s16));
             data += thislen;
-            micBufferReadPos += thislen;
-            if (micBufferReadPos >= micBufferLength)
-                micBufferReadPos -= micBufferLength;
+            *readPos += thislen;
+            if (*readPos >= micBufferLength)
+                *readPos -= micBufferLength;
 
             readlength += thislen;
         }

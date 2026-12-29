@@ -156,6 +156,10 @@ void EmulatorThread::Start(SDL_Window* window, SDL_GLContext context, std::uniqu
     Held = kNoFrame;
     Emu = std::move(instance);
     Ds = ds;
+    Lan = ds ? ds->getLanSession() : nullptr;
+    IsFrameAwaited = false;
+    if (Lan)
+        Lan->setFrameAwaited([this] { return IsFrameAwaited.load(); });
     Hooks = std::move(callbacks);
     Handle = std::thread([this, window, context] { Run(window, context); });
 }
@@ -166,6 +170,7 @@ void EmulatorThread::Pause(bool finishSave)
     // a second pause doesn't wake a parked thread
     PauseFinishesSave = finishSave && (!Paused || PauseFinishesSave);
     Paused = true;
+    IsFrameAwaited = true;
 }
 
 void EmulatorThread::Resume()
@@ -220,12 +225,15 @@ void EmulatorThread::AddCommand(std::function<void(Instance&)> run, bool isAfter
     {
         std::lock_guard guard(Lock);
         Commands.push_back({std::move(run), isAfterSave});
+        IsFrameAwaited = true;
     }
     Wake.notify_all();
 }
 
 void EmulatorThread::RequestFinish()
 {
+    if (Lan)
+        Lan->close();
     {
         std::lock_guard guard(Lock);
         FinishRequested = true;
@@ -235,6 +243,8 @@ void EmulatorThread::RequestFinish()
 
 void EmulatorThread::Stop()
 {
+    if (Lan)
+        Lan->close();
     {
         std::lock_guard guard(Lock);
         FinishRequested = true;
@@ -410,7 +420,10 @@ void EmulatorThread::Run(SDL_Window* window, SDL_GLContext context)
             }
             bool parked = Paused || Held != kNoFrame;
             if (!parked && Commands.empty())
+            {
+                IsFrameAwaited = false;
                 break;
+            }
             if (parked && Commands.empty())
             {
                 // nothing waits for the save anymore

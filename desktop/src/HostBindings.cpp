@@ -104,6 +104,7 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     host.Achievements = &achievements;
     host.Badges = achievements.IsEnabled() ? &badges : nullptr;
     host.HardcoreSession = [&] { return session.Emu != nullptr && session.HardcoreNow(); };
+    host.PlayingWithOthers = [&] { return session.IsPlayingWithOthers(); };
     host.HardcoreAtNextStart = [&] { return achievements.WouldStartHardcore(settings.GetBool("ra_hardcore_enabled", false)); };
     // the player stopping the game or quitting: asked first while an unlock or a score hasn't reached RetroAchievements yet
     auto confirmStop = [&](std::function<void()> leave)
@@ -273,6 +274,12 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
             done(false);
             return;
         }
+        if (session.IsPlayingWithOthers())
+        {
+            fprintf(stderr, "multiplayer: loading a state is off\n");
+            done(false);
+            return;
+        }
         fs::path file = session.Slots.StatePath(slot);
         emuThread.PostAfterSave([&, file, done](MelonDSAndroid::EmulatorCore& core)
         {
@@ -300,9 +307,9 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
     host.LoadRewind = [&](int frame, std::function<void(bool)> done)
     {
         // the menus and the hotkey don't offer it in hardcore; this is the last stop
-        if (!session.Emu || session.HardcoreNow())
+        if (!session.Emu || session.HardcoreNow() || session.IsPlayingWithOthers())
         {
-            fprintf(stderr, "rewind: not without a game or in hardcore mode\n");
+            fprintf(stderr, "rewind: not without a game, in hardcore mode or in multiplayer\n");
             done(false);
             return;
         }

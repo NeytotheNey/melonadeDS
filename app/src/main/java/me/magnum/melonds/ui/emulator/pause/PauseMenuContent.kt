@@ -13,6 +13,7 @@ internal enum class PauseEntry {
     CHEATS,
     MODS,
     ACHIEVEMENTS,
+    MULTIPLAYER,
     SWAP_SCREENS,
     RESET,
     EXIT,
@@ -50,7 +51,7 @@ internal class PauseMenuContent(menu: PauseMenu) {
     }
 
     private companion object {
-        val TOOL_ENTRIES = listOf(PauseEntry.CHEATS, PauseEntry.MODS, PauseEntry.ACHIEVEMENTS)
+        val TOOL_ENTRIES = listOf(PauseEntry.CHEATS, PauseEntry.MODS, PauseEntry.ACHIEVEMENTS, PauseEntry.MULTIPLAYER)
         val SYSTEM_ENTRIES = listOf(PauseEntry.SETTINGS, PauseEntry.GAME_SETTINGS, PauseEntry.RESET, PauseEntry.EXIT)
 
         fun PauseMenuOption.entry(): PauseEntry? = when (this) {
@@ -63,6 +64,7 @@ internal class PauseMenuContent(menu: PauseMenu) {
                 RomPauseMenuOption.CHEATS -> PauseEntry.CHEATS
                 RomPauseMenuOption.MODS -> PauseEntry.MODS
                 RomPauseMenuOption.VIEW_ACHIEVEMENTS -> PauseEntry.ACHIEVEMENTS
+                RomPauseMenuOption.MULTIPLAYER -> PauseEntry.MULTIPLAYER
                 // A game offers one of the two
                 RomPauseMenuOption.SWAP_SCREENS,
                 RomPauseMenuOption.MOVE_TO_OTHER_SCREEN -> PauseEntry.SWAP_SCREENS

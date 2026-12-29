@@ -52,6 +52,9 @@ interface SettingsRepository {
 
     fun getDefaultConsoleType(): ConsoleType
     fun getFirmwareConfiguration(): FirmwareConfiguration
+    /** The IP address typed last to join a multiplayer game, empty before the first one. */
+    fun getMultiplayerAddress(): String
+    fun setMultiplayerAddress(address: String)
     fun useCustomBios(): Boolean
     fun getDsBiosDirectory(): Uri?
     fun getDsiBiosDirectory(): Uri?

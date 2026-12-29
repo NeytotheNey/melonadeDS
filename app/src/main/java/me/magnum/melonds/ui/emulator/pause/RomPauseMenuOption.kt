@@ -11,6 +11,7 @@ enum class RomPauseMenuOption(override val textResource: Int) : PauseMenuOption 
     CHEATS(R.string.cheats),
     MODS(R.string.label_rom_config_mods),
     VIEW_ACHIEVEMENTS(R.string.achievements),
+    MULTIPLAYER(R.string.multiplayer),
     SWAP_SCREENS(R.string.swap_screens),
     MOVE_TO_OTHER_SCREEN(R.string.move_to_other_screen),
     RESET(R.string.reset),

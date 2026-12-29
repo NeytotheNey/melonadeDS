@@ -113,5 +113,7 @@ private:
 };
 
 bool IsHardcore(App& app);
+// true, with a toast, while others play along: the caller doesn't rewind or load a state
+bool RefusesWithOthers(App& app);
 
 }

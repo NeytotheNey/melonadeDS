@@ -200,7 +200,7 @@ Example: `docs/examples/lua/wide_camera_test.lua`. [more](docs/mods-details.md#m
 
 | Function | What it does |
 |---|---|
-| `fast_forward(bool)` | Turns fast-forward on or off. |
+| `fast_forward(bool)` | Turns fast-forward on or off. It stays off during multiplayer or online play. |
 
 ### melon.state
 

@@ -77,15 +77,65 @@ void WriteFirmware(const Firmware& firmware, u32 writeoffset, u32 writelen, void
 // the RTC follows the PC clock
 void WriteDateTime(int year, int month, int day, int hour, int minute, int second, void* userdata) {}
 
-void MP_Begin(void* userdata) {}
-void MP_End(void* userdata) {}
-int MP_SendPacket(u8* data, int len, u64 timestamp, void* userdata) { return 0; }
-int MP_RecvPacket(u8* data, u64* timestamp, void* userdata) { return 0; }
-int MP_SendCmd(u8* data, int len, u64 timestamp, void* userdata) { return 0; }
-int MP_SendReply(u8* data, int len, u64 timestamp, u16 aid, void* userdata) { return 0; }
-int MP_SendAck(u8* data, int len, u64 timestamp, void* userdata) { return 0; }
-int MP_RecvHostPacket(u8* data, u64* timestamp, void* userdata) { return 0; }
-u16 MP_RecvReplies(u8* data, u64 timestamp, u16 aidmask, void* userdata) { return 0; }
+static MelonDSAndroid::LanSession* Lan(void* userdata)
+{
+    auto instance = Instance(userdata);
+    return instance ? instance->getLanSession().get() : nullptr;
+}
+
+void MP_Begin(void* userdata)
+{
+    if (auto lan = Lan(userdata))
+        lan->begin();
+}
+
+void MP_End(void* userdata)
+{
+    if (auto lan = Lan(userdata))
+        lan->end();
+}
+
+int MP_SendPacket(u8* data, int len, u64 timestamp, void* userdata)
+{
+    auto lan = Lan(userdata);
+    return lan ? lan->sendPacket(data, len, timestamp) : 0;
+}
+
+int MP_RecvPacket(u8* data, u64* timestamp, void* userdata)
+{
+    auto lan = Lan(userdata);
+    return lan ? lan->receivePacket(data, timestamp) : 0;
+}
+
+int MP_SendCmd(u8* data, int len, u64 timestamp, void* userdata)
+{
+    auto lan = Lan(userdata);
+    return lan ? lan->sendCommand(data, len, timestamp) : 0;
+}
+
+int MP_SendReply(u8* data, int len, u64 timestamp, u16 aid, void* userdata)
+{
+    auto lan = Lan(userdata);
+    return lan ? lan->sendReply(data, len, timestamp, aid) : 0;
+}
+
+int MP_SendAck(u8* data, int len, u64 timestamp, void* userdata)
+{
+    auto lan = Lan(userdata);
+    return lan ? lan->sendAck(data, len, timestamp) : 0;
+}
+
+int MP_RecvHostPacket(u8* data, u64* timestamp, void* userdata)
+{
+    auto lan = Lan(userdata);
+    return lan ? lan->receiveHostPacket(data, timestamp) : 0;
+}
+
+u16 MP_RecvReplies(u8* data, u64 timestamp, u16 aidmask, void* userdata)
+{
+    auto lan = Lan(userdata);
+    return lan ? lan->receiveReplies(data, timestamp, aidmask) : 0;
+}
 
 int Net_SendPacket(u8* data, int len, void* userdata)
 {

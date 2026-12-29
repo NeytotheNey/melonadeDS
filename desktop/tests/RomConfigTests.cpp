@@ -71,6 +71,7 @@ TEST(RomConfig, everyStoredRowIsOneAStoreReplaces)
 {
     RomConfig config;
     config.ConsoleType = RomConfig::Console::Dsi;
+    config.DoubleArm9Clock = true;
     config.Mic = RomConfig::MicSource::Device;
     config.CustomName = config.GbaRomPath = config.LayoutId = config.LuaScriptFolder = "x";
     config.Gba = RomConfig::GbaSlot::MotionPakRetail;
@@ -116,6 +117,17 @@ TEST(RomConfig, expandIsOffUntilItIsTurnedOn)
     CHECK(RomConfig::FromFields(config.ToFields()) == config);
     CHECK(config.Apply("gbaExpand", "off", error) && config.IsDefault());
     CHECK(!config.Apply("gbaExpand", "maybe", error) && config.IsDefault());
+}
+
+TEST(RomConfig, theDoubleArm9ClockIsOffUntilItIsTurnedOn)
+{
+    RomConfig config;
+    CHECK(!config.DoubleArm9Clock);
+    config.DoubleArm9Clock = true;
+    CHECK(!config.IsDefault());
+    CHECK(config.ToFields() == (std::map<std::string, std::string>({{"doubleArm9Clock", "true"}})));
+    CHECK(RomConfig::FromFields(config.ToFields()) == config);
+    CHECK(RomConfig::FromFields({{"doubleArm9Clock", "false"}}).IsDefault());
 }
 
 TEST(RomConfig, noScriptsStoresNoRows)

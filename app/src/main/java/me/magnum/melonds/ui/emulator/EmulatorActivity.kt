@@ -680,6 +680,7 @@ class EmulatorActivity : AppCompatActivity() {
                 EmulatorUiEvent.SwapScreens -> swapScreensForPlayer()
             }
         }
+        collectWhile(Lifecycle.State.CREATED, viewModel.isPlayingWithOthers) { frontendInputHandler.onPlayingWithOthersChanged(it) }
         collectWhile(Lifecycle.State.STARTED, viewModel.rumbleEvent) {
             when (it) {
                 is RumbleEvent.RumbleStart -> emulatorRumbleManager.startRumbling()
