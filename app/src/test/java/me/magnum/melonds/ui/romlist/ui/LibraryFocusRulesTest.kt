@@ -374,6 +374,21 @@ class LibraryFocusRulesTest {
     }
 
     @Test
+    fun gamesThatAScanBringsLaterLeaveTheFocusOnTheOpenTab() {
+        val library = library("a", "b", focused = "a")
+        library.state.onGamesLoaded()
+        // A tab without games so far
+        library.show(isRefreshing = true)
+        library.focus.dropRequest()
+        library.moveTo(library.focus.openTabFocusRequester)
+
+        library.show("c", isRefreshing = true)
+        library.state.onGamesLoaded()
+        library.frame()
+        library.assertFocusOn(library.focus.openTabFocusRequester)
+    }
+
+    @Test
     fun theLoadedGamesLeaveTheFocusOnAControlThePlayerWentTo() {
         val library = FakeLibrary()
         library.focus.onControlShown(library.focus.folderFocusRequester)

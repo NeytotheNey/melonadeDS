@@ -33,6 +33,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import me.magnum.melonds.R
@@ -136,7 +137,7 @@ internal fun RomListScreen(
         hasFocusedGame = { state.focus.focusedGame != null },
         onPress = { isHeld -> shownRom.value?.let(if (isHeld) onRomConfigClick else playRom) },
     )
-    TouchEndEffect(keys, remember(state, shownRom, hasSearchDirectories) { { state.onTouchModeEnd(shownRom.value?.focusKey.takeIf { hasSearchDirectories }) } })
+    TouchEndEffect(keys) { state.onTouchModeEnd(shownRom.value?.focusKey.takeIf { hasSearchDirectories }) }
 
     val hasShowAll = offersShowAll(state.filter, openPage.hasRomsBeforeFilter, isRefreshing)
     val shownGames = remember(openPage, shownView, hasShowAll, isRefreshing) {
@@ -350,16 +351,22 @@ private fun ShownGameConfirmEffect(keys: LibraryKeys, isActive: () -> Boolean, h
 @Composable
 private fun TouchEndEffect(keys: LibraryKeys, onTouchEnd: () -> TouchEnd) {
     val view = LocalView.current
-    DisposableEffect(view, keys, onTouchEnd) {
+    val currentOnTouchEnd by rememberUpdatedState(onTouchEnd)
+    // Not a DisposableEffect, which can come before Compose's own listener, and a tile takes the focus only after that one
+    LaunchedEffect(view, keys) {
         val listener = ViewTreeObserver.OnTouchModeChangeListener { isInTouchMode ->
             if (!isInTouchMode) {
-                keys.touchEnd = onTouchEnd()
+                keys.touchEnd = currentOnTouchEnd()
                 // The key comes at once, if it was one that ended touch mode and Android didn't use it up
                 view.post { keys.touchEnd = TouchEnd.AS_USUAL }
             }
         }
         view.viewTreeObserver.addOnTouchModeChangeListener(listener)
-        onDispose { view.viewTreeObserver.removeOnTouchModeChangeListener(listener) }
+        try {
+            awaitCancellation()
+        } finally {
+            view.viewTreeObserver.removeOnTouchModeChangeListener(listener)
+        }
     }
 }
 

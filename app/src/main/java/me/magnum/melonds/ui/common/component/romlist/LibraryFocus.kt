@@ -92,8 +92,8 @@ class LibraryFocus(
     // Whether the focus went from one control to another
     private var didChangeControl = false
 
-    /** Whether the player has yet to choose a place for the focus: it is nowhere, on the control that Android picked, or on the open tab. */
-    val isAtStart: Boolean get() = focusedGame == null && (focusedControl == null || focusedControl === openTabFocusRequester || !didChangeControl)
+    /** Whether the player has yet to choose a place for the focus: it never went from one control to another, or only to the open tab. */
+    val isAtStart: Boolean get() = focusedGame == null && (focusedControl === openTabFocusRequester || !didChangeControl)
 
     // What [request] came to last; before its first step, WaitForKeys in touch mode, else null
     private var currentStep: LibraryFocusStep? = null

@@ -66,6 +66,8 @@ class LibraryScreenState(
     // Whether the end of touch mode put the focus on the shown game already
     private var isOnShownGame = false
 
+    private var didGamesLoad = false
+
     /** Whether the player uses a controller or keys rather than touch. */
     val usesKeys: Boolean get() = inputModeManager.inputMode == InputMode.Keyboard
 
@@ -232,8 +234,10 @@ class LibraryScreenState(
         if (isDirection && !isCovered) focus.onDirection(shownGame) else focus.onKeyPress()
     }
 
-    /** The games are there: a key press while they loaded dropped the request for the shown one, but had nowhere else to go. */
+    /** The games are there, of which only the first time counts: a key press while they loaded dropped the request for the shown one, but had nowhere else to go. */
     fun onGamesLoaded() {
+        if (didGamesLoad) return
+        didGamesLoad = true
         if (usesKeys && !isCovered && !isSearchActive && focus.request == null && focus.isAtStart) focus.requestShownGame()
     }
 
