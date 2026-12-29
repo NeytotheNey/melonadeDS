@@ -11,6 +11,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -64,6 +65,8 @@ class SaveFileWriterTest {
 
     @Before
     fun setUp() {
+        // The writer flushes the journal's folder, which Windows can't open
+        assumeFalse(System.getProperty("os.name").orEmpty().startsWith("Windows"))
         journalDir = File(folder.root, "journals")
         writer = newWriter()
     }

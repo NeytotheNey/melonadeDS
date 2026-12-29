@@ -6,6 +6,8 @@ import me.magnum.melonds.impl.roms.MovedRomUris
 import me.magnum.melonds.utils.moveFolderReplacing
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 /** Stores the blobs scripts save with melon.storage under `files/lua-data/<game key>/<script>.bin`, written atomically. */
@@ -59,9 +61,7 @@ class LuaScriptDataStore(private val context: Context, private val movedRomUris:
                 folder.mkdirs()
                 tempFile = File.createTempFile(TEMP_PREFIX, TEMP_SUFFIX, folder)
                 tempFile.writeBytes(data)
-                if (!tempFile.renameTo(file)) {
-                    throw IOException("Could not rename the temp file")
-                }
+                Files.move(tempFile.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
                 tempFile = null
             } catch (e: IOException) {
                 DebugLog.warn(LUA_LOG_TAG, "Could not save the data of $scriptName", e)
