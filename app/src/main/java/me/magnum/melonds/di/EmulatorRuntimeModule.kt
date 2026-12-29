@@ -135,8 +135,8 @@ object EmulatorRuntimeModule {
 
     @Provides
     @ActivityRetainedScoped
-    fun provideMultiplayerManager(permissionHandler: PermissionHandler): MultiplayerManager {
-        return AndroidMultiplayerManager(permissionHandler)
+    fun provideMultiplayerManager(@ApplicationContext context: Context, permissionHandler: PermissionHandler): MultiplayerManager {
+        return AndroidMultiplayerManager(context, permissionHandler)
     }
 
     @Provides

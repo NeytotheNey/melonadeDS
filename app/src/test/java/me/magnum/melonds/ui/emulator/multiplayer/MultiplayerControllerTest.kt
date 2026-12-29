@@ -23,6 +23,7 @@ class MultiplayerControllerTest {
     private class FakeManager : MultiplayerManager {
         var status = MultiplayerStatus.IDLE
         var isAccessGiven = true
+        var hasVpn = false
         val joinAnswer = CompletableDeferred<Boolean>()
         val calls = mutableListOf<String>()
 
@@ -59,6 +60,7 @@ class MultiplayerControllerTest {
         }
 
         override suspend fun getLocalAddress() = "10.0.0.2"
+        override suspend fun isVpnOn() = hasVpn
     }
 
     private var savedAddress = ""
@@ -155,6 +157,20 @@ class MultiplayerControllerTest {
         watch.cancel()
         search.cancel()
         assertEquals(listOf("start discovery", "stop discovery"), manager.calls)
+    }
+
+    @Test
+    fun aVpnIsToldWhileItIsOn() {
+        manager.hasVpn = true
+        scope.launch { controller.watch() }.cancel()
+        assertEquals(MultiplayerState(isVpnOn = true), state)
+
+        controller.host()
+        assertTrue(state.isVpnOn)
+
+        manager.hasVpn = false
+        scope.launch { controller.watch() }.cancel()
+        assertFalse(state.isVpnOn)
     }
 
     @Test

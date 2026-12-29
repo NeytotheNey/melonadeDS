@@ -35,4 +35,7 @@ interface MultiplayerManager {
 
     /** This device's IPv4 address on the local network, null without one. */
     suspend fun getLocalAddress(): String?
+
+    /** Whether a VPN takes this app's traffic, which often keeps it off the local network. */
+    suspend fun isVpnOn(): Boolean
 }

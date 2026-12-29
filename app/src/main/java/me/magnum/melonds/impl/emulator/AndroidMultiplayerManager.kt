@@ -1,7 +1,11 @@
 package me.magnum.melonds.impl.emulator
 
 import android.Manifest
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
+import androidx.core.content.getSystemService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.MelonEmulator
@@ -16,7 +20,7 @@ import java.net.NetworkInterface
 import java.net.SocketException
 
 /** Off the main thread, as the native calls wait for a frame presentation, for the emulator thread or for the network. */
-class AndroidMultiplayerManager(private val permissionHandler: PermissionHandler) : MultiplayerManager {
+class AndroidMultiplayerManager(private val context: Context, private val permissionHandler: PermissionHandler) : MultiplayerManager {
 
     override suspend fun isPlayingWithOthers(): Boolean = withContext(Dispatchers.IO) { MelonEmulator.isPlayingWithOthers() }
 
@@ -56,6 +60,11 @@ class AndroidMultiplayerManager(private val permissionHandler: PermissionHandler
             DebugLog.warn(DebugLog.TAG, "Could not read this device's addresses", e)
             null
         }
+    }
+
+    override suspend fun isVpnOn(): Boolean = withContext(Dispatchers.IO) {
+        val connectivityManager = context.getSystemService<ConnectivityManager>()
+        connectivityManager?.getNetworkCapabilities(connectivityManager.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
     }
 }
 

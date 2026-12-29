@@ -295,6 +295,7 @@
     <string name="multiplayer">Multiplayer</string>
     <string name="multiplayer_summary">Play with other devices on your network</string>
     <string name="multiplayer_about">For games with a local wireless mode. All devices must be on the same network.</string>
+    <string name="multiplayer_vpn_on">A VPN is on. Other devices may not find or reach this one.</string>
     <string name="multiplayer_host">Host</string>
     <string name="multiplayer_host_summary">Others join this device</string>
     <string name="multiplayer_join">Join</string>

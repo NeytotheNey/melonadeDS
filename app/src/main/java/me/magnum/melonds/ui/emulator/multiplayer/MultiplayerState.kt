@@ -22,6 +22,7 @@ data class MultiplayerState(
     val games: List<MultiplayerGame> = emptyList(),
     val localAddress: String? = null,
     val problem: MultiplayerProblem? = null,
+    val isVpnOn: Boolean = false,
 ) {
     /** Whether a session is on or on its way. */
     val isLinked: Boolean get() = status == MultiplayerStatus.CONNECTING || status == MultiplayerStatus.HOSTING || status == MultiplayerStatus.JOINED

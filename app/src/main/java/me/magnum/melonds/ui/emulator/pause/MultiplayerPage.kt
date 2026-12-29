@@ -69,6 +69,7 @@ internal fun MultiplayerPage(menu: PauseMenuState, step: MultiplayerStep, contro
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TAB_GAP)) {
         state.problem?.let { Note(stringResource(it.message), TerminalTheme.colors.danger) }
+        if (state.isVpnOn) Note(stringResource(R.string.multiplayer_vpn_on), TerminalTheme.colors.ink)
         when {
             state.status == MultiplayerStatus.CONNECTING -> {
                 Note(stringResource(R.string.multiplayer_connecting))

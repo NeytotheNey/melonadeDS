@@ -123,11 +123,12 @@ class MultiplayerController(
         val players = if (status == MultiplayerStatus.HOSTING || status == MultiplayerStatus.JOINED) manager.getPlayers() else emptyList()
         val games = if (status == MultiplayerStatus.DISCOVERING) manager.getGames().take(MAX_SHOWN_GAMES) else emptyList()
         val localAddress = if (status == MultiplayerStatus.HOSTING) manager.getLocalAddress() else null
+        val isVpnOn = manager.isVpnOn()
         // A connect on its way has its own status, which the native session may not have yet
         if (isConnecting || ownAttempt != attempt) return
         _state.update {
             val problem = it.problem ?: MultiplayerProblem.LOST.takeIf { status == MultiplayerStatus.LOST }
-            MultiplayerState(status, players, games, localAddress, problem)
+            MultiplayerState(status, players, games, localAddress, problem, isVpnOn)
         }
     }
 
