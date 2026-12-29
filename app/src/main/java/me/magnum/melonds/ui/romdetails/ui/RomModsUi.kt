@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.PaddingValues
@@ -78,7 +79,7 @@ fun RomModsUi(
     onConfigUpdate: (RomConfigUpdateEvent) -> Unit,
 ) {
     when (romConfigUiState) {
-        is RomConfigUiState.Loading -> TerminalLoading(modifier.padding(contentPadding))
+        is RomConfigUiState.Loading -> TerminalLoading(modifier.padding(contentPadding).focusable())
         is RomConfigUiState.Ready -> Content(
             modifier = modifier,
             contentPadding = contentPadding,

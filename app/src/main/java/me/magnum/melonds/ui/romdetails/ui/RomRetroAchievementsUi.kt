@@ -81,7 +81,7 @@ fun RomRetroAchievementsUi(
             state = retroAchievementsUiState,
             onLogin = onLogin,
         )
-        is RomRetroAchievementsUiState.Loading -> TerminalLoading(modifier.padding(contentPadding))
+        is RomRetroAchievementsUiState.Loading -> TerminalLoading(modifier.padding(contentPadding).focusable())
         is RomRetroAchievementsUiState.Ready -> {
             if (retroAchievementsUiState.hasAchievements()) {
                 Ready(

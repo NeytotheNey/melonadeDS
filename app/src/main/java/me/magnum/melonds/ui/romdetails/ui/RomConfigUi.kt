@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -55,7 +56,7 @@ fun RomConfigUi(
     onConfigUpdate: (RomConfigUpdateEvent) -> Unit,
 ) {
     when (romConfigUiState) {
-        is RomConfigUiState.Loading -> TerminalLoading(modifier.padding(contentPadding))
+        is RomConfigUiState.Loading -> TerminalLoading(modifier.padding(contentPadding).focusable())
         is RomConfigUiState.Ready -> Content(
             modifier = modifier,
             contentPadding = contentPadding,
