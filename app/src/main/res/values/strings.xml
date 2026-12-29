@@ -1166,6 +1166,7 @@
     <!-- Terminal look: library -->
     <string name="terminal_library_view">View</string>
     <string name="terminal_library_view_art">Art</string>
+    <string name="terminal_library_view_grid">Grid</string>
     <string name="terminal_library_details">Details</string>
     <string name="terminal_library_no_games">No games</string>
     <string name="terminal_library_no_folder">No folder</string>

@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
@@ -90,8 +91,8 @@ internal fun libraryStatus(sortingMode: SortingMode, sortingOrder: SortingOrder,
 /** The room that the games have: [padding] keeps them clear of the controls and the system's bars; a picture has the moving name in a column [name] wide after [barStart], what a bar at the start takes, 0 for none, and its cover from [coverStart] on, and in a wide window its backdrop fills all of that [window], in px, so that it goes on under the details. */
 internal class ContentRoom(val sizes: LibrarySizes, val padding: PaddingValues, val name: Dp = 0.dp, val barStart: Dp = 0.dp, val coverStart: Dp = 0.dp, val window: Size? = null)
 
-/** The place of the shown game in its tab, null while there is no game, and the library's order; only what draws the [position] recomposes with the selection. */
-internal class LibraryStatus(val order: String?, val position: @Composable () -> String?) {
+/** The place of the shown game in its tab and its [title], null while there is no game, and the library's order; only what draws the first two recomposes with the selection. */
+internal class LibraryStatus(val order: String?, val position: @Composable () -> String?, val title: @Composable () -> String?) {
     @Composable
     fun text(): String = listOfNotNull(position(), order?.terminalCaps()).joinToString(" · ")
 }
@@ -126,9 +127,10 @@ internal fun LibraryFrame(
             val isLow = isLowWindow(maxWidth, maxHeight)
             LaunchedEffect(isLow) { onLowWindowChange(isLow) }
             val insets = libraryInsets()
-            val sizes = librarySizes(maxWidth, maxHeight - insets.top - insets.bottom)
-            val isArt = hasLibrary && controls.viewMode != RomListViewMode.LIST
-            val gamesEnd = maxWidth - (if (sizes.isWide) sizes.side else 0.dp) - insets.end
+            val isGrid = hasLibrary && controls.viewMode == RomListViewMode.TILES
+            val sizes = librarySizes(maxWidth, maxHeight - insets.top - insets.bottom).let { if (isGrid) it.copy(side = 0.dp) else it }
+            val isArt = hasLibrary && controls.viewMode == RomListViewMode.GRID
+            val gamesEnd = maxWidth - sizes.side - insets.end
             val pictureHeight = maxHeight - sizes.strip - insets.bottom - if (sizes.isWide) BAR_HEIGHT else sizes.info + sizes.play
             val name = if (isArt) nameWidth(sizes.isWide, gamesEnd - insets.start, pictureHeight) else 0.dp
             val labels = rememberControlLabels(controls.tabCounts)
@@ -160,11 +162,13 @@ internal fun LibraryFrame(
                         GamesArea(Modifier.weight(1f), isArt, room, insets.statusBar, header, content)
                         if (hasFoot) LibraryBar(state, hasLibrary, status, sizes, insets)
                     }
-                    val line = TerminalTheme.colors.line
-                    Box(Modifier.fillMaxHeight().width(sizes.side + insets.end)) {
-                        if (window != null) SideBackdrop(backdrop, window, Modifier.fillMaxSize())
-                        // The settings under a picture's PLAY go down to the edge where a bar takes no taps
-                        details(sizes, if (isArt) insets.tappableBottom else insets.bottom, Modifier.fillMaxSize().startLine(line).padding(top = insets.top, end = insets.end))
+                    if (sizes.hasSide) {
+                        val line = TerminalTheme.colors.line
+                        Box(Modifier.fillMaxHeight().width(sizes.side + insets.end)) {
+                            if (window != null) SideBackdrop(backdrop, window, Modifier.fillMaxSize())
+                            // The settings under a picture's PLAY go down to the edge where a bar takes no taps
+                            details(sizes, if (isArt) insets.tappableBottom else insets.bottom, Modifier.fillMaxSize().startLine(line).padding(top = insets.top, end = insets.end))
+                        }
                     }
                 }
             } else {
@@ -191,8 +195,8 @@ private fun SideBackdrop(backdrop: @Composable () -> Painter?, window: Size, mod
 
 /** What the system's bars and cutouts take from each side, and [barStart] and [statusBar] the bars alone; [tappableBottom] leaves out a bar that takes no taps, as with gesture navigation; [keyboard] is the height of the on-screen keyboard, 0 without one. */
 private class LibraryInsets(val barStart: Dp, val statusBar: Dp, val start: Dp, val top: Dp, val end: Dp, val bottom: Dp, val tappableBottom: Dp, val keyboard: Dp) {
-    // In a wide window the details are at the end
-    fun endFor(sizes: LibrarySizes) = if (sizes.isWide) 0.dp else end
+    // The details beside the games are at the end
+    fun endFor(sizes: LibrarySizes) = if (sizes.hasSide) 0.dp else end
 }
 
 @Composable
@@ -283,7 +287,7 @@ private fun LibraryHeader(sizes: LibrarySizes, insets: LibraryInsets, plan: Cont
     }
 }
 
-/** The line under the games of a wide window: where the shown game is in its tab, then the hints for the controller, or without one the order. */
+/** The line under the games of a wide window: where the shown game is in its tab, then its title where no details show that, and the hints for the controller, or without one the order. */
 @Composable
 private fun LibraryBar(state: LibraryScreenState, hasLibrary: Boolean, status: LibraryStatus, sizes: LibrarySizes, insets: LibraryInsets) {
     val colors = TerminalTheme.colors
@@ -293,7 +297,7 @@ private fun LibraryBar(state: LibraryScreenState, hasLibrary: Boolean, status: L
             .fillMaxWidth()
             .background(colors.ground)
             .topLine(colors.line)
-            .padding(start = insets.start + sizes.margin, end = sizes.margin, bottom = insets.bottom)
+            .padding(start = insets.start + sizes.margin, end = insets.endFor(sizes) + sizes.margin, bottom = insets.bottom)
             .heightIn(min = BAR_HEIGHT)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -303,11 +307,41 @@ private fun LibraryBar(state: LibraryScreenState, hasLibrary: Boolean, status: L
         TerminalText(text, Modifier.padding(end = 16.dp), TerminalTheme.typography.mono12, colors.dim, maxLines = 1)
         val keysInUse = terminalKeysInUse()
         val playsGame = position != null && if (keysInUse) state.focus.playsGame else hasLibrary && state.playsWithoutFocus
-        if (showsHints) BarHints(if (state.panel == LibraryPanel.MORE) menuHints() else libraryHints(hasLibrary, playsGame, canSelect = keysInUse), Modifier.weight(1f))
+        val hints = if (!showsHints) emptyList() else if (state.panel == LibraryPanel.MORE) menuHints() else libraryHints(hasLibrary, playsGame, canSelect = keysInUse)
+        if (!sizes.hasSide) TitleAndHints(status.title().orEmpty(), hints, Modifier.weight(1f)) else if (showsHints) BarHints(hints, Modifier.weight(1f))
     }
 }
 
 private const val HOLD_KEY = "HOLD A"
+private const val TABS_KEYS = "L R"
+private const val MORE_KEY = "START"
+
+// Those that a line without room for all hints does without first, as the header has buttons for the last two
+private val SPARE_KEYS = listOf(HOLD_KEY, TABS_KEYS, MORE_KEY)
+private val MIN_TITLE_WIDTH = 120.dp
+
+/** The [title] and the [hints] in one line, with as many hints as leave the title [MIN_TITLE_WIDTH], so that they stay the same from game to game. */
+@Composable
+private fun TitleAndHints(title: String, hints: List<TerminalHint>, modifier: Modifier) {
+    val color = TerminalTheme.colors.rowTitle
+    val choices = List(SPARE_KEYS.size + 1) { spared -> hints.filter { it.key !in SPARE_KEYS.take(spared) } }
+    Layout(
+        contents = listOf<@Composable () -> Unit>({ TerminalText(title, Modifier.padding(end = 16.dp), TerminalTheme.typography.mono12, color, maxLines = 1) }) +
+            choices.map { choice -> { TerminalHints(choice, visible = true, rule = false) } },
+        modifier = modifier,
+    ) { contents, constraints ->
+        val room = (constraints.maxWidth - MIN_TITLE_WIDTH.roundToPx()).coerceAtLeast(0)
+        val rows = contents.drop(1).map { it.first() }
+        val row = rows.firstOrNull { it.maxIntrinsicWidth(Constraints.Infinity) <= room } ?: rows.last()
+        val shownHints = row.measure(Constraints(maxWidth = minOf(row.maxIntrinsicWidth(Constraints.Infinity), room)))
+        val shownTitle = contents.first().first().measure(Constraints(maxWidth = constraints.maxWidth - shownHints.width))
+        val height = maxOf(shownTitle.height, shownHints.height)
+        layout(constraints.maxWidth, height) {
+            shownTitle.placeRelative(0, (height - shownTitle.height) / 2)
+            shownHints.placeRelative(constraints.maxWidth - shownHints.width, (height - shownHints.height) / 2)
+        }
+    }
+}
 
 /** The [hints], without the one for [HOLD_KEY] where it would make them take another line. */
 @Composable
@@ -334,14 +368,14 @@ internal fun menuHints(): List<TerminalHint> = listOf(TerminalHint("A", stringRe
 @Composable
 private fun libraryHints(hasGames: Boolean, playsGame: Boolean, canSelect: Boolean): List<TerminalHint> {
     val select = TerminalHint("A", stringResource(if (playsGame) R.string.play else R.string.pixel_hint_select), shown = playsGame || canSelect)
-    val more = TerminalHint("START", stringResource(R.string.rom_library_more))
+    val more = TerminalHint(MORE_KEY, stringResource(R.string.rom_library_more))
     if (!hasGames) return listOf(select, more)
     return listOf(
         select,
         TerminalHint(HOLD_KEY, stringResource(R.string.settings), shown = playsGame),
         TerminalHint("X", stringResource(R.string.rom_library_hint_search)),
         TerminalHint("Y", stringResource(R.string.rom_library_sort)),
-        TerminalHint("L R", stringResource(R.string.rom_library_hint_system)),
+        TerminalHint(TABS_KEYS, stringResource(R.string.rom_library_hint_system)),
         TerminalHint("SELECT", stringResource(R.string.terminal_library_details)),
         more,
     )

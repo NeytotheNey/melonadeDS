@@ -107,15 +107,20 @@ class RomLibraryPresentationTest {
     }
 
     @Test
-    fun aStoredMosaicOpensTheGrid() {
-        assertEquals(RomListViewMode.GRID, RomListViewMode.MOSAIC.shown())
+    fun theStoredViewsOpenAsTheyAreAndAMosaicAsTheLargePicture() {
+        // The names are what is stored
+        val shown = RomListViewMode.entries.associate { it.name.lowercase() to it.shown() }
+        assertEquals(
+            mapOf("list" to RomListViewMode.LIST, "tiles" to RomListViewMode.TILES, "grid" to RomListViewMode.GRID, "mosaic" to RomListViewMode.GRID),
+            shown,
+        )
     }
 
     @Test
-    fun theViewButtonGoesBackAndForthBetweenTheTwoViews() {
-        assertEquals(RomListViewMode.LIST, RomListViewMode.GRID.other())
-        assertEquals(RomListViewMode.LIST, RomListViewMode.MOSAIC.other())
-        assertEquals(RomListViewMode.GRID, RomListViewMode.LIST.other())
+    fun theViewButtonGoesThroughAllThreeViews() {
+        assertEquals(RomListViewMode.TILES, RomListViewMode.LIST.next())
+        assertEquals(RomListViewMode.GRID, RomListViewMode.TILES.next())
+        assertEquals(RomListViewMode.LIST, RomListViewMode.GRID.next())
     }
 
     @Test

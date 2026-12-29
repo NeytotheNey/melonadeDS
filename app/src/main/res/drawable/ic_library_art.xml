@@ -7,5 +7,5 @@
       android:strokeColor="@android:color/white"
       android:strokeWidth="2"
       android:strokeLineJoin="miter"
-      android:pathData="M4,4h6v6H4zM14,4h6v6h-6zM4,14h6v6H4zM14,14h6v6h-6z"/>
+      android:pathData="M4,4h16v10H4zM3,19h5M9.5,19h5M16,19h5"/>
 </vector>

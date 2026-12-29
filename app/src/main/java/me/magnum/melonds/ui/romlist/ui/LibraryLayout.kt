@@ -62,7 +62,10 @@ private const val PLAY_BY_SIDE = 0.5f
 private val FULL_DETAILS_HEIGHT = 544.dp
 
 /** The sizes of the library's parts in a window: with the details beside the games when [isWide], else below them; [hasLowSide] is for a window too low for all of those. */
-internal data class LibrarySizes(val isWide: Boolean, val hasLowSide: Boolean, val side: Dp, val strip: Dp, val info: Dp, val play: Dp, val margin: Dp)
+internal data class LibrarySizes(val isWide: Boolean, val hasLowSide: Boolean, val side: Dp, val strip: Dp, val info: Dp, val play: Dp, val margin: Dp) {
+    /** Whether the details are beside the games, which a tall window and the grid have no room for. */
+    val hasSide: Boolean get() = side > 0.dp
+}
 
 /** The shares of the 1280x720 and 412x915 designs, within what stays usable in smaller and larger windows. */
 internal fun librarySizes(width: Dp, height: Dp): LibrarySizes = if (isWideWindow(width, height)) {

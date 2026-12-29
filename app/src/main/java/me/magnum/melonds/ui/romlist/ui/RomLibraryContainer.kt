@@ -2,6 +2,7 @@ package me.magnum.melonds.ui.romlist.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.stopScroll
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
@@ -159,15 +161,45 @@ internal fun KeepAtTop(resultsKey: Any?, items: Any, isAtTop: () -> Boolean, sho
     }
 }
 
+/** Where a game in sight is along the way that its view scrolls. */
+internal class PlacedGame(val index: Int, val offset: Int, val size: Int)
+
+/** The [games] in sight between [start] and [end], of which the padding takes what is after [contentEnd]. */
+internal class GamesLayout(val games: List<PlacedGame>, val start: Int, val end: Int, val contentEnd: Int, val spacing: Int)
+
+/** Scrolls a list or a grid of games in the same way. */
+internal class GameScroller(state: ScrollableState, val layout: () -> GamesLayout, val scrollToGame: suspend (index: Int, scrollOffset: Int) -> Unit) : ScrollableState by state
+
+@Composable
+internal fun rememberGameScroller(state: LazyListState): GameScroller = remember(state) {
+    val layout = {
+        with(state.layoutInfo) {
+            GamesLayout(visibleItemsInfo.map { PlacedGame(it.index, it.offset, it.size) }, viewportStartOffset, viewportEndOffset, viewportEndOffset - afterContentPadding, mainAxisItemSpacing)
+        }
+    }
+    GameScroller(state, layout, state::scrollToItem)
+}
+
+/** The same for a grid that scrolls up and down. */
+@Composable
+internal fun rememberGameScroller(state: LazyGridState): GameScroller = remember(state) {
+    val layout = {
+        with(state.layoutInfo) {
+            GamesLayout(visibleItemsInfo.map { PlacedGame(it.index, it.offset.y, it.size.height) }, viewportStartOffset, viewportEndOffset, viewportEndOffset - afterContentPadding, mainAxisItemSpacing)
+        }
+    }
+    GameScroller(state, layout, state::scrollToItem)
+}
+
 /** Scrolls to the selected game when that, its place or the [margin] changes, and to the game that is to take the focus, whose tile has to be there first; the [margin] px around it stay in view too. */
 @Composable
-internal fun KeepSelectedInView(listState: LazyListState, page: LibraryPage, selectedKey: () -> String?, margin: Int = 0) {
+internal fun KeepSelectedInView(scroller: GameScroller, page: LibraryPage, selectedKey: () -> String?, margin: Int = 0) {
     val animates = rememberTerminalMotion().wipes
     // Saved with the scroll position, so that a tab comes back the way it was left
     val lastPlace = rememberSaveable { mutableStateOf("") }
     val libraryFocus = LocalLibraryFocus.current
     val inputModeManager = LocalInputModeManager.current
-    LaunchedEffect(listState, page, selectedKey, margin, animates, libraryFocus) {
+    LaunchedEffect(scroller, page, selectedKey, margin, animates, libraryFocus) {
         var isFirst = true
         snapshotFlow(selectedKey).collectLatest { key ->
             val index = key?.let(page::indexOf) ?: -1
@@ -176,7 +208,7 @@ internal fun KeepSelectedInView(listState: LazyListState, page: LibraryPage, sel
             isFirst = false
             if (index >= 0) {
                 scrollToNewPlace("$index $key $margin", lastPlace) {
-                    if (isFocusMove) listState.followFocus(index, margin, animates) else listState.bringWhole(index, margin, animates)
+                    if (isFocusMove) scroller.followFocus(index, margin, animates) else scroller.bringWhole(index, margin, animates)
                 }
             }
         }
@@ -185,7 +217,7 @@ internal fun KeepSelectedInView(listState: LazyListState, page: LibraryPage, sel
     LaunchedEffect(wantedGame, page) {
         val index = wantedGame?.let { page.indexOf(it.key) } ?: -1
         if (index >= 0) {
-            listState.bringWhole(index, margin, animates = false)
+            scroller.bringWhole(index, margin, animates = false)
         }
     }
 }
@@ -199,24 +231,27 @@ internal suspend fun scrollToNewPlace(place: String, last: MutableState<String>,
 }
 
 /** Shows part of the item at [index] at once and leaves the rest to Compose's animation, or shows it whole without one; the focus would move the wrong way from an item too far out of sight. */
-private suspend fun LazyListState.followFocus(index: Int, margin: Int, animates: Boolean) {
+private suspend fun GameScroller.followFocus(index: Int, margin: Int, animates: Boolean) {
     if (!animates) stopScroll()
+    val game = showEdge(index) ?: return
+    val distance = distanceToWhole(game.offset, game.size, layout().contentEnd, margin)
+    dispatchRawDelta((if (animates) distanceToCatchUp(distance, game.size) else distance).toFloat())
+}
+
+/** Scrolls at once until the edge of the item at [index] is in sight, so that its tile is there, and gives its place. */
+internal fun GameScroller.showEdge(index: Int): PlacedGame? {
     while (true) {
-        val items = layoutInfo.visibleItemsInfo
-        if (items.isEmpty()) return
-        val item = items.firstOrNull { it.index == index }
-        if (item != null) {
-            val distance = distanceToWhole(item.offset, item.size, layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding, margin)
-            dispatchRawDelta((if (animates) distanceToCatchUp(distance, item.size) else distance).toFloat())
-            return
-        }
+        val layout = layout()
+        val first = layout.games.firstOrNull() ?: return null
+        val last = layout.games.last()
+        layout.games.firstOrNull { it.index == index }?.let { return it }
         // Just enough for one more item, as the sizes of those out of sight aren't known
-        val step = if (index < items.first().index) {
-            (items.first().offset - layoutInfo.viewportStartOffset - 1).coerceAtMost(-1)
+        val step = if (index < first.index) {
+            (first.offset - layout.spacing - layout.start - 1).coerceAtMost(-1)
         } else {
-            (items.last().offset + items.last().size - layoutInfo.viewportEndOffset + 1).coerceAtLeast(1)
+            (last.offset + last.size + layout.spacing - layout.end + 1).coerceAtLeast(1)
         }
-        if (dispatchRawDelta(step.toFloat()) == 0f) return
+        if (dispatchRawDelta(step.toFloat()) == 0f) return null
     }
 }
 
@@ -227,13 +262,14 @@ internal fun distanceToCatchUp(distance: Int, size: Int): Int {
 }
 
 /** Scrolls no further than it takes to show all of the item at [index] with [margin] px around it; one out of sight comes at once. */
-private suspend fun LazyListState.bringWhole(index: Int, margin: Int, animates: Boolean) {
-    val item = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+private suspend fun GameScroller.bringWhole(index: Int, margin: Int, animates: Boolean) {
+    val layout = layout()
+    val item = layout.games.firstOrNull { it.index == index }
     if (item == null) {
-        scrollToItem(index, -margin)
+        scrollToGame(index, -margin)
         return
     }
-    val distance = distanceToWhole(item.offset, item.size, layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding, margin).toFloat()
+    val distance = distanceToWhole(item.offset, item.size, layout.contentEnd, margin).toFloat()
     if (distance == 0f) return
     if (animates) animateScrollBy(distance) else scrollBy(distance)
 }

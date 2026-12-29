@@ -82,7 +82,7 @@ import me.magnum.melonds.ui.common.terminal.spaced
 import me.magnum.melonds.ui.common.terminal.terminalBox
 import me.magnum.melonds.ui.common.terminal.terminalCaps
 import me.magnum.melonds.ui.romlist.LibraryTab
-import me.magnum.melonds.ui.romlist.other
+import me.magnum.melonds.ui.romlist.next
 import me.magnum.melonds.ui.romlist.splitAppName
 
 /** The gap between the two parts of a label, such as a tab and its count. */
@@ -275,13 +275,13 @@ private fun LibraryButtons(state: LibraryScreenState, controls: LibraryControls,
         )
         val viewName = stringResource(controls.viewMode.label())
         // The icon and the tag are of the view it opens
-        val otherView = controls.viewMode.other()
+        val nextView = controls.viewMode.next()
         IconButton(
-            icon = if (otherView == RomListViewMode.LIST) R.drawable.ic_library_list else R.drawable.ic_library_art,
+            icon = nextView.icon(),
             description = stringResource(R.string.terminal_library_view),
-            tag = "library_view_${otherView.name.lowercase()}",
+            tag = "library_view_${nextView.name.lowercase()}",
             modifier = share.semantics { stateDescription = viewName },
-            onClick = { controls.onViewModeChange(otherView) },
+            onClick = { controls.onViewModeChange(nextView) },
         )
         MoreButton(state, controls, share)
     }
@@ -403,4 +403,15 @@ internal fun TerminalSearchField(query: String, hint: String, onQueryChange: (St
 }
 
 @StringRes
-private fun RomListViewMode.label(): Int = if (this == RomListViewMode.LIST) R.string.rom_list_view_list else R.string.terminal_library_view_art
+private fun RomListViewMode.label(): Int = when (this) {
+    RomListViewMode.LIST -> R.string.rom_list_view_list
+    RomListViewMode.TILES -> R.string.terminal_library_view_grid
+    RomListViewMode.GRID, RomListViewMode.MOSAIC -> R.string.terminal_library_view_art
+}
+
+@DrawableRes
+private fun RomListViewMode.icon(): Int = when (this) {
+    RomListViewMode.LIST -> R.drawable.ic_library_list
+    RomListViewMode.TILES -> R.drawable.ic_library_grid
+    RomListViewMode.GRID, RomListViewMode.MOSAIC -> R.drawable.ic_library_art
+}
