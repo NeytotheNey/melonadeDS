@@ -85,6 +85,7 @@ fun RomHeaderUi(
     isOpenedFromGame: Boolean,
     onLaunchRom: () -> Unit,
     onNavigateBack: () -> Unit,
+    onTabStep: (Int) -> Unit,
     onTabClicked: (RomDetailsTab) -> Unit,
 ) {
     val window = LocalWindowInfo.current.containerDpSize
@@ -117,7 +118,7 @@ fun RomHeaderUi(
             )
         }
 
-        HeaderTabs(pagerState.currentPage, isWide, onTabClicked)
+        HeaderTabs(pagerState.currentPage, isWide, onTabStep, onTabClicked)
     }
 }
 
@@ -174,11 +175,11 @@ private fun HeaderPlayButton(onLaunchRom: () -> Unit, modifier: Modifier) {
 }
 
 @Composable
-private fun HeaderTabs(currentPage: Int, isWide: Boolean, onTabClicked: (RomDetailsTab) -> Unit) {
+private fun HeaderTabs(currentPage: Int, isWide: Boolean, onStep: (Int) -> Unit, onTabClicked: (RomDetailsTab) -> Unit) {
     TerminalTabRow(
         previousTag = "game_settings_tab_previous",
         nextTag = "game_settings_tab_next",
-        onStep = { step -> RomDetailsTab.entries.getOrNull(currentPage + step)?.let(onTabClicked) },
+        onStep = onStep,
         modifier = Modifier.selectableGroup(),
         // A narrow row needs its width for the names; L and R still work
         showSteps = isWide && terminalShowsTabSteps(),
@@ -236,7 +237,8 @@ private fun PreviewRomHeaderUi() {
             initialFocusRequester = remember { FocusRequester() },
             isOpenedFromGame = true,
             onLaunchRom = { },
-            onNavigateBack = { }
+            onNavigateBack = { },
+            onTabStep = { },
         ) {
             coroutineScope.launch {
                 pagerState.scrollToPage(it.tabIndex)

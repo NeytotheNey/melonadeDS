@@ -30,6 +30,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.RomLibraryMetadata
@@ -84,16 +85,25 @@ fun RomDetailsScreen(
     val pageFocusRequesters = remember { List(RomDetailsTab.entries.size) { FocusRequester() } }
     val coroutineScope = rememberCoroutineScope()
     val inputModeManager = LocalInputModeManager.current
+    val tabSlide = remember { TabSlide() }
     val navigateToTab = remember(coroutineScope, pagerState, inputModeManager) {
         { tab: RomDetailsTab, isByKey: Boolean ->
-            coroutineScope.launch {
+            // The pager wouldn't stop a slide that hasn't moved yet when it's sent back to where it is
+            tabSlide.job?.cancel()
+            tabSlide.page = tab.tabIndex
+            tabSlide.job = coroutineScope.launch {
                 pagerState.animateScrollToPage(tab.tabIndex)
                 // L and R don't end touch mode on their own, and doing it sooner would put the focus on the back button meanwhile
                 if (isByKey) inputModeManager.requestInputMode(InputMode.Keyboard)
                 pageFocusRequesters[tab.tabIndex].requestFocus()
             }
-            Unit
         }
+    }
+    val stepTab = { step: Int, isByKey: Boolean ->
+        val page = if (tabSlide.job?.isActive == true) tabSlide.page else pagerState.currentPage
+        val tab = RomDetailsTab.entries.getOrNull(page + step)
+        if (tab != null) navigateToTab(tab, isByKey)
+        tab != null
     }
 
     // Settled, so swiping past the tab doesn't count
@@ -106,11 +116,7 @@ fun RomDetailsScreen(
     RomDetailsKeysEffect(
         keys = keys,
         onLaunch = { onLaunchRom(rom) },
-        onStepTab = { step ->
-            val tab = RomDetailsTab.entries.getOrNull(pagerState.currentPage + step)
-            if (tab != null) navigateToTab(tab, true)
-            tab != null
-        },
+        onStepTab = { stepTab(it, true) },
     )
 
     Column(
@@ -130,6 +136,7 @@ fun RomDetailsScreen(
             isOpenedFromGame = isOpenedFromGame,
             onLaunchRom = { onLaunchRom(rom) },
             onNavigateBack = onNavigateBack,
+            onTabStep = { stepTab(it, false) },
             onTabClicked = { navigateToTab(it, false) },
         )
 
@@ -186,6 +193,12 @@ fun RomDetailsScreen(
     LaunchedEffect(focusRequester) {
         focusRequester.requestFocus()
     }
+}
+
+/** The slide to the tab last asked for, as the pager's own target is late at its start and stale after a touch stops it. */
+private class TabSlide {
+    var job: Job? = null
+    var page = 0
 }
 
 @Composable
