@@ -23,7 +23,7 @@ void DepthShot(const Frame& frame, const std::string& path, const std::string& r
 {
     if (!frame.hasDepth || !frame.depthTexture)
     {
-        fprintf(stderr, "--depth-shot: the frame has no depth (OpenGL only, and not on its first frame)\n");
+        fprintf(stderr, "--depth-shot: the frame has no depth (OpenGL and Vulkan only, and not on its first frame)\n");
         return;
     }
     const int width = (int) frame.depthWidth, height = (int) frame.depthHeight;

@@ -175,7 +175,7 @@ public:
     const LuaOverlay& getOverlay() const { return overlay; }
     /** Whether a running script's depth effects are on as the app was last told, so frames keep their depth; emulator thread only. */
     bool wantsDepth() const;
-    /** Sun shadows of the script that asked last, for the OpenGL renderer; off while none asks; emulator thread only. */
+    /** Sun shadows of the script that asked last, for the OpenGL and Vulkan renderers; off while none asks; emulator thread only. */
     melonDS::SunShadows sunShadows() const;
     /** The guard band of the same request in DS pixels, or none while no sun is on; emulator thread only. */
     std::optional<int> sunGuard() const;

@@ -489,6 +489,17 @@ TEST(Pipelines, MakesTheLikelyKeysAhead)
     pipelines.CompileStep(current, count);
     CHECK_EQ(count, current);
 
+    // a frame with depth adds the twins of those that write it, once
+    pipelines.WantDepthTags();
+    pipelines.WantDepthTags();
+    CHECK(pipelines.NeedsCompile());
+    const int untagged = count;
+    while (pipelines.NeedsCompile())
+        pipelines.CompileStep(current, count);
+    CHECK(count > untagged && count < 2 * untagged && current == count);
+    std::printf("pipelines: %d more for depth, %.1f ms in all\n", count - untagged, Seconds(start) * 1000);
+    count = untagged;
+
     // the final pass's three, the sun shadows' two and the first of the draw list's are there, so none of this makes one
     std::vector<VkPipelineKey> keys(count - 5);
     CHECK(keys.size() > 100 && ListVkPipelineKeys(keys.data(), (u32)keys.size()) >= keys.size());
@@ -496,7 +507,7 @@ TEST(Pipelines, MakesTheLikelyKeysAhead)
         VkSunKey(VkRenderMode_Translucent)});
     device->Vk.vkCreateGraphicsPipelines = nullptr;
     for (const VkPipelineKey key : keys)
-        CHECK(pipelines.Get(key));
+        CHECK(pipelines.Get(key) && pipelines.Get(VkTagKey(key)));
     CHECK_EQ(0, (int)LayerErrors(*device));
 }
 
@@ -659,19 +670,20 @@ TEST(Pipelines, FailsCleanly)
         case 5: Break(vk.vkCreateRenderPass, 0, oom); break;
         case 6: Break(vk.vkCreateRenderPass, 1, oom); break;
         case 7: Break(vk.vkCreateRenderPass, 2, oom); break;
-        case 8: Break(vk.vkCreatePipelineCache, 0, oom); break;
-        case 9: Break(vk.vkCreateShaderModule, 0, oom); break;
-        case 10: Break(vk.vkCreateShaderModule, 1, oom); break;
+        case 8: Break(vk.vkCreateRenderPass, 3, oom); break;
+        case 9: Break(vk.vkCreatePipelineCache, 0, oom); break;
+        case 10: Break(vk.vkCreateShaderModule, 0, oom); break;
+        case 11: Break(vk.vkCreateShaderModule, 1, oom); break;
         default: Break(vk.vkCreateGraphicsPipelines, 0, oom); break;
         }
         VulkanPipelines pipelines;
-        if (pipelines.Create(*device, "") != (call > 8))
+        if (pipelines.Create(*device, "") != (call > 9))
             return false;
         const bool none = !pipelines.Get(OpaqueKey());
         // the frontend loops on it
         return none && device->HasFailed() && !pipelines.NeedsCompile() && !pipelines.Get(OpaqueKey()) && !LayerErrors(*device);
     };
-    for (int call = 0; call < 12; call++)
+    for (int call = 0; call < 13; call++)
         CHECK(failsAt(call));
 
     const auto device = MakeTestDevice();
@@ -680,9 +692,9 @@ TEST(Pipelines, FailsCleanly)
     CHECK(pipelines.Create(*device, ""));
     for (int i = 0; i < 8; i++)
         CHECK(pipelines.AllocateSet(i & 1 ? VkSet_Final : VkSet_Scene));
-    VkPipelineKey reserved {};
-    reserved.Program = VkProgram_DepthResolve;
-    CHECK(!pipelines.Get(reserved));
+    VkPipelineKey unknown {};
+    unknown.Program = 7;
+    CHECK(!pipelines.Get(unknown));
     CHECK(device->GetError() == VulkanError::Pipeline);
     CHECK_EQ(0, (int)LayerErrors(*device));
 }

@@ -254,18 +254,36 @@ TEST(VulkanRenderer, AdaptiveLeavesScenesOut)
     console.Render(++scene);
     CHECK(console.Shows(scene, 768, 576));
 
-    // new hidden textures and new sun shadows
+    // new hidden textures
     const u32 hidden = 1;
     renderer.SetHiddenTextures(&hidden, 1);
     console.Render(++scene);
     CHECK(console.Shows(scene, 768, 576));
+    CHECK_EQ(1, (int)gpu.Adaptive3DCount.Why[AdaptiveWhy_Textures]);
+
+    // depth, which the picture doesn't have yet, then new sun shadows
+    GLuint depth = 0;
+    glGenTextures(1, &depth);
+    renderer.SetOutputDepthTexture(0, depth);
+    console.Render(++scene);
+    CHECK(console.Shows(scene, 768, 576));
+    CHECK_EQ(1, (int)gpu.Adaptive3DCount.Why[AdaptiveWhy_NeedsDepth]);
     SunShadows sun;
     sun.On = true;
     renderer.SetSunShadows(sun);
     console.Render(++scene);
     CHECK(console.Shows(scene, 768, 576));
-    CHECK_EQ(1, (int)gpu.Adaptive3DCount.Why[AdaptiveWhy_Textures]);
     CHECK_EQ(1, (int)gpu.Adaptive3DCount.Why[AdaptiveWhy_Sun]);
+    // and every changed scene while depth is wanted
+    console.Render(++scene);
+    CHECK(console.Shows(scene, 768, 576));
+    CHECK_EQ(3, (int)gpu.Adaptive3DCount.Why[AdaptiveWhy_DepthWanted]);
+    renderer.SetOutputDepthTexture(0, 0);
+    glDeleteTextures(1, &depth);
+    console.Render(++scene);
+    CHECK(console.Shows(scene - 1, 768, 576));
+    console.Render(++scene);
+    CHECK(console.Shows(scene, 768, 576));
 
     // the game stops at a scene that was left out, so it's drawn without a change; a loaded state doesn't draw it
     console.Render(++scene);
@@ -277,6 +295,107 @@ TEST(VulkanRenderer, AdaptiveLeavesScenesOut)
     renderer.SavestateLoaded();
     CHECK(!renderer.NeedsCaptureRedraw());
     CHECK(!renderer.HasFailed());
+}
+
+// The kept picture's depth and camera go with its color.
+TEST(VulkanRenderer, KeepsTheDepthWithThePicture)
+{
+    Console console;
+    CHECK(console.Create(2));
+    VulkanRenderer& renderer = *console.Renderer;
+    const GPU& gpu = *console.Gpu;
+    GLuint output = 0;
+    glGenTextures(1, &output);
+    // the number of the render a Blit's depth is of, and its texture; 0 for no depth
+    const auto depthOf = [&renderer](GLint& texture) {
+        DepthCamera camera;
+        glActiveTexture(GL_TEXTURE1);
+        if (!renderer.SetupAccelDepth(camera))
+            return 0;
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
+        return (int)camera.Focus.Scene;
+    };
+    GLint texture = 0, keptTexture = 0;
+    int scene = 0;
+    console.Render(++scene);
+    CHECK_EQ(0, depthOf(texture));
+
+    // turned on for this render, so the picture before it has none
+    renderer.SetOutputDepthTexture(0, output);
+    CHECK(renderer.KeepFrameForBlit(gpu));
+    console.Render(++scene);
+    CHECK_EQ(0, depthOf(texture));
+    renderer.Blit(gpu);
+    const int first = depthOf(texture);
+    CHECK(first > 0);
+    for (int i = 1; i < 6; i++)
+    {
+        CHECK(renderer.KeepFrameForBlit(gpu));
+        console.Render(++scene);
+        CHECK_EQ(first + i - 1, depthOf(keptTexture));
+        CHECK_EQ((int)texture, (int)keptTexture);
+        CHECK(console.Shows(scene - 1, 512, 384));
+        renderer.Blit(gpu);
+        CHECK_EQ(first + i, depthOf(texture));
+        CHECK(texture != keptTexture);
+    }
+    // turned off again, which frees the kept one's too
+    renderer.SetOutputDepthTexture(0, 0);
+    CHECK(renderer.KeepFrameForBlit(gpu));
+    console.Render(++scene);
+    CHECK_EQ(0, depthOf(texture));
+    CHECK(console.Shows(scene - 1, 512, 384));
+    renderer.Blit(gpu);
+    glDeleteTextures(1, &output);
+    CHECK(!renderer.HasFailed());
+    CHECK_EQ(0, (int)glGetError());
+}
+
+// A view shift that moves keeps the images, but the compositor follows it, so the Blit goes first; polygons decide when it moves.
+TEST(VulkanRenderer, AMovedViewGetsTheBlitFirst)
+{
+    Console console;
+    CHECK(console.Create(2));
+    VulkanRenderer& renderer = *console.Renderer;
+    GPU& gpu = *console.Gpu;
+    renderer.SetViewWidth(320);
+    gpu.GPU3D.RenderViewWidth = 320;
+    console.Render(1);
+    CHECK(console.Shows(1, 640, 384));
+
+    // the view moved but no polygons for it yet: nothing changes
+    renderer.SetViewShift(16, 0);
+    CHECK(renderer.KeepFrameForBlit(gpu));
+    console.Render(2);
+    CHECK(console.Shows(1, 640, 384));
+    renderer.Blit(gpu);
+    CHECK_EQ(0, renderer.GetOutputShiftX());
+
+    gpu.GPU3D.RenderViewShiftX = 16;
+    CHECK(!renderer.KeepFrameForBlit(gpu));
+    CHECK(console.Shows(2, 640, 384));
+    renderer.Blit(gpu);
+    console.Render(3);
+    CHECK_EQ(16, renderer.GetOutputShiftX());
+    CHECK(console.Shows(3, 640, 384));
+    CHECK(console.Captures(3));
+
+    // moved between the two calls: the Blit shows the new render, as the compositor has its view
+    CHECK(renderer.KeepFrameForBlit(gpu));
+    gpu.GPU3D.RenderViewShiftX = 8;
+    console.Render(4);
+    CHECK(console.Shows(4, 640, 384));
+    renderer.Blit(gpu);
+
+    // a new scale along with it
+    renderer.SetRenderSettings(3);
+    CHECK(!renderer.KeepFrameForBlit(gpu));
+    CHECK(console.Shows(4, 640, 384));
+    renderer.Blit(gpu);
+    console.Render(5);
+    CHECK(console.Shows(5, 960, 576));
+    CHECK(!renderer.HasFailed());
+    CHECK_EQ(0, (int)glGetError());
 }
 
 TEST(VulkanRenderer, ARenderThatResizesGetsTheBlitFirst)
