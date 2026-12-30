@@ -418,7 +418,7 @@ TEST(VulkanScene, shortcutsByTexture)
 
         // as with both switches off
         bool ok = !noDiscard() && !(made.Scene->Polygons[0].RenderKey & kVkRenderKeyTexPlane) && made.Scene->Vertices[0].TexWord == 0x1234;
-        made.Input.NoDiscard = true;
+        made.Input.NoDiscard = 1;
         ok &= noDiscard() == c.NoDiscard;
 
         const std::vector<u8> memory(512*1024, c.Memory);
@@ -429,6 +429,8 @@ TEST(VulkanScene, shortcutsByTexture)
         const auto scan = std::make_unique<VkTextureScan>();
         scan->BeginFrame(memory.data(), dirty);
         made.Input.Scan = scan.get();
+        ok &= noDiscard() == c.NoDiscard;
+        made.Input.NoDiscard = 3;
         ok &= noDiscard() == c.ScannedNoDiscard;
 
         const auto heap = std::make_unique<VkTexelHeap>();
@@ -439,6 +441,71 @@ TEST(VulkanScene, shortcutsByTexture)
         // the first block of an empty heap
         ok &= word == (c.TexWord == Word_Param ? 0x1234 : wordBits[c.TexWord]);
         ok &= ((made.Scene->Polygons[0].RenderKey & kVkRenderKeyTexPlane) != 0) == c.TexPlane;
+        if (!ok)
+            Fail(__FILE__, __LINE__, c.Name);
+    }
+}
+
+// Which of its two draws a polygon drawn as opaque and as translucent needs.
+TEST(VulkanScene, alphaClasses)
+{
+    enum Kind { Kind_Opaque, Kind_Trans, Kind_Shadow, Kind_Mask };
+    constexpr u32 decal = 1 << 4, toon = 2 << 4;
+    constexpr u8 full = VkAlphaClass_Full, partial = VkAlphaClass_Partial, both = full | partial;
+    struct Case
+    {
+        const char* Name;
+        u32 Format;
+        u8 Memory;  // every byte of the texture memory
+        u32 Attr;
+        Kind PolygonKind;
+        bool Texturing;
+        u8 AlphaClass, Unscanned;
+    };
+    const Case cases[] =
+    {
+        {"A3I5, opaque texels", 1, 0xE0, OPAQUE_ATTR, Kind_Trans, true, full, both},
+        {"A3I5, translucent texels", 1, 0xDF, OPAQUE_ATTR, Kind_Trans, true, partial, both},
+        {"A3I5, clear texels", 1, 0x1F, OPAQUE_ATTR, Kind_Trans, true, 0, both},
+        {"A5I3, opaque texels", 6, 0xF8, OPAQUE_ATTR, Kind_Trans, true, full, both},
+        {"A5I3, translucent texels", 6, 0xF7, OPAQUE_ATTR, Kind_Trans, true, partial, both},
+        {"A5I3, clear texels", 6, 0x07, OPAQUE_ATTR, Kind_Trans, true, 0, both},
+        {"toon shading", 6, 0xF7, OPAQUE_ATTR | toon, Kind_Trans, true, partial, both},
+        // these keep the polygon's alpha
+        {"a decal", 1, 0, OPAQUE_ATTR | decal, Kind_Trans, true, full, full},
+        {"textures off", 1, 0, OPAQUE_ATTR, Kind_Trans, false, full, full},
+        {"a shadow", 1, 0, OPAQUE_ATTR | 3 << 4, Kind_Shadow, true, full, full},
+        {"untextured", 0, 0, OPAQUE_ATTR, Kind_Trans, true, full, full},
+        // only drawn once
+        {"translucent", 1, 0xE0, HALF_ATTR, Kind_Trans, true, both, both},
+        {"opaque", 1, 0xE0, OPAQUE_ATTR, Kind_Opaque, true, both, both},
+        {"a shadow mask", 1, 0xE0, OPAQUE_ATTR, Kind_Mask, true, both, both},
+    };
+    for (const Case& c : cases)
+    {
+        MadeScene made;
+        Polygon& polygon = made.Add({{0, 0}, {8, 0}, {8, 8}}, c.Attr);
+        polygon.TexParam = 0x1234 | c.Format << 26;
+        polygon.Translucent = c.PolygonKind != Kind_Opaque;
+        polygon.IsShadow = c.PolygonKind == Kind_Shadow;
+        polygon.IsShadowMask = c.PolygonKind == Kind_Mask;
+        made.Input.DispCnt = c.Texturing;
+        const auto alphaClass = [&made](int transSkip)
+        {
+            made.Input.TransSkip = transSkip;
+            return made.Build().Polygons[0].AlphaClass;
+        };
+        bool ok = alphaClass(2) == c.Unscanned;
+
+        const std::vector<u8> memory(512*1024, c.Memory);
+        VkTextureDirty dirty;
+        dirty.Texture.SetRange(0, 1024);
+        dirty.TextureChanged = true;
+        const auto scan = std::make_unique<VkTextureScan>();
+        scan->BeginFrame(memory.data(), dirty);
+        made.Input.Scan = scan.get();
+        ok &= alphaClass(2) == c.AlphaClass && !made.Scene->SkipRedrawn;
+        ok &= alphaClass(1) == both && made.Scene->SkipRedrawn;
         if (!ok)
             Fail(__FILE__, __LINE__, c.Name);
     }

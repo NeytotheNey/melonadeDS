@@ -731,6 +731,66 @@ TEST(VulkanRecord, EdgeAndFog)
     CHECK(rig.Clean());
 }
 
+// a sun shadow over quad, as BuildVkSunShadows adds it
+static void AddSunShadow(Rig& rig, const Quad& quad, VkRenderMode mode)
+{
+    VkScene& s = *rig.Scene;
+    const u32 firstIndex = s.NumIndices;
+    rig.Add(quad, VkSunKey(mode), 0);
+    rig.Draws->NumDraws--;
+    for (u32 i = s.NumVertices - 4; i < s.NumVertices; i++)
+        s.Vertices[i].Attr |= kVkVtxAttrSunShadow;
+    s.SunDraws[s.NumSunDraws++] = {firstIndex, 6, mode};
+}
+
+// they raise the attributes' alpha to 0.5 where they are at most their bias behind the depth, and change nothing else
+TEST(VulkanRecord, SunShadows)
+{
+    Rig rig;
+    CHECK(rig.Start(32, 16));
+    for (int i = 0; i < 8; i++)
+    {
+        const bool edge = i & 1, fog = i & 2, otherCamera = i & 4;
+        rig.ClearScene(32, 16, 1);
+        rig.SetClear({0, 0, 31, 31}, 63, false, 0x7FFFFF);
+        rig.Scene->ClearAttr[3] = otherCamera;
+        rig.Scene->EdgePass = edge;
+        rig.Scene->FogPass = fog;
+        rig.Add({0, 0, 32, 12, kMiddle, {0, 255, 0, 31}, 8, true}, OpaqueKey(edge), 8);
+        rig.Scene->NumSunDraws = 0;
+        CHECK(rig.Render());
+        // color and attributes, then the depth, whose copy has bits of no meaning
+        std::vector<u8> before(rig.Copied(0, 0, 0), rig.Copied(2, 0, 0));
+        std::vector<int> depth;
+        for (int at = 0; at < 32 * 16; at++)
+            depth.push_back(rig.Depth(at % 32, at / 32));
+
+        const u32 behind = kMiddle + (u32)kVkSunDepthBias;
+        AddSunShadow(rig, {2, 2, 10, 6, behind}, VkRenderMode_Opaque);
+        AddSunShadow(rig, {2, 6, 10, 14, behind + 0x100}, VkRenderMode_Opaque);  // under the ground, but over the clear plane
+        AddSunShadow(rig, {12, 2, 18, 6, kNear, {0, 0, 0, 16}}, VkRenderMode_Translucent);
+        AddSunShadow(rig, {20, 2, 24, 6, kNear, {0, 0, 0, 31}}, VkRenderMode_Translucent);  // these pixels are the opaque draw's
+        AddSunShadow(rig, {26, 2, 30, 6, kNear, {0, 0, 0, 16}}, VkRenderMode_Opaque);
+        CHECK(rig.Render());
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 32; x++)
+            {
+                const bool shadow = (y >= 2 && y < 6 && ((x >= 2 && x < 10) || (x >= 12 && x < 18))) || (y >= 12 && y < 14 && x >= 2 && x < 10);
+                u8& tag = before[(32 * 16 + y * 32 + x) * 4 + 3];
+                CHECK_EQ(otherCamera ? 255 : 0, (int)tag);
+                CHECK_EQ(depth[y * 32 + x], rig.Depth(x, y));
+                if (shadow && !otherCamera)
+                {
+                    // 127.5, which a GPU can round either way
+                    tag = rig.Copied(1, x, y)[3];
+                    CHECK(tag == 127 || tag == 128);
+                }
+            }
+        CHECK(std::equal(before.begin(), before.end(), rig.Copied(0, 0, 0)));
+    }
+    CHECK(rig.Clean());
+}
+
 TEST(VulkanRecord, SetsOnlyWhatChanged)
 {
     Rig rig;
@@ -896,7 +956,7 @@ TEST(VulkanTargets, FailsAtEachStep)
     CHECK(FailsEachResize<&VulkanApi::vkAllocateMemory>(2));
     CHECK(FailsEachResize<&VulkanApi::vkBindImageMemory>(2));
     CHECK(FailsEachResize<&VulkanApi::vkCreateImageView>(3));
-    CHECK(FailsEachResize<&VulkanApi::vkCreateFramebuffer>(4));
+    CHECK(FailsEachResize<&VulkanApi::vkCreateFramebuffer>(5));
 }
 
 TEST(VulkanTargets, FailsWithoutASet)

@@ -500,10 +500,11 @@ TEST(Pipelines, MakesTheLikelyKeysAhead)
     std::printf("pipelines: %d more for depth, %.1f ms in all\n", count - untagged, Seconds(start) * 1000);
     count = untagged;
 
-    // the final pass's three and the first of the draw list's are there, so none of this makes one
-    std::vector<VkPipelineKey> keys(count - 3);
+    // the final pass's three, the sun shadows' two and the first of the draw list's are there, so none of this makes one
+    std::vector<VkPipelineKey> keys(count - 5);
     CHECK(keys.size() > 100 && ListVkPipelineKeys(keys.data(), (u32)keys.size()) >= keys.size());
-    keys.insert(keys.end(), {VkEdgeKey(), VkFogKey(false), VkFogKey(true)});
+    keys.insert(keys.end(), {VkEdgeKey(), VkFogKey(false), VkFogKey(true), VkSunKey(VkRenderMode_Opaque),
+        VkSunKey(VkRenderMode_Translucent)});
     device->Vk.vkCreateGraphicsPipelines = nullptr;
     for (const VkPipelineKey key : keys)
         CHECK(pipelines.Get(key) && pipelines.Get(VkTagKey(key)));

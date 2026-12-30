@@ -187,7 +187,7 @@ struct TestScene
         polygon.YBottom = bottom;
         if (polygon.Translucent && Scene->FirstTranslucent < 0)
             Scene->FirstTranslucent = (int)n;
-        Scene->Polygons[n] = {&polygon, n * 10, 10, 0, 0, RenderKeyOf(polygon), 0, lines};
+        Scene->Polygons[n] = {&polygon, n * 10, 10, 0, 0, RenderKeyOf(polygon), 0, lines, false, false, VkAlphaClass_Full | VkAlphaClass_Partial};
         return *this;
     }
 };
@@ -297,6 +297,81 @@ TEST(VulkanDrawList, polygonsWithOpaqueAndTranslucentTexelsDrawTwiceAndAlone)
         "trans 20+10 bias 0 rows 0-192; LESS; EQUAL 05/3F KEEP KEEP ZERO >80; replace; color 0 attr 0",
         "trans 20+10 bias 0 rows 0-192; LESS; EQUAL C5/80 KEEP KEEP REPLACE >7F; blend 1 0 1 1 op 4; color F attr 0",
     }));
+}
+
+// The draws of a need-opaque polygon with ID 4, over a clear plane with alpha 31 and with 0; what stays doesn't change.
+TEST(VulkanDrawList, drawsThatNoTexelPassesAreLeftOut)
+{
+    const std::string opaque = "opaque 0+10 bias 0 rows 0-192; LESS write; ALWAYS 04/FF KEEP KEEP REPLACE >FF; replace; color F attr 3";
+    const std::string clear0Trans = "trans 0+10 bias 0 rows 0-192; LESS; EQUAL FF/FE KEEP KEEP INVERT >BB; replace; color F attr 0";
+    const std::string trans = "trans 0+10 bias 0 rows 0-192; LESS; NOTEQUAL 44/7F KEEP KEEP REPLACE >7F; blend 6 7 1 1 op 4; color F attr 0";
+    for (u32 clearAlpha : {31u, 0u})
+        for (u8 alphaClass = 0; alphaClass < 4; alphaClass++)
+        {
+            TestScene s(BLENDING, clearAlpha);
+            s.Add(Kind_Trans, 4, ALPHA_31);
+            s.Scene->Polygons[0].AlphaClass = alphaClass;
+            std::vector<std::string> expected;
+            for (int pass = clearAlpha ? 1 : 0; pass < 2; pass++)
+            {
+                if (alphaClass & VkAlphaClass_Full) expected.push_back(opaque);
+                if (alphaClass & VkAlphaClass_Partial) expected.push_back(pass ? trans : clear0Trans);
+            }
+            if (!Same(expected, DescribeAll(*s.Scene), "draw", __LINE__)) return;
+        }
+
+    // the class only counts for need-opaque polygons
+    TestScene s;
+    s.Add(Kind_Trans, 4, ALPHA_16);
+    s.Scene->Polygons[0].AlphaClass = 0;
+    CHECK_DRAWS(*s.Scene, ({trans}));
+}
+
+TEST(VulkanDrawList, shadowsKeepTheirStencilDraws)
+{
+    TestScene s;
+    s.Add(Kind_Shadow, 5, ALPHA_31);
+    s.Scene->Polygons[0].AlphaClass = VkAlphaClass_Full;
+    const std::string opaque = "opaque 0+10 bias 0 rows 0-192; LESS write; ALWAYS 05/FF KEEP KEEP REPLACE >FF; replace; color F attr 3";
+    const std::string cut = "trans 0+10 bias 0 rows 0-192; LESS; EQUAL 05/3F KEEP KEEP ZERO >80; replace; color 0 attr 0";
+    const std::string shadow = "trans 0+10 bias 0 rows 0-192; LESS; EQUAL C5/80 KEEP KEEP REPLACE >7F; blend 6 7 1 1 op 4; color F attr 0";
+    CHECK_DRAWS(*s.Scene, ({opaque, cut, shadow}));
+    s.Scene->Polygons[0].AlphaClass = 0;
+    CHECK_DRAWS(*s.Scene, ({cut, shadow}));
+}
+
+TEST(VulkanDrawList, theOpaquePartIsDrawnOnceOverAClearPlaneWithAlpha0)
+{
+    // depth-equal polygons pass the test against themselves, so they still draw it again
+    for (u32 attr : {ALPHA_31, ALPHA_31 | EQUAL})
+        for (u32 clearAlpha : {31u, 0u})
+        {
+            TestScene s(BLENDING, clearAlpha);
+            s.Scene->SkipRedrawn = true;
+            s.Add(Kind_Trans, 4, attr);
+            const VkDrawList& list = BuildList(*s.Scene);
+            std::vector<std::string> modes;
+            for (u32 i = 0; i < list.NumDraws; i++)
+                modes.push_back(list.Draws[i].Key.Mode == VkRenderMode_Opaque ? "opaque" : "trans");
+            const std::vector<std::string> pass = {"opaque", "trans"};
+            std::vector<std::string> expected = pass;
+            if (!clearAlpha) expected.insert(expected.end(), pass.begin() + (attr & EQUAL ? 0 : 1), pass.end());
+            if (!Same(expected, modes, "draw", __LINE__)) return;
+        }
+}
+
+TEST(VulkanDrawList, aLeftOutOpaquePartStillTurnsBlendingOff)
+{
+    // the shadow with the clear plane's ID turns it on for the translucent draws after it
+    TestScene s(BLENDING, 0);
+    s.Add(Kind_Shadow, 63, ALPHA_16).Add(Kind_Trans, 4, ALPHA_31).Add(Kind_Trans, 5, ALPHA_16);
+    for (u8 alphaClass = 0; alphaClass < 4; alphaClass++)
+    {
+        s.Scene->Polygons[1].AlphaClass = alphaClass;
+        const VkDrawList& list = BuildList(*s.Scene);
+        for (u32 i = 0; i < list.NumDraws; i++)
+            if (list.Draws[i].Key.Stencil == VkStencil_Clear0Trans) CHECK(list.Draws[i].Key.Blend == VkBlend_Off);
+    }
 }
 
 // The rows the clears before the masks cover.
@@ -507,6 +582,14 @@ private:
         }
     }
 
+    // GLRenderer::NeedsDraws, whose class is only looked at for need-opaque polygons
+    void NeedsDraws(u32 i, bool needopaque, bool redrawn, bool& drawopaque, bool& drawtrans) const
+    {
+        const VkScenePolygon& rp = Scene.Polygons[i];
+        drawopaque = needopaque && !redrawn && (rp.AlphaClass & VkAlphaClass_Full);
+        drawtrans = !needopaque || (rp.AlphaClass & VkAlphaClass_Partial) || rp.PolyData->IsShadow;
+    }
+
     void OpaquePart(u32 i, u32 polyid)
     {
         S.Mode = VkRenderMode_Opaque;
@@ -544,7 +627,11 @@ private:
 
             const bool needopaque = (attr & ALPHA_31) == ALPHA_31;
             PolygonDepth(attr);
-            if (needopaque) OpaquePart(i, polyid);
+            bool drawopaque, drawtrans;
+            NeedsDraws(i, needopaque, false, drawopaque, drawtrans);
+            if (drawopaque) OpaquePart(i, polyid);
+            else if (needopaque) S.Blend = 0;
+            if (!drawtrans) { i++; continue; }
             S.Mode = VkRenderMode_Translucent;
             if (poly.IsShadow)
             {
@@ -634,7 +721,11 @@ private:
 
             const bool needopaque = (attr & ALPHA_31) == ALPHA_31;
             PolygonDepth(attr);
-            if (needopaque) OpaquePart(i, polyid);
+            const bool redrawn = needopaque && Scene.Clear0 && Scene.SkipRedrawn && !(attr & EQUAL);
+            bool drawopaque, drawtrans;
+            NeedsDraws(i, needopaque, redrawn, drawopaque, drawtrans);
+            if (drawopaque) OpaquePart(i, polyid);
+            if (!drawtrans) { i++; continue; }
             S.Mode = VkRenderMode_Translucent;
             if (poly.IsShadow)
             {
@@ -669,6 +760,7 @@ static void FillRandom(TestScene& s, std::mt19937& random, u32 numPolygons)
     scene.DepthTags = pick(2);
     scene.ClearBitmap = pick(4) == 0;
     scene.PosGrow = pick(2);
+    scene.SkipRedrawn = pick(2);
     scene.Push.PolyID = 1 + (s32)pick(2);
     scene.Scale = 1 + (int)pick(3);
     scene.WideFrameY = pick(2);
@@ -691,6 +783,7 @@ static void FillRandom(TestScene& s, std::mt19937& random, u32 numPolygons)
             s.Add(kind, id, attr, lines, top, top + (int)pick(100));
             VkScenePolygon& polygon = scene.Polygons[scene.NumPolygons - 1];
             if (pick(16) == 0) polygon.NumIndices = 0;
+            if (pick(2)) polygon.AlphaClass = (u8)pick(4);
             // as BuildVkScene sets them
             if (kind == Kind_Opaque && !scene.WBuffer && pick(2)) polygon.RenderKey |= kVkRenderKeyNoDiscard;
             if (kind != Kind_Mask && !scene.WBuffer && pick(2)) polygon.RenderKey |= kVkRenderKeyTexPlane;
@@ -707,7 +800,7 @@ TEST(VulkanDrawList, randomScenesDrawLikeOpenGLWithListedKeys)
     CHECK_EQ((int)ListVkPipelineKeys(nullptr, 0), (int)listed.size());
     std::set<u32> made;
     std::mt19937 random(1);
-    for (int n = 0; n < 2000; n++)
+    for (int n = 0; n < 4000; n++)
     {
         TestScene s(random() & (BLENDING | FOG), random() % 2 * 31);
         FillRandom(s, random, 1 + random() % 150);
@@ -799,7 +892,7 @@ static bool FillFromDump(const SceneDump::Reader& dump, const SceneDumpInput& in
         const SceneDump::DrawPolygon& from = polygons[i];
         if (from.Polygon >= input.List.size()) return false;
         scene.Polygons[i] = {input.List[from.Polygon], from.FirstIndex, from.NumIndices, from.FirstSkirtIndex, from.NumSkirtIndices,
-            from.RenderKey, from.TexWord, from.Topology == SceneDump::Topology_Lines};
+            from.RenderKey, from.TexWord, from.Topology == SceneDump::Topology_Lines, false, false, VkAlphaClass_Full | VkAlphaClass_Partial};
         if (scene.FirstTranslucent < 0 && input.List[from.Polygon]->Translucent) scene.FirstTranslucent = (int)i;
     }
     return true;
