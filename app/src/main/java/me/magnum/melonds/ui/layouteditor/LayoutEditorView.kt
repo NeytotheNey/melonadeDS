@@ -867,7 +867,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         val newRect = clampInside(Rect((centerX - roundedWidth / 2f).roundToInt(), (centerY - roundedHeight / 2f).roundToInt(), roundedWidth, roundedHeight))
 
         view.spacing = spacing
-        viewBuilderFactory.getLayoutComponentViewBuilder(view.component).applySpacing(view.view, spacing)
+        viewBuilderFactory.getLayoutComponentViewBuilder(view.component).arrangeButtons(view.view, spacing, areButtonsSwapped)
         applyRect(view, newRect)
         baseline.lastRect = newRect
         modifiedByUser = true

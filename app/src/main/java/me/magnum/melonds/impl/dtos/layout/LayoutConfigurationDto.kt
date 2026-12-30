@@ -24,6 +24,9 @@ data class LayoutConfigurationDto(
     // Read-only: the single ratio (WidescreenAspect.key) older layouts saved, copied to their variants' UILayoutDto.wideAspect on load
     @SerializedName("wideAspect")
     val wideAspect: String? = null,
+    // Only written when true, so other layouts are saved as before
+    @SerializedName("areButtonsSwapped")
+    val areButtonsSwapped: Boolean? = null,
 ) {
 
     companion object {
@@ -39,6 +42,7 @@ data class LayoutConfigurationDto(
                     LayoutEntryDto(UILayoutVariantDto.fromModel(it.key), UILayoutDto.fromModel(it.value))
                 },
                 null,
+                layoutConfiguration.areButtonsSwapped.takeIf { it },
             )
         }
     }
@@ -58,6 +62,7 @@ data class LayoutConfigurationDto(
                 val hasComponents = layout.mainScreenLayout.components != null || layout.secondaryScreenLayout.components != null
                 it.variant.toModel() to if (layout.wideAspect == null && legacyWideAspect != null && hasComponents) layout.copy(wideAspect = legacyWideAspect) else layout
             },
+            areButtonsSwapped = areButtonsSwapped ?: false,
         )
     }
 

@@ -53,6 +53,8 @@ class LayoutEditorItemControls(
     private val getWideAspect: () -> WidescreenAspect?,
     // Sets the widescreen ratio of the variant shown (null for off), from the top screen's Wide menu
     private val onWideAspectPicked: (WidescreenAspect?) -> Unit,
+    // Sets LayoutConfiguration.areButtonsSwapped, for every variant of the layout
+    private val onButtonsSwapped: (Boolean) -> Unit,
 ) {
 
     private val context = binding.root.context
@@ -96,6 +98,11 @@ class LayoutEditorItemControls(
     /** Refills the controls after the variant's widescreen ratio changed, which does not always reshow the layout. */
     fun refresh() {
         selectedView?.let { show(it) }
+    }
+
+    fun setButtonsSwapped(areSwapped: Boolean) {
+        editor.areButtonsSwapped = areSwapped
+        fillPanel()
     }
 
     /** Shows the pill for a group of [size] controls. */
@@ -321,6 +328,11 @@ class LayoutEditorItemControls(
             if (fillingControls) return@setOnCheckedChangeListener
             editor.setSelectedScreenOnTop(isChecked)
         }
+        binding.switchSwapButtons.setText(if (isGba) R.string.layout_editor_swap_ab else R.string.layout_editor_swap_ab_xy)
+        binding.switchSwapButtons.setOnCheckedChangeListener { _, isChecked ->
+            if (fillingControls) return@setOnCheckedChangeListener
+            onButtonsSwapped(isChecked)
+        }
 
         binding.buttonPanelCenterHorizontal.setOnClickListener { editor.centerSelectedViewHorizontally() }
         binding.buttonPanelCenterVertical.setOnClickListener { editor.centerSelectedViewVertically() }
@@ -387,6 +399,9 @@ class LayoutEditorItemControls(
         binding.layoutSpacingRow.root.isVisible = view.component == LayoutComponent.DPAD || view.component == LayoutComponent.BUTTONS || view.component == LayoutComponent.BUTTONS_AB
         binding.layoutSpacingRow.seekBar.progress = spacing
         binding.layoutSpacingRow.textValue.text = context.getString(R.string.percent_value, spacing)
+
+        binding.switchSwapButtons.isVisible = view.component == LayoutComponent.BUTTONS || view.component == LayoutComponent.BUTTONS_AB
+        binding.switchSwapButtons.isChecked = editor.areButtonsSwapped
 
         // A GBA layout has one screen, so nothing to be above
         binding.switchAboveScreen.isVisible = isScreen && !isGba

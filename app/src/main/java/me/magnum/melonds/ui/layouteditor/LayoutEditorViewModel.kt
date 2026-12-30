@@ -122,7 +122,7 @@ class LayoutEditorViewModel @Inject constructor(
                         undoHistory.startFrom(currentLayoutConfig)
                     }
                     currentLayoutVariant = variant
-                    _currentLayout.value = CurrentLayoutState(layout, currentLayoutConfig.orientation, undoCount)
+                    _currentLayout.value = CurrentLayoutState(layout, currentLayoutConfig.orientation, currentLayoutConfig.areButtonsSwapped, undoCount)
 
                     val newWideAspect = newLayoutWideAspect
                     if (newWideAspect != null && currentLayoutConfig.id == null && currentLayoutConfig.layoutVariants[variant] == null) {
@@ -248,6 +248,7 @@ class LayoutEditorViewModel @Inject constructor(
                 useCustomOpacity = false,
                 opacity = 50,
                 layoutVariants = emptyMap(),
+                areButtonsSwapped = false,
             )
         }
     }
@@ -255,9 +256,10 @@ class LayoutEditorViewModel @Inject constructor(
     fun saveLayoutToCurrentConfiguration(
         layoutComponents: List<PositionedLayoutComponent>?,
         secondaryDisplayLayoutComponents: List<PositionedLayoutComponent>?,
+        areButtonsSwapped: Boolean?,
     ) {
         _currentLayoutConfiguration.update {
-            it?.withShownComponents(layoutComponents, secondaryDisplayLayoutComponents)
+            it?.withShownChanges(layoutComponents, secondaryDisplayLayoutComponents, areButtonsSwapped)
         }
     }
 
@@ -265,9 +267,10 @@ class LayoutEditorViewModel @Inject constructor(
     fun recordLayoutChange(
         layoutComponents: List<PositionedLayoutComponent>?,
         secondaryDisplayLayoutComponents: List<PositionedLayoutComponent>?,
+        areButtonsSwapped: Boolean?,
     ) {
         _currentLayoutConfiguration.value?.let {
-            undoHistory.record(it.withShownComponents(layoutComponents, secondaryDisplayLayoutComponents))
+            undoHistory.record(it.withShownChanges(layoutComponents, secondaryDisplayLayoutComponents, areButtonsSwapped))
         }
     }
 
@@ -284,13 +287,16 @@ class LayoutEditorViewModel @Inject constructor(
         return true
     }
 
-    private fun LayoutConfiguration.withShownComponents(
+    /** Puts what the editor shows in the configuration, where null is what the user didn't change. */
+    private fun LayoutConfiguration.withShownChanges(
         layoutComponents: List<PositionedLayoutComponent>?,
         secondaryDisplayLayoutComponents: List<PositionedLayoutComponent>?,
+        areButtonsSwapped: Boolean?,
     ): LayoutConfiguration {
-        val variant = currentLayoutVariant ?: return this
-        val shownLayout = _currentLayout.value?.layout ?: return this
-        return withComponents(variant, shownLayout, layoutComponents, secondaryDisplayLayoutComponents)
+        val configuration = if (areButtonsSwapped != null) copy(areButtonsSwapped = areButtonsSwapped) else this
+        val variant = currentLayoutVariant ?: return configuration
+        val shownLayout = _currentLayout.value?.layout ?: return configuration
+        return configuration.withComponents(variant, shownLayout, layoutComponents, secondaryDisplayLayoutComponents)
     }
 
     fun savePropertiesToCurrentConfiguration(name: String?, orientation: LayoutOrientation, useCustomOpacity: Boolean, layoutOpacity: Int) {

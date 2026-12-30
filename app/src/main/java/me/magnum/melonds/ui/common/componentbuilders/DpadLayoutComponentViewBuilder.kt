@@ -12,11 +12,11 @@ class DpadLayoutComponentViewBuilder : LayoutComponentViewBuilder() {
         return RaisedButtons.dpad(context, style)
     }
 
-    override fun build(context: Context, style: ControllerStyle, spacing: Float): View {
+    override fun build(context: Context, style: ControllerStyle, spacing: Float, swapped: Boolean): View {
         return RaisedButtons.dpad(context, style, spacing)
     }
 
-    override fun applySpacing(view: View, spacing: Float) {
+    override fun arrangeButtons(view: View, spacing: Float, swapped: Boolean) {
         (view as? RaisedButtonView)?.setParts(RaisedButtons.dpadParts(spacing), RaisedButtons.spacedDesignSize(spacing))
     }
 

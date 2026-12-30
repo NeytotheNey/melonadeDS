@@ -12,12 +12,12 @@ class ButtonsLayoutComponentViewBuilder : LayoutComponentViewBuilder() {
         return RaisedButtons.abxy(context, style)
     }
 
-    override fun build(context: Context, style: ControllerStyle, spacing: Float): View {
-        return RaisedButtons.abxy(context, style, spacing)
+    override fun build(context: Context, style: ControllerStyle, spacing: Float, swapped: Boolean): View {
+        return RaisedButtons.abxy(context, style, spacing, swapped)
     }
 
-    override fun applySpacing(view: View, spacing: Float) {
-        (view as? RaisedButtonView)?.setParts(RaisedButtons.abxyParts(spacing), RaisedButtons.spacedDesignSize(spacing))
+    override fun arrangeButtons(view: View, spacing: Float, swapped: Boolean) {
+        (view as? RaisedButtonView)?.setParts(RaisedButtons.abxyParts(spacing, swapped), RaisedButtons.spacedDesignSize(spacing))
     }
 
     override fun getAspectRatio() = 1f

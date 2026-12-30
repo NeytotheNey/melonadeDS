@@ -59,49 +59,49 @@ object RaisedButtons {
         )
     }
 
-    fun abxy(context: Context, style: ControllerStyle, spacing: Float = 0f): RaisedButtonView {
-        return build(context, style, spacedDesignSize(spacing), PAD_DEPTH, abxyParts(spacing))
+    fun abxy(context: Context, style: ControllerStyle, spacing: Float = 0f, swapped: Boolean = false): RaisedButtonView {
+        return build(context, style, spacedDesignSize(spacing), PAD_DEPTH, abxyParts(spacing, swapped))
     }
 
-    /** The parts of [abxy] at [spacing] (0 to 1), drawn in a [spacedDesignSize] box. */
-    fun abxyParts(spacing: Float): List<RaisedButtonView.Part> {
+    /** The parts of [abxy] at [spacing] (0 to 1), drawn in a [spacedDesignSize] box; the inputs are where [ButtonsInputHandler][me.magnum.melonds.ui.emulator.input.ButtonsInputHandler] has them. */
+    fun abxyParts(spacing: Float, swapped: Boolean): List<RaisedButtonView.Part> {
         // The middle sits 2 units above the center of the box, which leaves room for the lip under the bottom button
         val cx = spacedDesignSize(spacing) / 2f
         val cy = cx - 2f
         val offset = 160f + SPACING_EXTRA * spacing
         return listOf(
-            circleButton(cx, cy - offset, 78f, Input.X, "X", 64f),
-            circleButton(cx - offset, cy, 78f, Input.Y, "Y", 64f),
-            circleButton(cx + offset, cy, 78f, Input.A, "A", 64f),
-            circleButton(cx, cy + offset, 78f, Input.B, "B", 64f),
+            faceButton(cx, cy - offset, 78f, if (swapped) Input.Y else Input.X, 64f),
+            faceButton(cx - offset, cy, 78f, if (swapped) Input.X else Input.Y, 64f),
+            faceButton(cx + offset, cy, 78f, if (swapped) Input.B else Input.A, 64f),
+            faceButton(cx, cy + offset, 78f, if (swapped) Input.A else Input.B, 64f),
         )
     }
 
-    fun ab(context: Context, style: ControllerStyle, spacing: Float = 0f): RaisedButtonView {
-        return build(context, style, spacedDesignSize(spacing), PAD_DEPTH, abParts(spacing))
+    fun ab(context: Context, style: ControllerStyle, spacing: Float = 0f, swapped: Boolean = false): RaisedButtonView {
+        return build(context, style, spacedDesignSize(spacing), PAD_DEPTH, abParts(spacing, swapped))
     }
 
-    /** The GBA's B low left and A high right in a [spacedDesignSize] box; [AbButtonsInputHandler][me.magnum.melonds.ui.emulator.input.AbButtonsInputHandler] uses the same centers. */
-    fun abParts(spacing: Float): List<RaisedButtonView.Part> {
+    /** The GBA's B low left and A high right in a [spacedDesignSize] box, or the other way around with [swapped]; [AbButtonsInputHandler][me.magnum.melonds.ui.emulator.input.AbButtonsInputHandler] uses the same centers. */
+    fun abParts(spacing: Float, swapped: Boolean): List<RaisedButtonView.Part> {
         return listOf(
-            circleButton(AB_B_CENTER_X, abBCenterY(spacing), AB_RADIUS, Input.B, "B", 80f),
-            circleButton(abACenterX(spacing), AB_A_CENTER_Y, AB_RADIUS, Input.A, "A", 80f),
+            faceButton(AB_LEFT_CENTER_X, abLeftCenterY(spacing), AB_RADIUS, if (swapped) Input.A else Input.B, 80f),
+            faceButton(abRightCenterX(spacing), AB_RIGHT_CENTER_Y, AB_RADIUS, if (swapped) Input.B else Input.A, 80f),
         )
     }
 
-    /** A keeps its distance to the top right corner as [spacing] grows the box. */
-    fun abACenterX(spacing: Float): Float {
+    /** The right button keeps its distance to the top right corner as [spacing] grows the box. */
+    fun abRightCenterX(spacing: Float): Float {
         return 352f + spacedDesignSize(spacing) - 512f
     }
 
-    /** B keeps its distance to the bottom left corner as [spacing] grows the box. */
-    fun abBCenterY(spacing: Float): Float {
+    /** The left button keeps its distance to the bottom left corner as [spacing] grows the box. */
+    fun abLeftCenterY(spacing: Float): Float {
         return 320f + spacedDesignSize(spacing) - 512f
     }
 
     const val AB_RADIUS = 100f
-    const val AB_B_CENTER_X = 160f
-    const val AB_A_CENTER_Y = 184f
+    const val AB_LEFT_CENTER_X = 160f
+    const val AB_RIGHT_CENTER_Y = 184f
 
     fun shoulderL(context: Context, style: ControllerStyle): RaisedButtonView {
         return build(context, style, 128f, SHOULDER_DEPTH, listOf(RaisedButtonView.Part(shoulderShape(false), label = "L", labelX = 40f, labelY = 59f, labelSize = 60f)))
@@ -138,6 +138,10 @@ object RaisedButtons {
 
     private fun build(context: Context, style: ControllerStyle, designSize: Float, depth: Depth, parts: List<RaisedButtonView.Part>): RaisedButtonView {
         return RaisedButtonView(context, designSize, depth.lip, depth.travel, parts, ControllerAppearance.of(style))
+    }
+
+    private fun faceButton(cx: Float, cy: Float, radius: Float, input: Input, labelSize: Float): RaisedButtonView.Part {
+        return circleButton(cx, cy, radius, input, input.name, labelSize)
     }
 
     private fun circleButton(cx: Float, cy: Float, radius: Float, input: Input?, label: String, labelSize: Float): RaisedButtonView.Part {
