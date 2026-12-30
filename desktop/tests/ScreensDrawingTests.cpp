@@ -389,6 +389,30 @@ TEST(ScreensDrawing, aGuardTooBigForTheFrameIsKeptToIt)
     CHECK_ROWS(drawing.Top, 10.f, 202.f);
 }
 
+// a DS frame drawn off center for the camera: 504 columns and 288 rows, its middle 124 columns right of and 48 rows below the DS screen's
+
+TEST(ScreensDrawing, aFrameDrawnOffCenterShowsTheWindowAndTheNarrowScreensOwnColumns)
+{
+    // panned all the way right and down at 1x
+    WideWindow window {.ShowWidth = 342, .FrameWidth = 504, .X = 162.f, .Width = 342.f, .FrameHeight = 288, .Y = 96.f, .Height = 192.f,
+        .FrameOffsetX = 124, .FrameOffsetY = 48};
+    ScreensDrawing drawing = Drawing(WIDE_TOP_SLOT, BOTTOM_SLOT, 504, true, false, 960.f, &window, 48);
+
+    CHECK(drawing.Top.has_value());
+    CHECK_NEAR(162.f / 504.f, drawing.Top->LeftU, 0.0001f);
+    CHECK_NEAR(1.f, drawing.Top->RightU, 0.0001f);
+    CHECK_ROWS(drawing.Top, 96.f, 288.f);
+    // the DS screen starts at the frame's first column
+    CHECK_SCREEN(drawing.Bottom, BOTTOM_SLOT, BOTTOM_SLOT, 0.f, 256.f / 504.f);
+    CHECK_ROWS(drawing.Bottom, 0.f, 192.f);
+    CHECK_EQ(BOTTOM_SLOT, TouchScreenRect(drawing));
+
+    // the same picture and places as from a centered frame that reaches as far
+    WideWindow centered {342, 752, 410.f, 342.f, 384, 192.f, 192.f};
+    ScreensDrawing wide = Drawing(WIDE_TOP_SLOT, BOTTOM_SLOT, 752, true, false, 960.f, &centered, 96);
+    CHECK_SAME_PLACES(wide, drawing);
+}
+
 // the guard band on some sides only, the ones the sun's march can leave the screen through: 64 columns and rows on each of those
 
 TEST(ScreensDrawing, aLeftAndTopGuardAt342IsCutOffAndTheBottomScreenSitsUnderTheNativeColumns)

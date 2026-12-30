@@ -108,7 +108,7 @@ its backend can't start, but GTK's dialog also sends it when its window is close
 ## Tests
 
 It's a console program with the app's Kotlin tests ported for the desktop's pure logic: the WideMelon
-camera (`src/camera/`: `WideCameraTest`, `WideCameraControllerTest`, `WidescreenLaunchCameraTest`,
+camera (`src/camera/`: `WideCameraTest`, `WideCameraControllerTest`, `LookAroundTest`, `FrameGuardTest`, `WidescreenLaunchCameraTest`,
 `LuaWideCameraRequestsTest`), the screens' placement (`src/layout/LayoutGeometry`: `ScreensDrawingTest`), the Lua scripts' side
 of the app (`src/lua/`: the header parser, options, folder content and sync, saved data, the arbiters) and the game settings' script list
 (`RomConfig`), a game's crest, tint and blurred cover (`src/ui/`: `CrestPattern`, `GameTint`, `CoverBackdrop`), with the same expected values, plus the RetroAchievements client's pure parts (`src/achievements/AchievementsLogic`: the
@@ -318,7 +318,7 @@ Debug: a JSON line per 3D scene the core latches, with the scene's polygon count
 
 Syntax: `--camera-shown FILE`
 
-Debug: a JSON line per newly presented frame with the depth camera it came with (`FrameView`, as the app's `PresentFrameWrapper.depthCamera`): `seq` the frame queue's sequence, `top` the top screen's width, margin rows and sun guard band's left, right, top and bottom in DS pixels (`Frame::topScreenWidth`, `topScreenMargin` and `topScreenGuard`), `depth` whether the frame has depth, `valid`, `proj` the projection's 16 floats column-major (GLSL's `mat4` of them times the view-space position is the clip position) and `vp` the viewport's left, top, width and height in DS pixels from the native top screen's top-left corner. The core's `DepthCamera` in `GPU3D.h` says how to rebuild positions from them. While the [WideMelon camera](README.md#widemelon-camera) shows a window, `wide` is that window of the shown frame (show width, frame width, x, width, frame height, y, height in DS pixels) and `wings` the frame's top screen lines with 3D wings.
+Debug: a JSON line per newly presented frame with the depth camera it came with (`FrameView`, as the app's `PresentFrameWrapper.depthCamera`): `seq` the frame queue's sequence, `top` the top screen's width, margin rows and sun guard band's left, right, top and bottom in DS pixels (`Frame::topScreenWidth`, `topScreenMargin` and `topScreenGuard`), `depth` whether the frame has depth, `valid`, `proj` the projection's 16 floats column-major (GLSL's `mat4` of them times the view-space position is the clip position) and `vp` the viewport's left, top, width and height in DS pixels from the native top screen's top-left corner. The core's `DepthCamera` in `GPU3D.h` says how to rebuild positions from them. While the [WideMelon camera](README.md#widemelon-camera) shows a window, `wide` is that window of the shown frame (show width, frame width, x, width, frame height, y, height, and how far the frame's middle is right of and below the native screen's, in DS pixels) and `wings` the frame's top screen lines with 3D wings.
 
 ### `--list-textures`
 
@@ -1077,7 +1077,7 @@ The log's `motion:` line says which. A hidden run has only `--ui-script`'s `moti
 
 ### How the camera renders
 
-The app's WideMelon camera (`notes/plans/plan-widemelon.md`; `src/camera/`, ports of `WideCamera.kt`, `WideCameraController.kt`,
+The app's WideMelon camera (`notes/plans/plan-widemelon.md`; `src/camera/`, ports of `WideCamera.kt`, `WideCameraController.kt`, `LookBand.kt`,
 `LuaWideCameraRequests.kt` and `WidescreenLaunch.kt`), wired as the app's `EmulatorActivity`, `EmulatorViewModel` and
 `FrameRenderCoordinator` wire it. A game's widescreen settings (Game settings, or the `--wide` flags) are resolved when it boots
 (`ResolveWidescreenLaunch`; the software renderer is never wide): the width it's shown at, and with the camera on its widest view. The
@@ -1093,6 +1093,12 @@ when a layout swaps it into the wide rect (the camera stays at 1x then). The win
 (`updateWideCamera`), and the scripts' `melon.wide` requests come in through `DesktopEventMessenger` ([Lua scripts](README.md#lua-scripts)). As in the app they do
 nothing while the camera is off (no `--wide-camera on` or game setting), and the camera eases to them in wall-clock time, so a short
 unthrottled run shows only part of the move, and only `--window-shot` shows the camera's window (`--screenshot` is the whole frame).
+
+For [looking around](../docs/mods-details.md#looking-around) the controller reads `MelonInstance::getLookLimits` and asks for the band with
+`setLookBand`, both on the UI thread. `FrameView::ViewOffsetX` and `Y` say where a frame was drawn, and the camera places its window by
+that. What draws without a window (the frames before the camera's first, save state pictures) and the filters and Lua passes take the part
+centered on the DS screen (`FrameView::NativeGuard`). With a widest view no wider than the shown one the camera is on only while the core
+can look around: with Compute the right stick then stays the touch cursor.
 
 ### Camera input
 

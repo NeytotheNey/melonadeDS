@@ -285,15 +285,6 @@ FrameView FrameView::Of(const Frame& frame)
     view.ViewOffsetY = frame.viewOffsetY;
     // MelonInstance keeps it within the frame's width and margin already
     view.TopGuard = frame.topScreenGuard;
-    if (!frame.isOneScreen())
-    {
-        // The camera here doesn't look around in DS games, so a frame drawn off center (--wide-look) shows its centered part
-        view.TopGuard.left += std::max(-2 * frame.viewOffsetX, 0);
-        view.TopGuard.right += std::max(2 * frame.viewOffsetX, 0);
-        view.TopGuard.top += std::max(-2 * frame.viewOffsetY, 0);
-        view.TopGuard.bottom += std::max(2 * frame.viewOffsetY, 0);
-        view.ViewOffsetX = view.ViewOffsetY = 0;
-    }
     view.HalvesAt1x = frame.halvesAt1x;
     view.Scale = frame.scaleAt1x;
     view.HalfScale = frame.halfScaleAt1x;
@@ -344,7 +335,7 @@ ScreenRects Presenter::Draw(const FrameView& frame, int windowW, int windowH, co
     if (frame.IsValid() || screens.ShowBackgroundWithoutFrame)
         renderer.UpdateScreenAreas(screens, windowW, windowH);
     if (frame.IsValid())
-        rects = RectsFor(screens, frame.TopWidth, frame.TopMargin, frame.TopGuard, (float)windowW, frame.Window ? &*frame.Window : nullptr);
+        rects = RectsFor(screens, frame.TopWidth, frame.TopMargin, frame.ShownGuard(), (float)windowW, frame.Window ? &*frame.Window : nullptr);
     renderer.DrawFrame(frame, CurrentTiltShift, CurrentBloom, CurrentDepthOfField, CurrentShade, CurrentSun, waitForBackground);
     return rects;
 }

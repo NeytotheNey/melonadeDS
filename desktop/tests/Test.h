@@ -42,6 +42,8 @@ std::string Show(const Frontend::IntRect& rect);
 std::string Show(const Frontend::WideWindow& window);
 std::string Show(const Frontend::WideCameraRequest& request);
 std::string Show(const Frontend::GbaExpandArea& area);
+std::string Show(const MelonDSAndroid::LookBand& band);
+std::string Show(const MelonDSAndroid::FrameGuard& guard);
 std::string Show(const Frontend::OverlayDrawing& overlay);
 std::string Show(const Frontend::ScreenDrawing& screen);
 std::string Show(const Frontend::ScreensDrawing& drawing);

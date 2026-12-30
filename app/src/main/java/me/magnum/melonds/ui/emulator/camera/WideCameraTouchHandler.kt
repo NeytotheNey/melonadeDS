@@ -20,6 +20,10 @@ class WideCameraTouchHandler(val controller: WideCameraController, private val p
     override fun onTouch(view: View, event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                // Left to the view while the camera only waits for frames that can look around
+                if (!controller.isEnabled) {
+                    return false
+                }
                 controller.setTouching(true)
                 startGesture(event)
             }

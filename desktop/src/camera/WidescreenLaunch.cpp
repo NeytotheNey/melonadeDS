@@ -56,6 +56,11 @@ int WidescreenLaunch::GetMaxRenderWidth(int showWidth) const
     return IsCameraOn() && showWidth > 0 ? std::max(showWidth, CameraMaxWidth) : showWidth;
 }
 
+bool WidescreenLaunch::HasCamera(int showWidth) const
+{
+    return IsCameraOn() && (showWidth > DS_SCREEN_WIDTH || GetMaxRenderWidth(showWidth) > showWidth);
+}
+
 int WidescreenLaunch::GetRenderWidth(int showWidth, float zoom) const
 {
     int maxWidth = GetMaxRenderWidth(showWidth);

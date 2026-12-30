@@ -239,8 +239,8 @@ class WideCamera {
             // A known range clamps the player's zoom even on frames that go no further, so playerZoom stays in range.
             targetZoom = targetZoom.coerceIn(1f, max(1f, maxZoom))
         }
-        if (showWidth < screen.minShowWidth || frameWidth < showWidth || (maxZoom <= 1f && !screen.isDrawnAroundCamera)) {
-            // A frame from before the wide one, or no room to zoom out: back to the middle, keeping the zoom.
+        if (showWidth < screen.minShowWidth || frameWidth < showWidth || (maxZoom <= 1f && !screen.isDrawnAroundCamera && lookLimits == null)) {
+            // A frame from before the wide one, or no room to zoom out or look around: back to the middle, keeping the zoom.
             zoom = 1f
             // A core that draws around the camera has the view where it was looking in its next frames
             if (!screen.isDrawnAroundCamera) {
@@ -261,7 +261,7 @@ class WideCamera {
         return if (isWindowed) window else getWholeFrameWindow(frameWidth, frameMargin)
     }
 
-    // update once the frame is at least the show width and there's room to zoom out
+    // update once the frame is at least the show width and there's room to zoom out or look around
     private fun move(
         showWidth: Int,
         frameWidth: Int,

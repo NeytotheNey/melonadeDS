@@ -88,8 +88,8 @@ class WideViewSession(
                 val (layoutConfiguration, layout) = shownLayout
                 val showWidth = widescreenLaunch.getViewWidth(layoutConfiguration, layout)
                 val settings = getWideCameraSettings(widescreenLaunch, showWidth)
-                if (settings == null) {
-                    // The camera comes back on at its start zoom, so the render zoom waits there instead of resizing to the old one first
+                if (settings?.isLookOnly != false) {
+                    // The camera zooms again from its start zoom, so the render zoom waits there instead of resizing to the old one first
                     wideCameraRenderZoom.value = _wideCameraState.value.startZoom
                 }
                 val width = widescreenLaunch.getRenderWidth(showWidth, renderZoom)
@@ -158,11 +158,10 @@ class WideViewSession(
         return WideCameraSettings(view.showWidth, mods.wideCameraReturnToCenter, mods.wideCameraZoomOnText, view.maxWidth, view.showHeight, CameraScreen.GBA)
     }
 
-    /** The camera's settings for a layout [showWidth] wide, or null while off, not wide, or with no room to zoom out. */
+    /** The camera's settings for a layout [showWidth] wide, or null while off or not wide. */
     private fun getWideCameraSettings(widescreenLaunch: WidescreenLaunch, showWidth: Int): WideCameraSettings? {
-        val maxWidth = widescreenLaunch.getMaxRenderWidth(showWidth)
-        val hasRoom = showWidth > 0 && maxWidth > showWidth
-        return if (widescreenLaunch.isCameraOn && hasRoom) {
+        return if (widescreenLaunch.hasCamera(showWidth)) {
+            val maxWidth = widescreenLaunch.getMaxRenderWidth(showWidth)
             WideCameraSettings(showWidth, widescreenLaunch.cameraReturnsToCenter, widescreenLaunch.cameraZoomsInOnText, maxWidth)
         } else {
             null

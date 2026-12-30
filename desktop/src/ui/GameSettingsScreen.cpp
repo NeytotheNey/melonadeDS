@@ -539,7 +539,7 @@ private:
             Store(app, config);
         }
         if (maxWidth <= shownWidth)
-            NoteText(app, "That isn't wider than the screen is shown, so the camera stays off. Pick a wider one.");
+            NoteText(app, "That isn't wider than the screen is shown, so the camera only looks around, and only with OpenGL. Pick a wider one to zoom out.");
     }
 
     // how the camera moves on its own

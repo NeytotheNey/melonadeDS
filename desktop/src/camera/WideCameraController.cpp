@@ -21,7 +21,7 @@ WideCameraController::WideCameraController(WideCameraCallbacks callbacks) : Call
 bool WideCameraController::IsEnabled()
 {
     std::lock_guard<std::mutex> guard(Lock);
-    return Settings.has_value();
+    return Settings && Settings->IsOn(LastPackedLimits);
 }
 
 void WideCameraController::SetState(const WideCameraState& state)
@@ -31,6 +31,8 @@ void WideCameraController::SetState(const WideCameraState& state)
     {
         Session = state.Session;
         ApplySettings(std::nullopt);
+        SetLookLimits(0);
+        BandPlanner.Reset();
     }
     StartZoom = state.StartZoom;
     ApplySettings(state.Settings);
@@ -58,8 +60,8 @@ void WideCameraController::ApplySettings(const std::optional<WideCameraSettings>
         // presses wait for a frame that can apply them, but not past the camera going off
         ZoomPresses = 0;
     }
-    // coming on starts at the game's remembered zoom; a change of the shown width (a fold, say) keeps the zoom that's there
-    if (newSettings && !Settings)
+    // coming on or getting room to zoom starts at the game's remembered zoom; another change of the shown width (a fold, say) keeps the zoom that's there
+    if (newSettings && (!Settings || Settings->IsLookOnly()))
         Camera.SetPlayerZoom(StartZoom);
     if (newSettings != Settings)
     {
@@ -74,6 +76,15 @@ void WideCameraController::ApplySettings(const std::optional<WideCameraSettings>
     Camera.ZoomsInOnText = newSettings ? newSettings->ZoomsInOnText : true;
     Camera.ShowHeight = newSettings ? newSettings->ShowHeight : DS_SCREEN_HEIGHT;
     Camera.Screen = newSettings ? newSettings->Screen : CameraScreen();
+}
+
+// under Lock
+void WideCameraController::SetLookLimits(int packedLimits)
+{
+    if (packedLimits == LastPackedLimits)
+        return;
+    LastPackedLimits = packedLimits;
+    Camera.Look = UnpackLookLimits(packedLimits);
 }
 
 void WideCameraController::SetScriptRequest(const WideCameraRequest& request)
@@ -154,9 +165,17 @@ std::optional<WideWindow> WideCameraController::OnFrame(int64_t nowNanos, int fr
     int shownMargin = frameMargin - (guard.top + guard.bottom) / 2;
     std::optional<float> pickedZoom, neededRenderZoom;
     std::optional<GbaExpandArea> neededArea;
+    std::optional<MelonDSAndroid::LookBand> neededBand;
     int pickedSession = 0;
+    std::optional<WideCameraSettings> askedSettings;
+    {
+        std::lock_guard<std::mutex> lock(Lock);
+        askedSettings = Settings;
+    }
     // only asked while the camera is on, since asking keeps the native read running; outside the lock, as it goes into the core
-    int scene = IsEnabled() && Callbacks.GameScene ? Callbacks.GameScene() : GameScene::UNKNOWN;
+    int packedLimits = askedSettings && Callbacks.LookLimits ? Callbacks.LookLimits() : 0;
+    bool isOn = askedSettings && askedSettings->IsOn(packedLimits);
+    int scene = isOn && Callbacks.GameScene ? Callbacks.GameScene() : GameScene::UNKNOWN;
     std::optional<WideWindow> window;
     {
         std::lock_guard<std::mutex> lock(Lock);
@@ -173,20 +192,27 @@ std::optional<WideWindow> WideCameraController::OnFrame(int64_t nowNanos, int fr
         DragFraction = 0.f;
         DragFractionY = 0.f;
         PinchScale = 1.f;
-        if (!Settings)
+        SetLookLimits(packedLimits);
+        if (!Settings || !Settings->IsOn(packedLimits))
+        {
+            Camera.Reset();
             ZoomPresses = 0;
+            neededBand = BandPlanner.Release();
+        }
         else
         {
             WideCameraSettings currentSettings = *Settings;
             window = Camera.Update(currentSettings.ShowWidth, shownWidth, shownMargin, topWingLines, AreScreensSwapped, Input, Request,
                 deltaSeconds, scene, currentSettings.MaxWidth, frameOffsetX, frameOffsetY);
-            // whatever the camera couldn't apply yet (a frame from before the wide one) waits for the next frame
-            ZoomPresses = Input.ZoomPresses;
+            // whatever the camera couldn't apply yet (a frame from before the wide one) waits for the next frame, but not for room to zoom
+            ZoomPresses = currentSettings.IsLookOnly() ? 0 : Input.ZoomPresses;
             pickedZoom = Camera.TakePickedZoom();
             pickedSession = Session;
             neededRenderZoom = UpdateRenderZoom(currentSettings, shownWidth);
             if (currentSettings.Screen.IsDrawnAroundCamera)
                 neededArea = AreaPlanner.Update({currentSettings.ShowWidth, currentSettings.ShowHeight}, RenderZoom, Camera.ShownPan(), Camera.ShownPanY());
+            else
+                neededBand = BandPlanner.Update(Camera, currentSettings.ShowWidth, RenderZoom);
         }
     }
     if (pickedZoom && Callbacks.OnZoomPicked)
@@ -195,6 +221,8 @@ std::optional<WideWindow> WideCameraController::OnFrame(int64_t nowNanos, int fr
         Callbacks.OnRenderZoomNeeded(pickedSession, *neededRenderZoom);
     if (neededArea && Callbacks.OnGbaAreaNeeded)
         Callbacks.OnGbaAreaNeeded(*neededArea);
+    if (neededBand && Callbacks.OnLookBandNeeded)
+        Callbacks.OnLookBandNeeded(*neededBand);
 
     float x = window ? window->Offset() : 0.f;
     float zoom = window ? window->Zoom() : 1.f;

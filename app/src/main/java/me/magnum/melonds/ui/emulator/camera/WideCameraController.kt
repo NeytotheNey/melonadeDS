@@ -25,7 +25,13 @@ data class WideCameraSettings(
     val maxWidth: Int = 0,
     val showHeight: Int = SCREEN_HEIGHT,
     val screen: CameraScreen = CameraScreen.DS,
-)
+) {
+    /** Whether a DS game's camera has no room to zoom out, so it only looks around. */
+    val isLookOnly get() = !screen.isDrawnAroundCamera && maxWidth in 1..showWidth
+
+    /** Whether the camera has anything to do while the core's look limits are [packedLimits]. */
+    fun isOn(packedLimits: Int) = !isLookOnly || packedLimits != 0
+}
 
 /** The camera's state: [session] tells game sessions apart, [settings] is null while off, [startZoom] is the last picked zoom. */
 data class WideCameraState(val session: Int, val settings: WideCameraSettings?, val startZoom: Float)
@@ -78,9 +84,13 @@ class WideCameraController(
     private var sentZoom = Float.NaN
     private var sentY = Float.NaN
 
-    /** Whether the camera is on for the shown layout, so its input is worth sending. */
-    val isEnabled: Boolean
+    /** Whether the shown layout has a camera, on or only waiting for frames that can look around. */
+    val hasSettings: Boolean
         get() = synchronized(lock) { settings != null }
+
+    /** Whether the camera is on for the shown layout and the frames so far, so its input is worth sending. */
+    val isEnabled: Boolean
+        get() = synchronized(lock) { settings?.isOn(lastPackedLimits) == true }
 
     /** Whether it is on for a GBA game, whose only screen is the layout's top one, swapped or not. */
     val isOnForOneScreen: Boolean
@@ -91,6 +101,7 @@ class WideCameraController(
         if (state.session != session) {
             session = state.session
             applySettings(null)
+            setLookLimits(0)
             lookBandPlanner.reset()
         }
         startZoom = state.startZoom
@@ -110,8 +121,8 @@ class WideCameraController(
             // Presses wait for a frame that can apply them, but not past the camera going off
             zoomPresses = 0
         }
-        // Coming on starts at the game's remembered zoom; a change of the shown width (a fold, say) keeps the zoom that's there
-        if (newSettings != null && settings == null) {
+        // Coming on or getting room to zoom starts at the game's remembered zoom; another change of the shown width (a fold, say) keeps the zoom that's there
+        if (newSettings != null && settings?.isLookOnly != false) {
             camera.setPlayerZoom(startZoom)
         }
         if (newSettings != settings) {
@@ -127,6 +138,14 @@ class WideCameraController(
         camera.zoomsInOnText = newSettings?.zoomsInOnText ?: true
         camera.showHeight = newSettings?.showHeight ?: SCREEN_HEIGHT
         camera.screen = newSettings?.screen ?: CameraScreen.DS
+    }
+
+    // Under lock; new ones only when they changed, as this runs every frame
+    private fun setLookLimits(packedLimits: Int) {
+        if (packedLimits != lastPackedLimits) {
+            lastPackedLimits = packedLimits
+            camera.lookLimits = LookLimits.unpack(packedLimits)
+        }
     }
 
     fun setScriptRequest(newRequest: WideCameraRequest) = synchronized(lock) {
@@ -204,11 +223,12 @@ class WideCameraController(
         var neededArea: GbaExpandArea? = null
         var neededBand: LookBand? = null
         // Only asked while the camera is on, since asking keeps the native read running; outside the lock, as it goes into the native code
-        val isCameraOn = isEnabled
-        val scene = if (isCameraOn) gameScene() else GameScene.UNKNOWN
-        val packedLimits = if (isCameraOn) lookLimits() else 0
+        val askedSettings = synchronized(lock) { settings }
+        val packedLimits = if (askedSettings != null) lookLimits() else 0
+        val scene = if (askedSettings?.isOn(packedLimits) == true) gameScene() else GameScene.UNKNOWN
         val window = synchronized(lock) {
-            val currentSettings = settings
+            setLookLimits(packedLimits)
+            val currentSettings = settings?.takeIf { it.isOn(packedLimits) }
             val deltaSeconds = if (lastFrameNanos == 0L) 0f else (nowNanos - lastFrameNanos) / 1e9f
             lastFrameNanos = nowNanos
             input.stickX = stickX
@@ -223,15 +243,11 @@ class WideCameraController(
             dragFractionY = 0f
             pinchScale = 1f
             if (currentSettings == null) {
+                camera.reset()
                 zoomPresses = 0
                 neededBand = lookBandPlanner.release()
                 null
             } else {
-                // A new one only when they changed, as this runs every frame
-                if (packedLimits != lastPackedLimits) {
-                    lastPackedLimits = packedLimits
-                    camera.lookLimits = LookLimits.unpack(packedLimits)
-                }
                 camera.update(
                     currentSettings.showWidth,
                     shownWidth,
@@ -247,8 +263,8 @@ class WideCameraController(
                     frameOffsetX,
                     frameOffsetY,
                 ).also {
-                    // Whatever the camera couldn't apply yet (a frame from before the wide one) waits for the next frame
-                    zoomPresses = input.zoomPresses
+                    // Whatever the camera couldn't apply yet (a frame from before the wide one) waits for the next frame, but not for room to zoom
+                    zoomPresses = if (currentSettings.isLookOnly) 0 else input.zoomPresses
                     pickedZoom = camera.takePickedZoom()
                     pickedSession = session
                     neededRenderZoom = updateRenderZoom(currentSettings, shownWidth)

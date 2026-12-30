@@ -108,4 +108,15 @@ class WidescreenLaunchCameraTest {
         assertFalse(WidescreenLaunch.resolve(RomModsConfig(wideCamera = true), null, isWideRenderer = true, defaultAspect = null).isCameraOn)
         assertFalse(WidescreenLaunch.resolve(RomModsConfig(wideViewWidth = 342, wideCamera = true), null, isWideRenderer = false, defaultAspect = null).isCameraOn)
     }
+
+    @Test
+    fun aWideLayoutHasACameraWithoutRoomToZoomOut() {
+        val launch = WidescreenLaunch.resolve(RomModsConfig(wideViewWidth = 426, wideCamera = true, wideCameraMaxWidth = 426), null, isWideRenderer = true, defaultAspect = null)
+        assertTrue(launch.hasCamera(342))
+        assertTrue(launch.hasCamera(426))
+        // A variant that isn't wide, and no camera
+        assertFalse(launch.hasCamera(0))
+        assertFalse(launch.copy(cameraMaxWidth = 256).hasCamera(256))
+        assertFalse(launch.copy(cameraMaxWidth = 0).hasCamera(426))
+    }
 }

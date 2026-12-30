@@ -29,6 +29,11 @@ data class WidescreenLaunch(
         return if (isCameraOn && showWidth > 0) maxOf(showWidth, cameraMaxWidth) else showWidth
     }
 
+    /** Whether a layout shown at [showWidth] has a camera: with room to zoom out, or a wide one, which looks around without it too. */
+    fun hasCamera(showWidth: Int): Boolean {
+        return isCameraOn && (showWidth > SCREEN_WIDTH || getMaxRenderWidth(showWidth) > showWidth)
+    }
+
     /** The width the core renders at for player zoom [zoom], rounded up to the next hotkey step. */
     fun getRenderWidth(showWidth: Int, zoom: Float): Int {
         val maxWidth = getMaxRenderWidth(showWidth)

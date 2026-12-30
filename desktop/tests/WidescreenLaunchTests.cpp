@@ -117,6 +117,17 @@ TEST(WidescreenLaunchCamera, theCameraNeedsWidescreenAndAWideRenderer)
     CHECK(!Resolve(342, true, std::nullopt, false).IsCameraOn());
 }
 
+TEST(WidescreenLaunchCamera, aWideLayoutHasACameraWithoutRoomToZoomOut)
+{
+    WidescreenLaunch launch = Resolve(426, true, 426);
+    CHECK(launch.HasCamera(342));
+    CHECK(launch.HasCamera(426));
+    // a variant that isn't wide, and no camera
+    CHECK(!launch.HasCamera(0));
+    CHECK(!Resolve(426, true, 256).HasCamera(256));
+    CHECK(!Resolve(426, false, 426).HasCamera(426));
+}
+
 TEST(WidescreenDefault, aRatiosWidthIsEvenAndOffHasNone)
 {
     CHECK_EQ(308, WidescreenViewWidth("16:10"));

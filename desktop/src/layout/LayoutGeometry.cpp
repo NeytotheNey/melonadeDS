@@ -139,7 +139,7 @@ ScreensDrawing GetShownScreensDrawing(const IntRect* topScreenRect, const IntRec
     // a window for another frame width (one presented before a width change) is left out
     const WideWindow* window = UsableWideWindow(wideWindow, frameWidth);
     // the DS top screen's native rows, which a screen shows without the camera's window
-    float topScreenRows = (float)std::max(frameMargin, 0);
+    float topScreenRows = (float)(std::max(frameMargin, 0) - (window ? window->FrameOffsetY : 0));
 
     std::optional<ScreenDrawing> wideScreen, narrowScreen;
     if (wideScreenRect && window)
@@ -152,6 +152,7 @@ ScreensDrawing GetShownScreensDrawing(const IntRect* topScreenRect, const IntRec
             rowWindow.FrameHeight = DS_SCREEN_HEIGHT;
             rowWindow.Y = 0.f;
             rowWindow.Height = (float)DS_SCREEN_HEIGHT;
+            rowWindow.FrameOffsetY = 0;
         }
         wideScreen = GetWindowedScreenDrawing(rect, rowWindow);
     }
@@ -174,8 +175,10 @@ ScreensDrawing GetShownScreensDrawing(const IntRect* topScreenRect, const IntRec
         d.Overlay = OverlayDrawing::Of(d.NativeRect);
         d.NativeRectAt1x = d.NativeRect;
         int width = std::max(frameWidth, DS_SCREEN_WIDTH);
-        d.LeftU = (width - DS_SCREEN_WIDTH) / (2.f * width);
-        d.RightU = 1.f - d.LeftU;
+        // the narrow screen's columns are the native ones, off the frame's middle where the camera looks around
+        int frameOffsetX = window ? window->FrameOffsetX : 0;
+        d.LeftU = (width - DS_SCREEN_WIDTH - 2 * frameOffsetX) / (2.f * width);
+        d.RightU = frameOffsetX == 0 ? 1.f - d.LeftU : d.LeftU + DS_SCREEN_WIDTH / (float)width;
         d.TopRow = areScreensSwapped ? topScreenRows : 0.f;
         d.BottomRow = d.TopRow + DS_SCREEN_HEIGHT;
         narrowScreen = d;

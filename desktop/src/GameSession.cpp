@@ -243,6 +243,13 @@ WideCameraCallbacks GameSession::CameraCallbacks()
         if (Gba)
             SetExpandArea(*Gba, area);
     };
+    // --wide-look's fixed band stays as it is
+    cameraCallbacks.LookLimits = [this] { return Ds && !this->opts.WideLook ? Ds->getLookLimits() : 0; };
+    cameraCallbacks.OnLookBandNeeded = [this](const MelonDSAndroid::LookBand& band)
+    {
+        if (Ds && !this->opts.WideLook)
+            Ds->setLookBand(band);
+    };
     return cameraCallbacks;
 }
 
@@ -260,10 +267,10 @@ void GameSession::StartWidescreen(const RomConfig& game)
     WideShowWidth = WideLaunch.IsWideSession() ? WideLaunch.ViewWidth : 0;
     WideStartZoom = opts.WideCameraZoomArg.value_or(game.ValidWideCameraZoom());
     WideSession++;
-    // the app's getWideCameraSettings: none while it's off or has no room to zoom out past the shown width
+    // the app's getWideCameraSettings
     std::optional<Frontend::WideCameraSettings> settings;
     int maxRenderWidth = WideLaunch.GetMaxRenderWidth(WideShowWidth);
-    if (WideLaunch.IsCameraOn() && WideShowWidth > 0 && maxRenderWidth > WideShowWidth)
+    if (WideLaunch.HasCamera(WideShowWidth))
         settings = Frontend::WideCameraSettings {WideShowWidth, WideLaunch.CameraReturnsToCenter, WideLaunch.CameraZoomsInOnText, maxRenderWidth};
     if (WideLaunch.IsCameraOn())
     {
@@ -284,11 +291,12 @@ void GameSession::StartWidescreen(const RomConfig& game)
     Camera.SetScriptRequest(Frontend::WideCameraRequest());
     // the right stick pans the camera from the start of each game
     RightStickCamera = true;
-    input.RightStickMovesCursor = !settings;
     if (!WideLaunch.IsWideSession())
         printf("widescreen: off%s\n", viewWidth && Renderer == RendererType::Software ? " (the software renderer)" : "");
     else if (!settings)
-        printf("widescreen: %d wide%s\n", WideShowWidth, WideLaunch.IsCameraOn() ? ", the camera off (its widest view isn't wider)" : "");
+        printf("widescreen: %d wide\n", WideShowWidth);
+    else if (settings->IsLookOnly())
+        printf("widescreen: %d wide, the camera on (no wider view to zoom out to, so it only looks around, on OpenGL)\n", WideShowWidth);
     else
         printf("widescreen: %d wide, the camera on (up to %d, zoom %g: rendered %d wide, margin %d)\n", WideShowWidth, maxRenderWidth,
             WideStartZoom, WideRenderWidth, WideRenderMargin);
@@ -324,7 +332,6 @@ void GameSession::StartExpand(MelonDSAndroid::GbaCore& core)
     SetExpandView(core, width, height);
     // the right stick pans the camera from the start of each game
     RightStickCamera = true;
-    input.RightStickMovesCursor = !Camera.IsEnabled();
 }
 
 std::optional<WideCameraSettings> GameSession::ExpandCameraSettings() const
@@ -609,7 +616,6 @@ void GameSession::ResetGameView()
     LastWideWindow.reset();
     IsExpandOn = false;
     CameraDragging = false;
-    input.RightStickMovesCursor = true;
     Picks.GameLayoutId.clear();
     Picks.GameRunLayoutId.reset();
     windows.SetOneScreen(false);

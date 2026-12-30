@@ -325,8 +325,8 @@ void ScreenRenderer::UpdateScreenCoordinates(bool isWindowOnly)
         if (Screens.Bottom && Screens.PlacedBottom.W > 0 && Screens.PlacedBottom.H > 0)
         {
             const Rect& r = Screens.PlacedBottom;
-            // The 256 columns sit under the native ones in the middle; right edge is left's distance from it.
-            int nativeLeft = guard.left + (frameWidth - guard.left - guard.right - SCREEN_WIDTH) / 2;
+            // The 256 columns sit under the native ones, off the middle where the camera looks around; right edge is left's distance from it.
+            int nativeLeft = guard.left + (shownWidth - SCREEN_WIDTH) / 2 - (window ? window->FrameOffsetX : 0);
             float leftU = nativeLeft / (float)frameWidth;
             float rightU = 1.f - (frameWidth - nativeLeft - SCREEN_WIDTH) / (float)frameWidth;
             bottom = ScreenQuad {r, leftU, rightU, 0.f, (float)SCREEN_HEIGHT, r.W, r.H, OverlayDrawing {r.X, r.Y, r.X + r.W, r.Y + r.H}};
@@ -568,9 +568,9 @@ void ScreenRenderer::DrawFrame(const FrameView& frame, const std::optional<TiltS
         FrameOneScreenHeight = frame.OneScreenHeight;
         MustUpdateConfiguration = true;
     }
-    if (frame.IsValid() && frame.TopGuard != FrameTopScreenGuard)
+    if (frame.IsValid() && frame.ShownGuard() != FrameTopScreenGuard)
     {
-        FrameTopScreenGuard = frame.TopGuard;
+        FrameTopScreenGuard = frame.ShownGuard();
         MustUpdateConfiguration = true;
     }
     // When only the camera window moves, only the quads are refilled.
@@ -692,7 +692,7 @@ void ScreenRenderer::UseScreenShader(const Shader& shader, GLuint textureId, int
     shader.SetTopScreenWidth(frame.TopWidth);
     shader.SetFrameLayout(frame.TopScreenHeight(), frame.FrameHeight());
     shader.SetBottomScreenWide(IsBottomScreenWideInQuads);
-    shader.SetTopScreenGuard(frame.TopGuard);
+    shader.SetTopScreenGuard(frame.NativeGuard());
     shader.SetHalvesAt1x(frame.HalvesAt1x, frame.Scale, frame.HalfScale);
 }
 

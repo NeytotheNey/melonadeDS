@@ -272,7 +272,7 @@ The camera lets the player zoom out to see more of the wide render. It only chan
 | Setting | Default | What it does |
 |---|---|---|
 | Camera | off | Turns the camera on. |
-| Zoom out up to | 512 | The widest view: 426, 448, 512, 640 or 768 DS pixels. |
+| Zoom out up to | 512 | The widest view: 426, 448, 512, 640 or 768 DS pixels. One no wider than the screen is shown leaves only looking around. |
 | Return to center when moving | on | Walking eases the view back to the middle. |
 | Auto zoom in on text | on | In known Pokemon games, a text box zooms in to 1x. |
 

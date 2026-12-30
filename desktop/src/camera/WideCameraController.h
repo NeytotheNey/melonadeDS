@@ -7,6 +7,7 @@
 #include <optional>
 
 #include "camera/GbaExpand.h"
+#include "camera/LookBand.h"
 #include "camera/WideCamera.h"
 #include "renderer/SunGuard.h"
 
@@ -23,6 +24,11 @@ struct WideCameraSettings
     // the rows shown at 1x and the screen the frame widens: a DS top screen unless a GBA game sets its own
     int ShowHeight = DS_SCREEN_HEIGHT;
     CameraScreen Screen;
+
+    // whether a DS game's camera has no room to zoom out, so it only looks around
+    bool IsLookOnly() const { return !Screen.IsDrawnAroundCamera && MaxWidth > 0 && MaxWidth <= ShowWidth; }
+    // whether the camera has anything to do while the core's look limits are [packedLimits]
+    bool IsOn(int packedLimits) const { return !IsLookOnly() || packedLimits != 0; }
 
     bool operator==(const WideCameraSettings&) const = default;
 };
@@ -46,6 +52,9 @@ struct WideCameraCallbacks
     std::function<int()> GameScene;
     std::function<void(int session, float zoom)> OnRenderZoomNeeded;
     std::function<void(const GbaExpandArea& area)> OnGbaAreaNeeded;
+    // MelonInstance::getLookLimits and setLookBand
+    std::function<int()> LookLimits;
+    std::function<void(const MelonDSAndroid::LookBand& band)> OnLookBandNeeded;
 };
 
 class WideCameraController
@@ -56,7 +65,7 @@ public:
 
     explicit WideCameraController(WideCameraCallbacks callbacks = {});
 
-    // whether the camera is on for the shown layout, so the input that drives it is worth sending
+    // whether the camera is on for the shown layout and the frames so far, so the input that drives it is worth sending
     bool IsEnabled();
 
     // A new session starts over; settings of none switch the camera off; a settings change drops held input.
@@ -86,6 +95,7 @@ public:
 
 private:
     void ApplySettings(const std::optional<WideCameraSettings>& newSettings);
+    void SetLookLimits(int packedLimits);
     void ClearHeldInput();
     std::optional<float> UpdateRenderZoom(const WideCameraSettings& currentSettings, int frameWidth);
 
@@ -116,6 +126,9 @@ private:
     int ShrinkFrames = 0;
     // what the core draws for a GBA game's camera
     GbaExpandAreaPlanner AreaPlanner;
+    // what the core draws for a DS game's camera past the zoom step's view, and how far it can, as last read
+    LookBandPlanner BandPlanner;
+    int LastPackedLimits = 0;
     // reused for every frame
     WideCameraInput Input;
 

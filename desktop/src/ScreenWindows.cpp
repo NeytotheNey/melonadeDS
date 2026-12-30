@@ -355,7 +355,7 @@ const ScreenWindows::SurfacePlan& ScreenWindows::Plan(int surface, int w, int h)
     bool top = i == 0 ? MainShowsTop() : !MainShowsTop();
     // a camera window's show width shapes the desktop's own placements (Presenter::Place), not its moves
     const WideWindow* window = UsableWideWindow(Shape.Window ? &*Shape.Window : nullptr, Shape.ShownTopWidth());
-    PlanKey key {detached, top, Swap, w, h, FitTop, FitBottom, Shape.TopWidth, Shape.TopMargin, Shape.OneScreenHeight, Shape.TopGuard,
+    PlanKey key {detached, top, Swap, w, h, FitTop, FitBottom, Shape.TopWidth, Shape.TopMargin, Shape.OneScreenHeight, Shape.ShownGuard(),
         Version, window ? window->ShowWidth : 0, window ? window->ShowHeight : 0};
     if (!(key == PlanKeys[i]))
     {
@@ -869,7 +869,7 @@ Rect ScreenWindows::BottomRect() const
     int w, h;
     SDL_GL_GetDrawableSize(BottomWindow(), &w, &h);
     const SurfacePlan& plan = Plan(BottomWindow() == MainWindow ? 0 : 1, w, h);
-    return RectsFor(plan.Screens, Shape.TopWidth, Shape.TopMargin, Shape.TopGuard, (float)w, Shape.Window ? &*Shape.Window : nullptr).Bottom;
+    return RectsFor(plan.Screens, Shape.TopWidth, Shape.TopMargin, Shape.ShownGuard(), (float)w, Shape.Window ? &*Shape.Window : nullptr).Bottom;
 }
 
 Rect ScreenWindows::TopRect() const
@@ -877,7 +877,7 @@ Rect ScreenWindows::TopRect() const
     int w, h;
     SDL_GL_GetDrawableSize(TopWindow(), &w, &h);
     const SurfacePlan& plan = Plan(TopWindow() == MainWindow ? 0 : 1, w, h);
-    return RectsFor(plan.Screens, Shape.TopWidth, Shape.TopMargin, Shape.TopGuard, (float)w, Shape.Window ? &*Shape.Window : nullptr).Top;
+    return RectsFor(plan.Screens, Shape.TopWidth, Shape.TopMargin, Shape.ShownGuard(), (float)w, Shape.Window ? &*Shape.Window : nullptr).Top;
 }
 
 bool ScreenWindows::IsBottomScreenWide() const

@@ -8,6 +8,7 @@ import me.magnum.melonds.domain.model.camera.WideCamera
 import me.magnum.melonds.domain.model.camera.WideCameraRequest
 import me.magnum.melonds.domain.model.camera.WideWindow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,19 +18,26 @@ import kotlin.math.ceil
 /** The camera of a DS game that looks around, whose core draws the asked band a few frames later. */
 class LookAroundTest {
 
-    // A top screen as the core draws it: the 342 wide view at a zoom step with a band, as lookView in SunGuard.cpp
+    // A top screen as the core draws it: the wide view at a zoom step with a band, as lookView in SunGuard.cpp
     private data class View(val width: Int, val margin: Int, val offsetX: Int, val offsetY: Int)
 
     // Draws 60 frames a second and shows each [delay] of its frames after the camera asked for it
-    private class LateCore(private val startZoom: Float = 1f, delay: Int = 4, limits: Int = ALL_LIMITS, private val maxWidth: Int = 768) {
+    private class LateCore(
+        startZoom: Float = 1f,
+        delay: Int = 4,
+        limits: Int = ALL_LIMITS,
+        private var maxWidth: Int = 768,
+        private var showWidth: Int = SHOW_WIDTH,
+    ) {
         var scene = GameScene.FIELD
+        var sceneAsks = 0
         var limits = limits
         var renderZoom = startZoom
         var band = LookBand.NONE
         val asked = mutableListOf<LookBand>()
         val camera = WideCameraController(
             onCameraChanged = { _, _, _ -> },
-            gameScene = { scene },
+            gameScene = { sceneAsks++; scene },
             onRenderZoomNeeded = { _, zoom -> renderZoom = zoom },
             lookLimits = { this.limits },
             onLookBandNeeded = { band = it; asked += it },
@@ -39,13 +47,23 @@ class LookAroundTest {
         private var now = 1L
 
         init {
-            camera.setSettings(WideCameraSettings(SHOW_WIDTH, returnsToCenter = true, maxWidth = maxWidth), startZoom)
+            camera.setSettings(settings(), startZoom)
+        }
+
+        private fun settings() = WideCameraSettings(showWidth, returnsToCenter = true, maxWidth = maxWidth)
+
+        // Another layout, whose frames are there at once
+        fun showAt(newShowWidth: Int, newMaxWidth: Int) {
+            showWidth = newShowWidth
+            maxWidth = newMaxWidth
+            camera.setSettings(settings())
+            queue.replaceAll { view() }
         }
 
         private fun view(): View {
-            val steppedWidth = ceil(SHOW_WIDTH * renderZoom - 0.01f).toInt()
+            val steppedWidth = ceil(showWidth * renderZoom - 0.01f).toInt()
             val width = (steppedWidth + steppedWidth % 2).coerceAtMost(maxWidth)
-            val margin = ((96 * (width - SHOW_WIDTH) + SHOW_WIDTH - 1) / SHOW_WIDTH).coerceAtMost(128)
+            val margin = ((96 * (width - showWidth) + showWidth - 1) / showWidth).coerceAtMost(128)
             val left = ((width - 256) / 2 + band.left).coerceIn(0, 256)
             var right = ((width - 256) / 2 + band.right).coerceIn(0, 256)
             val top = (margin + band.top).coerceIn(0, 128)
@@ -67,7 +85,7 @@ class LookAroundTest {
                 assertTrue(case, window.fits(shown.width))
             } else {
                 // Drawn without a camera, which shows the frame's middle
-                assertEquals("no window of $shown", View(SHOW_WIDTH, 0, 0, 0), shown)
+                assertEquals("no window of $shown", View(showWidth, 0, 0, 0), shown)
             }
             return window
         }
@@ -298,8 +316,51 @@ class LookAroundTest {
         assertTrue("$window", abs(window.offset - 60f) < 0.1f && abs(window.offsetY - 20f) < 0.1f)
     }
 
+    @Test
+    fun withoutRoomToZoomItLooksAroundAt1xAndDropsZoomPresses() {
+        val core = LateCore(startZoom = 1.5f, maxWidth = FULL_WIDTH, showWidth = FULL_WIDTH)
+        assertNull(core.present(2f))
+        assertEquals(View(FULL_WIDTH, 0, 0, 0), core.shown)
+        assertEquals(listOf(LookBand.NONE), core.asked)
+
+        assertTrue(core.camera.isEnabled)
+        core.camera.onZoomPress()
+        core.camera.onSticks(1f, 1f, false)
+        val window = core.present(3f)!!
+        // 128 + 248 - 426 / 2
+        assertAt(163f, 96f, window)
+        assertEquals(1f, window.zoom, 0f)
+        core.camera.onSticks(-1f, -1f, false)
+        assertAt(-163f, -96f, core.present(4f))
+
+        // Room again: the remembered zoom, not a step past it from the press
+        core.showAt(SHOW_WIDTH, 768)
+        assertEquals(1.5f, core.present(2f)!!.zoom, 0.001f)
+    }
+
+    @Test
+    fun withoutRoomToZoomOrLookAroundTheCameraIsOff() {
+        val core = LateCore(limits = 0, maxWidth = FULL_WIDTH, showWidth = FULL_WIDTH)
+        core.camera.onSticks(1f, 1f, false)
+        assertNull(core.present(2f))
+        assertFalse(core.camera.isEnabled)
+        assertEquals(0, core.sceneAsks)
+        assertEquals(listOf(LookBand.NONE), core.asked)
+
+        // Another renderer, and back
+        core.limits = ALL_LIMITS
+        assertAt(163f, 96f, core.present(3f))
+        assertTrue(core.camera.isEnabled)
+        core.limits = 0
+        assertNull(core.camera.onFrame(Long.MAX_VALUE, core.shown.width, core.shown.margin, 192, frameOffsetX = core.shown.offsetX, frameOffsetY = core.shown.offsetY))
+        assertFalse(core.camera.isEnabled)
+        assertEquals(LookBand.NONE, core.band)
+    }
+
     companion object {
         private const val SHOW_WIDTH = 342
+        // A layout as wide as the widest view, which leaves the zoom no room
+        private const val FULL_WIDTH = 426
         private const val ALL_LIMITS = 248 or (248 shl 8) or (96 shl 16) or (1 shl 24)
     }
 }

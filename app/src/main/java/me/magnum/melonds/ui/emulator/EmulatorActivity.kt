@@ -1080,9 +1080,9 @@ class EmulatorActivity : AppCompatActivity() {
         performanceOverlay.updatePlacement()
     }
 
-    /** Gives the layouts' DS top screen to the camera's drags and pinches while the camera is on. */
+    /** Gives the layouts' DS top screen to the camera's drags and pinches while they have a camera. */
     private fun updateWideCameraTouch() {
-        val camera = wideCameraController.takeIf { it.isEnabled }
+        val camera = wideCameraController.takeIf { it.hasSettings }
         binding.viewLayoutControls.setWideCamera(camera)
         emulatorDisplays.presentation?.layoutView?.setWideCamera(camera)
     }
