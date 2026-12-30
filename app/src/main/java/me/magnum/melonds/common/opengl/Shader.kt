@@ -6,6 +6,7 @@ import me.magnum.melonds.domain.model.render.Bloom
 import me.magnum.melonds.domain.model.render.DepthOfField
 import me.magnum.melonds.domain.model.render.FrameGuard
 import me.magnum.melonds.domain.model.render.FrameTextureLayout
+import me.magnum.melonds.domain.model.render.PresentFrameWrapper
 import me.magnum.melonds.domain.model.render.Shade
 import me.magnum.melonds.domain.model.render.Sun
 import me.magnum.melonds.domain.model.render.TiltShift
@@ -39,7 +40,7 @@ class Shader(
     private val uniformTiltShiftBoost: Int
     private val uniformBloom: Int
     private val uniformVignette: Int
-    private val uniformShownGuard: Int
+    private val uniformShownScreen: Int
     private val uniformHaze: Int
     private val uniformHazeColor: Int
     private val uniformBloomLights: Int
@@ -74,7 +75,7 @@ class Shader(
         uniformTiltShiftBoost = GLES30.glGetUniformLocation(programId, "tiltShiftBoost")
         uniformBloom = GLES30.glGetUniformLocation(programId, "bloom")
         uniformVignette = GLES30.glGetUniformLocation(programId, "vignette")
-        uniformShownGuard = GLES30.glGetUniformLocation(programId, "shownGuard")
+        uniformShownScreen = GLES30.glGetUniformLocation(programId, "shownScreen")
         uniformHaze = GLES30.glGetUniformLocation(programId, "haze")
         uniformHazeColor = GLES30.glGetUniformLocation(programId, "hazeColor")
         uniformBloomLights = GLES30.glGetUniformLocation(programId, "bloomLights")
@@ -160,10 +161,10 @@ class Shader(
         }
     }
 
-    /** Sets the columns beside the shown top screen, which can be off center, unlike [setTopScreenGuard]'s; call after [use]. */
-    fun setShownGuard(guard: FrameGuard) {
-        if (uniformShownGuard != INVALID_UNIFORM) {
-            GLES30.glUniform2f(uniformShownGuard, guard.left.toFloat(), guard.right.toFloat())
+    /** Sets the part of the top half that the screens show; call after [use]. */
+    fun setShownScreen(frame: PresentFrameWrapper) {
+        if (uniformShownScreen != INVALID_UNIFORM) {
+            GLES30.glUniform4f(uniformShownScreen, frame.shownLeft, frame.shownRight, frame.shownTop, frame.shownBottom)
         }
     }
 

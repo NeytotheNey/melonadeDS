@@ -120,7 +120,7 @@ ROM reads from `0x08000000` work. A read past the ROM's end gives mGBA's value a
 
 ### melon.screen.vignette
 
-`melon.screen.vignette(strength[, opts])`: darkens the DS top screen towards its corners. `strength` is how dark the corners get, clamped to 0..1; 0 is off. `opts = { size = 0.6 }`: how far from the center the darkening starts, as a fraction of the distance to a corner (0..1), from where it deepens smoothly to the corners. With the WideMelon camera's margin it follows the top screen's middle 192 rows, as `tilt_shift`'s band does; with a wide top screen, its whole width (not the camera's window).
+`melon.screen.vignette(strength[, opts])`: darkens the DS top screen towards its corners. `strength` is how dark the corners get, clamped to 0..1; 0 is off. `opts = { size = 0.6 }`: how far from the center the darkening starts, as a fraction of the distance to a corner (0..1), from where it deepens smoothly to the corners. With a wide top screen it covers its whole width, and with the WideMelon camera what the camera shows, wherever that looks (`shownScreen` in `BloomShaders.kt`).
 
 ### melon.screen.haze
 

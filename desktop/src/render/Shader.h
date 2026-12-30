@@ -16,6 +16,7 @@ namespace Frontend
 struct TiltShift;
 struct Bloom;
 struct DepthOfField;
+struct FrameView;
 struct Shade;
 struct Sun;
 
@@ -42,8 +43,8 @@ public:
     void SetFrameLayout(int topScreenHeight, int frameHeight) const;
     // The sun guard band in DS pixels (left, right, top, bottom), so native columns and the vignette are placed right.
     void SetTopScreenGuard(const MelonDSAndroid::FrameGuard& guard) const;
-    // The columns beside the shown top screen, which can be off center, unlike SetTopScreenGuard's.
-    void SetShownGuard(const MelonDSAndroid::FrameGuard& guard) const;
+    // The part of the top half that the screens show.
+    void SetShownScreen(const FrameView& frame) const;
     void SetBottomScreenWide(bool isBottomScreenWide) const;
     void SetTiltShift(const TiltShift& tiltShift) const;
     // Bloom, vignette, haze and lights uniforms; the constructor puts glow on unit 1, depth on unit 1 or 2.
@@ -64,7 +65,7 @@ private:
     GLint UniformTexSize = -1, UniformTopScreenWidth = -1, UniformFrameLayout = -1, UniformBottomScreenWide = -1;
     GLint UniformTopScreenGuard = -1;
     GLint UniformTiltShift = -1, UniformTiltShiftBoost = -1;
-    GLint UniformBloom = -1, UniformVignette = -1, UniformShownGuard = -1;
+    GLint UniformBloom = -1, UniformVignette = -1, UniformShownScreen = -1;
     GLint UniformHaze = -1, UniformHazeColor = -1, UniformBloomLights = -1;
     GLint UniformDepthOfField = -1, UniformDepthFocus = -1, UniformDepthProjection = -1;
     GLint UniformShade = -1, UniformShadeColor = -1;

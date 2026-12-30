@@ -195,6 +195,29 @@ class PassRegionsTest {
         }
     }
 
+    // The vignette's shape: the camera's window keeps its place in the game when a look makes the frame bigger and moves it
+    @Test
+    fun theShownPartGoesWithTheWindow() {
+        val atRest = frame().apply { wideWindow = window(0f, 0f, 342f, 192f) }
+        assertShown(atRest, 0f, 342f, 0f, 192f)
+
+        // 548 x 288, 87 columns right of and 48 rows below the middle, with a guard band on the left and on top
+        val looking = sweptFrame(548, 48, FrameGuard(64, 0, 32, 0), 87, 48, window(16f, 0f, 342f, 192f), 4)
+        assertShown(looking, 80f, 422f, 32f, 224f)
+        assertEquals(atRest.nativeLeft - atRest.shownLeft, looking.nativeLeft - looking.shownLeft, 0f)
+        assertEquals(atRest.nativeTop - atRest.shownTop, looking.nativeTop - looking.shownTop, 0f)
+
+        // Without a window the DS rows of the part that has the native screen in the middle
+        assertShown(sweptFrame(548, 48, FrameGuard(64, 0, 32, 0), 87, 48, null, 4), 64f, 438f, 32f, 224f)
+        assertShown(guardedFrame(), 64f, 406f, 64f, 256f)
+    }
+
+    private fun window(x: Float, y: Float, width: Float, height: Float) = WideWindow(showWidth = 342, frameWidth = 548, x = x, width = width, y = y, height = height)
+
+    private fun assertShown(frame: PresentFrameWrapper, left: Float, right: Float, top: Float, bottom: Float) {
+        assertEquals(listOf(left, right, top, bottom), listOf(frame.shownLeft, frame.shownRight, frame.shownTop, frame.shownBottom))
+    }
+
     private fun frame(guard: FrameGuard = FrameGuard.NONE, offsetX: Int = 0) = PresentFrameWrapper(
         isValidFrame = true, textureWidth = 1368, textureHeight = 1544, topScreenWidth = 342, topScreenGuard = guard, nativeGuard = guard.centering(offsetX, 0),
     )

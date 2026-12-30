@@ -73,6 +73,11 @@ data class PresentFrameWrapper(
     // The top screen's width and margin rows as shown: the guard band left out
     val shownTopScreenWidth get() = topScreenGuard.shownWidth(topScreenWidth)
     val shownTopScreenMargin get() = topScreenGuard.shownMargin(topScreenMargin)
+    // What the screens show of the top half, in its columns and rows: the camera's window, or without one the DS rows in all shown columns
+    val shownLeft get() = topScreenGuard.left + (wideWindow?.x ?: 0f)
+    val shownRight get() = shownLeft + (wideWindow?.width ?: shownTopScreenWidth.toFloat())
+    val shownTop get() = topScreenGuard.top + (wideWindow?.y ?: shownTopScreenMargin.toFloat())
+    val shownBottom get() = shownTop + (wideWindow?.height ?: SCREEN_HEIGHT.toFloat())
     // The frame's columns left of the native screens and the top screen half's rows above DS line 0, in DS pixels
     val nativeLeft get() = nativeGuard.nativeLeft(topScreenWidth)
     val nativeTop get() = nativeGuard.nativeTop(topScreenMargin)
