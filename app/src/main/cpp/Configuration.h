@@ -160,7 +160,7 @@ typedef struct
     bool glSeams;
     // Puts the Lua scripts' drawings into savestate and rewind pictures
     bool luaDrawingsInScreenshots;
-    // WideMelon top screen 3D width (even, 256..768, else 256), OpenGL and compute only.
+    // WideMelon top screen 3D width (even, 256..768, else 256), not on software.
     int wideViewWidth;
     // WideMelon camera: 3D rows rendered above and below the top screen's 192 (0..128, 0 when the camera is off).
     int wideViewMargin;

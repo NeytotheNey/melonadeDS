@@ -14,7 +14,7 @@ New to scripts? Start with [docs/lua-guide.md](docs/lua-guide.md). This file is 
 - RetroAchievements hardcore turns Lua fully off, read-only scripts too. WideMelon and EXPAND stay allowed: RA exempts widescreen hacks.
 - One linked folder per game. The app reads it and never writes to it or deletes from it.
 - Lua 5.4.9 from lua.org, unchanged except `cpp/lua/patched/lstrlib.c`.
-- WideMelon is from pruefsumme's `widemelon` branch (GPL-3.0-or-later), reworked. OpenGL and Compute only.
+- WideMelon is from pruefsumme's `widemelon` branch (GPL-3.0-or-later), reworked. OpenGL, Compute and Vulkan only.
 
 [more](docs/mods-details.md#decisions-to-keep)
 
@@ -255,7 +255,7 @@ Each script can draw 4096 commands and 64 KB of text per frame. The performance 
 
 ## WideMelon
 
-WideMelon renders the 3D view wider than the DS's 256 columns. It squeezes the game's geometry, so what the game would clip at the sides lands in the extra columns (the "wings"). The game itself sees the native view. Width is even, 256 to 768. It works on OpenGL and Compute; Software stays at 256.
+WideMelon renders the 3D view wider than the DS's 256 columns. It squeezes the game's geometry, so what the game would clip at the sides lands in the extra columns (the "wings"). The game itself sees the native view. Width is even, 256 to 768. It works on OpenGL, Compute and Vulkan; Software stays at 256.
 
 - Turn it on in the Mods tab ("widescreen"). Pick a wide layout there, or leave it on Automatic.
 - In the layout editor, the top screen's Wide chip gives each layout variant its own ratio: 16:10, 16:9, 20:9 or 21:9. [more](docs/mods-details.md#wide-layouts)
