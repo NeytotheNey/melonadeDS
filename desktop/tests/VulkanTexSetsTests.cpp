@@ -184,6 +184,9 @@ TEST(VulkanTextureSets, hiddenWinsOverUiOverLight)
     CHECK(scene.Polygons[1].Ui && !scene.Polygons[1].Light);
     CHECK(!scene.Polygons[2].Ui && scene.Polygons[2].Light);
     CHECK(!scene.Polygons[3].Ui && !scene.Polygons[3].Light);
+    // the bits the fragment shader makes its depth tags from
+    const auto bits = [&](int i) { return scene.Vertices[scene.Indices[scene.Polygons[i].FirstIndex]].Attr & (kVkVtxAttrUi | kVkVtxAttrLight); };
+    CHECK(bits(0) == kVkVtxAttrUi && bits(1) == kVkVtxAttrUi && bits(2) == kVkVtxAttrLight && bits(3) == 0);
 }
 
 TEST(VulkanTextureSets, theBiggestPolygonIsTheFocus)

@@ -129,7 +129,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--wide W` | WideMelon top screen width (256 = off), over the game's own widescreen setting for the run (every game booted in it). For a GBA game any other width turns [EXPAND](#expand) on, 256 off |
 | `--wide-margin M` | with `--wide` and the camera off, M more 3D rows above and below the top screen (camera stage 2, 0-128) |
 | `--wide-camera on\|off`, `--wide-camera-max W\|max`, `--wide-camera-zoom Z` | the [WideMelon camera](#widemelon-camera) for the run, never stored: on or off, its widest view (even 256-768, `max` 768) and the zoom it starts at (1-3). [more](README-details.md#--wide-camera) |
-| `--wide-shift X,Y` | debug, OpenGL only: the native 256 x 192 moved X columns right and Y rows down inside the `--wide` / `--wide-margin` view (`GLRenderer::SetViewShift`). Check the whole of it with `--screenshot` or `--depth-raw`. [more](README-details.md#--wide-shift) |
+| `--wide-shift X,Y` | debug, OpenGL and Vulkan only: the native 256 x 192 moved X columns right and Y rows down inside the `--wide` / `--wide-margin` view (`SetViewShift`). Check the whole of it with `--screenshot` or `--depth-raw`. [more](README-details.md#--wide-shift) |
 | `--no-wide-battles` | with `--wide`, Gen 4 Pokemon battles stop at the edge (by default they're drawn wide on gl and compute, as in the app) |
 | `--no-wide-field` | with `--wide`, the Pokemon overworld's wings don't carry the screen's edge (by default they do on gl and compute, as in the app; docs/mods-details.md, "Field edge carry") |
 | `--game-state` | print the app's Pokemon game state scene (`app/src/main/cpp/gamestate`, the camera's auto zoom) whenever it changes, the GPU 2D shadow's mode, which a Gen 4 game's battles turn on and off, and the field edge carry, which the overworld turns on and off |
@@ -149,22 +149,22 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--dof STRENGTH,RADIUS[,RANGE,FALLOFF[,FOCUS_X,FOCUS_Y[,FOCUS_DEPTH]]]` | the Lua depth of field's passes over the top screen, for tests (`melon.screen.depth_of_field`). It needs each frame's depth, which only `--renderer gl` hands out. Only `--window-shot` shows it. [more](README-details.md#--dof) |
 | `--shade STRENGTH[,RADIUS,RANGE[,RRGGBB]]` | the Lua shading over the top screen's 3D, for tests (`melon.screen.shade`). It needs each frame's depth, which only `--renderer gl` hands out. Only `--window-shot` shows it. [more](README-details.md#--shade) |
 | `--sun STRENGTH[,LENGTH,STEPS,BIAS[,SOFTNESS[,RRGGBB[,DX,DY,DZ[,UX,UY,UZ[,NEAR]]]]]]` | the Lua sun shadows over the top screen's 3D, for tests (`melon.screen.sun`). It needs each frame's depth (`--renderer gl`) and its depth camera. Only `--window-shot` shows it. [more](README-details.md#--sun) |
-| `--sun-guard G` | `--sun`'s guard band (0-128): OpenGL renders G more DS pixels past the sides of the top screen, so casters just off screen still cast. The window doesn't show the band. [more](README-details.md#--sun-guard) |
+| `--sun-guard G` | `--sun`'s guard band (0-128): OpenGL and Vulkan render G more DS pixels past the sides of the top screen, so casters just off screen still cast. The window doesn't show the band. [more](README-details.md#--sun-guard) |
 | `--sun-guard-sides auto\|all` | which sides the guard band of `--sun-guard` or a script's `guard` goes on: `auto` (the default) the ones the sun's march can leave the screen through, `all` all four, as before sides were picked |
 
 #### Depth, camera and textures (debug)
 
 | Flag | What it does |
 |---|---|
-| `--depth-shot FILE.png` | when `--frames` or `--ui-script` ends the run, the last frame's top screen depth (OpenGL only) as a grayscale PNG. It prints the depth range and how many distinct depth values the 3D has. [more](README-details.md#--depth-shot) |
+| `--depth-shot FILE.png` | when `--frames` or `--ui-script` ends the run, the last frame's top screen depth (OpenGL and Vulkan only) as a grayscale PNG. It prints the depth range and how many distinct depth values the 3D has. [more](README-details.md#--depth-shot) |
 | `--depth-raw FILE.png` | the same frame's depth texture as it is, top row first, for scripts: RGB the 24-bit depth (high byte in R), A the flags. [more](README-details.md#--depth-raw) |
 | `--camera-dump FILE` | debug: a JSON line per 3D scene the core latches, with its projection matrices, viewports and the one the core picked for the depth. [more](README-details.md#--camera-dump) |
 | `--camera-shown FILE` | debug: a JSON line per newly presented frame with the depth camera it came with, and the WideMelon camera's window while it shows one. [more](README-details.md#--camera-shown) |
 | `--list-textures FILE` | debug: a line per texture of each frame the OpenGL or Vulkan renderer draws, with its content hash, which the `--*-textures` flags and `melon.gpu` take. [more](README-details.md#--list-textures) |
 | `--hide-textures HASH,...` | the OpenGL and Vulkan renderers leave out the polygons of these textures, as `melon.gpu.hide_textures` has it (hex content hashes from `--list-textures`, at most 64); a script's own list wins over it |
-| `--light-textures HASH,...` | the OpenGL renderer flags the pixels these textures' polygons draw as lights (flag 32), as `melon.gpu.light_textures` has it. At most 64 hashes. A script's own list wins over it. [more](README-details.md#--light-textures) |
-| `--ui-textures HASH,...` | the depth hands the pixels these textures' polygons draw over as 2D on top (flags 1 and 64), as `melon.gpu.ui_textures` has it. OpenGL only, at most 64 hashes. A script's own list wins over it. [more](README-details.md#--ui-textures) |
-| `--focus-textures HASH,...` | `--dof` focuses on the polygon of these textures that covers the biggest box on screen, as `melon.gpu.focus_textures` has it. OpenGL only, at most 64 hashes. A script's own list wins over it. [more](README-details.md#--focus-textures) |
+| `--light-textures HASH,...` | the OpenGL and Vulkan renderers flag the pixels these textures' polygons draw as lights (flag 32), as `melon.gpu.light_textures` has it. At most 64 hashes. A script's own list wins over it. [more](README-details.md#--light-textures) |
+| `--ui-textures HASH,...` | the depth hands the pixels these textures' polygons draw over as 2D on top (flags 1 and 64), as `melon.gpu.ui_textures` has it. OpenGL and Vulkan only, at most 64 hashes. A script's own list wins over it. [more](README-details.md#--ui-textures) |
+| `--focus-textures HASH,...` | `--dof` focuses on the polygon of these textures that covers the biggest box on screen, as `melon.gpu.focus_textures` has it. OpenGL and Vulkan only, at most 64 hashes. A script's own list wins over it. [more](README-details.md#--focus-textures) |
 | `--set Name=Value` | a core debug switch on `GPU`, e.g. `--set LateBlit=0` (`--list-sets`) |
 | `--list-sets` | list the switches `--set` knows, and quit |
 

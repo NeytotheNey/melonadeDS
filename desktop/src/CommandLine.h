@@ -54,7 +54,7 @@ struct Options
     std::optional<bool> WideCameraArg;
     std::optional<int> WideCameraMaxArg;
     std::optional<float> WideCameraZoomArg;
-    int WideShiftX = 0;        // --wide-shift: the OpenGL view shift (MelonInstance::setDebugViewShift)
+    int WideShiftX = 0;        // --wide-shift: the view shift (MelonInstance::setDebugViewShift)
     int WideShiftY = 0;
     bool Jit = true;
     bool FastMem = false;      // --fastmem: the JIT with fast memory, which the app always uses

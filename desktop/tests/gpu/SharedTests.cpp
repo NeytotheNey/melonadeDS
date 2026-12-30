@@ -21,6 +21,7 @@
 #include <sstream>
 
 #include "GpuTest.h"
+#include "GPU3D_Vulkan_Frames.h"
 #include "GPU3D_Vulkan_Readback.h"
 #include "VulkanShared.h"
 #ifdef _WIN32
@@ -661,6 +662,24 @@ public:
         return !synced || Images[i]->AfterSubmit();
     }
 
+    // Draws frame's pattern into image 0 and the next one's into image 1 with one submit, as a picture's color and depth.
+    bool RenderBoth(VulkanFrames& frames, int frame)
+    {
+        VkFrame* begun = frames.WaitAll() ? frames.Begin() : nullptr;
+        if (!begun)
+            return false;
+        VkSemaphore waits[2] {}, signals[2] {};
+        for (int i = 0; i < 2; i++)
+        {
+            Images[i]->RecordAcquire(begun->Cmd);
+            RecordPattern(begun->Cmd, i, frame + i);
+            Images[i]->RecordRelease(begun->Cmd);
+            if (!Images[i]->BeforeSubmit(waits[i], signals[i]))
+                return false;
+        }
+        return SubmitLoad() && frames.Submit(*begun, waits[0], signals[0], waits[1], signals[1]) && Images[0]->AfterSubmit() && Images[1]->AfterSubmit();
+    }
+
     // What the compositor does, into a texture of its own; without the piece's wait and fence when synced is false.
     bool Blit(int i, bool synced = true)
     {
@@ -936,6 +955,31 @@ TEST(VulkanShared, RightWhenOpenGLIsLate)
         CHECK(handoff.Shows(frame));
     }
     CHECK_EQ(0, (int)handoff.Device->ValidationErrors);
+}
+
+// Whichever of a submit's two images OpenGL reads, each one's semaphore is signaled and waited for once, which the validation layer checks.
+TEST(VulkanShared, TwoImagesOfOneSubmit)
+{
+    Handoff handoff;
+    CHECK(handoff.Create() && handoff.Resize(1024, 768) && handoff.MakeVulkanLate(5));
+    VulkanPipelines pipelines;
+    VulkanTextures textures;
+    VulkanFrames frames;
+    CHECK(pipelines.Create(*handoff.Device, "") && textures.Create(*handoff.Device) && frames.Create(*handoff.Device, pipelines, textures));
+    bool ok = true;
+    for (int frame = 0; frame < 64 && ok; frame++)
+    {
+        ok = handoff.RenderBoth(frames, frame);
+        // both, one of them, none, or both twice
+        for (int blit = 0; blit < (frame % 5 == 4 ? 2 : 1); blit++)
+            for (int i = 0; i < 2; i++)
+                if (frame % 5 == 4 || frame % 5 & (1 << i))
+                    ok = ok && handoff.Blit(i) && handoff.Shows(frame + i);
+    }
+    ok = frames.WaitAll() && ok;
+    CHECK(ok);
+    CHECK_EQ(0, (int)handoff.Device->ValidationErrors);
+    CHECK_EQ(0, (int)glGetError());
 }
 
 VkDriverId DriverOf(const VulkanDevice& device)
@@ -1345,8 +1389,10 @@ TEST(VulkanShared, OpenGLWaitsOnceForEachRender)
         CHECK_EQ(before + ++renders, Faults().Waits);
         CHECK_EQ((int)handoff.Images[i]->Texture, (int)Faults().WaitedTexture);
     }
-    // the next render uses up the signal of one that no Blit bound
-    CHECK(handoff.Render(0, 6) && handoff.Render(0, 7) && handoff.Blit(0) && handoff.Shows(7));
+    // the next render has OpenGL use up the signal of one that no Blit bound
+    CHECK(handoff.Render(0, 6) && handoff.Render(0, 7));
+    CHECK_EQ(before + ++renders, Faults().Waits);
+    CHECK(handoff.Blit(0) && handoff.Shows(7));
     CHECK_EQ(before + ++renders, Faults().Waits);
     CHECK(handoff.Render(1, 8) && handoff.WaitVulkan());
     handoff.Device->Fail(VulkanError::DeviceLost, "a test's failure");

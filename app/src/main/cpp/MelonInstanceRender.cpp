@@ -51,8 +51,8 @@ static double distanceDepth(double distance, bool wbuffer, const std::array<floa
 
 void MelonInstance::updateSunGuard()
 {
-    // Only OpenGL has a guard band, the other renderers' view drops it at once
-    if (currentRenderer != Renderer::OpenGl)
+    // Only OpenGL and Vulkan have a guard band, the other renderers' view drops it at once
+    if (currentRenderer != Renderer::OpenGl && currentRenderer != Renderer::Vulkan)
     {
         sunGuard = {};
         pendingSunGuard = {};
@@ -63,7 +63,15 @@ void MelonInstance::updateSunGuard()
     std::optional<int> scriptGuard = luaEngine.sunGuard();
     int guard = scriptGuard ? *scriptGuard : (frontendSun.On ? frontendSunGuard : 0);
     // Shrunk above 4x by the renderer scale, so the band follows a settings change a frame later via the hold.
-    guard = sunGuardForScale(guard, static_cast<GLRenderer&>(nds->GPU.GetRenderer3D()).GetScaleFactor());
+    Renderer3D& renderer = nds->GPU.GetRenderer3D();
+    int scale;
+#ifdef VKRENDERER_ENABLED
+    if (currentRenderer == Renderer::Vulkan)
+        scale = static_cast<VulkanRenderer&>(renderer).GetScaleFactor();
+    else
+#endif
+        scale = static_cast<GLRenderer&>(renderer).GetScaleFactor();
+    guard = sunGuardForScale(guard, scale);
     // The sides that sun's march can leave the shown screen through, all four until a scene had a camera
     SunGuardSides sides;
     if (guard > 0 && hasSunCamera && !isSunGuardOnAllSides)
@@ -103,7 +111,8 @@ void MelonInstance::updateRenderView()
     int shownMargin = WideMelon::SanitizeMargin(wideViewMargin, shownWidth);
     SunGuardView next = sunGuardView(shownWidth, shownMargin, sunGuard);
     SunGuardView view = next;
-    if (currentRenderer == Renderer::OpenGl && (next.guard != FrameGuard {} || renderViewGuard != FrameGuard {}))
+    bool hasGuardBand = currentRenderer == Renderer::OpenGl || currentRenderer == Renderer::Vulkan;
+    if (hasGuardBand && (next.guard != FrameGuard {} || renderViewGuard != FrameGuard {}))
     {
         const GPU3D& gpu3d = nds->GPU.GPU3D;
         SunGuardView drawn { gpu3d.RenderViewWidth, gpu3d.RenderViewMargin, gpu3d.RenderViewShiftX - debugViewShiftX,
@@ -157,19 +166,25 @@ void MelonInstance::updateRenderView()
         computeRenderer.SetViewMargin(renderViewMargin);
     }
 #ifdef VKRENDERER_ENABLED
-    else if (currentRenderer == Renderer::Vulkan && isViewChanged)
+    else if (currentRenderer == Renderer::Vulkan)
     {
+        // As OpenGL
         auto& vulkanRenderer = static_cast<VulkanRenderer&>(nds->GPU.GetRenderer3D());
-        vulkanRenderer.SetViewWidth(renderViewWidth);
-        vulkanRenderer.SetViewMargin(renderViewMargin);
+        if (isViewChanged)
+        {
+            vulkanRenderer.SetViewWidth(renderViewWidth);
+            vulkanRenderer.SetViewMargin(renderViewMargin);
+        }
+        vulkanRenderer.SetViewShift(renderViewShiftX + debugViewShiftX, renderViewShiftY + debugViewShiftY);
+        noteRenderView(renderViewGuard);
     }
 #endif
 }
 
 void MelonInstance::noteRenderView(const FrameGuard& guard)
 {
-    auto& glRenderer = static_cast<GLRenderer&>(nds->GPU.GetRenderer3D());
-    RenderViewNote note { glRenderer.GetViewWidth(), glRenderer.GetViewMargin(), glRenderer.GetViewShiftX(), glRenderer.GetViewShiftY(), guard };
+    const Renderer3D& renderer = nds->GPU.GetRenderer3D();
+    RenderViewNote note { renderer.GetViewWidth(), renderer.GetViewMargin(), renderer.GetViewShiftX(), renderer.GetViewShiftY(), guard };
     int size = (int) renderViewNotes.size();
     if (renderViewNoteCount > 0)
     {
@@ -417,9 +432,11 @@ void MelonInstance::updateRenderer()
             const auto& vulkanRenderSettings = static_cast<const OpenGlRenderSettings&>(*configuration->renderSettings);
             auto& vulkanRenderer3D = static_cast<VulkanRenderer&>(nds->GPU.GetRenderer3D());
             // Same order as OpenGL, so a new renderer's targets are only sized once
-            vulkanRenderer3D.SetViewWidth(wideViewWidth);
-            vulkanRenderer3D.SetViewMargin(wideViewMargin);
+            vulkanRenderer3D.SetViewWidth(renderViewWidth);
+            vulkanRenderer3D.SetViewMargin(renderViewMargin);
+            vulkanRenderer3D.SetViewShift(renderViewShiftX + debugViewShiftX, renderViewShiftY + debugViewShiftY);
             vulkanRenderer3D.SetRenderSettings(vulkanRenderSettings.scale);
+            noteRenderView(renderViewGuard);
             renderScale = vulkanRenderSettings.scale;
             break;
         }
