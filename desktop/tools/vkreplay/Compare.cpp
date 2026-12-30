@@ -181,7 +181,8 @@ bool ReadPolygons(const SD::Reader& dump, const SceneDumpInput& input, VkScene& 
         if (from.Polygon >= input.List.size())
             return false;
         scene.Polygons[i] = {input.List[from.Polygon], from.FirstIndex, from.NumIndices, from.FirstSkirtIndex, from.NumSkirtIndices,
-                             from.RenderKey, from.TexWord, from.Topology == SD::Topology_Lines};
+                             from.RenderKey, from.TexWord, from.Topology == SD::Topology_Lines, false, false,
+                             VkAlphaClass_Full | VkAlphaClass_Partial};
         if (scene.FirstTranslucent < 0 && scene.Polygons[i].PolyData->Translucent)
             scene.FirstTranslucent = (int)i;
     }

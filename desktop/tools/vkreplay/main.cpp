@@ -304,7 +304,8 @@ void DrawShortcuts(Scene& scene, GpuReplay& gpu, SceneCheck& check)
     // new for each scene, as the heap leaves textures and palettes alone for a while that change from dump to dump
     const auto scan = std::make_unique<VkTextureScan>();
     const auto heap = std::make_unique<VkTexelHeap>();
-    input.NoDiscard = true;
+    input.NoDiscard = 3;
+    input.TransSkip = 3;
     input.Scan = scan.get();
     input.Heap = heap.get();
     for (int frame = 0; frame < 3; frame++)
@@ -320,7 +321,8 @@ void DrawShortcuts(Scene& scene, GpuReplay& gpu, SceneCheck& check)
         check.CheckShortcuts(plain, fast, frame, what);
         std::printf("  frame %d with %s\n", frame, what.c_str());
     }
-    input.NoDiscard = false;
+    input.NoDiscard = 0;
+    input.TransSkip = 0;
     input.Scan = nullptr;
     input.Heap = nullptr;
 }
