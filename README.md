@@ -30,7 +30,7 @@ A fork of the [melonDS Android port](https://github.com/rafaelvcaetano/melonDS-a
 *  Game covers and details
 *  Controller button styles
 *  Revamped layout editor
-*  WideMelon widescreen (also EXPAND from PokeDaisy)
+*  [WideMelon](https://github.com/pruefsumme/widemelon) widescreen (also EXPAND from [PokeDaisy](https://gitlab.com/pokedaisy/pokedaisy))
 *  Upscaled display capture (White 2 and Golden Sun Dark Dawn titles)
 *  Smooth gradients
 *  Precise depth
