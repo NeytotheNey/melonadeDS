@@ -44,7 +44,7 @@ const Shader& PrePass::BeginRender(const PassTarget& target, GLuint inputTexture
     const PassFrame& frame, bool isBottomScreenWide)
 {
     target.Bind();
-    // The quad covers every texel, so the old contents never have to be loaded
+    // The quad covers every texel, or every one that's read (PassChain::BeginRegion), so the old contents never have to be loaded
     glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, COLOR_ATTACHMENTS);
 
     Program->Use();

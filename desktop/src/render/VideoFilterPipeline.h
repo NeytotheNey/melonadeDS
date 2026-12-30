@@ -20,15 +20,20 @@
 namespace Frontend
 {
 
-// the texture the screen shader should draw and its size in texels, reused by every RenderPrePasses call
+// the textures the screen shader should draw and their size in texels, reused by every RenderPrePasses call
 struct FilterOutput
 {
+    // only the top screen after Lua effects, and of that what the screens' quads can show
     GLuint TextureId = 0;
+    // the same size and layout with the bottom screen, which no Lua effect changes; TextureId itself without them
+    GLuint BottomTextureId = 0;
     int Width = 0, Height = 0;
 
-    void Set(GLuint textureId, int width, int height)
+    void Set(GLuint textureId, int width, int height) { Set(textureId, width, height, textureId); }
+    void Set(GLuint textureId, int width, int height, GLuint bottomTextureId)
     {
         TextureId = textureId;
+        BottomTextureId = bottomTextureId;
         Width = width;
         Height = height;
     }
@@ -102,6 +107,8 @@ private:
     melonDS::u64 LastFrameSequence = 0;
     int LastFrameWidth = 0, LastFrameHeight = 0;
     bool LastFrameBottomScreenWide = false;
+    // the passes leave out what isn't shown, and without the camera's window the same frame shows another part
+    MelonDSAndroid::FrameGuard LastFrameGuard;
     std::optional<TiltShift> LastFrameTiltShift;
     std::optional<Bloom> LastFrameBloom;
     std::optional<DepthOfField> LastFrameDepthOfField;
@@ -109,7 +116,7 @@ private:
     std::optional<Sun> LastFrameSun;
     GLuint LastFrameDepthTexture = 0;
     bool LastFrameRanDeband = false;
-    GLuint LastOutputTextureId = 0;
+    GLuint LastOutputTextureId = 0, LastOutputBottomTextureId = 0;
     int LastOutputWidth = 0, LastOutputHeight = 0;
 };
 

@@ -47,9 +47,9 @@ bool DepthOfFieldEffect::Render(PassChain& chain, DepthOfFieldPasses& passes, co
     // The projection's depth terms for the Z-buffer's view distances (P10, P11, P14, P15), which the frame has whenever it has depth
     const float depthProjection[4] = {frame.DepthProjection[10], frame.DepthProjection[11], frame.DepthProjection[14], frame.DepthProjection[15]};
     chain.BeginPasses();
-    // The vertical pass reads the horizontal one's target, so it writes the other shared one
+    // The vertical pass reads the horizontal one's target, so it writes another shared one
     PassTarget& horizontalTarget = chain.NextTarget();
-    PassTarget& verticalTarget = chain.OtherTarget(horizontalTarget.Texture);
+    PassTarget& verticalTarget = chain.TargetAfter(horizontalTarget);
     bool isReady = passes.Focus[0]->PrepareTarget(1, 1) && passes.Focus[1]->PrepareTarget(1, 1)
         && horizontalTarget.Prepare(chain.InputWidth, chain.InputHeight) && verticalTarget.Prepare(chain.InputWidth, chain.InputHeight);
     if (!isReady)
@@ -87,10 +87,13 @@ bool DepthOfFieldEffect::Render(PassChain& chain, DepthOfFieldPasses& passes, co
     glActiveTexture(GL_TEXTURE0);
 
     glViewport(0, 0, chain.InputWidth, chain.InputHeight);
+    chain.BeginRegion(chain.Regions.BlurRows);
     passes.Horizontal->RenderTo(horizontalTarget, chain.InputTexture, chain.InputWidth, chain.InputHeight, frame.TopWidth, chain.InputFrame, isBottomScreenWide,
         [&](const Shader& shader) { shader.SetDepthOfField(depthOfField, focusU, focusV, 0.f, depthProjection); });
+    chain.BeginRegion(chain.Regions.Output);
     passes.Vertical->RenderTo(verticalTarget, horizontalTarget.Texture, chain.InputWidth, chain.InputHeight, frame.TopWidth, chain.InputFrame, isBottomScreenWide,
         [&](const Shader& shader) { shader.SetDepthOfField(depthOfField, focusU, focusV, 0.f, depthProjection); });
+    chain.EndRegion();
     chain.InputTexture = verticalTarget.Texture;
     passes.NextFocus = 1 - passes.NextFocus;
     glActiveTexture(GL_TEXTURE1);

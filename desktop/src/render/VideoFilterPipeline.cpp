@@ -107,10 +107,11 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     bool isSameFrame = frame.Sequence != 0 && frame.Sequence == LastFrameSequence && frame.Texture == LastFrameTextureId && width == LastFrameWidth
         && height == LastFrameHeight && isBottomScreenWide == LastFrameBottomScreenWide && appliedTiltShift == LastFrameTiltShift
         && appliedBloom == LastFrameBloom && appliedDepthOfField == LastFrameDepthOfField && appliedShade == LastFrameShade
-        && appliedSun == LastFrameSun && depthTexture == LastFrameDepthTexture && runsDeband == LastFrameRanDeband;
+        && appliedSun == LastFrameSun && depthTexture == LastFrameDepthTexture && runsDeband == LastFrameRanDeband
+        && frame.ShownGuard() == LastFrameGuard;
     if (isSameFrame)
     {
-        Output.Set(LastOutputTextureId, LastOutputWidth, LastOutputHeight);
+        Output.Set(LastOutputTextureId, LastOutputWidth, LastOutputHeight, LastOutputBottomTextureId);
         return Output;
     }
 
@@ -121,21 +122,35 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     Chain.InputHeight = height;
     Chain.InputFrame = {frame.TopScreenHeight(), frame.FrameHeight(), frame.NativeGuard()};
     Chain.IsStateSaved = false;
+    Chain.BottomTexture = 0;
+    PassRegions& regions = Chain.Regions;
+    // The glow, which blurs in DS pixels, and the tilt-shift read far around what they draw
+    bool isTopScreenWhole = glowPasses || tiltShiftPasses || tiltShiftColorPass;
+    float blurRadius = appliedDepthOfField ? appliedDepthOfField->AppliedRadius() : 0.f;
+    // A filter that scales (MMPX) has targets of its own size and draws them whole
+    bool isFilterCropped = hasLuaPasses && IsFilterOnSharedTargets;
+    if (isFilterCropped)
+        regions.Update(frame, width, height, isBottomScreenWide, isTopScreenWhole, blurRadius, (int)PrePasses.size());
+    const PassRegion* filterTop = isFilterCropped ? &regions.FilterTop : nullptr;
+    const PassRegion* filterBottom = isFilterCropped ? &regions.FilterBottom : nullptr;
     bool isComplete = true;
     if (runsDeband)
-        isComplete = Chain.RenderPass(*DebandPass, frame.TopWidth, isBottomScreenWide, std::nullopt, IsFilterOnSharedTargets);
+        isComplete = Chain.RenderPass(*DebandPass, frame.TopWidth, isBottomScreenWide, std::nullopt, IsFilterOnSharedTargets, filterTop, filterBottom);
     for (const std::unique_ptr<PrePass>& pass : PrePasses)
     {
         if (!isComplete)
             break;
         if (pass->NativeResolutionOnly && isUpscaled)
             continue;
-        if (!Chain.RenderPass(*pass, frame.TopWidth, isBottomScreenWide, std::nullopt, IsFilterOnSharedTargets))
+        if (!Chain.RenderPass(*pass, frame.TopWidth, isBottomScreenWide, std::nullopt, IsFilterOnSharedTargets, filterTop, filterBottom))
         {
             isComplete = false;
             break;
         }
     }
+    if (hasLuaPasses && !isFilterCropped)
+        regions.Update(frame, Chain.InputWidth, Chain.InputHeight, isBottomScreenWide, isTopScreenWhole, blurRadius, 0);
+    Chain.BottomTexture = Chain.InputTexture;
 
     if (isComplete && shadePasses && appliedShade)
         ShadePart.Render(Chain, *shadePasses, *appliedShade, frame, isBottomScreenWide, lights);
@@ -147,11 +162,11 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
         BloomPart.Render(Chain, glowPasses, depthBrightPass, combineVariant, *appliedBloom, frame, isBottomScreenWide);
     if (isComplete && tiltShiftPasses)
     {
-        isComplete = Chain.RenderPass(*tiltShiftPasses->Horizontal, frame.TopWidth, isBottomScreenWide, appliedTiltShift, true)
-            && Chain.RenderPass(*tiltShiftPasses->Vertical, frame.TopWidth, isBottomScreenWide, appliedTiltShift, true);
+        isComplete = Chain.RenderPass(*tiltShiftPasses->Horizontal, frame.TopWidth, isBottomScreenWide, appliedTiltShift, true, &regions.Output)
+            && Chain.RenderPass(*tiltShiftPasses->Vertical, frame.TopWidth, isBottomScreenWide, appliedTiltShift, true, &regions.Output);
     }
     else if (isComplete && tiltShiftColorPass)
-        isComplete = Chain.RenderPass(*tiltShiftColorPass, frame.TopWidth, isBottomScreenWide, appliedTiltShift, true);
+        isComplete = Chain.RenderPass(*tiltShiftColorPass, frame.TopWidth, isBottomScreenWide, appliedTiltShift, true, &regions.Output);
 
     if (Chain.IsStateSaved)
         Chain.RestoreState();
@@ -168,6 +183,7 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     LastFrameWidth = width;
     LastFrameHeight = height;
     LastFrameBottomScreenWide = isBottomScreenWide;
+    LastFrameGuard = frame.ShownGuard();
     LastFrameTiltShift = appliedTiltShift;
     LastFrameBloom = appliedBloom;
     LastFrameDepthOfField = appliedDepthOfField;
@@ -176,9 +192,10 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     LastFrameDepthTexture = depthTexture;
     LastFrameRanDeband = runsDeband;
     LastOutputTextureId = Chain.InputTexture;
+    LastOutputBottomTextureId = Chain.BottomTexture;
     LastOutputWidth = Chain.InputWidth;
     LastOutputHeight = Chain.InputHeight;
-    Output.Set(Chain.InputTexture, Chain.InputWidth, Chain.InputHeight);
+    Output.Set(Chain.InputTexture, Chain.InputWidth, Chain.InputHeight, Chain.BottomTexture);
     return Output;
 }
 

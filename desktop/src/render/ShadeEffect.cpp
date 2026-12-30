@@ -62,11 +62,13 @@ void ShadeEffect::Render(PassChain& chain, ShadePasses& passes, const Shade& sha
     // Nearest too, as its bytes are a depth that can't be mixed
     BindDepthTexture(GL_TEXTURE2, passes.Vertical->Texture());
     glViewport(0, 0, chain.InputWidth, chain.InputHeight);
+    chain.BeginRegion(chain.Regions.Color);
     apply.RenderTo(target, chain.InputTexture, chain.InputWidth, chain.InputHeight, frame.TopWidth, chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) {
         if (lightsApply && lights)
             shader.SetBloom(*lights);
         shader.SetShade(shade);
     });
+    chain.EndRegion();
     UnbindTexture(GL_TEXTURE1);
     UnbindTexture(GL_TEXTURE2);
     chain.InputTexture = target.Texture;

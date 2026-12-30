@@ -19,6 +19,10 @@ internal class PassChain(gpuMemory: KotlinGpuMemory) {
     // The frame's rows and guard band in DS pixels, for the passes' shaders.
     var inputLayout = FrameTextureLayout(0)
     var inputTopScreenGuard = FrameGuard.NONE
+    // What the Lua effects start from, which keeps the bottom screen for the screen draw, so no pass writes it; 0 before them
+    var bottomTexture = 0
+    // What each pass draws of its target while there are Lua effects
+    val regions = PassRegions()
     var isStateSaved = false
 
     // GL state saved around the pre-passes, allocated once to avoid garbage on every frame
@@ -27,16 +31,26 @@ internal class PassChain(gpuMemory: KotlinGpuMemory) {
     private var savedDrawFramebuffer = 0
     private var savedReadFramebuffer = 0
     private var savedBlendEnabled = false
+    private val savedScissor = IntArray(4)
+    private var savedScissorEnabled = false
 
-    // The two full-size targets that the passes which keep the input's size write in turn
-    private val sharedTargets = arrayOf(PassTarget(gpuMemory), PassTarget(gpuMemory))
+    // The full-size targets that the passes which keep the input's size write in turn; the third is only made when bottomTexture is one of them
+    private val sharedTargets = arrayOf(PassTarget(gpuMemory), PassTarget(gpuMemory), PassTarget(gpuMemory))
 
     // Full-target quad shared by all the pre-passes, created on first use
     private var quadVao = 0
     private var quadVbo = 0
 
-    /** Draws the current input through [pass], into a shared target if [isShared] (scale 1 only); returns false if it can't be drawn to. */
-    fun renderPass(pass: PrePass, topScreenWidth: Int, isBottomScreenWide: Boolean, tiltShift: TiltShift?, isShared: Boolean): Boolean {
+    /** Draws the current input through [pass], into a shared target if [isShared] (scale 1 only), all of it or [region] and [otherRegion]; returns false if it can't be drawn to. */
+    fun renderPass(
+        pass: PrePass,
+        topScreenWidth: Int,
+        isBottomScreenWide: Boolean,
+        tiltShift: TiltShift?,
+        isShared: Boolean,
+        region: PassRegion? = null,
+        otherRegion: PassRegion? = null,
+    ): Boolean {
         beginPasses()
         val outputWidth = inputWidth * pass.scale
         val outputHeight = inputHeight * pass.scale
@@ -45,22 +59,40 @@ internal class PassChain(gpuMemory: KotlinGpuMemory) {
             return false
         }
         GLES30.glViewport(0, 0, outputWidth, outputHeight)
+        if (region != null) {
+            beginRegion(region)
+        }
         pass.renderTo(target, inputTexture, inputWidth, inputHeight, topScreenWidth, inputLayout, isBottomScreenWide, inputTopScreenGuard) {
             if (tiltShift != null) {
                 it.setTiltShift(tiltShift)
             }
         }
+        if (otherRegion != null) {
+            beginRegion(otherRegion)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+        }
+        endRegion()
         inputTexture = target.texture
         inputWidth = outputWidth
         inputHeight = outputHeight
         return true
     }
 
-    /** The shared target that isn't the current input, for a pass that keeps the input's size; prepare it at that size. */
-    fun nextTarget(): PassTarget = otherTarget(inputTexture)
+    /** Makes the passes draw only [region] of their targets until [endRegion]; the rest of a target is undefined then. */
+    fun beginRegion(region: PassRegion) {
+        GLES30.glEnable(GLES30.GL_SCISSOR_TEST)
+        GLES30.glScissor(region.left, region.top, region.width, region.height)
+    }
 
-    /** The shared target that doesn't hold [texture]. */
-    fun otherTarget(texture: Int): PassTarget = if (sharedTargets[0].texture != texture) sharedTargets[0] else sharedTargets[1]
+    fun endRegion() {
+        GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
+    }
+
+    /** A shared target that isn't the current input or [bottomTexture], for a pass that keeps the input's size; prepare it at that size. */
+    fun nextTarget(): PassTarget = sharedTargets.first { it.texture == 0 || it.texture != inputTexture && it.texture != bottomTexture }
+
+    /** A shared target for the pass after the one that writes [target], which reads that one only. */
+    fun targetAfter(target: PassTarget): PassTarget = sharedTargets.first { it !== target && (it.texture == 0 || it.texture != bottomTexture) }
 
     /** Saves the GL state the passes change and binds their quad. */
     fun beginPasses() {
@@ -70,6 +102,7 @@ internal class PassChain(gpuMemory: KotlinGpuMemory) {
         saveState()
         isStateSaved = true
         GLES30.glDisable(GLES30.GL_BLEND)
+        GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         bindQuad()
     }
@@ -121,7 +154,7 @@ internal class PassChain(gpuMemory: KotlinGpuMemory) {
         GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, vertexBufferSize, vertexBuffer, GLES30.GL_STATIC_DRAW)
     }
 
-    // Only the state that the renderer doesn't set again before drawing: the target (the surface), its viewport and blending
+    // Only the state that the renderer doesn't set again before drawing: the target (the surface), its viewport, scissor and blending
     fun saveState() {
         GLES30.glGetIntegerv(GLES30.GL_DRAW_FRAMEBUFFER_BINDING, savedInt, 0)
         savedDrawFramebuffer = savedInt[0]
@@ -129,6 +162,8 @@ internal class PassChain(gpuMemory: KotlinGpuMemory) {
         savedReadFramebuffer = savedInt[0]
         GLES30.glGetIntegerv(GLES30.GL_VIEWPORT, savedViewport, 0)
         savedBlendEnabled = GLES30.glIsEnabled(GLES30.GL_BLEND)
+        GLES30.glGetIntegerv(GLES30.GL_SCISSOR_BOX, savedScissor, 0)
+        savedScissorEnabled = GLES30.glIsEnabled(GLES30.GL_SCISSOR_TEST)
     }
 
     fun restoreState() {
@@ -137,6 +172,12 @@ internal class PassChain(gpuMemory: KotlinGpuMemory) {
         GLES30.glViewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3])
         if (savedBlendEnabled) {
             GLES30.glEnable(GLES30.GL_BLEND)
+        }
+        GLES30.glScissor(savedScissor[0], savedScissor[1], savedScissor[2], savedScissor[3])
+        if (savedScissorEnabled) {
+            GLES30.glEnable(GLES30.GL_SCISSOR_TEST)
+        } else {
+            GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
         }
     }
 }

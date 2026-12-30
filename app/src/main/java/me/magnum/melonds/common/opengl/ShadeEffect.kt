@@ -59,12 +59,14 @@ internal class ShadeEffect(private val gpuMemory: KotlinGpuMemory) {
         // Nearest too, as its bytes are a depth that can't be mixed
         bindDepthTexture(GLES30.GL_TEXTURE2, passes.vertical.texture)
         GLES30.glViewport(0, 0, chain.inputWidth, chain.inputHeight)
+        chain.beginRegion(chain.regions.color)
         apply.renderTo(target, chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
             if (lightsApply != null && lights != null) {
                 it.setBloom(lights)
             }
             it.setShade(shade)
         }
+        chain.endRegion()
         unbindTexture(GLES30.GL_TEXTURE1)
         unbindTexture(GLES30.GL_TEXTURE2)
         chain.inputTexture = target.texture

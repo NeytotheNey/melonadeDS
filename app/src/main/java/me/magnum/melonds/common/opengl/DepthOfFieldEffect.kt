@@ -29,9 +29,9 @@ internal class DepthOfFieldEffect(private val gpuMemory: KotlinGpuMemory) {
         val outputHeight = chain.inputHeight
         val lastFocus = passes.lastFocus
         val focus = passes.nextFocus
-        // The vertical pass reads the horizontal one's target, so it writes the other shared one
+        // The vertical pass reads the horizontal one's target, so it writes another shared one
         val horizontalTarget = chain.nextTarget()
-        val verticalTarget = chain.otherTarget(horizontalTarget.texture)
+        val verticalTarget = chain.targetAfter(horizontalTarget)
         val isReady = horizontalTarget.prepare(outputWidth, outputHeight) && verticalTarget.prepare(outputWidth, outputHeight) &&
                 lastFocus.prepareTarget(1, 1) && focus.prepareTarget(1, 1)
         if (!isReady) {
@@ -64,14 +64,17 @@ internal class DepthOfFieldEffect(private val gpuMemory: KotlinGpuMemory) {
         renderFocus(chain, passes, depthOfField, frame.topScreenWidth, isBottomScreenWide, focusU, focusV)
 
         GLES30.glViewport(0, 0, outputWidth, outputHeight)
+        chain.beginRegion(chain.regions.blurRows)
         passes.horizontal.renderTo(horizontalTarget, chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
             it.setDepthOfField(depthOfField, passes.focusDepth, focusU, focusV, 0f, passes.depthProjection)
         }
+        chain.beginRegion(chain.regions.output)
         passes.vertical.renderTo(
             verticalTarget, horizontalTarget.texture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard,
         ) {
             it.setDepthOfField(depthOfField, passes.focusDepth, focusU, focusV, 0f, passes.depthProjection)
         }
+        chain.endRegion()
         chain.inputTexture = verticalTarget.texture
         passes.swapFocus()
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)

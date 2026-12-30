@@ -25,7 +25,7 @@ Facts about the code that you can't easily see from reading it.
 | [Frame presentation](#frame-presentation) | Frame texture rows, the `presentFrame` arguments and the screen quad. |
 | [Pokemon game state](#pokemon-game-state) | RAM offsets for each Pokemon game, touch screen moments, music and scene. |
 | [WideMelon camera](#widemelon-camera) | Scene zoom rules, look-around, render resizes and the sun guard band. |
-| [Depth effects (Lua post effects)](#depth-effects-lua-post-effects) | The depth camera, depth texture flags and depth of field focus. |
+| [Depth effects (Lua post effects)](#depth-effects-lua-post-effects) | The depth camera, depth texture flags, depth of field focus and what each pass draws. |
 | [Desktop app](#desktop-app) | RetroAchievements threads, audio, icons and the library database. |
 | [2D line format and compositor](#2d-line-format-and-compositor) | Line buffer, control word bits, wings, Comp1x, output cap, hi-res capture, filtered 2D and the 2D shadow renderer. |
 | [Threaded 2D (`GPU_Threaded2D.cpp`)](#threaded-2d-gpu_threaded2dcpp) | The 2D job ring, held lines, barriers and capture read counts. |
@@ -347,7 +347,7 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
 | `frameTextureWidth`, `frameTextureHeight` | frame texture size in texels. Wider than the DS when 3D is upscaled; height is both screens plus the gap. |
 | `topScreenWidth` | top screen width in DS pixels; more than `SCREEN_WIDTH` when widescreen widens the 3D view |
 | `topScreenMargin` | WideMelon camera rows above and below the top screen's `SCREEN_HEIGHT`, in DS pixels |
-| `topScreenGuardLeft/Right/Top/Bottom` | sun shadow guard band in DS pixels, included in `topScreenWidth` and `topScreenMargin`: drawn and filtered but not shown; 0 for none |
+| `topScreenGuardLeft/Right/Top/Bottom` | sun shadow guard band in DS pixels, included in `topScreenWidth` and `topScreenMargin`: drawn but not shown, and filtered only as far as a pass reads it ([Pass regions](#pass-regions)); 0 for none |
 | `viewOffsetX`, `viewOffsetY` | how far the shown frame's middle is right of and below the middle of the game's screen: an EXPAND frame, or a DS frame drawn while the WideMelon camera looks around; 0 for centered |
 | `overlayTextureId`, `overlayScreens` | this slot's Lua drawing texture at 2x (0 if the slot never had drawings), and `OVERLAY_SCREEN_TOP` / `OVERLAY_SCREEN_BOTTOM` bits for screens with drawings |
 | `halvesAt1x`, `scaleAt1x`, `halfScaleAt1x` | see "Comp1x" below |
@@ -467,6 +467,19 @@ RGBA8, high byte in R. RGB holds the DS 24-bit depth. Three stages write it, eac
   - It reads that pick from `coordXTex` (frame width x 1, texel x holds x) and `coordYTex` (1 x frame height) (`Comp1xExpander.bindHalvesAt1xCoordinates`, through `VideoFilterPipeline`).
   - `floor(uv * texSize)` is not exact: on the edge between two texels (an integer ratio between screen and frame puts samples there) it can choose the other one.
   - In a screen at 1x it reads that texel's DS pixel from the 1x image, and elsewhere samples as the default shader does.
+
+### Pass regions
+
+With a Lua effect on, each pass draws only the texels that a later pass or the screen draw reads (`PassRegions.kt`, desktop `render/PassRegions.cpp`, worked out from the last pass back to the first, set as the GL scissor). The target is invalidated whole before the pass, so all other texels are undefined: a new pass, or one that reads farther, must be counted there.
+
+- The effects never draw the bottom screen. `FilterOutput.bottomTextureId` is what they started from (the frame, or the output of the filter's own passes), and the screen draw takes the bottom screen from it. No effect writes that texture (`PassChain.bottomTexture`), so a filter with passes of its own and two or more effect passes use a third full-size target.
+- `output`: the shown top screen without the guard band, and 2 texels around it for the screen shader. All screen shaders read at most 1 texel past the one they sample. At the bottom edge these are the first rows of the gap, which the passes copy.
+- `isBottomScreenWide` adds the native 256 x 192, which the narrow screen shows, because the camera can have moved it into the guard band. The camera's window isn't used, only what it can show, so all surfaces and a moved window have the same regions.
+- Depth of field: the horizontal pass adds the radius above and below, its input the radius at the sides too (`blurRows`, `color`). The shading and the sun shadows draw `color`.
+- Sun shadows at DS resolution: `color` in DS pixels and one more around it for the mask, then the softness for the blur's horizontal pass and the march. The march reads the whole depth texture, guard band included.
+- The filter's own passes (deband, FXAA) draw `color`, 5 texels more for each filter pass, and the columns of the bottom screen that show. MMPX, which scales, has targets of its own size and draws them whole, deband before it too.
+- A glow or a tilt-shift gets the whole top half in every pass, as it reads far around. The glow's and the shading's own passes at DS resolution are whole too.
+- To check a change: fill the target with a loud color after `glInvalidateFramebuffer` in `PrePass` (with the scissor off) and compare the window with a build that draws whole. A region that is too small shows as that color.
 
 ## Desktop app
 
