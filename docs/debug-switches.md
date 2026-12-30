@@ -96,7 +96,7 @@ To check a shader change, dump both builds, diff the folders, then run `python t
 | `capspin` | -1 | Compute. `-1` picks by GPU (`0` on Tegra, `6000` elsewhere). `0` sleeps in the capture readback's map. `1`-`20000` polls a fence for up to that many µs first. |
 | `capbuf` | -1 | OpenGL and Compute on Android, read when the renderer is made. The buffers display capture reads the 3D image back through: `0` the driver's, `1` hardware buffers, `-1` hardware buffers only if a short test finds them faster and right. The image must stay the same. [more](debug-switches-details.md#capbuf) |
 | `adaptive3d` | setting | Prototype. Draws one of every N changed 3D scenes; 2D, audio and the game stay at full speed. `0` off, `1` auto, `2` or `3` force that N (also in fast-forward). `1`-`3` log an `ADAPT3D` line. See `notes/plans/plan-adaptive-3d.md`. [more](debug-switches-details.md#adaptive3d) |
-| `dynres` | off | Prototype, OpenGL. The setting is hidden and always off; only this switch turns it on. Lowers and raises the 3D scale between frames, down to half the setting's scale. `0` off, `1` auto, `2` flips every 300 paced frames. `1` and `2` log a `DYNRES` line. [more](debug-switches-details.md#dynres) |
+| `dynres` | off | Prototype, OpenGL and Vulkan. The setting is hidden and always off; only this switch turns it on. Lowers and raises the 3D scale between frames, down to half the setting's scale. `0` off, `1` auto, `2` flips every 300 paced frames. `1` and `2` log a `DYNRES` line. [more](debug-switches-details.md#dynres) |
 
 ## 2D
 

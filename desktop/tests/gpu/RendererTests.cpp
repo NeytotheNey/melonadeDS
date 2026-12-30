@@ -207,6 +207,65 @@ TEST(VulkanRenderer, CapturesGetTheLastRender)
     CHECK_EQ(0, (int)glGetError());
 }
 
+// GPU::Adaptive3D: every other changed scene is drawn, but the ones a capture, a kept picture or new targets need
+TEST(VulkanRenderer, AdaptiveLeavesScenesOut)
+{
+    Console console;
+    CHECK(console.Create(2));
+    VulkanRenderer& renderer = *console.Renderer;
+    GPU& gpu = *console.Gpu;
+    gpu.Adaptive3D = 2;
+    int scene = 0;
+    // new targets, then the cadence
+    console.Render(++scene);
+    CHECK(console.Shows(scene, 512, 384) && !renderer.NeedsCaptureRedraw());
+    for (int i = 0; i < 6; i++)
+    {
+        console.Render(++scene);
+        CHECK(console.Shows(scene - 1, 512, 384) && renderer.NeedsCaptureRedraw());
+        renderer.Blit(gpu);
+        console.Render(++scene);
+        CHECK(console.Shows(scene, 512, 384) && !renderer.NeedsCaptureRedraw());
+        renderer.Blit(gpu);
+    }
+    CHECK_EQ(6, (int)gpu.Adaptive3DCount.Skipped);
+    CHECK_EQ(0, (int)gpu.Adaptive3DCount.Refused);
+
+    // left out, then a capture at line 0 wants it after all; the next one is drawn, as line 0 captured
+    console.Render(++scene);
+    CHECK(console.Shows(scene - 1, 512, 384));
+    renderer.RedrawSkippedFrame(gpu);
+    CHECK(!renderer.NeedsCaptureRedraw());
+    CHECK(!renderer.TakeEarlyCaptureFrame(true) && console.Captures(scene));
+    console.Render(++scene);
+    CHECK(console.Shows(scene, 512, 384));
+    CHECK(renderer.TakeEarlyCaptureFrame(true) && console.Captures(scene));
+    console.Render(++scene);
+    CHECK(console.Shows(scene, 512, 384));
+    CHECK_EQ(1, (int)gpu.Adaptive3DCount.Why[AdaptiveWhy_Captured]);
+
+    // a kept picture and a new scale
+    CHECK(renderer.KeepFrameForBlit(gpu));
+    console.Render(++scene);
+    CHECK(console.Shows(scene - 1, 512, 384));
+    renderer.Blit(gpu);
+    CHECK(console.Shows(scene, 512, 384));
+    renderer.SetRenderSettings(3);
+    console.Render(++scene);
+    CHECK(console.Shows(scene, 768, 576));
+
+    // the game stops at a scene that was left out, so it's drawn without a change; a loaded state doesn't draw it
+    console.Render(++scene);
+    CHECK(console.Shows(scene - 1, 768, 576));
+    console.Render(scene);
+    CHECK(console.Shows(scene, 768, 576));
+    console.Render(++scene);
+    CHECK(renderer.NeedsCaptureRedraw());
+    renderer.SavestateLoaded();
+    CHECK(!renderer.NeedsCaptureRedraw());
+    CHECK(!renderer.HasFailed());
+}
+
 TEST(VulkanRenderer, ARenderThatResizesGetsTheBlitFirst)
 {
     Console console;

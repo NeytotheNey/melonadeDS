@@ -365,8 +365,9 @@ void MelonInstance::updateRenderer()
     if (debugOverrides.dynres >= 0)
         dynamicRes = debugOverrides.dynres;
 #endif
-    // Before the renderer gets its scale below. The settings are only OpenGL ones while OpenGL is the renderer in use, also for Vulkan
-    int userGlScale = currentRenderer == Renderer::OpenGl ? static_cast<OpenGlRenderSettings&>(*configuration->renderSettings).scale : 1;
+    // Before the renderer gets its scale below. The settings are only OpenGL ones while OpenGL or Vulkan is the renderer in use
+    bool hasGlSettings = currentRenderer == Renderer::OpenGl || currentRenderer == Renderer::Vulkan;
+    int userGlScale = hasGlSettings ? static_cast<OpenGlRenderSettings&>(*configuration->renderSettings).scale : 1;
     applyDynamicResMode(dynamicRes, adaptive3D, userGlScale, isNewRenderer);
 
     // The internal resolution the GPU renderers are asked for, for the GPU 2D shadow below
@@ -419,8 +420,10 @@ void MelonInstance::updateRenderer()
             // Same order as OpenGL, so a new renderer's targets are only sized once
             vulkanRenderer3D.SetViewWidth(wideViewWidth);
             vulkanRenderer3D.SetViewMargin(wideViewMargin);
-            vulkanRenderer3D.SetRenderSettings(vulkanRenderSettings.scale);
-            renderScale = vulkanRenderSettings.scale;
+            // As OpenGL's, but the targets only follow it at the next render, which draws them right away
+            int scale = dynResMode != 0 ? dynResScale : vulkanRenderSettings.scale;
+            vulkanRenderer3D.SetRenderSettings(scale);
+            renderScale = scale;
             break;
         }
 #endif
@@ -612,8 +615,9 @@ void MelonInstance::runAdaptive3D(int64_t workNs, int64_t budgetNs, bool isStead
 
 void MelonInstance::applyDynamicResMode(int mode, int adaptive3D, int userScale, bool isNewRenderer)
 {
-    // One at a time with adaptive 3D, and only OpenGL changes its scale cheaply
-    if (mode > 0 && (adaptive3D != 0 || currentRenderer != Renderer::OpenGl))
+    // One at a time with adaptive 3D, and only OpenGL and Vulkan change their scale cheaply
+    bool canChangeScale = currentRenderer == Renderer::OpenGl || currentRenderer == Renderer::Vulkan;
+    if (mode > 0 && (adaptive3D != 0 || !canChangeScale))
     {
         bool shouldLog = !isDynResIgnoredLogged;
 #ifndef MELONADE_DEBUG_TOOLS
@@ -623,7 +627,7 @@ void MelonInstance::applyDynamicResMode(int mode, int adaptive3D, int userScale,
 #endif
         if (shouldLog)
         {
-            LOG_INFO(LOG_TAG_DEBUG, "DYNRES ignored: adaptive 3D mode %d, renderer %d (it needs adaptive 3D off and OpenGL)", adaptive3D,
+            LOG_INFO(LOG_TAG_DEBUG, "DYNRES ignored: adaptive 3D mode %d, renderer %d (it needs adaptive 3D off and OpenGL or Vulkan)", adaptive3D,
                      static_cast<int>(currentRenderer));
             isDynResIgnoredLogged = true;
         }
