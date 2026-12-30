@@ -50,15 +50,20 @@ internal class SunEffect(private val gpuMemory: KotlinGpuMemory) {
             return
         }
 
+        val regions = chain.regions
+        regions.updateSun(frame, chain.inputWidth, chain.inputHeight, if (hasSoftness) sun.softness else 0f)
         GLES30.glViewport(0, 0, dsWidth, dsHeight)
+        chain.beginRegion(regions.sunMarch)
         passes.march.render(frame.depthTextureId, depthWidth, depthHeight, dsWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
             it.setSun(sun, sunCamera.projection, sunCamera.inverse, sunCamera.viewport)
         }
         var shadowTexture = passes.march.texture
         if (hasSoftness) {
+            chain.beginRegion(regions.sunBlurRows)
             passes.horizontal.render(shadowTexture, dsWidth, dsHeight, dsWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
                 it.setSun(sun, sunCamera.projection, sunCamera.inverse, sunCamera.viewport)
             }
+            chain.beginRegion(regions.sunMask)
             passes.vertical.render(passes.horizontal.texture, dsWidth, dsHeight, dsWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
                 it.setSun(sun, sunCamera.projection, sunCamera.inverse, sunCamera.viewport)
             }
@@ -69,12 +74,14 @@ internal class SunEffect(private val gpuMemory: KotlinGpuMemory) {
         // Nearest too, as its RGB is a depth that can't be mixed
         bindDepthTexture(GLES30.GL_TEXTURE2, shadowTexture)
         GLES30.glViewport(0, 0, chain.inputWidth, chain.inputHeight)
+        chain.beginRegion(regions.color)
         apply.renderTo(target, chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
             if (lightsApply != null && lights != null) {
                 it.setBloom(lights)
             }
             it.setSun(sun, sunCamera.projection, sunCamera.inverse, sunCamera.viewport)
         }
+        chain.endRegion()
         unbindTexture(GLES30.GL_TEXTURE1)
         unbindTexture(GLES30.GL_TEXTURE2)
         chain.inputTexture = target.texture

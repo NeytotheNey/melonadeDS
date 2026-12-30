@@ -109,16 +109,21 @@ void SunEffect::Render(PassChain& chain, SunPasses& passes, const Sun& sun, cons
         return;
     }
 
+    PassRegions& regions = chain.Regions;
+    regions.UpdateSun(frame, chain.InputWidth, chain.InputHeight, hasSoftness ? sun.Softness : 0.f);
     glViewport(0, 0, dsWidth, dsHeight);
+    chain.BeginRegion(regions.SunMarch);
     passes.March->Render(frame.DepthTexture, depthWidth, depthHeight, dsWidth, chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) {
         shader.SetSun(sun, camera.Projection.data(), camera.Inverse.data(), camera.Viewport.data());
     });
     GLuint shadowTexture = passes.March->Texture();
     if (hasSoftness)
     {
+        chain.BeginRegion(regions.SunBlurRows);
         passes.Horizontal->Render(shadowTexture, dsWidth, dsHeight, dsWidth, chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) {
             shader.SetSun(sun, camera.Projection.data(), camera.Inverse.data(), camera.Viewport.data());
         });
+        chain.BeginRegion(regions.SunMask);
         passes.Vertical->Render(passes.Horizontal->Texture(), dsWidth, dsHeight, dsWidth, chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) {
             shader.SetSun(sun, camera.Projection.data(), camera.Inverse.data(), camera.Viewport.data());
         });
@@ -129,11 +134,13 @@ void SunEffect::Render(PassChain& chain, SunPasses& passes, const Sun& sun, cons
     // Nearest too, as its RGB is a depth that can't be mixed
     BindDepthTexture(GL_TEXTURE2, shadowTexture);
     glViewport(0, 0, chain.InputWidth, chain.InputHeight);
+    chain.BeginRegion(regions.Color);
     apply.RenderTo(target, chain.InputTexture, chain.InputWidth, chain.InputHeight, frame.TopWidth, chain.InputFrame, isBottomScreenWide, [&](const Shader& shader) {
         if (lightsApply && lights)
             shader.SetBloom(*lights);
         shader.SetSun(sun, camera.Projection.data(), camera.Inverse.data(), camera.Viewport.data());
     });
+    chain.EndRegion();
     UnbindTexture(GL_TEXTURE1);
     UnbindTexture(GL_TEXTURE2);
     chain.InputTexture = target.Texture;

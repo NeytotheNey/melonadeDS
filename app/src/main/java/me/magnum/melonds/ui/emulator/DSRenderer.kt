@@ -731,20 +731,22 @@ class DSRenderer(context: Context) : EmulatorRenderer {
             GLES30.glBindVertexArray(screensVao)
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, screensVbo)
 
-            val screenTextureId = screenTexture?.textureId ?: presentFrameWrapper.textureId
+            val topTextureId = screenTexture?.textureId ?: presentFrameWrapper.textureId
+            val bottomTextureId = screenTexture?.bottomTextureId ?: presentFrameWrapper.textureId
             // A pre-pass with a scale makes the texture bigger than the frame
             val screenTextureWidth = screenTexture?.width ?: presentFrameWrapper.textureWidth
             val screenTextureHeight = screenTexture?.height ?: presentFrameWrapper.textureHeight
             val overlayScreens = if (presentFrameWrapper.overlayTextureId != 0) presentFrameWrapper.overlayScreens else 0
 
-            if (overlayScreens == 0 && allShownDrawn) {
-                useScreenShader(shader, screenTextureId, screenTextureWidth, screenTextureHeight, presentFrameWrapper)
+            if (overlayScreens == 0 && allShownDrawn && topTextureId == bottomTextureId) {
+                useScreenShader(shader, topTextureId, screenTextureWidth, screenTextureHeight, presentFrameWrapper)
                 GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, screenIndices)
             } else {
                 // Each screen then its Lua drawings, so a screen over the other covers its drawings; skip halves the compositor omitted
                 screenQuadScreens.forEachIndexed { index, screen ->
                     if (drawnHalves and screen != 0) {
                         val firstVertex = index * VERTICES_PER_SCREEN
+                        val screenTextureId = if (screen == OVERLAY_SCREEN_TOP) topTextureId else bottomTextureId
                         useScreenShader(shader, screenTextureId, screenTextureWidth, screenTextureHeight, presentFrameWrapper)
                         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, firstVertex, VERTICES_PER_SCREEN)
 

@@ -68,11 +68,13 @@ internal class BloomEffect(private val gpuMemory: KotlinGpuMemory) {
             bindDepthTexture(GLES30.GL_TEXTURE2, frame.depthTextureId)
         }
         GLES30.glViewport(0, 0, chain.inputWidth, chain.inputHeight)
+        chain.beginRegion(chain.regions.output)
         // The vignette darkens towards the corners of the top screen as it's shown, so a guard band doesn't move it
         combine.renderTo(target, chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
             it.setBloom(bloom)
             it.setShownGuard(frame.topScreenGuard)
         }
+        chain.endRegion()
         if (glowTexture != 0) {
             unbindTexture(GLES30.GL_TEXTURE1)
         }

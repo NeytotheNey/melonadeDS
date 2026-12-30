@@ -285,6 +285,8 @@ add_executable(melonade-desktop
     src/render/FrameTextureLayout.h
     src/render/PassChain.cpp
     src/render/PassChain.h
+    src/render/PassRegions.cpp
+    src/render/PassRegions.h
     src/render/PrePass.cpp
     src/render/PrePass.h
     src/render/PresentFrame.h
@@ -650,11 +652,14 @@ target_sources(melonade-desktop-tests PRIVATE ${LUA_SCRIPT_SOURCES}
     tests/RomConfigTests.cpp
     src/RomConfig.cpp
     src/RomConfig.h)
-# where the presenter puts the screens (Presenter::Place) and a frame's texture coordinates, with the GL headers only
+# where the presenter puts the screens (Presenter::Place), a frame's texture coordinates and the effects' regions, with the GL headers only
 target_sources(melonade-desktop-tests PRIVATE
     tests/OneScreenTests.cpp
+    tests/PassRegionsTests.cpp
     src/PresenterPlace.cpp
-    src/render/FrameTextureLayout.h)
+    src/render/FrameTextureLayout.h
+    src/render/PassRegions.cpp
+    src/render/PassRegions.h)
 # a game's crest, tint and blurred cover (src/ui), without what draws them
 target_sources(melonade-desktop-tests PRIVATE
     tests/CoverBackdropTests.cpp

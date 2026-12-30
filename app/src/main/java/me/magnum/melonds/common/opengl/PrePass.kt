@@ -133,7 +133,7 @@ internal class PrePass(private val shader: Shader, val scale: Int, val nativeRes
         topScreenGuard: FrameGuard,
     ): Shader {
         target.bind()
-        // The quad covers every texel, so the old contents never have to be loaded
+        // The quad covers every texel, or every one that's read (PassChain.beginRegion), so the old contents never have to be loaded
         GLES30.glInvalidateFramebuffer(GLES30.GL_FRAMEBUFFER, 1, COLOR_ATTACHMENTS, 0)
 
         shader.use()

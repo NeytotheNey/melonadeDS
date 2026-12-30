@@ -651,15 +651,16 @@ void ScreenRenderer::DrawFrame(const FrameView& frame, const std::optional<TiltS
     glBindVertexArray(ScreensVao);
     glBindBuffer(GL_ARRAY_BUFFER, ScreensVbo);
 
-    GLuint screenTextureId = screenTexture ? screenTexture->TextureId : frame.Texture;
+    GLuint topTextureId = screenTexture ? screenTexture->TextureId : frame.Texture;
+    GLuint bottomTextureId = screenTexture ? screenTexture->BottomTextureId : frame.Texture;
     // A pre-pass with a scale makes the texture bigger than the frame
     int screenTextureWidth = screenTexture ? screenTexture->Width : frame.Width;
     int screenTextureHeight = screenTexture ? screenTexture->Height : frame.Height;
     int overlayScreens = frame.OverlayTexture ? frame.OverlayScreens : 0;
     const Shader* overlayShader = overlayScreens ? GetOverlayShader() : nullptr;
-    if (!overlayShader)
+    if (!overlayShader && topTextureId == bottomTextureId)
     {
-        UseScreenShader(*shader, screenTextureId, screenTextureWidth, screenTextureHeight, frame);
+        UseScreenShader(*shader, topTextureId, screenTextureWidth, screenTextureHeight, frame);
         glDrawArrays(GL_TRIANGLES, 0, ScreenIndices);
     }
     else
@@ -668,9 +669,10 @@ void ScreenRenderer::DrawFrame(const FrameView& frame, const std::optional<TiltS
         for (int i = 0; i < ScreenQuadCount; i++)
         {
             int firstVertex = i * VERTICES_PER_SCREEN;
+            GLuint screenTextureId = ScreenQuadScreens[i] == OVERLAY_SCREEN_TOP ? topTextureId : bottomTextureId;
             UseScreenShader(*shader, screenTextureId, screenTextureWidth, screenTextureHeight, frame);
             glDrawArrays(GL_TRIANGLES, firstVertex, VERTICES_PER_SCREEN);
-            if (overlayScreens & ScreenQuadScreens[i])
+            if (overlayShader && (overlayScreens & ScreenQuadScreens[i]))
             {
                 UseScreenQuadShader(*overlayShader, frame.OverlayTexture);
                 glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);

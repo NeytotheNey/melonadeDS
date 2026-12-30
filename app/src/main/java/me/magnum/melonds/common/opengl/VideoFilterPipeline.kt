@@ -6,14 +6,19 @@ import me.magnum.melonds.common.opengl.shaders.ScreenShaders
 import me.magnum.melonds.common.opengl.shaders.SmoothFilterShaders
 import me.magnum.melonds.domain.model.render.Bloom
 import me.magnum.melonds.domain.model.render.DepthOfField
+import me.magnum.melonds.domain.model.render.FrameGuard
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
 import me.magnum.melonds.domain.model.render.Shade
 import me.magnum.melonds.domain.model.render.Sun
 import me.magnum.melonds.domain.model.render.TiltShift
 
-/** The texture the screen shader draws and its size in texels. */
+/** The textures the screen shader draws and their size in texels. */
 class FilterOutput {
+    // Holds only the top screen after Lua effects, and of that what the screens' quads can show
     var textureId = 0
+        private set
+    // The same size and layout with the bottom screen, which no Lua effect changes; textureId itself without them
+    var bottomTextureId = 0
         private set
     var width = 0
         private set
@@ -23,8 +28,9 @@ class FilterOutput {
     var isComplete = true
         internal set
 
-    internal fun set(textureId: Int, width: Int, height: Int) {
+    internal fun set(textureId: Int, width: Int, height: Int, bottomTextureId: Int = textureId) {
         this.textureId = textureId
+        this.bottomTextureId = bottomTextureId
         this.width = width
         this.height = height
     }
@@ -110,6 +116,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private var lastFrameHeight = 0
     // Swapping the screens changes which half's sides the passes keep, so the same frame is filtered again
     private var lastFrameBottomScreenWide = false
+    // The passes leave out what isn't shown, and without the camera's window the same frame shows another part
+    private var lastFrameGuard = FrameGuard.NONE
     // A fade changes the blur without a new frame (and scripts can stop it while paused), so the same frame is filtered again
     private var lastFrameTiltShift: TiltShift? = null
     private var lastFrameBloom: Bloom? = null
@@ -121,6 +129,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private var lastFrameRanDeband = false
     // What renderPrePasses() returned for that frame
     private var lastOutputTextureId = 0
+    private var lastOutputBottomTextureId = 0
     private var lastOutputWidth = 0
     private var lastOutputHeight = 0
 
@@ -203,9 +212,9 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
                 width == lastFrameWidth && height == lastFrameHeight && isBottomScreenWide == lastFrameBottomScreenWide &&
                 appliedTiltShift == lastFrameTiltShift && appliedBloom == lastFrameBloom && appliedDepthOfField == lastFrameDepthOfField &&
                 appliedShade == lastFrameShade && appliedSun == lastFrameSun && depthTextureId == lastFrameDepthTextureId &&
-                runsDeband == lastFrameRanDeband
+                runsDeband == lastFrameRanDeband && frame.topScreenGuard == lastFrameGuard
         if (isSameFrame) {
-            output.set(lastOutputTextureId, lastOutputWidth, lastOutputHeight)
+            output.set(lastOutputTextureId, lastOutputWidth, lastOutputHeight, lastOutputBottomTextureId)
             return output
         }
 
@@ -217,9 +226,21 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         chain.inputLayout = frame.layout
         chain.inputTopScreenGuard = frame.nativeGuard
         chain.isStateSaved = false
+        chain.bottomTexture = 0
+        val regions = chain.regions
+        // The glow, which blurs in DS pixels, and the tilt-shift read far around what they draw
+        val isTopScreenWhole = glowPasses != null || tiltShiftPasses != null || tiltShiftColorPass != null
+        val blurRadius = appliedDepthOfField?.appliedRadius ?: 0f
+        // A filter that scales (MMPX) has targets of its own size and draws them whole
+        val isFilterCropped = hasLuaPasses && isFilterOnSharedTargets
+        if (isFilterCropped) {
+            regions.update(frame, width, height, isBottomScreenWide, isTopScreenWhole, blurRadius, prePasses.size)
+        }
+        val filterTop = if (isFilterCropped) regions.filterTop else null
+        val filterBottom = if (isFilterCropped) regions.filterBottom else null
         var isComplete = true
         if (runsDeband) {
-            isComplete = chain.renderPass(debandPass, frame.topScreenWidth, isBottomScreenWide, null, isFilterOnSharedTargets)
+            isComplete = chain.renderPass(debandPass, frame.topScreenWidth, isBottomScreenWide, null, isFilterOnSharedTargets, filterTop, filterBottom)
         }
         // Indexed so that no iterator is created on every frame
         for (i in prePasses.indices) {
@@ -231,11 +252,15 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
                 continue
             }
 
-            if (!chain.renderPass(pass, frame.topScreenWidth, isBottomScreenWide, null, isFilterOnSharedTargets)) {
+            if (!chain.renderPass(pass, frame.topScreenWidth, isBottomScreenWide, null, isFilterOnSharedTargets, filterTop, filterBottom)) {
                 isComplete = false
                 break
             }
         }
+        if (hasLuaPasses && !isFilterCropped) {
+            regions.update(frame, chain.inputWidth, chain.inputHeight, isBottomScreenWide, isTopScreenWhole, blurRadius, 0)
+        }
+        chain.bottomTexture = chain.inputTexture
 
         if (isComplete && shadePasses != null && appliedShade != null) {
             shadeEffect.render(chain, shadePasses, appliedShade, frame, isBottomScreenWide, lights)
@@ -250,10 +275,10 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             bloomEffect.render(chain, glowPasses, depthBrightPass, combineVariant, appliedBloom, frame, isBottomScreenWide)
         }
         if (isComplete && tiltShiftPasses != null) {
-            isComplete = chain.renderPass(tiltShiftPasses.horizontal, frame.topScreenWidth, isBottomScreenWide, appliedTiltShift, true) &&
-                    chain.renderPass(tiltShiftPasses.vertical, frame.topScreenWidth, isBottomScreenWide, appliedTiltShift, true)
+            isComplete = chain.renderPass(tiltShiftPasses.horizontal, frame.topScreenWidth, isBottomScreenWide, appliedTiltShift, true, regions.output) &&
+                    chain.renderPass(tiltShiftPasses.vertical, frame.topScreenWidth, isBottomScreenWide, appliedTiltShift, true, regions.output)
         } else if (isComplete && tiltShiftColorPass != null) {
-            isComplete = chain.renderPass(tiltShiftColorPass, frame.topScreenWidth, isBottomScreenWide, appliedTiltShift, true)
+            isComplete = chain.renderPass(tiltShiftColorPass, frame.topScreenWidth, isBottomScreenWide, appliedTiltShift, true, regions.output)
         }
 
         if (chain.isStateSaved) {
@@ -272,6 +297,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         lastFrameWidth = width
         lastFrameHeight = height
         lastFrameBottomScreenWide = isBottomScreenWide
+        lastFrameGuard = frame.topScreenGuard
         lastFrameTiltShift = appliedTiltShift
         lastFrameBloom = appliedBloom
         lastFrameDepthOfField = appliedDepthOfField
@@ -280,9 +306,10 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         lastFrameDepthTextureId = depthTextureId
         lastFrameRanDeband = runsDeband
         lastOutputTextureId = chain.inputTexture
+        lastOutputBottomTextureId = chain.bottomTexture
         lastOutputWidth = chain.inputWidth
         lastOutputHeight = chain.inputHeight
-        output.set(chain.inputTexture, chain.inputWidth, chain.inputHeight)
+        output.set(chain.inputTexture, chain.inputWidth, chain.inputHeight, chain.bottomTexture)
         return output
     }
 
