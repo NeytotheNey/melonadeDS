@@ -1022,8 +1022,7 @@ class EmulatorViewModel @Inject constructor(
             // Only while this session loaded a script, even if they have all been switched off since
             RomPauseMenuOption.MODS -> emulatorSession.areLuaScriptsAllowed() && emulatorManager.getLuaScripts().isNotEmpty()
             RomPauseMenuOption.VIEW_ACHIEVEMENTS -> emulatorSession.areRetroAchievementsEnabled()
-            // The GBA core has no multiplayer
-            RomPauseMenuOption.MULTIPLAYER -> !emulatorSession.isGbaSession()
+            RomPauseMenuOption.MULTIPLAYER -> false
             // A GBA game has one screen
             RomPauseMenuOption.SWAP_SCREENS -> !emulatorSession.isGbaSession()
             RomPauseMenuOption.MOVE_TO_OTHER_SCREEN -> emulatorSession.isGbaSession() && builtInPanels.getBottomPanelId() != null

@@ -192,7 +192,7 @@ have no network; the test switch `MELONADE_TEST_WIFI=1` gives them one.
 
 ### Local multiplayer
 
-The pause menu's Tools > Multiplayer (`--open pause/multiplayer`, DS games only, not the firmware) hosts a session or joins one, found in
+The Multiplayer page (`--open pause/multiplayer`, DS games only, not the firmware) hosts a session or joins one, found in
 the network or by the host's IP address. The session is the core's `LAN` (`src/net/LAN.cpp`), so melonDS's own PC app can take part. The
 page is `src/ui/MultiplayerScreen.cpp`, its logic `src/Multiplayer.cpp`. A session ends with the game.
 

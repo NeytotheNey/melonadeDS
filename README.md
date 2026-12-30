@@ -38,9 +38,8 @@ A fork of the [melonDS Android port](https://github.com/rafaelvcaetano/melonDS-a
 *  Performance overlay
 *  Windows and Linux app
 *  Rewind
-*  Local multiplayer over your network
 
-No DSi SD cards. Slow on 32 bit devices.
+No local multiplayer or DSi SD cards. Slow on 32 bit devices.
 
 # Renderers
 |Renderer|Resolution|What it is|
