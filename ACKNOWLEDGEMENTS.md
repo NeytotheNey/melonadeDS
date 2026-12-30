@@ -69,6 +69,12 @@ By SapphireRhodonite. <https://github.com/SapphireRhodonite/WatermelonDS>
 
 Drawing the output no bigger than the screen shows it, while the 3D stays at the full internal resolution, is an idea from WatermelonDS. It came from reading their code.
 
+### PitahayaDS
+
+By Zachy (Chiispiitas). <https://github.com/Chiispiitas/PitahayaDS> (GPL-3.0)
+
+Sorting the software renderer's polygons into bands of lines, so that a line checks only the polygons near it, is an idea from PitahayaDS.
+
 ### Algorithms
 
 - Scale2x filter: based on the [Scale2x (EPX) algorithm](https://www.scale2x.it/algorithm) by Andrea Mazzoleni.
