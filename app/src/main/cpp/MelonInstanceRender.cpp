@@ -69,9 +69,8 @@ void MelonInstance::updateSunGuard()
     if (guard > 0 && hasSunCamera && !isSunGuardOnAllSides)
     {
         SunShadows sun = luaEngine.sunShadows();
-        SunGuardView shown = getShownView();
-        sides = pickSunGuardSides(sun.On ? sun.Direction : frontendSun.Direction, sunCameraProjection, sunCameraViewport, shown.width, shown.margin,
-                                  shown.shiftX, shown.shiftY);
+        sides = pickSunGuardSides(sun.On ? sun.Direction : frontendSun.Direction, sunCameraProjection, sunCameraViewport, shownView.width, shownView.margin,
+                                  shownView.shiftX, shownView.shiftY);
     }
     const FrameGuard wanted { sides.left ? guard : 0, sides.right ? guard : 0, sides.top ? guard : 0, sides.bottom ? guard : 0 };
 
@@ -97,30 +96,42 @@ void MelonInstance::updateSunGuard()
     }
 }
 
-void MelonInstance::updateLookBand()
+void MelonInstance::updateLookView()
 {
-    // Only OpenGL draws a view off center, and one that didn't fit the GPU's textures would lose its width too
-    bool isAvailable = currentRenderer == Renderer::OpenGl && nds->GPU.WideY
-        && static_cast<GLRenderer&>(nds->GPU.GetRenderer3D()).FitsWidestView();
+    const int width = WideMelon::SanitizeWidth(wideViewWidth);
+    const int margin = WideMelon::SanitizeMargin(wideViewMargin, width);
+    // Only OpenGL and Compute draw a view off center, and one that didn't fit the GPU would lose its size
+    bool isAvailable = nds->GPU.WideY && width > WideMelon::NativeWidth;
+    if (currentRenderer == Renderer::OpenGl)
+    {
+        // The widest, as the sun's guard band goes around it
+        isAvailable = isAvailable && static_cast<GLRenderer&>(nds->GPU.GetRenderer3D()).FitsWidestView();
+    }
+    else if (currentRenderer == Renderer::Compute)
+    {
+        const SunGuardView biggest = LookView::biggest(width, margin);
+        isAvailable = isAvailable && static_cast<ComputeRenderer&>(nds->GPU.GetRenderer3D()).FitsView(biggest.width, biggest.margin);
+    }
+    else
+    {
+        isAvailable = false;
+    }
 #ifdef MELONADE_DEBUG_OVERRIDES
     isAvailable = isAvailable && debugOverrides.wideLook != 0;
 #endif
-    lookLimits.store(isAvailable ? packLookLimits(wideMapLimits.value_or(LookLimits {})) : 0, std::memory_order_relaxed);
+    const LookLimits limits = wideMapLimits.value_or(LookLimits {});
+    lookLimits.store(isAvailable ? packLookLimits(limits) : 0, std::memory_order_relaxed);
+    if (!isAvailable)
+        lookView = {};
     const LookBand band = isAvailable ? unpackLookBand(requestedLookBand.load(std::memory_order_relaxed)) : LookBand {};
-    if (band == lookBand)
-        return;
-    lookBand = band;
-    // Debug: a line for each change of the band
-    const SunGuardView shown = getShownView();
-    LOG_INFO(LOG_TAG_DEBUG, "WIDELOOK %d %d %d %d: view %d margin %d shift %d,%d (centered %d margin %d)", band.left, band.right, band.top, band.bottom,
-             shown.width, shown.margin, shown.shiftX, shown.shiftY, wideViewWidth, wideViewMargin);
-}
-
-SunGuardView MelonInstance::getShownView() const
-{
-    int width = WideMelon::SanitizeWidth(wideViewWidth);
-    int margin = WideMelon::SanitizeMargin(wideViewMargin, width);
-    return lookView(width, margin, width > WideMelon::NativeWidth ? lookBand : LookBand {});
+    // Compute's buffers for a new size cost a few late frames, OpenGL's don't
+    const SunGuardView view = lookView.update(width, margin, band, limits, currentRenderer == Renderer::Compute);
+    const bool wasLookViewShown = isLookViewShown;
+    isLookViewShown = view != SunGuardView { width, margin, 0, 0, {} };
+    // Debug: a line for each change of the view
+    if (view != shownView && (isLookViewShown || wasLookViewShown))
+        LOG_INFO(LOG_TAG_DEBUG, "WIDELOOK view %d margin %d shift %d,%d (centered %d margin %d)", view.width, view.margin, view.shiftX, view.shiftY, width, margin);
+    shownView = view;
 }
 
 void MelonInstance::updateRenderView()
@@ -128,10 +139,10 @@ void MelonInstance::updateRenderView()
     int shownWidth = WideMelon::SanitizeWidth(wideViewWidth);
     int shownMargin = WideMelon::SanitizeMargin(wideViewMargin, shownWidth);
     const SunGuardView centered { shownWidth, shownMargin, 0, 0, {} };
-    const SunGuardView shown = getShownView();
-    SunGuardView next = sunGuardView(shown.width, shown.margin, sunGuard, shown.shiftX, shown.shiftY);
+    SunGuardView next = sunGuardView(shownView.width, shownView.margin, sunGuard, shownView.shiftX, shownView.shiftY);
     SunGuardView view = next;
-    if (currentRenderer == Renderer::OpenGl && (next.guard != FrameGuard {} || renderViewGuard != FrameGuard {}))
+    // A view that moves would grow with each step of this, and getFrameCrop cuts off what its frames don't have
+    if (currentRenderer == Renderer::OpenGl && !isLookViewShown && (next.guard != FrameGuard {} || renderViewGuard != FrameGuard {}))
     {
         const GPU3D& gpu3d = nds->GPU.GPU3D;
         SunGuardView drawn { gpu3d.RenderViewWidth, gpu3d.RenderViewMargin, gpu3d.RenderViewShiftX - debugViewShiftX,
@@ -178,11 +189,16 @@ void MelonInstance::updateRenderView()
         // Also when only the guard changed, as the same render then crops differently
         noteRenderView(renderViewGuard);
     }
-    else if (currentRenderer == Renderer::Compute && isViewChanged)
+    else if (currentRenderer == Renderer::Compute)
     {
         auto& computeRenderer = static_cast<ComputeRenderer&>(nds->GPU.GetRenderer3D());
-        computeRenderer.SetViewWidth(renderViewWidth);
-        computeRenderer.SetViewMargin(renderViewMargin);
+        if (isViewChanged)
+        {
+            computeRenderer.SetViewWidth(renderViewWidth);
+            computeRenderer.SetViewMargin(renderViewMargin);
+        }
+        computeRenderer.SetViewShift(renderViewShiftX + debugViewShiftX, renderViewShiftY + debugViewShiftY);
+        noteRenderView(renderViewGuard);
     }
 #ifdef VKRENDERER_ENABLED
     else if (currentRenderer == Renderer::Vulkan && isViewChanged)
@@ -196,8 +212,8 @@ void MelonInstance::updateRenderView()
 
 void MelonInstance::noteRenderView(const FrameGuard& guard)
 {
-    auto& glRenderer = static_cast<GLRenderer&>(nds->GPU.GetRenderer3D());
-    RenderViewNote note { glRenderer.GetViewWidth(), glRenderer.GetViewMargin(), glRenderer.GetViewShiftX(), glRenderer.GetViewShiftY(), guard };
+    const Renderer3D& renderer = nds->GPU.GetRenderer3D();
+    RenderViewNote note { renderer.GetViewWidth(), renderer.GetViewMargin(), renderer.GetViewShiftX(), renderer.GetViewShiftY(), guard };
     int size = (int) renderViewNotes.size();
     if (renderViewNoteCount > 0)
     {
@@ -225,18 +241,20 @@ const FrameGuard* MelonInstance::findNotedGuard(int width, int margin, int shift
 
 FrameCrop MelonInstance::getFrameCrop()
 {
-    const auto& glRenderer = static_cast<const GLRenderer&>(nds->GPU.GetRenderer3D());
+    const Renderer3D& renderer = nds->GPU.GetRenderer3D();
     const GPU3D& gpu3d = nds->GPU.GPU3D;
-    const SunGuardView target { glRenderer.GetOutputWidth(), glRenderer.GetOutputMargin(), glRenderer.GetOutputShiftX(), glRenderer.GetOutputShiftY(), {} };
-    const SunGuardView drawn { gpu3d.RenderViewWidth, gpu3d.RenderViewMargin, gpu3d.RenderViewShiftX, gpu3d.RenderViewShiftY, {} };
-    const SunGuardView asked { glRenderer.GetViewWidth(), glRenderer.GetViewMargin(), glRenderer.GetViewShiftX(), glRenderer.GetViewShiftY(), {} };
+    const SunGuardView target { renderer.GetOutputWidth(), renderer.GetOutputMargin(), renderer.GetOutputShiftX(), renderer.GetOutputShiftY(), {} };
+    // Wings from a map of the game's own are drawn into all of the targets, and such a game may never have had polygons for this view
+    const SunGuardView drawn = wideMapLimits ? target
+        : SunGuardView { gpu3d.RenderViewWidth, gpu3d.RenderViewMargin, gpu3d.RenderViewShiftX, gpu3d.RenderViewShiftY, {} };
+    const SunGuardView asked { renderer.GetViewWidth(), renderer.GetViewMargin(), renderer.GetViewShiftX(), renderer.GetViewShiftY(), {} };
     const std::array<SunGuardView, 2> earlierViews = lastDrawnViews;
     lastDrawnViews = { drawn, earlierViews[0] };
     framesSinceScreenSwap = nds->GPU.ScreenSwap != wasScreenSwapped ? 0 : std::min(framesSinceScreenSwap + 1, (int) earlierViews.size() + 1);
     wasScreenSwapped = nds->GPU.ScreenSwap;
 
     // Back in the middle this lasts until the frames are too
-    isLookingAround = lookBand != LookBand {} || (isLookingAround && (target != asked || drawn != asked || earlierViews[0] != asked || earlierViews[1] != asked));
+    isLookingAround = isLookViewShown || (isLookingAround && (target != asked || drawn != asked || earlierViews[0] != asked || earlierViews[1] != asked));
     if (!isLookingAround)
     {
         // A view no note has (the renderer fell back to another) gets the least guard its shift needs
@@ -458,10 +476,12 @@ void MelonInstance::updateRenderer()
         {
             auto computeRenderSettings = static_cast<ComputeRenderSettings&>(*configuration->renderSettings);
             auto& computeRenderer = static_cast<ComputeRenderer&>(nds->GPU.GetRenderer3D());
-            // Same order as OpenGL so a new renderer's shaders compile once; Compute has no guard band.
-            computeRenderer.SetViewWidth(wideViewWidth);
-            computeRenderer.SetViewMargin(wideViewMargin);
+            // Same order as OpenGL so a new renderer's shaders compile once
+            computeRenderer.SetViewWidth(renderViewWidth);
+            computeRenderer.SetViewMargin(renderViewMargin);
+            computeRenderer.SetViewShift(renderViewShiftX + debugViewShiftX, renderViewShiftY + debugViewShiftY);
             computeRenderer.SetRenderSettings(nds->GPU, computeRenderSettings.scale, computeRenderSettings.highResCoordinates);
+            noteRenderView(renderViewGuard);
             computeRenderer.SetColorDither(computeRenderSettings.colorDithering);
             renderScale = computeRenderSettings.scale;
             break;

@@ -1,4 +1,4 @@
-// LookAroundTest.kt, case for case: the camera of a DS game that looks around, whose core draws the asked band a few frames later
+// LookAroundTest.kt, case for case, with the core's own view for the asked band (LookView) drawn a few frames later, and LookView's own cases
 #include <algorithm>
 #include <cmath>
 #include <deque>
@@ -12,6 +12,9 @@
 using namespace Frontend;
 using MelonDSAndroid::FrameGuard;
 using MelonDSAndroid::LookBand;
+using MelonDSAndroid::LookLimits;
+using MelonDSAndroid::LookView;
+using MelonDSAndroid::SunGuardView;
 
 namespace
 {
@@ -21,7 +24,7 @@ constexpr int ALL_LIMITS = 248 | (248 << 8) | (96 << 16) | (1 << 24);
 // a layout as wide as the widest view, which leaves the zoom no room
 constexpr int FULL_WIDTH = 426;
 
-// a top screen as the core draws it: the wide view at a zoom step with a band, as lookView in SunGuard.cpp
+// a top screen as the core draws it
 struct View
 {
     int Width, Margin, OffsetX, OffsetY;
@@ -62,22 +65,21 @@ struct LateCore
         .LookLimits = [this] { return Limits; },
         .OnLookBandNeeded = [this](const LookBand& band) { Band = band; Asked.push_back(band); },
     }};
+    LookView Look;
     View Shown {};
     std::deque<View> Queue;
     int64_t Now = 1;
 
     WideCameraSettings Settings() const { return {.ShowWidth = ShowWidth, .MaxWidth = MaxWidth}; }
 
-    View Draw() const
+    View Draw()
     {
         int steppedWidth = (int)std::ceil(ShowWidth * RenderZoom - 0.01f);
         int width = std::min(steppedWidth + steppedWidth % 2, MaxWidth);
         int margin = std::min((96 * (width - ShowWidth) + ShowWidth - 1) / ShowWidth, 128);
-        int left = std::clamp((width - 256) / 2 + Band.left, 0, 256), right = std::clamp((width - 256) / 2 + Band.right, 0, 256);
-        int top = std::clamp(margin + Band.top, 0, 128), bottom = std::clamp(margin + Band.bottom, 0, 128);
-        right += (left + right) % 2;
-        bottom += (top + bottom) % 2;
-        return {256 + left + right, (top + bottom) / 2, (right - left) / 2, (bottom - top) / 2};
+        LookLimits limits = UnpackLookLimits(Limits).value_or(LookLimits {});
+        SunGuardView view = Look.update(width, margin, Limits ? Band : LookBand {}, limits, false);
+        return {view.width, view.margin, -view.shiftX, -view.shiftY};
     }
 
     std::optional<WideWindow> Present()
@@ -164,50 +166,64 @@ TEST(LookAround, aRendererThatCantLookAroundKeepsTheFrame)
     CHECK_EQ((std::vector<LookBand> {{}}), core.Asked);
 }
 
-TEST(LookAround, aFullPanMovesEvenlyAndResizesInSteps)
+TEST(LookAround, aFullPanMovesEvenlyInOneSize)
 {
-    for (int delay : {3, 4, 6})
+    for (float zoom : {1.f, 1.25f, 1.5f})
     {
-        LateCore core({.Delay = delay});
-        core.PresentFor(2.f);
-        core.Asked.clear();
-        core.Camera.OnSticks(1.f, 0.f, false);
-        // the first frames have no room yet, so the view waits for the first wider one
-        for (int i = 0; i <= delay; i++)
-            core.Present();
-        std::optional<WideWindow> first = core.Present();
-        float last = first ? first->Offset() : 0.f;
-        CHECK(last >= 1.f && last <= 15.f);
-        while (last < 180.f)
+        for (int delay : {3, 4, 6})
         {
-            float offset = SOME(core.Present()).Offset();
-            CHECK(offset > last && offset - last <= 2.f * WideCamera::PAN_SPEED / 60.f);
-            last = offset;
+            LateCore core({.StartZoom = zoom, .Delay = delay});
+            core.PresentFor(2.f);
+            float end = 376.f - SHOW_WIDTH * zoom / 2.f;
+            core.Camera.OnSticks(1.f, 0.f, false);
+            // the first frames have no room yet, so the view waits for the first wider one
+            for (int i = 0; i <= delay; i++)
+                core.Present();
+            std::optional<WideWindow> first = core.Present();
+            float last = first ? first->Offset() : 0.f;
+            CHECK(last >= 1.f && last <= 15.f);
+            const int width = core.Shown.Width;
+            while (last < end - 25.f)
+            {
+                float offset = SOME(core.Present()).Offset();
+                CHECK(offset > last && offset - last <= 2.f * WideCamera::PAN_SPEED / 60.f);
+                CHECK_EQ(width, core.Shown.Width);
+                CHECK_EQ(0, core.Shown.OffsetY);
+                last = offset;
+            }
+            // and back past the middle to the other end
+            core.PresentFor(0.5f);
+            core.Camera.OnSticks(-1.f, 0.f, false);
+            while (last > 25.f - end)
+            {
+                last = SOME(core.Present()).Offset();
+                CHECK_EQ(width, core.Shown.Width);
+            }
         }
-        core.PresentFor(0.4f);
-        CHECK(core.Asked.size() <= 7);
-        for (const LookBand& band : core.Asked)
-            CHECK(band.right % LookBandPlanner::STEP == 0 || band.right == 205);
     }
 }
 
-TEST(LookAround, aRestingViewKeepsOnlyWhatItNeeds)
+TEST(LookAround, theBandIsTheShownPanAndTheWayAheadOfIt)
 {
     LateCore core;
     core.PresentFor(2.f);
     core.Camera.OnSticks(1.f, 0.f, false);
-    for (float shown = 0.f; shown < 40.f;)
-    {
-        std::optional<WideWindow> window = core.Present();
-        shown = window ? window->Offset() : 0.f;
-    }
-    core.Camera.OnSticks(0.f, 0.f, false);
-    float offset = SOME(core.PresentFor(2.f)).Offset();
-
-    CHECK(offset >= 40.f && offset <= 80.f);
-    CHECK(core.Band.right - offset >= 0.f && core.Band.right - offset <= 32.f);
-    CHECK(-core.Band.left - offset >= -32.f && -core.Band.left - offset <= 0.f);
+    core.PresentFor(0.5f);
+    float shown = SOME(core.Present()).Offset();
+    CHECK_EQ((int)std::ceil(-shown), core.Band.left);
+    CHECK(core.Band.right > shown + 10.f && core.Band.right <= shown + 49.f);
     CHECK_EQ(0, core.Band.top);
+    CHECK_EQ(0, core.Band.bottom);
+
+    // at rest all of it is the pan's
+    core.Camera.SetScriptRequest({.Pan = 100.5f});
+    core.PresentFor(1.f);
+    CHECK_EQ((LookBand {-100, 101}), core.Band);
+
+    // a far jump asks for a part of the way at a time
+    core.Camera.SetScriptRequest({.Pan = -205.f});
+    float jumping = SOME(core.Present()).Offset();
+    CHECK_EQ((int)std::ceil(48.f - jumping), core.Band.left);
 }
 
 TEST(LookAround, walkingBringsItBackAndTheBandGoesAfterAHold)
@@ -217,7 +233,6 @@ TEST(LookAround, walkingBringsItBackAndTheBandGoesAfterAHold)
     core.Camera.OnSticks(1.f, 1.f, false);
     core.PresentFor(3.f);
     core.Camera.OnSticks(0.f, 0.f, false);
-    core.Asked.clear();
     core.Camera.OnKey(WideCameraDirection::Left, true);
     int framesAtRest = 0;
     while (core.Band != LookBand {})
@@ -227,11 +242,20 @@ TEST(LookAround, walkingBringsItBackAndTheBandGoesAfterAHold)
             framesAtRest++;
     }
 
-    CHECK(framesAtRest <= LookBandPlanner::HOLD_FRAMES + 1);
+    CHECK(framesAtRest >= LookBandPlanner::HOLD_FRAMES && framesAtRest <= LookBandPlanner::HOLD_FRAMES + 2);
     CHECK_NONE(core.PresentFor(0.2f));
-    // to the whole way back at once with a step of room, then at most a step on the way and to nothing
-    CHECK_EQ((LookBand {32, 205, 32, 96}), core.Asked.front());
-    CHECK(core.Asked.size() <= 4);
+}
+
+TEST(LookAround, eachAxisHasItsOwnHold)
+{
+    LateCore core;
+    core.PresentFor(2.f);
+    core.Camera.OnSticks(1.f, 0.f, false);
+    core.PresentFor(1.f);
+    CHECK_EQ(0, core.Band.bottom);
+    core.Camera.SetScriptRequest({.Pan = 0.f, .PanY = 40.f});
+    core.PresentFor(4.f);
+    CHECK_EQ((LookBand {0, 0, -40, 40}), core.Band);
 }
 
 TEST(LookAround, walkingWithTheStickFollowsItWithThePlayerInView)
@@ -252,7 +276,7 @@ TEST(LookAround, aCloseUpSpringsBackToTheMiddle)
         core.Camera.OnSticks(-1.f, 1.f, false);
         core.PresentFor(3.f);
         core.Scene = scene;
-        WideWindow window = SOME(core.PresentFor(2.f));
+        WideWindow window = SOME(core.PresentFor(4.f));
 
         CHECK_AT(0.f, 0.f, window);
         CHECK_NEAR(1.f, window.Zoom(), 0.001f);
@@ -278,7 +302,7 @@ TEST(LookAround, aHoldSwappedScreensAndTheCameraGoingOffLeaveTheBand)
         if (i == 2)
             core.Camera.OnFrame(core.Now + 1, core.Shown.Width, core.Shown.Margin, 192, {}, core.Shown.OffsetX, core.Shown.OffsetY);
         else
-            core.PresentFor(1.f);
+            core.PresentFor(3.f);
         CHECK_EQ(LookBand {}, core.Band);
     }
 }
@@ -389,6 +413,109 @@ TEST(LookAround, withoutRoomToZoomOrLookAroundTheCameraIsOff)
     CHECK_NONE(core.Camera.OnFrame(core.Now + 1, core.Shown.Width, core.Shown.Margin, 192, {}, core.Shown.OffsetX, core.Shown.OffsetY));
     CHECK(!core.Camera.IsEnabled());
     CHECK_EQ(LookBand {}, core.Band);
+}
+
+// LookView itself (renderer/LookAround.h)
+
+namespace
+{
+
+// columns left and right of the DS screen, rows above and below it
+struct Sides
+{
+    int Left, Right, Top, Bottom;
+    bool operator==(const Sides&) const = default;
+};
+
+Sides SidesOf(const SunGuardView& view)
+{
+    int wing = (view.width - 256) / 2;
+    return {wing + view.shiftX, wing - view.shiftX, view.margin + view.shiftY, view.margin - view.shiftY};
+}
+
+}
+
+TEST(LookView, withoutABandItsTheZoomStepsView)
+{
+    LookView look;
+    CHECK((look.update(342, 0, {}, {}, false) == SunGuardView {342, 0, 0, 0, {}}));
+    CHECK((look.update(768, 128, {}, {}, false) == SunGuardView {768, 128, 0, 0, {}}));
+    look.update(342, 0, {-20, 20, -10, 10}, {}, false);
+    CHECK((look.update(342, 0, {}, {}, false) == SunGuardView {342, 0, 0, 0, {}}));
+}
+
+TEST(LookView, eachAxisHasOneSizeForEveryPanAndReachesBothLimits)
+{
+    LookView look;
+    for (int pan = 0; pan <= 205; pan += 5)
+    {
+        SunGuardView view = look.update(342, 0, {-pan, pan + 1, 0, 0}, {}, false);
+        CHECK_EQ(504, view.width);
+        CHECK_EQ(0, view.margin);
+    }
+    CHECK((SidesOf(look.update(342, 0, {-205, 205, 0, 0}, {}, false)) == Sides {0, 248, 0, 0}));
+    for (int pan = 0; pan <= 96; pan += 5)
+        CHECK_EQ(48, look.update(342, 0, {-205, 205, -pan, pan + 1}, {}, false).margin);
+    CHECK((SidesOf(look.update(342, 0, {-205, 205, -96, 96}, {}, false)) == Sides {0, 248, 0, 96}));
+    CHECK((SidesOf(look.update(342, 0, {205, -205, 96, -96}, {}, false)) == Sides {248, 0, 96, 0}));
+    CHECK((LookView::biggest(342, 0) == SunGuardView {504, 48, 0, 0, {}}));
+}
+
+TEST(LookView, oneSizeForBothAxesComesWithTheFirstBand)
+{
+    LookView look;
+    CHECK((look.update(342, 0, {}, {}, true) == SunGuardView {342, 0, 0, 0, {}}));
+    SunGuardView view = look.update(342, 0, {-10, 34, 0, 0}, {}, true);
+    CHECK(view.width == 504 && view.margin == 48 && view.shiftY == 0);
+    view = look.update(342, 0, {0, 0, -10, 34}, {}, true);
+    CHECK(view.width == 504 && view.margin == 48 && view.shiftY < 0);
+    // but no rows for a game that can't show them
+    CHECK_EQ(0, look.update(342, 0, {-10, 34, 0, 0}, {.rows = 0}, true).margin);
+}
+
+TEST(LookView, itAlwaysHoldsTheWindowAndMovesInFewSteps)
+{
+    for (int width : {342, 428, 512, 684})
+    {
+        const int wing = (width - 256) / 2;
+        LookView look;
+        SunGuardView last {};
+        int moves = 0;
+        for (int step = 0; step < 200; step++)
+        {
+            int pan = std::min(5 * step, std::max(248 - wing, 0));
+            LookBand band {-pan, std::min(pan + 24, 248 - wing + 1), 0, 0};
+            SunGuardView view = look.update(width, 0, band, {}, false);
+            Sides sides = SidesOf(view);
+            CHECK(sides.Left >= std::max(wing + band.left, 0) && sides.Right >= std::min(wing + band.right, 248));
+            CHECK(sides.Left >= 0 && sides.Left <= 256 && sides.Right <= 256);
+            CHECK_EQ(LookView::biggest(width, 0).width, view.width);
+            moves += step > 0 && view != last;
+            last = view;
+        }
+        CHECK(moves <= (width == 342 ? 2 : 24));
+    }
+}
+
+TEST(LookView, aGameWhoseWingsEndHasNoColumnsForMore)
+{
+    LookView look;
+    LookLimits limits {.left = 20, .right = 112, .rows = 0};
+    Sides sides = SidesOf(look.update(342, 0, {-60, 69, 0, 0}, limits, false));
+    CHECK(sides.Right >= 112 && sides.Left + sides.Right == 150);
+    // limits that change on the way keep the size
+    CHECK_EQ(256 + 150, look.update(342, 0, {-60, 69, 0, 0}, {.left = 0, .right = 90, .rows = 0}, false).width);
+}
+
+TEST(LookView, anotherZoomStepHasItsOwnSize)
+{
+    LookView look;
+    CHECK_EQ(504, look.update(342, 0, {-20, 20, 0, 0}, {}, false).width);
+    CHECK_EQ(576, look.update(512, 48, {-20, 20, 0, 0}, {}, false).width);
+    CHECK_EQ(504, look.update(342, 0, {-20, 20, 0, 0}, {}, false).width);
+    // no side past half of the widest view
+    CHECK((look.update(768, 128, {-20, 20, -20, 20}, {}, false) == SunGuardView {768, 128, 0, 0, {}}));
+    CHECK((SidesOf(look.update(512, 48, {256, 256, 128, 128}, {}, false)) == Sides {248, 248, 96, 96}));
 }
 
 // FrameGuardTest.kt, whose centering is FrameView::NativeGuard here

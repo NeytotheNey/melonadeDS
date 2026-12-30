@@ -390,8 +390,8 @@ void WideCamera::UpdateSceneZoom(bool isClose, const WideCameraInput& input, con
 float WideCamera::GetFrameZoom(int showWidth, int frameWidth, int frameHeight) const
 {
     float columnsZoom = frameWidth / (float)showWidth;
-    // a DS frame drawn off center can have the columns of a wider zoom without its rows
-    bool hasRowsForZoom = !IsFrameOffCenter() || frameHeight >= Screen.Height + 2 * MAX_WIDE_VIEW_MARGIN;
+    // a DS frame drawn for looking around can have the columns of a wider zoom without its rows
+    bool hasRowsForZoom = !Look || frameHeight >= Screen.Height + 2 * MAX_WIDE_VIEW_MARGIN;
     if (!Screen.IsDrawnAroundCamera && hasRowsForZoom)
         return columnsZoom;
     return std::max(1.f, std::min(columnsZoom, frameHeight / (float)ShowHeight));

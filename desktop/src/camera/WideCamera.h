@@ -6,7 +6,7 @@
 #include <optional>
 
 #include "layout/LayoutGeometry.h"
-#include "renderer/SunGuard.h"
+#include "renderer/LookAround.h"
 
 namespace Frontend
 {

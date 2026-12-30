@@ -113,7 +113,7 @@ To check a shader change, dump both builds, diff the folders, then run `python t
 | Switch | Default | What it does |
 |---|---|---|
 | `widey` | 1 | `0`: no margin rows above and below the top screen, so a zoomed-out camera letterboxes. See `notes/plans/plan-widemelon.md`. |
-| `widelook` | 1 | `0`: the WideMelon camera looks around only inside the zoomed out view, as before ([mods-details.md](mods-details.md#looking-around)). OpenGL only, read when a game starts. A `WIDELOOK` log line shows each change of the rendered view. |
+| `widelook` | 1 | `0`: the WideMelon camera looks around only inside the zoomed out view, as before ([mods-details.md](mods-details.md#looking-around)). OpenGL and Compute, read when a game starts. A `WIDELOOK` log line shows each change of the rendered view. |
 | `widepolys` | 1 | Wide views keep a polygon list twice the DS's size; the game sees the native counts. `0` is the old code exactly. A/B it with `widedrops=1`. Latched at the next polygon RAM swap. [more](debug-switches-details.md#widepolys) |
 | `widefield` | 0 | The field edge carry ([mods-details.md](mods-details.md#field-edge-carry)). `0` the game's gate, `1` the rule on every frame, `2` every line of both screens, `3` off. Add `4` for a readback check: `5` or `6` must show 0 mismatches. [more](debug-switches-details.md#widefield) |
 | `wideweather` | -1 | White 2's rain and snow in the wings ([mods-details.md](mods-details.md#weather-in-the-wings)). `-1` the game's gate, `0` off, `1` drops the weather check (a clear map then matches `0` byte for byte). [more](debug-switches-details.md#wideweather) |
@@ -242,7 +242,7 @@ The desktop build takes most core switches as `--set Name=N`.
 | `gpu2d`, `gpu2dwide` | `--gpu2d N` (0, 1, 2 all, 3 all with the line, 4 check), `--gpu2d-wide` |
 | `filter2d`, `filter2drows` | `--filter2d-mode N`, `--set Filter2DRows=N`, `--set Filter2DLogging=1` |
 | `widedrops` | `--widedrops` |
-| `widelook` | none; `--wide-look L,R,T,B` asks for a fixed view |
+| `widelook` | none; `--wide-look L,R,T,B` asks for a fixed band |
 | `widepolys` | `--set WidePolys=1`; swi-harness `--wide-check W --wide-polys 1` |
 | `widefield` | `--set WideField=N`, `--no-wide-field` [more](debug-switches-details.md#widefield) |
 | `wideweather` | `--set WideWeather=N` [more](debug-switches-details.md#wideweather) |

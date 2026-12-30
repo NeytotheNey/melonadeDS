@@ -5,7 +5,7 @@
 #include <optional>
 #include <vector>
 #include "types.h"
-#include "renderer/SunGuard.h"
+#include "renderer/LookAround.h"
 
 namespace melonDS { class NDS; }
 

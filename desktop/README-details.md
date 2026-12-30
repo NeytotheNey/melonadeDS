@@ -236,11 +236,17 @@ Syntax: `--wide-camera on|off`, `--wide-camera-max W|max`, `--wide-camera-zoom Z
 
 The [WideMelon camera](README.md#widemelon-camera) for the run, over the game's settings and never stored: on or off (it needs `--wide` or the game's widescreen or EXPAND), its widest view (an even 256-768, `max` 768), and the zoom it starts at (1-3, 1 native; clamped to the widest view).
 
+### `--wide-look`
+
+Syntax: `--wide-look L,R,T,B`
+
+`-205,205,0,0` is a pan to the right end with a 342 wide view. The camera asks for nothing itself meanwhile. The window shows the part of the view that's centered on the native screen, so check the whole of it with `--screenshot`.
+
 ### `--wide-shift`
 
 Syntax: `--wide-shift X,Y`
 
-Debug, OpenGL only: the core's view shift (`GLRenderer::SetViewShift`), the native 256 x 192 moved X columns right and Y rows down inside the `--wide` / `--wide-margin` view, so it starts at column (W-256)/2+X and row M+Y of the top half (clamped to the view), on top of the sun guard band's own shift. The window shows the most of the view that's centred on the native screen (`frameGuardFor`), so check the whole of it with `--screenshot` or `--depth-raw`.
+Debug, OpenGL and Compute: the core's view shift (`GLRenderer::SetViewShift`, and `ComputeRenderer`'s), the native 256 x 192 moved X columns right and Y rows down inside the `--wide` / `--wide-margin` view, so it starts at column (W-256)/2+X and row M+Y of the top half (clamped to the view), on top of the sun guard band's own shift. The window shows the most of the view that's centred on the native screen (`frameGuardFor`), so check the whole of it with `--screenshot` or `--depth-raw`.
 
 ### `--lua-script`
 
@@ -1098,7 +1104,7 @@ For [looking around](../docs/mods-details.md#looking-around) the controller read
 `setLookBand`, both on the UI thread. `FrameView::ViewOffsetX` and `Y` say where a frame was drawn, and the camera places its window by
 that. What draws without a window (the frames before the camera's first, save state pictures) and the filters and Lua passes take the part
 centered on the DS screen (`FrameView::NativeGuard`). With a widest view no wider than the shown one the camera is on only while the core
-can look around: with Compute the right stick then stays the touch cursor.
+can look around: with Vulkan the right stick then stays the touch cursor.
 
 ### Camera input
 

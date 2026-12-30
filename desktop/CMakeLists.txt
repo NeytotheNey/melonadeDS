@@ -776,6 +776,10 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/FramePacingTests.cpp
     "${APP_CPP}/renderer/FramePacing.cpp"
     "${APP_CPP}/renderer/FramePacing.h")
+# the app's view for a camera that looks around (renderer/LookAround), plain logic with no GL or JNI
+target_sources(melonade-desktop-tests PRIVATE
+    "${APP_CPP}/renderer/LookAround.cpp"
+    "${APP_CPP}/renderer/LookAround.h")
 # the app's Adaptive 3D controller (renderer/Adaptive3DController), plain logic with no GL or JNI
 target_sources(melonade-desktop-tests PRIVATE
     tests/Adaptive3DControllerTests.cpp

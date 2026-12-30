@@ -423,10 +423,12 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
   - The drawn view is the one the polygons being drawn were built for. It lags new geometry by a frame or two (a 30 fps game builds every other frame), or much more in a scene it doesn't redraw.
   - The geometry being built now has the view it started with, which the targets take on once it is drawn.
   - When the mix doesn't fit WideMelon's widest or tallest view, the requested view is used as is.
-- Looking around (`MelonInstanceRender.cpp`, `LookBandPlanner`; the whole way is in [mods-details.md](mods-details.md#looking-around)).
-  - `FrameTarget` in the core is the union of the asked view and the view of the drawn polygons. Its new columns stay empty until polygons built for them are drawn, a frame or two later. `getFrameCrop` notes each view with its guard band and crops the frame to the drawn one.
+- Looking around (`MelonInstanceRender.cpp`, `LookAround.h`, `LookBandPlanner`; the whole way is in [mods-details.md](mods-details.md#looking-around)).
+  - The targets (`WideMelon::TargetFor`) are as big as the bigger of the asked view and the view of the drawn polygons, and at the asked view's place as far as they hold all of the drawn one. So a view that only moves keeps the targets, and they move with the first frame of its polygons, all of them filled. In targets that grew, the new columns stay empty until polygons built for them are drawn, a frame or two later. `getFrameCrop` notes each view with its guard band and crops the frame to the drawn one.
+  - `sunGuardStep` isn't used meanwhile: its larger-of-both would grow with each move, and the crop does its work.
+  - Adaptive 3D and Compute's pacing never leave out the first frame of another view (`DrawnView`), or the crop would be of columns that weren't drawn.
   - A dual-screen 3D game draws each screen every other frame, so its crop is the overlap of the views of the last frames.
-  - `GLCompositor` moves the held wings to a new view (`MoveHeldWings`) instead of dropping them, or each step of the band would blank the wings of such a game for a frame.
+  - `GLCompositor` moves the held wings to a new view (`MoveHeldWings`) instead of dropping them, or each move of the view would blank the wings of such a game for a frame.
 - Sun march sides (`SunGuard.h`): each march step adds `P * (direction, 0)` to the clip position, so a pixel's screen x at NDC x `n` moves right exactly where `clipStepX - n * clipStepW > 0`. That is linear in `n`, so the shown screen's two edges settle each side, and a sign change between them needs both.
 
 ## Depth effects (Lua post effects)

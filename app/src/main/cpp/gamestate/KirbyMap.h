@@ -4,7 +4,7 @@
 #include <atomic>
 #include <optional>
 #include "types.h"
-#include "renderer/SunGuard.h"
+#include "renderer/LookAround.h"
 #include "KirbyRing.h"
 
 namespace melonDS { class NDS; }

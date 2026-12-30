@@ -78,20 +78,6 @@ int sunGuardForScale(int guard, int scale)
     return (int) std::min<long long>(roundUpToEven((int) scaled), guard);
 }
 
-SunGuardView lookView(int centeredWidth, int centeredMargin, const LookBand& band)
-{
-    static constexpr int MAX_SIDE = (WideMelon::MaxWidth - WideMelon::NativeWidth) / 2;
-    const int wing = (centeredWidth - WideMelon::NativeWidth) / 2;
-    const int left = std::clamp(wing + band.left, 0, MAX_SIDE);
-    int right = std::clamp(wing + band.right, 0, MAX_SIDE);
-    const int top = std::clamp(centeredMargin + band.top, 0, WideMelon::MaxMargin);
-    int bottom = std::clamp(centeredMargin + band.bottom, 0, WideMelon::MaxMargin);
-    // The width is even and the margin is the same above and below, so an odd one gets one more
-    right += (left + right) & 1;
-    bottom += (top + bottom) & 1;
-    return { WideMelon::NativeWidth + left + right, (top + bottom) / 2, (left - right) / 2, (top - bottom) / 2, {} };
-}
-
 SunGuardView sunGuardView(int shownWidth, int shownMargin, const FrameGuard& wanted, int shownShiftX, int shownShiftY)
 {
     SunGuardView view { shownWidth, shownMargin, shownShiftX, shownShiftY, {} };

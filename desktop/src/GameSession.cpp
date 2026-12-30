@@ -296,7 +296,7 @@ void GameSession::StartWidescreen(const RomConfig& game)
     else if (!settings)
         printf("widescreen: %d wide\n", WideShowWidth);
     else if (settings->IsLookOnly())
-        printf("widescreen: %d wide, the camera on (no wider view to zoom out to, so it only looks around, on OpenGL)\n", WideShowWidth);
+        printf("widescreen: %d wide, the camera on (no wider view to zoom out to, so it only looks around, on OpenGL and Compute)\n", WideShowWidth);
     else
         printf("widescreen: %d wide, the camera on (up to %d, zoom %g: rendered %d wide, margin %d)\n", WideShowWidth, maxRenderWidth,
             WideStartZoom, WideRenderWidth, WideRenderMargin);

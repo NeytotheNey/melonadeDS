@@ -47,28 +47,6 @@ struct SunGuardView
     bool operator==(const SunGuardView&) const = default;
 };
 
-// What the WideMelon camera needs past the zoom step's view while it looks around: columns and rows more per side, negative for fewer.
-struct LookBand
-{
-    int left = 0;
-    int right = 0;
-    int top = 0;
-    int bottom = 0;
-
-    bool operator==(const LookBand&) const = default;
-};
-
-// How far past each side of the native screen the camera can look: PokeDaisy's margins, less where the game's wings end before them
-struct LookLimits
-{
-    int left = 248;
-    int right = 248;
-    int rows = 96;
-};
-
-/** The shown view for [band] around a centered one, never without the native screen or past WideMelon's limits; it has no guard. */
-SunGuardView lookView(int centeredWidth, int centeredMargin, const LookBand& band);
-
 /** The render view around the shown view for the wanted guard per side, shrinking the band before the shown view. */
 SunGuardView sunGuardView(int shownWidth, int shownMargin, const FrameGuard& wanted, int shownShiftX = 0, int shownShiftY = 0);
 

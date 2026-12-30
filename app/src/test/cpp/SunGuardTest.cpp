@@ -143,30 +143,18 @@ static void testSteps()
     CHECK(sunGuardStep(lowTop, leftTop, rightTop) == both);
 }
 
-static void testLookViews()
+static void testMovedViews()
 {
-    // No band is the zoom step's view itself
-    CHECK(lookView(342, 0, {}) == view(342, 0, 0, 0, {}));
-    CHECK(lookView(768, 128, {}) == view(768, 128, 0, 0, {}));
-    CHECK(lookView(342, 0, { 0, 32, 0, 0 }) == view(374, 0, -16, 0, {}));
-    // The far wing goes, but never the native screen: 256 + 248 columns and 192 + 96 rows
-    CHECK(lookView(342, 0, { -43, 205, 0, 96 }) == view(504, 48, -124, -48, {}));
-    CHECK(lookView(342, 0, { 205, -224, 96, -96 }) == view(504, 48, 124, 48, {}));
-    // An odd number of columns or rows gets one more
-    CHECK(lookView(342, 0, { 1, 0, 1, 0 }) == view(344, 1, 0, 0, {}));
-    // No side past half of the widest view
-    CHECK(lookView(512, 48, { 256, 256, 128, 128 }) == view(768, 128, 0, 0, {}));
-
-    // The guard goes around the moved view
+    // The guard goes around a view off center
     CHECK(sunGuardView(504, 48, { 64, 0, 0, 0 }, -124, -48) == view(568, 48, -92, -48, { 64, 0, 0, 0 }));
     CHECK(sunGuardView(504, 48, { 32, 32, 32, 32 }, -124, -48) == view(568, 80, -124, -48, { 32, 32, 32, 32 }));
 }
 
 static void testLookCrops()
 {
-    const SunGuardView centered = lookView(342, 0, {});
-    const SunGuardView right = lookView(342, 0, { 0, 32, 0, 0 });
-    const SunGuardView down = lookView(342, 0, { -43, 205, 0, 96 });
+    const SunGuardView centered = view(342, 0, 0, 0, {});
+    const SunGuardView right = view(374, 0, -16, 0, {});
+    const SunGuardView down = view(504, 48, -124, -48, {});
     // Drawn as asked: all of it shows, off center
     CHECK(lookCrop(down, down) == (FrameCrop { {}, 124, 48 }));
     CHECK(lookCrop(centered, centered) == FrameCrop {});
@@ -203,7 +191,7 @@ int main()
     testViews();
     testScales();
     testSteps();
-    testLookViews();
+    testMovedViews();
     testLookCrops();
     testFrameGuards();
     if (failures == 0)

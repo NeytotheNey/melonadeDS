@@ -385,7 +385,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     wideViewWidth = (int) (requestedView & 0xFFFF);
     wideViewMargin = (int) (requestedView >> 16);
     checkVulkanFailure();
-    updateLookBand();
+    updateLookView();
     updateSunGuard();
     updateRenderView();
 
@@ -547,7 +547,7 @@ MelonInstance::FrameSize MelonInstance::getFrameSize()
     int topScreenWidth = 256;
     // The WideMelon camera's rows above and below the top screen's 192, in DS pixels (always 0 on Software)
     int topScreenMargin = 0;
-    // The sun's guard band in both of those, and how far off center the camera's view is (OpenGL only)
+    // The sun's guard band in both of those, and how far off center the camera's view is (the band OpenGL only, both 0 on Software and Vulkan)
     FrameCrop topScreenCrop {};
     if (currentRenderer == Renderer::OpenGl)
     {
@@ -574,6 +574,7 @@ MelonInstance::FrameSize MelonInstance::getFrameSize()
         // Same as OpenGL, the compositor's width can lag behind the requested one
         topScreenWidth = computeRenderer.GetOutputWidth();
         topScreenMargin = computeRenderer.GetOutputMargin();
+        topScreenCrop = getFrameCrop();
         screenWidth = topScreenWidth * scale;
         frameHeight = (192 + 2 * topScreenMargin + 2 + 192) * scale;
     }

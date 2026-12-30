@@ -15,10 +15,10 @@ import org.junit.Test
 import kotlin.math.abs
 import kotlin.math.ceil
 
-/** The camera of a DS game that looks around, whose core draws the asked band a few frames later. */
+/** The camera of a DS game that looks around, whose core draws a view with the asked band a few frames later. */
 class LookAroundTest {
 
-    // A top screen as the core draws it: the wide view at a zoom step with a band, as lookView in SunGuard.cpp
+    // A top screen as the core draws it: the wide view at a zoom step, or with a band one that has 32 more on each side of the window
     private data class View(val width: Int, val margin: Int, val offsetX: Int, val offsetY: Int)
 
     // Draws 60 frames a second and shows each [delay] of its frames after the camera asked for it
@@ -64,13 +64,21 @@ class LookAroundTest {
             val steppedWidth = ceil(showWidth * renderZoom - 0.01f).toInt()
             val width = (steppedWidth + steppedWidth % 2).coerceAtMost(maxWidth)
             val margin = ((96 * (width - showWidth) + showWidth - 1) / showWidth).coerceAtMost(128)
-            val left = ((width - 256) / 2 + band.left).coerceIn(0, 256)
-            var right = ((width - 256) / 2 + band.right).coerceIn(0, 256)
-            val top = (margin + band.top).coerceIn(0, 128)
-            var bottom = (margin + band.bottom).coerceIn(0, 128)
+            val (left, wing) = sides((width - 256) / 2, band.left, band.right, 248)
+            val (top, rowsBelow) = sides(margin, band.top, band.bottom, 96)
+            var right = wing
+            var bottom = rowsBelow
             right += (left + right) % 2
             bottom += (top + bottom) % 2
             return View(256 + left + right, (top + bottom) / 2, (right - left) / 2, (bottom - top) / 2)
+        }
+
+        private fun sides(centered: Int, bandLow: Int, bandHigh: Int, limit: Int): Pair<Int, Int> {
+            if (bandLow == 0 && bandHigh == 0) {
+                return centered to centered
+            }
+            val most = maxOf(centered, limit)
+            return (centered + bandLow + 32).coerceIn(0, most) to (centered + bandHigh + 32).coerceIn(0, most)
         }
 
         fun present(): WideWindow? {
@@ -148,11 +156,10 @@ class LookAroundTest {
     }
 
     @Test
-    fun aFullPanMovesEvenlyAndResizesInSteps() {
+    fun aFullPanMovesEvenly() {
         listOf(3, 4, 6).forEach { delay ->
             val core = LateCore(delay = delay)
             core.present(2f)
-            core.asked.clear()
             core.camera.onSticks(1f, 0f, false)
             // The first frames have no room yet, so the view waits for the first wider one
             repeat(delay + 1) { core.present() }
@@ -163,26 +170,30 @@ class LookAroundTest {
                 assertTrue("$delay: $last to $offset", offset - last > 0f && offset - last <= 2f * WideCamera.PAN_SPEED / 60f)
                 last = offset
             }
-            core.present(0.4f)
-            assertTrue("${core.asked}", core.asked.size <= 7)
-            core.asked.forEach { assertTrue("$it", it.right % LookBandPlanner.STEP == 0 || it.right == 205) }
         }
     }
 
     @Test
-    fun aRestingViewKeepsOnlyWhatItNeeds() {
+    fun theBandIsTheShownPanAndTheWayAheadOfIt() {
         val core = LateCore()
         core.present(2f)
         core.camera.onSticks(1f, 0f, false)
-        do {
-            val shown = core.present()?.offset ?: 0f
-        } while (shown < 40f)
-        core.camera.onSticks(0f, 0f, false)
-        val offset = core.present(2f)!!.offset
-
-        assertTrue("$offset", offset in 40f..80f)
-        assertTrue("${core.band}", core.band.right - offset in 0f..32f && -core.band.left - offset in -32f..0f)
+        core.present(0.5f)
+        val shown = core.present()!!.offset
+        assertEquals(ceil(-shown).toInt(), core.band.left)
+        assertTrue("${core.band} at $shown", core.band.right > shown + 10f && core.band.right <= shown + 49f)
         assertEquals(0, core.band.top)
+        assertEquals(0, core.band.bottom)
+
+        // At rest all of it is the pan's
+        core.camera.setScriptRequest(WideCameraRequest(pan = 100.5f))
+        core.present(1f)
+        assertEquals(LookBand(-100, 101), core.band)
+
+        // A far jump asks for a part of the way at a time
+        core.camera.setScriptRequest(WideCameraRequest(pan = -205f))
+        val jumping = core.present()!!.offset
+        assertEquals(ceil(48f - jumping).toInt(), core.band.left)
     }
 
     @Test
@@ -192,7 +203,6 @@ class LookAroundTest {
         core.camera.onSticks(1f, 1f, false)
         core.present(3f)
         core.camera.onSticks(0f, 0f, false)
-        core.asked.clear()
         core.camera.onKey(Input.LEFT, true)
         var framesAtRest = 0
         while (core.band != LookBand.NONE) {
@@ -200,11 +210,20 @@ class LookAroundTest {
             if (window == null || (window.offset == 0f && window.offsetY == 0f)) framesAtRest++
         }
 
-        assertTrue("$framesAtRest", framesAtRest <= LookBandPlanner.HOLD_FRAMES + 1)
+        assertTrue("$framesAtRest", framesAtRest in LookBandPlanner.HOLD_FRAMES..LookBandPlanner.HOLD_FRAMES + 2)
         assertNull(core.present(0.2f))
-        // To the whole way back at once with a step of room, then at most a step on the way and to nothing
-        assertEquals(LookBand(32, 205, 32, 96), core.asked.first())
-        assertTrue("${core.asked}", core.asked.size <= 4)
+    }
+
+    @Test
+    fun eachAxisHasItsOwnHold() {
+        val core = LateCore()
+        core.present(2f)
+        core.camera.onSticks(1f, 0f, false)
+        core.present(1f)
+        assertEquals(0, core.band.bottom)
+        core.camera.setScriptRequest(WideCameraRequest(pan = 0f, panY = 40f))
+        core.present(4f)
+        assertEquals(LookBand(0, 0, -40, 40), core.band)
     }
 
     @Test
@@ -224,7 +243,7 @@ class LookAroundTest {
             core.camera.onSticks(-1f, 1f, false)
             core.present(3f)
             core.scene = scene
-            val window = core.present(2f)!!
+            val window = core.present(4f)!!
 
             assertAt(0f, 0f, window)
             assertEquals(1f, window.zoom, 0.001f)
@@ -249,7 +268,7 @@ class LookAroundTest {
             if (index == 2) {
                 core.camera.onFrame(Long.MAX_VALUE, core.shown.width, core.shown.margin, 192, frameOffsetX = core.shown.offsetX, frameOffsetY = core.shown.offsetY)
             } else {
-                core.present(1f)
+                core.present(3f)
             }
             assertEquals("$index", LookBand.NONE, core.band)
         }

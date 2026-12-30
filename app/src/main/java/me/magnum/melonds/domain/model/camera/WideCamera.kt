@@ -535,8 +535,8 @@ class WideCamera {
     // The widest zoom whose columns, and rows if the core draws them for the camera, the frame has
     private fun getFrameZoom(showWidth: Int, frameWidth: Int, frameHeight: Int): Float {
         val columnsZoom = frameWidth / showWidth.toFloat()
-        // A DS frame drawn off center can have the columns of a wider zoom without its rows
-        val hasRowsForZoom = !isFrameOffCenter || frameHeight >= screen.height + 2 * MAX_WIDE_VIEW_MARGIN
+        // A DS frame drawn for looking around can have the columns of a wider zoom without its rows
+        val hasRowsForZoom = lookLimits == null || frameHeight >= screen.height + 2 * MAX_WIDE_VIEW_MARGIN
         return if (!screen.isDrawnAroundCamera && hasRowsForZoom) columnsZoom else max(1f, minOf(columnsZoom, frameHeight / showHeight.toFloat()))
     }
 
