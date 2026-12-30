@@ -115,7 +115,7 @@ internal class Comp1xExpander(private val screenColors: ScreenColors, private va
         val isReady = pass.prepareTarget(width, height)
         if (isReady) {
             GLES30.glViewport(0, 0, width, height)
-            pass.render(frame.textureId, width, height, frame.topScreenWidth, frame.layout, false, frame.topScreenGuard) {
+            pass.render(frame.textureId, width, height, frame.topScreenWidth, frame.layout, false, frame.nativeGuard) {
                 it.setHalvesAt1x(frame.halvesAt1x, frame.scaleAt1x, frame.halfScaleAt1x)
             }
         }

@@ -1,6 +1,7 @@
 #include "WideCulling.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 
 #include "NDS.h"
@@ -100,8 +101,9 @@ void WideCulling::apply(melonDS::NDS* nds) const
             return;
     }
 
-    const u32 width = nds->GPU.GPU3D.GetViewWidth();
-    const u32 height = 192 + 2 * nds->GPU.GPU3D.GetViewMargin();
+    // The games widen their view around its middle, so a view off center needs its farther side on both
+    const u32 width = nds->GPU.GPU3D.GetViewWidth() + 2 * std::abs(nds->GPU.GPU3D.GetViewShiftX());
+    const u32 height = 192 + 2 * (nds->GPU.GPU3D.GetViewMargin() + std::abs(nds->GPU.GPU3D.GetViewShiftY()));
     const bool isWide = width > 256 || height > 192;
     for (u32 i = 0; i < known->wordCount; i++)
     {

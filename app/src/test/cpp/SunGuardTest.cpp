@@ -143,6 +143,34 @@ static void testSteps()
     CHECK(sunGuardStep(lowTop, leftTop, rightTop) == both);
 }
 
+static void testMovedViews()
+{
+    // The guard goes around a view off center
+    CHECK(sunGuardView(504, 48, { 64, 0, 0, 0 }, -124, -48) == view(568, 48, -92, -48, { 64, 0, 0, 0 }));
+    CHECK(sunGuardView(504, 48, { 32, 32, 32, 32 }, -124, -48) == view(568, 80, -124, -48, { 32, 32, 32, 32 }));
+}
+
+static void testLookCrops()
+{
+    const SunGuardView centered = view(342, 0, 0, 0, {});
+    const SunGuardView right = view(374, 0, -16, 0, {});
+    const SunGuardView down = view(504, 48, -124, -48, {});
+    // Drawn as asked: all of it shows, off center
+    CHECK(lookCrop(down, down) == (FrameCrop { {}, 124, 48 }));
+    CHECK(lookCrop(centered, centered) == FrameCrop {});
+    // The targets are wider already, the polygons aren't
+    CHECK(lookCrop(right, centered) == (FrameCrop { { 0, 32, 0, 0 }, 0, 0 }));
+    // Two views' union, with polygons for the older one
+    CHECK(lookCrop(view(548, 48, -103, -48, {}), centered) == (FrameCrop { { 0, 206, 0, 96 }, 0, 0 }));
+    // The sun's guard band goes too
+    CHECK(lookCrop(view(438, 32, -16, 0, {}), view(438, 32, -16, 0, { 32, 32, 32, 32 })) == (FrameCrop { { 32, 32, 32, 32 }, 16, 0 }));
+    // Never the native screen
+    CHECK(lookCrop(centered, view(342, 0, 0, 0, { 90, 0, 0, 0 })).guard == (FrameGuard { 43, 0, 0, 0 }));
+
+    CHECK(viewOverlap(right, centered) == centered);
+    CHECK(viewOverlap(down, centered) == view(298, 0, -21, 0, {}));
+}
+
 static void testFrameGuards()
 {
     FrameGuard leftTop { 64, 0, 64, 0 };
@@ -163,6 +191,8 @@ int main()
     testViews();
     testScales();
     testSteps();
+    testMovedViews();
+    testLookCrops();
     testFrameGuards();
     if (failures == 0)
         std::printf("all passed\n");

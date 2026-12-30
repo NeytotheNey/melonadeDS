@@ -261,6 +261,9 @@ class EmulatorActivity : AppCompatActivity() {
         onRenderZoomNeeded = { session, zoom -> runOnUiThread { viewModel.onWideCameraRenderZoomNeeded(session, zoom) } },
         // Straight from the render thread, as every core frame later is a frame more the picture trails the camera
         onGbaAreaNeeded = { MelonEmulator.setGbaWideView(true, it.side, it.rows, it.offsetX, it.offsetY) },
+        lookLimits = { MelonEmulator.getLookLimits() },
+        // The same for a DS game
+        onLookBandNeeded = { MelonEmulator.setLookBand(it.left, it.right, it.top, it.bottom) },
     )
     // Whether the right stick is free to pan the camera, which it isn't while it's mapped to an input
     private var isRightStickFreeForCamera = true
@@ -1077,9 +1080,9 @@ class EmulatorActivity : AppCompatActivity() {
         performanceOverlay.updatePlacement()
     }
 
-    /** Gives the layouts' DS top screen to the camera's drags and pinches while the camera is on. */
+    /** Gives the layouts' DS top screen to the camera's drags and pinches while they have a camera. */
     private fun updateWideCameraTouch() {
-        val camera = wideCameraController.takeIf { it.isEnabled }
+        val camera = wideCameraController.takeIf { it.hasSettings }
         binding.viewLayoutControls.setWideCamera(camera)
         emulatorDisplays.presentation?.layoutView?.setWideCamera(camera)
     }

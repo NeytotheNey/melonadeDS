@@ -348,10 +348,11 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
 | `topScreenWidth` | top screen width in DS pixels; more than `SCREEN_WIDTH` when widescreen widens the 3D view |
 | `topScreenMargin` | WideMelon camera rows above and below the top screen's `SCREEN_HEIGHT`, in DS pixels |
 | `topScreenGuardLeft/Right/Top/Bottom` | sun shadow guard band in DS pixels, included in `topScreenWidth` and `topScreenMargin`: drawn and filtered but not shown; 0 for none |
+| `viewOffsetX`, `viewOffsetY` | how far the shown frame's middle is right of and below the middle of the game's screen: an EXPAND frame, or a DS frame drawn while the WideMelon camera looks around; 0 for centered |
 | `overlayTextureId`, `overlayScreens` | this slot's Lua drawing texture at 2x (0 if the slot never had drawings), and `OVERLAY_SCREEN_TOP` / `OVERLAY_SCREEN_BOTTOM` bits for screens with drawings |
 | `halvesAt1x`, `scaleAt1x`, `halfScaleAt1x` | see "Comp1x" below |
 | `drawnHalves` | which screens the compositor drew this frame (`GPU::CompSkipHidden`), as `OVERLAY_SCREEN_TOP` / `OVERLAY_SCREEN_BOTTOM` bits |
-| `topWingLines` | top screen lines with 3D wings (held ones included), for the WideMelon camera |
+| `topWingLines` | top screen lines with 3D wings (held ones included), for the WideMelon camera; all 192 while a game's own map is in the wings (Battle Network 5, Kirby Super Star Ultra) |
 | `depthTextureId` | top half depth for depth of field: `GL_RGBA8`, frame width by the top half's rows, 0 when none. See "Depth texture". |
 | `isDepthCameraValid` | whether the array given to `MelonEmulator.presentFrame` holds a valid depth camera; its projection is there whenever `depthTextureId` is not 0 |
 | `depthFocus` | focus on the focus textures (`melon.gpu.focus_textures`) as a depth 0-1 like `depthTextureId`, or `NO_DEPTH_FOCUS` |
@@ -422,6 +423,12 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
   - The drawn view is the one the polygons being drawn were built for. It lags new geometry by a frame or two (a 30 fps game builds every other frame), or much more in a scene it doesn't redraw.
   - The geometry being built now has the view it started with, which the targets take on once it is drawn.
   - When the mix doesn't fit WideMelon's widest or tallest view, the requested view is used as is.
+- Looking around (`MelonInstanceRender.cpp`, `LookAround.h`, `LookBandPlanner`; the whole way is in [mods-details.md](mods-details.md#looking-around)).
+  - OpenGL's and Compute's targets (`WideMelon::TargetFor`) are as big as the bigger of the asked view and the view of the drawn polygons, and at the asked view's place as far as they hold all of the drawn one. So a view that only moves keeps the targets, and they move with the first frame of its polygons, all of them filled. In targets that grew, the new columns stay empty until polygons built for them are drawn, a frame or two later. `getFrameCrop` notes each view with its guard band and crops the frame to the drawn one.
+  - `sunGuardStep` isn't used meanwhile: its larger-of-both would grow with each move, and the crop does its work.
+  - Adaptive 3D and Compute's pacing never leave out the first frame of another view (`DrawnView`), or the crop would be of columns that weren't drawn.
+  - A dual-screen 3D game draws each screen every other frame, so its crop is the overlap of the views of the last frames.
+  - `GLCompositor` moves the held wings to a new view (`MoveHeldWings`) instead of dropping them, or each move of the view would blank the wings of such a game for a frame.
 - Sun march sides (`SunGuard.h`): each march step adds `P * (direction, 0)` to the clip position, so a pixel's screen x at NDC x `n` moves right exactly where `clipStepX - n * clipStepW > 0`. That is linear in `n`, so the shown screen's two edges settle each side, and a sign change between them needs both.
 
 ## Depth effects (Lua post effects)
@@ -540,7 +547,7 @@ The control words are column 256*3 of the screen texture. They are uploaded over
 - `HeldWingsTex` (`GPU_OpenGL.h`): the held wings, copied from an earlier output at the output's scale (`CopyHeldWings`). A held line (control word bit 13) reads it instead of drawing its wings. Without a margin it holds the left wing, then the right wing, at the output's rows, so a pixel right of the left wing reads 256 * scale columns less. With a margin it holds the whole output's wings and margins where they are. A margin row is held with its edge line.
 - Margin: the GL compositor output is `viewWidth x scale` wide. `margin` is the 3D's vertical margin (0 unless the view is wide): the 3D target is `192 + 2 * margin` rows tall, all shown in the top half.
   - A margin row has no 2D line, so it is drawn as a wing pixel of the nearest DS line (0 or 191), with the 3D at its own row and column (`MarginEdge`).
-  - `shiftX` and `shiftY` are the 3D's view shift (`GPU3D::ViewShiftX`, OpenGL and Vulkan only): the native 256 x 192 starts `WingLeft()` columns and `RowsAbove()` rows into the top half.
+  - `shiftX` and `shiftY` are the 3D's view shift (`GPU3D::ViewShiftX`, always 0 on Software): the native 256 x 192 starts `WingLeft()` columns and `RowsAbove()` rows into the top half.
   - `PrepareWide()` builds the wide shader at its first call; if that fails only 256 works.
 - `CompShader` is built with highp floats above scale 8. At mediump (possibly fp16) the 3D fetch's coordinates on the right of the screen step by only 1/8 of a native pixel and texel indices past 2048 by 2, so 12x and 16x 3D would show at about 6x-8x. Below 9x it stays mediump.
 - `GLCompositor::WideFieldState` (`GPU_OpenGL.h`, the field edge carry): `EdgesTex` holds the output's two edge columns per side (DS columns 0-1, then 254-255) at the output's scale, all rows. `Rows` has one bit per output line (`half * 192 + line`): the left wing's 12 words, then the right's. The counts and `Readback` are only for the check (`GPU::WideField` 4). A program or target that fails turns the pass off for the compositor's life (`Failed`).
@@ -854,7 +861,7 @@ A render that is left out does none of this, and the next Blit reads the same im
 
 **Adaptive 3D** is OpenGL's (`KeepsCadence`, with the guards of `GPU3D_Adaptive.h`). A render that is left out leaves its texture memory changes in `SkippedDirty` for the next one, which the scan, the heap and the upload then see as its own; `TextureSets` hashes every frame and got them already. What has to force a draw goes into `drawWhy` in `NeedsDraw`, not only into `changed`.
 
-**The view shift** (`SetViewShift`) works as in OpenGL but for one thing: when only the shift changes, `FrameTarget` takes the drawn polygons' view alone, where OpenGL's target also covers the new view. The columns more are empty until polygons built for them are drawn, and without them the images keep their size, so `ResizeTargets` makes nothing and waits for nothing while the shift moves.
+**The view shift** (`SetViewShift`) has a target rule of its own (`FrameTarget`), not OpenGL's and Compute's `WideMelon::TargetFor`. When only the shift changes, the target is the drawn polygons' view, as there: the new columns are empty until polygons built for them are drawn, and without them the images keep their size, so `ResizeTargets` makes nothing and waits for nothing while the shift moves. When the size changes too, the target covers both views and can be bigger than either. The WideMelon camera doesn't look around with Vulkan (`updateLookView`), so only the sun's guard band and `--wide-shift` shift its view.
 
 **The pipeline cache** is written when the pipelines built ahead are done, when the emulator pauses (Android can kill the app then) and in `Destroy`, each time only if pipelines were made since.
 
@@ -944,6 +951,7 @@ A render that is left out does none of this, and the next Blit reads the same im
   - Always: whether the scene was being built into the wide list, the native view's counts, strip state and X, and the wing budget's counts.
   - Only when a bank holds more than `GP3D` can (extra): the real counts, each bank's high-water marks, the polygons and vertices past `GP3D`'s in each bank, the vertex indices of every polygon up to there as they are here, the whole render list and the last strip polygon (which `GP3D` has capped or as each bank's first).
   - Version 3 also has the native view's Y and the margin the scene was built with after the X (camera stage 2). Version 2 loads without them, with Y taken as `GP3D`'s. The margin is only checked, since the width isn't stored either.
+  - The view shift isn't in it, as for the width: a state made while the WideMelon camera looked around shows its first 2 frames' 3D at the wrong place when it's loaded with the camera at rest. Accepted.
   - A load reads and checks everything before anything `GP3D` loaded changes, except the polygons and vertices past `GP3D`'s, which nothing points at until then. Any other version leaves `GP3D`'s state.
 - `WidePolys` (default on, latched with the view width at a polygon RAM swap): with the view wider than 256, the polygon and vertex RAM counts the game sees and `DISP3DCNT` bit 13 are the native view's, and the scene is kept in a list twice the DS's size, half for polygons only the wings show (`GPU3D::WideListOn`), so the wide view no longer drops polygons the DS would draw.
 - Output layout and Comp1x state in `GPU3D.h`: see "2D line format and compositor". The output's vertical margin is `TopMargin` (`Renderer3D::GetOutputMargin` when it was drawn).

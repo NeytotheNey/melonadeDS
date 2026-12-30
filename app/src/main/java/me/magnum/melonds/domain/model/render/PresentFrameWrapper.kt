@@ -28,6 +28,8 @@ data class PresentFrameWrapper(
     var topScreenMargin: Int = 0,
     // The sun shadows' guard band in DS pixels, included in both of the above: drawn and filtered, not shown.
     var topScreenGuard: FrameGuard = FrameGuard.NONE,
+    // topScreenGuard and what is off center for a camera that looks around, so its middle is the native screens' (FrameGuard.centering)
+    var nativeGuard: FrameGuard = FrameGuard.NONE,
     // A one-screen frame's rows (one topScreenWidth wide screen filling the texture, topScreenMargin more rows above and below), 0 for the DS's two screens
     var oneScreenHeight: Int = 0,
     // Lua drawing overlay texture (2x, premultiplied) and the OVERLAY_SCREEN_* bits saying which screens use it
@@ -72,6 +74,6 @@ data class PresentFrameWrapper(
     val shownTopScreenWidth get() = topScreenGuard.shownWidth(topScreenWidth)
     val shownTopScreenMargin get() = topScreenGuard.shownMargin(topScreenMargin)
     // The frame's columns left of the native screens and the top screen half's rows above DS line 0, in DS pixels
-    val nativeLeft get() = topScreenGuard.nativeLeft(topScreenWidth)
-    val nativeTop get() = topScreenGuard.nativeTop(topScreenMargin)
+    val nativeLeft get() = nativeGuard.nativeLeft(topScreenWidth)
+    val nativeTop get() = nativeGuard.nativeTop(topScreenMargin)
 }

@@ -335,7 +335,7 @@ ScreenRects Presenter::Draw(const FrameView& frame, int windowW, int windowH, co
     if (frame.IsValid() || screens.ShowBackgroundWithoutFrame)
         renderer.UpdateScreenAreas(screens, windowW, windowH);
     if (frame.IsValid())
-        rects = RectsFor(screens, frame.TopWidth, frame.TopMargin, frame.TopGuard, (float)windowW, frame.Window ? &*frame.Window : nullptr);
+        rects = RectsFor(screens, frame.TopWidth, frame.TopMargin, frame.ShownGuard(), (float)windowW, frame.Window ? &*frame.Window : nullptr);
     renderer.DrawFrame(frame, CurrentTiltShift, CurrentBloom, CurrentDepthOfField, CurrentShade, CurrentSun, waitForBackground);
     return rects;
 }

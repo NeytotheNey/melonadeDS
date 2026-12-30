@@ -4,7 +4,7 @@ Long notes for [README.md](README.md): how the code does it, exact rules, limits
 
 ## How it works
 
-The Windows and Linux app, growing out of the desktop test frontend (`notes/plans/archive/plan-desktop-app.md`): it runs the
+The Windows and Linux app, growing out of the desktop test frontend: it runs the
 same core and the same OpenGL, Compute and Vulkan renderers as the Android app (`melonDS-android-lib`), in an
 SDL2 window, and the app's own native code around them: `MelonInstance` with its saves, savestates,
 frame queue, game state reads and the rest of `melonade-shared` (`app/src/main/cpp/SharedNative.cmake`).
@@ -108,7 +108,7 @@ its backend can't start, but GTK's dialog also sends it when its window is close
 ## Tests
 
 It's a console program with the app's Kotlin tests ported for the desktop's pure logic: the WideMelon
-camera (`src/camera/`: `WideCameraTest`, `WideCameraControllerTest`, `WidescreenLaunchCameraTest`,
+camera (`src/camera/`: `WideCameraTest`, `WideCameraControllerTest`, `LookAroundTest`, `FrameGuardTest`, `WidescreenLaunchCameraTest`,
 `LuaWideCameraRequestsTest`), the screens' placement (`src/layout/LayoutGeometry`: `ScreensDrawingTest`), the Lua scripts' side
 of the app (`src/lua/`: the header parser, options, folder content and sync, saved data, the arbiters) and the game settings' script list
 (`RomConfig`), a game's crest, tint and blurred cover (`src/ui/`: `CrestPattern`, `GameTint`, `CoverBackdrop`), with the same expected values, plus the RetroAchievements client's pure parts (`src/achievements/AchievementsLogic`: the
@@ -236,11 +236,17 @@ Syntax: `--wide-camera on|off`, `--wide-camera-max W|max`, `--wide-camera-zoom Z
 
 The [WideMelon camera](README.md#widemelon-camera) for the run, over the game's settings and never stored: on or off (it needs `--wide` or the game's widescreen or EXPAND), its widest view (an even 256-768, `max` 768), and the zoom it starts at (1-3, 1 native; clamped to the widest view).
 
+### `--wide-look`
+
+Syntax: `--wide-look L,R,T,B`
+
+`-205,205,0,0` is a pan to the right end with a 342 wide view. The camera asks for nothing itself meanwhile. The window shows the part of the view that's centered on the native screen, so check the whole of it with `--screenshot`.
+
 ### `--wide-shift`
 
 Syntax: `--wide-shift X,Y`
 
-Debug, OpenGL and Vulkan only: the core's view shift (`SetViewShift`), the native 256 x 192 moved X columns right and Y rows down inside the `--wide` / `--wide-margin` view, so it starts at column (W-256)/2+X and row M+Y of the top half (clamped to the view), on top of the sun guard band's own shift. The window shows the most of the view that's centred on the native screen (`frameGuardFor`), so check the whole of it with `--screenshot` or `--depth-raw`.
+Debug, OpenGL, Compute and Vulkan: the core's view shift (`SetViewShift`), the native 256 x 192 moved X columns right and Y rows down inside the `--wide` / `--wide-margin` view, so it starts at column (W-256)/2+X and row M+Y of the top half (clamped to the view), on top of the sun guard band's own shift. The window shows the most of the view that's centred on the native screen (`frameGuardFor`), so check the whole of it with `--screenshot` or `--depth-raw`.
 
 ### `--lua-script`
 
@@ -258,7 +264,7 @@ The Lua tilt-shift's passes over the top screen, for tests, over any script's ti
 
 Syntax: `--bloom STRENGTH[,THRESHOLD,RADIUS[,VIGNETTE,SIZE]]`
 
-The Lua bloom's and vignette's passes over the top screen, for tests, over any script's bloom for the run (as `--haze`, `--dof`, `--shade` and `--sun` are over the scripts' haze, depth of field, shading and sun), clamped as `melon.screen.bloom` and `vignette` clamp them: the glow's strength (0-2), the luma it starts at (0-1, 0.7 left out) and its radius in DS pixels (0-8, 3), then the vignette's strength (0-1) and where it starts as a fraction of the half-diagonal (0-1, 0.6); both strengths at 0 is none (the app's `Bloom`). As Lua's default `only_3d`, only the 3D glows, not 2D drawn over it such as text boxes: the glow asks the core for each frame's depth, which only `--renderer gl` hands out, and without it every bright pixel glows. Only `--window-shot` shows them.
+The Lua bloom's and vignette's passes over the top screen, for tests, over any script's bloom for the run (as `--haze`, `--dof`, `--shade` and `--sun` are over the scripts' haze, depth of field, shading and sun), clamped as `melon.screen.bloom` and `vignette` clamp them: the glow's strength (0-2), the luma it starts at (0-1, 0.7 left out) and its radius in DS pixels (0-8, 3), then the vignette's strength (0-1) and where it starts as a fraction of the half-diagonal (0-1, 0.6); both strengths at 0 is none (the app's `Bloom`). As Lua's default `only_3d`, only the 3D glows, not 2D drawn over it such as text boxes: the glow asks the core for each frame's depth, which only `--renderer gl` and `vulkan` hand out, and without it every bright pixel glows. Only `--window-shot` shows them.
 
 ### `--bloom-lights`
 
@@ -270,25 +276,25 @@ With `--bloom`, bloom's `lights = true`: the pixels of the light textures (`--li
 
 Syntax: `--haze STRENGTH[,START,FALLOFF[,RRGGBB]]`
 
-The Lua haze over the top screen's 3D, for tests, clamped as `melon.screen.haze` clamps it: how far the farthest 3D goes towards the color (0-1), the raw depth where it starts and how far past that it reaches full strength (0-1, 0.9968 and 0.0008, tuned for Pokémon White's field), and the color as hex RRGGBB (DCE6F0). 2D over the 3D and what's behind the 3D stay as they are. It asks the core for each frame's depth, which only `--renderer gl` hands out; without it there's no haze. Only `--window-shot` shows it.
+The Lua haze over the top screen's 3D, for tests, clamped as `melon.screen.haze` clamps it: how far the farthest 3D goes towards the color (0-1), the raw depth where it starts and how far past that it reaches full strength (0-1, 0.9968 and 0.0008, tuned for Pokémon White's field), and the color as hex RRGGBB (DCE6F0). 2D over the 3D and what's behind the 3D stay as they are. It asks the core for each frame's depth, which only `--renderer gl` and `vulkan` hand out; without it there's no haze. Only `--window-shot` shows it.
 
 ### `--dof`
 
 Syntax: `--dof STRENGTH,RADIUS[,RANGE,FALLOFF[,FOCUS_X,FOCUS_Y[,FOCUS_DEPTH]]]`
 
-The Lua depth of field's passes over the top screen, for tests, clamped as `melon.screen.depth_of_field` clamps them: its strength (0-1) and radius in DS pixels (0-12), the sharp range around the focus and the falloff past it relative to the focus's distance from the camera, as `|1 - s / d|` (0-1, 0.045 and 0.33), and the focus point in DS pixels of the top screen (128,96) or a focus depth (0-1) instead. With `--focus-textures` and no focus depth it focuses on those textures' biggest polygon, and the point is the fallback. It asks the core for each frame's depth (`MelonInstance::setDepthWanted`), which only `--renderer gl` hands out. Only `--window-shot` shows it.
+The Lua depth of field's passes over the top screen, for tests, clamped as `melon.screen.depth_of_field` clamps them: its strength (0-1) and radius in DS pixels (0-12), the sharp range around the focus and the falloff past it relative to the focus's distance from the camera, as `|1 - s / d|` (0-1, 0.045 and 0.33), and the focus point in DS pixels of the top screen (128,96) or a focus depth (0-1) instead. With `--focus-textures` and no focus depth it focuses on those textures' biggest polygon, and the point is the fallback. It asks the core for each frame's depth (`MelonInstance::setDepthWanted`), which only `--renderer gl` and `vulkan` hand out. Only `--window-shot` shows it.
 
 ### `--shade`
 
 Syntax: `--shade STRENGTH[,RADIUS,RANGE[,RRGGBB]]`
 
-The Lua shading over the top screen's 3D, for tests, clamped as `melon.screen.shade` clamps it: how far the most shaded pixels go towards the tint (0-1), the radius in DS pixels the depth is blurred over (1-16, 8), how much farther than that blurred depth a pixel is when it's fully shaded in raw depth (0-1, 0.0008, tuned for Pokémon White's field), and the tint as hex RRGGBB (33384F). 2D over the 3D and what's behind the 3D stay as they are. It runs before `--dof`, which blurs it with the rest. It asks the core for each frame's depth, which only `--renderer gl` hands out; without it there's no shading. Only `--window-shot` shows it.
+The Lua shading over the top screen's 3D, for tests, clamped as `melon.screen.shade` clamps it: how far the most shaded pixels go towards the tint (0-1), the radius in DS pixels the depth is blurred over (1-16, 8), how much farther than that blurred depth a pixel is when it's fully shaded in raw depth (0-1, 0.0008, tuned for Pokémon White's field), and the tint as hex RRGGBB (33384F). 2D over the 3D and what's behind the 3D stay as they are. It runs before `--dof`, which blurs it with the rest. It asks the core for each frame's depth, which only `--renderer gl` and `vulkan` hand out; without it there's no shading. Only `--window-shot` shows it.
 
 ### `--sun`
 
 Syntax: `--sun STRENGTH[,LENGTH,STEPS,BIAS[,SOFTNESS[,RRGGBB[,DX,DY,DZ[,UX,UY,UZ[,NEAR]]]]]]`
 
-The Lua sun shadows over the top screen's 3D, for tests, clamped as `melon.screen.sun` clamps them: how far shadowed pixels go towards the tint (0-1), how far the march reaches in the camera's view-space units (1-1024, 96) in how many steps (1-128, 64), the bias in units (0-64, 1), the softness in DS pixels (0-8, 1.5), the tint as hex RRGGBB (33384F), the direction towards the sun (0.50,0.83,0.26) and the world's up (0.0006,0.607,0.794) in view space, both normalized, and how far from the camera 3D has to be to cast, in units (0-1024, 0: everything casts) (defaults tuned for Pokémon White's field). The core gets the direction and up as well and draws the characters' own shadows into the depth's flags (flag 16), as `melon.screen.sun` has it. 2D over the 3D and what's behind the 3D stay as they are. It runs after `--shade` and before `--dof`, which blurs it with the rest. It asks the core for each frame's depth, which only `--renderer gl` hands out, and needs the frame's depth camera (`--camera-shown` shows it); without either there are no shadows. Only `--window-shot` shows it.
+The Lua sun shadows over the top screen's 3D, for tests, clamped as `melon.screen.sun` clamps them: how far shadowed pixels go towards the tint (0-1), how far the march reaches in the camera's view-space units (1-1024, 96) in how many steps (1-128, 64), the bias in units (0-64, 1), the softness in DS pixels (0-8, 1.5), the tint as hex RRGGBB (33384F), the direction towards the sun (0.50,0.83,0.26) and the world's up (0.0006,0.607,0.794) in view space, both normalized, and how far from the camera 3D has to be to cast, in units (0-1024, 0: everything casts) (defaults tuned for Pokémon White's field). The core gets the direction and up as well and draws the characters' own shadows into the depth's flags (flag 16), as `melon.screen.sun` has it. 2D over the 3D and what's behind the 3D stay as they are. It runs after `--shade` and before `--dof`, which blurs it with the rest. It asks the core for each frame's depth, which only `--renderer gl` and `vulkan` hand out, and needs the frame's depth camera (`--camera-shown` shows it); without either there are no shadows. Only `--window-shot` shows it.
 
 ### `--sun-guard`
 
@@ -318,7 +324,7 @@ Debug: a JSON line per 3D scene the core latches, with the scene's polygon count
 
 Syntax: `--camera-shown FILE`
 
-Debug: a JSON line per newly presented frame with the depth camera it came with (`FrameView`, as the app's `PresentFrameWrapper.depthCamera`): `seq` the frame queue's sequence, `top` the top screen's width, margin rows and sun guard band's left, right, top and bottom in DS pixels (`Frame::topScreenWidth`, `topScreenMargin` and `topScreenGuard`), `depth` whether the frame has depth, `valid`, `proj` the projection's 16 floats column-major (GLSL's `mat4` of them times the view-space position is the clip position) and `vp` the viewport's left, top, width and height in DS pixels from the native top screen's top-left corner. The core's `DepthCamera` in `GPU3D.h` says how to rebuild positions from them. While the [WideMelon camera](README.md#widemelon-camera) shows a window, `wide` is that window of the shown frame (show width, frame width, x, width, frame height, y, height in DS pixels) and `wings` the frame's top screen lines with 3D wings.
+Debug: a JSON line per newly presented frame with the depth camera it came with (`FrameView`, as the app's `PresentFrameWrapper.depthCamera`): `seq` the frame queue's sequence, `top` the top screen's width, margin rows and sun guard band's left, right, top and bottom in DS pixels (`Frame::topScreenWidth`, `topScreenMargin` and `topScreenGuard`), `depth` whether the frame has depth, `valid`, `proj` the projection's 16 floats column-major (GLSL's `mat4` of them times the view-space position is the clip position) and `vp` the viewport's left, top, width and height in DS pixels from the native top screen's top-left corner. The core's `DepthCamera` in `GPU3D.h` says how to rebuild positions from them. While the [WideMelon camera](README.md#widemelon-camera) shows a window, `wide` is that window of the shown frame (show width, frame width, x, width, frame height, y, height, and how far the frame's middle is right of and below the native screen's, in DS pixels) and `wings` the frame's top screen lines with 3D wings.
 
 ### `--list-textures`
 
@@ -765,7 +771,7 @@ waits for that, for a second at most. The library and the details show it from t
 ### When a sync runs
 
 The library's details and art (`src/MetadataSync.cpp`) come from RetroAchievements as the app gets them (`RomMetadataSyncWorker`,
-`RomMetadataSyncPlanner`, `notes/plans/plan-launcher.md` sections 2 and 3), with the libretro thumbnails as the fallback that needs no
+`RomMetadataSyncPlanner`), with the libretro thumbnails as the fallback that needs no
 account. A sync runs on a worker thread after each library scan, when a Web API key is saved, on Refresh metadata and with `--sync-now`,
 never while a game runs: a game starting stops it (its requests are cancelled, a key test's too) and the library coming back asks for it
 again. A scan that finishes while a sync runs leaves it as it is; one that waits to try again starts over at once, as in the app. Removing the key
@@ -1077,7 +1083,7 @@ The log's `motion:` line says which. A hidden run has only `--ui-script`'s `moti
 
 ### How the camera renders
 
-The app's WideMelon camera (`notes/plans/plan-widemelon.md`; `src/camera/`, ports of `WideCamera.kt`, `WideCameraController.kt`,
+The app's WideMelon camera (`src/camera/`, ports of `WideCamera.kt`, `WideCameraController.kt`, `LookBand.kt`,
 `LuaWideCameraRequests.kt` and `WidescreenLaunch.kt`), wired as the app's `EmulatorActivity`, `EmulatorViewModel` and
 `FrameRenderCoordinator` wire it. A game's widescreen settings (Game settings, or the `--wide` flags) are resolved when it boots
 (`ResolveWidescreenLaunch`; the software renderer is never wide): the width it's shown at, and with the camera on its widest view. The
@@ -1093,6 +1099,12 @@ when a layout swaps it into the wide rect (the camera stays at 1x then). The win
 (`updateWideCamera`), and the scripts' `melon.wide` requests come in through `DesktopEventMessenger` ([Lua scripts](README.md#lua-scripts)). As in the app they do
 nothing while the camera is off (no `--wide-camera on` or game setting), and the camera eases to them in wall-clock time, so a short
 unthrottled run shows only part of the move, and only `--window-shot` shows the camera's window (`--screenshot` is the whole frame).
+
+For [looking around](../docs/mods-details.md#looking-around) the controller reads `MelonInstance::getLookLimits` and asks for the band with
+`setLookBand`, both on the UI thread. `FrameView::ViewOffsetX` and `Y` say where a frame was drawn, and the camera places its window by
+that. What draws without a window (the frames before the camera's first, save state pictures) and the filters and Lua passes take the part
+centered on the DS screen (`FrameView::NativeGuard`). With a widest view no wider than the shown one the camera is on only while the core
+can look around: with Vulkan the right stick then stays the touch cursor.
 
 ### Camera input
 

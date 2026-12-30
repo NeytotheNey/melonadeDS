@@ -25,9 +25,9 @@ struct FrameView
     int TopWidth = 256, TopMargin = 0;
     // A one-screen frame's own rows (a GBA game's: one TopWidth x OneScreenHeight screen and its margin rows fill the texture), 0 for the DS's two
     int OneScreenHeight = 0;
-    // how far a one-screen frame's middle is right of and below its own screen's, in game pixels (Frame::viewOffsetX)
+    // how far the frame's middle without the guard band is right of and below the game's own screen's, in game pixels (Frame::viewOffsetX)
     int ViewOffsetX = 0, ViewOffsetY = 0;
-    // The sun guard band: rendered and filtered but not shown; native screens sit in the middle.
+    // The sun guard band: rendered and filtered but not shown.
     MelonDSAndroid::FrameGuard TopGuard {};
     // GPU::Comp1x: the halves the compositor drew at 1x (bit 0 the top one), the frame's scale and the scale they were drawn at
     int HalvesAt1x = 0, Scale = 1, HalfScale = 1;
@@ -54,12 +54,26 @@ struct FrameView
     // the top screen's half of the frame in game pixels (its own rows plus the margin on both sides), and the whole frame's; the same in a one-screen frame
     int TopScreenHeight() const { return (OneScreenHeight > 0 ? OneScreenHeight : 192) + 2 * TopMargin; }
     int FrameHeight() const { return OneScreenHeight > 0 ? TopScreenHeight() : TopScreenHeight() + 2 + 192; }
-    // the top screen's shown width and margin rows: the guard band left out
-    int ShownTopWidth() const { return TopWidth - TopGuard.left - TopGuard.right; }
-    int ShownTopMargin() const { return TopMargin - (TopGuard.top + TopGuard.bottom) / 2; }
+    // TopGuard and what is off center for a camera that looks around, so its middle is the native screens' (FrameGuard.centering)
+    MelonDSAndroid::FrameGuard NativeGuard() const
+    {
+        // a GBA game has no second screen or effect that goes by its middle
+        if (OneScreenHeight > 0)
+            return TopGuard;
+        return {TopGuard.left + std::max(0, -2 * ViewOffsetX), TopGuard.right + std::max(0, 2 * ViewOffsetX),
+            TopGuard.top + std::max(0, -2 * ViewOffsetY), TopGuard.bottom + std::max(0, 2 * ViewOffsetY)};
+    }
+    // what isn't shown: without a camera's window a frame drawn off center shows its centered part
+    MelonDSAndroid::FrameGuard ShownGuard() const { return Window ? TopGuard : NativeGuard(); }
+    // the top screen's shown width and margin rows
+    int ShownTopWidth() const { return TopWidth - ShownGuard().left - ShownGuard().right; }
+    int ShownTopMargin() const { return TopMargin - (ShownGuard().top + ShownGuard().bottom) / 2; }
+    // the width and margin rows a camera's window is of: the guard band left out
+    int UnguardedWidth() const { return TopWidth - TopGuard.left - TopGuard.right; }
+    int UnguardedMargin() const { return TopMargin - (TopGuard.top + TopGuard.bottom) / 2; }
     // the frame's columns left of the native screens and the top half's rows above DS line 0; negative where EXPAND's camera cuts the screen off
-    int NativeLeft() const { return TopGuard.left + (ShownTopWidth() - NativeScreen().Width) / 2 - ViewOffsetX; }
-    int NativeTop() const { return TopGuard.top + ShownTopMargin() - ViewOffsetY; }
+    int NativeLeft() const { return TopGuard.left + (UnguardedWidth() - NativeScreen().Width) / 2 - ViewOffsetX; }
+    int NativeTop() const { return TopGuard.top + UnguardedMargin() - ViewOffsetY; }
 
     static FrameView Of(const Frame& frame);
 };

@@ -129,7 +129,8 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--wide W` | WideMelon top screen width (256 = off), over the game's own widescreen setting for the run (every game booted in it). For a GBA game any other width turns [EXPAND](#expand) on, 256 off |
 | `--wide-margin M` | with `--wide` and the camera off, M more 3D rows above and below the top screen (camera stage 2, 0-128) |
 | `--wide-camera on\|off`, `--wide-camera-max W\|max`, `--wide-camera-zoom Z` | the [WideMelon camera](#widemelon-camera) for the run, never stored: on or off, its widest view (even 256-768, `max` 768) and the zoom it starts at (1-3). [more](README-details.md#--wide-camera) |
-| `--wide-shift X,Y` | debug, OpenGL and Vulkan only: the native 256 x 192 moved X columns right and Y rows down inside the `--wide` / `--wide-margin` view (`SetViewShift`). Check the whole of it with `--screenshot` or `--depth-raw`. [more](README-details.md#--wide-shift) |
+| `--wide-look L,R,T,B` | OpenGL and Compute: a view with at least L, R, T and B more columns and rows at the left, right, top and bottom than the `--wide` view (-256 to 256, negative for fewer), as the camera asks for while it looks around. [more](README-details.md#--wide-look) |
+| `--wide-shift X,Y` | debug, OpenGL, Compute and Vulkan: the native 256 x 192 moved X columns right and Y rows down inside the `--wide` / `--wide-margin` view (`SetViewShift`). Check the whole of it with `--screenshot` or `--depth-raw`. [more](README-details.md#--wide-shift) |
 | `--no-wide-battles` | with `--wide`, Gen 4 Pokemon battles stop at the edge (by default they're drawn wide on gl and compute, as in the app) |
 | `--no-wide-field` | with `--wide`, the Pokemon overworld's wings don't carry the screen's edge (by default they do on gl and compute, as in the app; docs/mods-details.md, "Field edge carry") |
 | `--game-state` | print the app's Pokemon game state scene (`app/src/main/cpp/gamestate`, the camera's auto zoom) whenever it changes, the GPU 2D shadow's mode, which a Gen 4 game's battles turn on and off, and the field edge carry, which the overworld turns on and off |
@@ -142,13 +143,13 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--lua-script FILE.lua` | a Lua script the command line's game runs instead of its own scripts, for the run only (never stored; repeatable, in order), as the app runs a game's scripts ([Lua scripts](#lua-scripts)). [more](README-details.md#--lua-script) |
 | `--lua-option KEY=VALUE` | `melon.options`' KEY for every `--lua-script` whose header declares it (repeatable): the value is checked as a stored one is (`LuaScriptOption.resolve`: a number goes onto the slider's steps, and one that doesn't fit gets the default); for the run only |
 | `--tilt-shift TOP,BOTTOM,CENTER,WIDTH,RADIUS[,SATURATION,CONTRAST[,COLOR]]` | the Lua tilt-shift's passes over the top screen, for tests, over any script's tilt-shift for the run (the app's `TiltShift`). [more](README-details.md#--tilt-shift) |
-| `--bloom STRENGTH[,THRESHOLD,RADIUS[,VIGNETTE,SIZE]]` | the Lua bloom's and vignette's passes over the top screen, for tests, over any script's bloom for the run. Only the 3D glows, which needs `--renderer gl`. Only `--window-shot` shows them. [more](README-details.md#--bloom) |
+| `--bloom STRENGTH[,THRESHOLD,RADIUS[,VIGNETTE,SIZE]]` | the Lua bloom's and vignette's passes over the top screen, for tests, over any script's bloom for the run. Only the 3D glows, which needs `--renderer gl` or `vulkan`. Only `--window-shot` shows them. [more](README-details.md#--bloom) |
 | `--bloom-all` | with `--bloom`, every bright pixel glows, 2D included, as `only_3d = false` does, and the glow needs no depth |
 | `--bloom-lights [THRESHOLD[,STRENGTH]]` | with `--bloom`, the pixels of the light textures (`--light-textures`, flag 32) glow too, as bloom's `lights = true`. The value is optional. [more](README-details.md#--bloom-lights) |
-| `--haze STRENGTH[,START,FALLOFF[,RRGGBB]]` | the Lua haze over the top screen's 3D, for tests (`melon.screen.haze`). It needs each frame's depth, which only `--renderer gl` hands out. Only `--window-shot` shows it. [more](README-details.md#--haze) |
-| `--dof STRENGTH,RADIUS[,RANGE,FALLOFF[,FOCUS_X,FOCUS_Y[,FOCUS_DEPTH]]]` | the Lua depth of field's passes over the top screen, for tests (`melon.screen.depth_of_field`). It needs each frame's depth, which only `--renderer gl` hands out. Only `--window-shot` shows it. [more](README-details.md#--dof) |
-| `--shade STRENGTH[,RADIUS,RANGE[,RRGGBB]]` | the Lua shading over the top screen's 3D, for tests (`melon.screen.shade`). It needs each frame's depth, which only `--renderer gl` hands out. Only `--window-shot` shows it. [more](README-details.md#--shade) |
-| `--sun STRENGTH[,LENGTH,STEPS,BIAS[,SOFTNESS[,RRGGBB[,DX,DY,DZ[,UX,UY,UZ[,NEAR]]]]]]` | the Lua sun shadows over the top screen's 3D, for tests (`melon.screen.sun`). It needs each frame's depth (`--renderer gl`) and its depth camera. Only `--window-shot` shows it. [more](README-details.md#--sun) |
+| `--haze STRENGTH[,START,FALLOFF[,RRGGBB]]` | the Lua haze over the top screen's 3D, for tests (`melon.screen.haze`). It needs each frame's depth, which only `--renderer gl` and `vulkan` hand out. Only `--window-shot` shows it. [more](README-details.md#--haze) |
+| `--dof STRENGTH,RADIUS[,RANGE,FALLOFF[,FOCUS_X,FOCUS_Y[,FOCUS_DEPTH]]]` | the Lua depth of field's passes over the top screen, for tests (`melon.screen.depth_of_field`). It needs each frame's depth, which only `--renderer gl` and `vulkan` hand out. Only `--window-shot` shows it. [more](README-details.md#--dof) |
+| `--shade STRENGTH[,RADIUS,RANGE[,RRGGBB]]` | the Lua shading over the top screen's 3D, for tests (`melon.screen.shade`). It needs each frame's depth, which only `--renderer gl` and `vulkan` hand out. Only `--window-shot` shows it. [more](README-details.md#--shade) |
+| `--sun STRENGTH[,LENGTH,STEPS,BIAS[,SOFTNESS[,RRGGBB[,DX,DY,DZ[,UX,UY,UZ[,NEAR]]]]]]` | the Lua sun shadows over the top screen's 3D, for tests (`melon.screen.sun`). It needs each frame's depth (`--renderer gl` or `vulkan`) and its depth camera. Only `--window-shot` shows it. [more](README-details.md#--sun) |
 | `--sun-guard G` | `--sun`'s guard band (0-128): OpenGL and Vulkan render G more DS pixels past the sides of the top screen, so casters just off screen still cast. The window doesn't show the band. [more](README-details.md#--sun-guard) |
 | `--sun-guard-sides auto\|all` | which sides the guard band of `--sun-guard` or a script's `guard` goes on: `auto` (the default) the ones the sun's march can leave the screen through, `all` all four, as before sides were picked |
 
@@ -486,10 +487,12 @@ The app's WideMelon camera (`src/camera/`), set up when a game boots from its wi
 
 | Input | What it does |
 |---|---|
-| Right stick | pans (see [Input](#input) for R3) |
+| Right stick | looks around (see [Input](#input) for R3) |
 | D-pad, left stick | count as the player moving (Return to center when moving) |
 | Wide camera zoom hotkey | steps out a quarter at a time to the widest view and back to 1x; the game's settings remember the step |
 | Mouse on the top screen | the left button drags, the wheel zooms; neither is remembered |
+
+With OpenGL and Compute it [looks around](../docs/mods-details.md#looking-around) at every zoom, 1x too, also where the widest view leaves no room to zoom out. With the other renderers it moves only inside the zoomed out view.
 
 The camera eases in wall-clock time, so a short unthrottled run shows only part of a move. Only `--window-shot` shows the camera's window. [more](README-details.md#camera-input)
 

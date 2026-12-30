@@ -33,7 +33,7 @@ int roundUpToEven(int value)
 }
 
 SunGuardSides pickSunGuardSides(const std::array<float, 3>& direction, const std::array<float, 16>& projection, const std::array<float, 4>& viewport,
-                                int shownWidth, int shownMargin)
+                                int shownWidth, int shownMargin, int shownShiftX, int shownShiftY)
 {
     const double viewportWidth = viewport[2];
     const double viewportHeight = viewport[3];
@@ -49,10 +49,10 @@ SunGuardSides pickSunGuardSides(const std::array<float, 3>& direction, const std
 
     // The shown screen's edges in DS pixels, then in NDC (y up)
     const double wing = (shownWidth - WideMelon::NativeWidth) * 0.5;
-    const double leftNdc = (-wing - viewport[0]) * 2.0 / viewportWidth - 1.0;
-    const double rightNdc = (WideMelon::NativeWidth + wing - viewport[0]) * 2.0 / viewportWidth - 1.0;
-    const double topNdc = 1.0 - (-shownMargin - viewport[1]) * 2.0 / viewportHeight;
-    const double bottomNdc = 1.0 - (WideMelon::NativeHeight + shownMargin - viewport[1]) * 2.0 / viewportHeight;
+    const double leftNdc = (-wing - shownShiftX - viewport[0]) * 2.0 / viewportWidth - 1.0;
+    const double rightNdc = (WideMelon::NativeWidth + wing - shownShiftX - viewport[0]) * 2.0 / viewportWidth - 1.0;
+    const double topNdc = 1.0 - (-shownMargin - shownShiftY - viewport[1]) * 2.0 / viewportHeight;
+    const double bottomNdc = 1.0 - (WideMelon::NativeHeight + shownMargin - shownShiftY - viewport[1]) * 2.0 / viewportHeight;
 
     const double rightAtLeft = stepX - leftNdc * stepW;
     const double rightAtRight = stepX - rightNdc * stepW;
@@ -78,9 +78,9 @@ int sunGuardForScale(int guard, int scale)
     return (int) std::min<long long>(roundUpToEven((int) scaled), guard);
 }
 
-SunGuardView sunGuardView(int shownWidth, int shownMargin, const FrameGuard& wanted)
+SunGuardView sunGuardView(int shownWidth, int shownMargin, const FrameGuard& wanted, int shownShiftX, int shownShiftY)
 {
-    SunGuardView view { shownWidth, shownMargin, 0, 0, {} };
+    SunGuardView view { shownWidth, shownMargin, shownShiftX, shownShiftY, {} };
     // Both even, as WideMelon's widths are
     const int roomX = std::max(WideMelon::MaxWidth - shownWidth, 0);
     const int roomY = std::max(WideMelon::MaxMargin - shownMargin, 0);
@@ -112,8 +112,8 @@ SunGuardView sunGuardView(int shownWidth, int shownMargin, const FrameGuard& wan
 
     view.width = shownWidth + guard.left + guard.right;
     view.margin = shownMargin + (guard.top + guard.bottom) / 2;
-    view.shiftX = (guard.left - guard.right) / 2;
-    view.shiftY = (guard.top - guard.bottom) / 2;
+    view.shiftX = shownShiftX + (guard.left - guard.right) / 2;
+    view.shiftY = shownShiftY + (guard.top - guard.bottom) / 2;
     view.guard = guard;
     return view;
 }
@@ -142,9 +142,8 @@ SunGuardView sunGuardStep(const SunGuardView& drawn, const SunGuardView& buildin
     view.shiftY = (both.top - both.bottom) / 2;
 
     // Around next's shown view, which is at least as big as each side's
-    const int shownWing = (next.width - next.guard.left - next.guard.right - WideMelon::NativeWidth) / 2;
-    const int shownMargin = next.margin - (next.guard.top + next.guard.bottom) / 2;
-    view.guard = { both.left - shownWing, both.right - shownWing, both.top - shownMargin, both.bottom - shownMargin };
+    view.guard = { both.left - to.left + next.guard.left, both.right - to.right + next.guard.right,
+                   both.top - to.top + next.guard.top, both.bottom - to.bottom + next.guard.bottom };
     return view;
 }
 
@@ -160,6 +159,35 @@ FrameGuard frameGuardFor(int width, int margin, int shiftX, int shiftY, const Fr
             return guard;
     }
     return { std::max(2 * shiftX, 0), std::max(-2 * shiftX, 0), std::max(2 * shiftY, 0), std::max(-2 * shiftY, 0) };
+}
+
+FrameCrop lookCrop(const SunGuardView& target, const SunGuardView& drawn)
+{
+    const ViewExtents all = extentsOf(target);
+    const ViewExtents polygons = extentsOf(drawn);
+    // Within the native screen's edges, so a guard of another view can't cut it off
+    const auto cropFor = [](int allSide, int drawnSide, int guard) { return std::clamp(allSide - drawnSide + guard, 0, allSide); };
+    FrameCrop crop;
+    crop.guard = { cropFor(all.left, polygons.left, drawn.guard.left), cropFor(all.right, polygons.right, drawn.guard.right),
+                   cropFor(all.top, polygons.top, drawn.guard.top), cropFor(all.bottom, polygons.bottom, drawn.guard.bottom) };
+    crop.offsetX = (crop.guard.left - crop.guard.right) / 2 - target.shiftX;
+    crop.offsetY = (crop.guard.top - crop.guard.bottom) / 2 - target.shiftY;
+    return crop;
+}
+
+SunGuardView viewOverlap(const SunGuardView& view, const SunGuardView& other)
+{
+    const ViewExtents one = extentsOf(view);
+    const ViewExtents two = extentsOf(other);
+    int left = std::min(one.left, two.left);
+    int top = std::min(one.top, two.top);
+    const int right = std::min(one.right, two.right);
+    const int bottom = std::min(one.bottom, two.bottom);
+    // Even in all again: one less where there is one to spare
+    left -= left > 0 ? (left + right) & 1 : 0;
+    top -= top > 0 ? (top + bottom) & 1 : 0;
+    const int evenRight = right - ((left + right) & 1), evenBottom = bottom - ((top + bottom) & 1);
+    return { WideMelon::NativeWidth + left + evenRight, (top + evenBottom) / 2, (left - evenRight) / 2, (top - evenBottom) / 2, view.guard };
 }
 
 }

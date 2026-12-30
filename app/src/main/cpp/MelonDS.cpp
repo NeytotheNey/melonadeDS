@@ -324,6 +324,20 @@ namespace MelonDSAndroid
             instance->setWideView(width, margin);
     }
 
+    void setLookBand(int left, int right, int top, int bottom)
+    {
+        // The render thread sends it while presenting a frame, as getGameScene()
+        std::lock_guard lock(presentationMutex);
+        if (instance)
+            instance->setLookBand({ left, right, top, bottom });
+    }
+
+    int getLookLimits()
+    {
+        std::lock_guard lock(presentationMutex);
+        return instance ? instance->getLookLimits() : 0;
+    }
+
     void setGbaWideView(bool enabled, int sideMargin, int rowMargin, int offsetX, int offsetY)
     {
         // The app asks at launch, on a layout change and while the camera moves, any time against the core's end

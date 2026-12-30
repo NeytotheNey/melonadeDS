@@ -79,7 +79,7 @@ internal class EmulatorDisplays(
                     setLayoutComponentViewBuilderFactory(RuntimeLayoutComponentViewBuilderFactory())
                     setFrontendInputHandler(frontendInputHandler)
                     setSystemInputHandler(melonTouchHandler)
-                    setWideCamera(wideCameraController.takeIf { it.isEnabled })
+                    setWideCamera(wideCameraController.takeIf { it.hasSettings })
                     viewModel.runtimeLayout.value?.let {
                         updateLayout(it)
                     }

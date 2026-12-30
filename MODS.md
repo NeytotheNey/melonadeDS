@@ -272,16 +272,18 @@ The camera lets the player zoom out to see more of the wide render. It only chan
 | Setting | Default | What it does |
 |---|---|---|
 | Camera | off | Turns the camera on. |
-| Zoom out up to | 512 | The widest view: 426, 448, 512, 640 or 768 DS pixels. |
+| Zoom out up to | 512 | The widest view: 426, 448, 512, 640 or 768 DS pixels. One no wider than the screen is shown leaves only looking around. |
 | Return to center when moving | on | Walking eases the view back to the middle. |
 | Auto zoom in on text | on | In known Pokemon games, a text box zooms in to 1x. |
 
 | Control | What it does |
 |---|---|
-| Right stick | Pans, unless the right stick is mapped to an input. |
+| Right stick | Looks around, unless the right stick is mapped to an input. |
 | Camera Zoom hotkey (right stick click by default) | Goes to the next zoom step, 0.25 apart, then back to 1x after the widest. |
-| One finger on the top screen | Pans, when the top screen doesn't overlap the touch screen. |
+| One finger on the top screen | Looks around, when the top screen doesn't overlap the touch screen. |
 | Two fingers on the top screen | Zooms. |
+
+With the OpenGL and Compute renderers the view looks around at every zoom, 1x too, up to 248 columns past the sides of the DS screen and 96 rows above and below it. With the other renderers it moves only inside the zoomed out view. [more](docs/mods-details.md#looking-around)
 
 The last zoom picked is kept per game. The view goes to 1x by itself when the frame has no wings, the screens are swapped, or a script holds native. [more](docs/mods-details.md#camera)
 

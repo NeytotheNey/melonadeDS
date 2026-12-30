@@ -39,6 +39,7 @@ class Shader(
     private val uniformTiltShiftBoost: Int
     private val uniformBloom: Int
     private val uniformVignette: Int
+    private val uniformShownGuard: Int
     private val uniformHaze: Int
     private val uniformHazeColor: Int
     private val uniformBloomLights: Int
@@ -73,6 +74,7 @@ class Shader(
         uniformTiltShiftBoost = GLES30.glGetUniformLocation(programId, "tiltShiftBoost")
         uniformBloom = GLES30.glGetUniformLocation(programId, "bloom")
         uniformVignette = GLES30.glGetUniformLocation(programId, "vignette")
+        uniformShownGuard = GLES30.glGetUniformLocation(programId, "shownGuard")
         uniformHaze = GLES30.glGetUniformLocation(programId, "haze")
         uniformHazeColor = GLES30.glGetUniformLocation(programId, "hazeColor")
         uniformBloomLights = GLES30.glGetUniformLocation(programId, "bloomLights")
@@ -155,6 +157,13 @@ class Shader(
     fun setTopScreenGuard(guard: FrameGuard) {
         if (uniformTopScreenGuard != INVALID_UNIFORM) {
             GLES30.glUniform4f(uniformTopScreenGuard, guard.left.toFloat(), guard.right.toFloat(), guard.top.toFloat(), guard.bottom.toFloat())
+        }
+    }
+
+    /** Sets the columns beside the shown top screen, which can be off center, unlike [setTopScreenGuard]'s; call after [use]. */
+    fun setShownGuard(guard: FrameGuard) {
+        if (uniformShownGuard != INVALID_UNIFORM) {
+            GLES30.glUniform2f(uniformShownGuard, guard.left.toFloat(), guard.right.toFloat())
         }
     }
 

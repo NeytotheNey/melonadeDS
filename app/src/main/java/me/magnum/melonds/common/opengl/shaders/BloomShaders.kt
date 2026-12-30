@@ -162,8 +162,9 @@ object BloomShaders {
                 "uniform vec3 hazeColor;\n" +
                 DEPTH_DECODE_FUNCTION +
                 "#endif\n" +
-                "// The vignette's strength (x) and where it starts (y)\n" +
+                "// The vignette's strength (x) and where it starts (y), and the columns left (x) and right (y) of what's shown, which it leaves out\n" +
                 "uniform vec2 vignette;\n" +
+                "uniform vec2 shownGuard;\n" +
                 "// The sun shadows' guard band: the columns beside the top screen and the rows above and below it, filtered but not shown\n" +
                 TOP_SCREEN_GUARD_UNIFORM +
                 "uniform float bottomScreenWide;\n" +
@@ -206,7 +207,7 @@ object BloomShaders {
                 "    // The vignette goes over the top screen as it's shown, without the guard band's columns (its rows are the 192 already)\n" +
                 "    vec4 shown = rect;\n" +
                 "    if (!(bottomScreenWide > 0.5 && topScreenWidth > ${SCREEN_WIDTH}.0)) {\n" +
-                "        shown.xy += vec2(topScreenGuard.x / topScreenWidth, -(topScreenGuard.y / topScreenWidth));\n" +
+                "        shown.xy += vec2(shownGuard.x / topScreenWidth, -(shownGuard.y / topScreenWidth));\n" +
                 "    }\n" +
                 "    vec2 offset = (uv - 0.5 * (shown.xz + shown.yw)) * dsPixels;\n" +
                 "    vec2 halfSize = 0.5 * (shown.yw - shown.xz) * dsPixels;\n" +

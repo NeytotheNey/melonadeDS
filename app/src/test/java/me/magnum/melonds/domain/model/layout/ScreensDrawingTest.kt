@@ -325,6 +325,28 @@ class ScreensDrawingTest {
         assertRows(drawing.topScreen, 10f, 202f)
     }
 
+    // A DS frame drawn off center for the camera: 504 columns and 288 rows, its middle 124 columns right of and 48 rows below the DS screen's
+
+    @Test
+    fun aFrameDrawnOffCenterShowsTheWindowAndTheNarrowScreensOwnColumns() {
+        // Panned all the way right and down at 1x
+        val window = WideWindow(342, 504, 162f, 342f, 288, 96f, 192f, frameOffsetX = 124, frameOffsetY = 48)
+        val drawing = getScreensDrawing(wideTopSlot, bottomSlot, 504, isWideLayout = true, areScreensSwapped = false, surfaceWidth = 960f, wideWindow = window, frameMargin = 48)
+
+        assertEquals(162f / 504f, drawing.topScreen!!.leftU, 0.0001f)
+        assertEquals(1f, drawing.topScreen.rightU, 0.0001f)
+        assertRows(drawing.topScreen, 96f, 288f)
+        // The DS screen starts at the frame's first column
+        assertScreen(drawing.bottomScreen, bottomSlot, bottomSlot, 0f, 256f / 504f)
+        assertRows(drawing.bottomScreen, 0f, 192f)
+        assertEquals(bottomSlot, drawing.touchScreenRect)
+
+        // The same picture and places as from a centered frame that reaches as far
+        val centered = WideWindow(342, 752, 410f, 342f, 384, 192f, 192f)
+        val wide = getScreensDrawing(wideTopSlot, bottomSlot, 752, isWideLayout = true, areScreensSwapped = false, surfaceWidth = 960f, wideWindow = centered, frameMargin = 96)
+        assertSamePlaces(wide, drawing)
+    }
+
     // The guard band on some sides only, the ones the sun's march can leave the screen through: 64 columns and rows on each of those
 
     @Test

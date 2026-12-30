@@ -37,6 +37,8 @@ struct WidescreenLaunch
 
     // The widest the core renders at for a layout shown at [showWidth]; more than that means room to zoom out.
     int GetMaxRenderWidth(int showWidth) const;
+    // Whether a layout shown at [showWidth] has a camera: with room to zoom out, or a wide one, which looks around without it too.
+    bool HasCamera(int showWidth) const;
     // The width the core renders at for player zoom [zoom], rounded up to the next hotkey step.
     int GetRenderWidth(int showWidth, float zoom) const;
     // The 3D margin rows: ceil(96 * (Wr / Wd - 1)), at most MAX_WIDE_VIEW_MARGIN; 0 without a camera.

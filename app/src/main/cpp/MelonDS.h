@@ -62,6 +62,9 @@ namespace MelonDSAndroid {
     extern void updateMotionData(float ax, float ay, float az, float rx, float ry, float rz);
     /** New width and margin for the top screen's 3D view during play. */
     extern void setWideView(int width, int margin);
+    /** What the camera wants drawn past the wide view (MelonInstance::setLookBand), and how far it can look (getLookLimits); any thread. */
+    extern void setLookBand(int left, int right, int top, int bottom);
+    extern int getLookLimits();
     /** EXPAND of the running GBA game (GbaCore::setWideView); any thread. */
     extern void setGbaWideView(bool enabled, int sideMargin, int rowMargin, int offsetX, int offsetY);
     /** Gives the instance the game's Lua scripts, modules and images; [areStateLoadsAllowed] is false in hardcore. */

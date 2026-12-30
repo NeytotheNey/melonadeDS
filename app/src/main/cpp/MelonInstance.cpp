@@ -385,6 +385,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     wideViewWidth = (int) (requestedView & 0xFFFF);
     wideViewMargin = (int) (requestedView >> 16);
     checkVulkanFailure();
+    updateLookView();
     updateSunGuard();
     updateRenderView();
 
@@ -546,8 +547,8 @@ MelonInstance::FrameSize MelonInstance::getFrameSize()
     int topScreenWidth = 256;
     // The WideMelon camera's rows above and below the top screen's 192, in DS pixels (always 0 on Software)
     int topScreenMargin = 0;
-    // The sun's guard band in both of those (OpenGL and Vulkan only)
-    FrameGuard topScreenGuard {};
+    // The sun's guard band in both of those (OpenGL and Vulkan only), and how far off center the camera's view is (OpenGL and Compute only)
+    FrameCrop topScreenCrop {};
     if (currentRenderer == Renderer::OpenGl)
     {
         auto& glRenderer = static_cast<GLRenderer &>(nds->GPU.GetRenderer3D());
@@ -560,7 +561,7 @@ MelonInstance::FrameSize MelonInstance::getFrameSize()
         // Lags like the width, along with the compositor's layout
         topScreenMargin = glRenderer.GetOutputMargin();
         // And so the guard band in them is the one that view was asked with
-        topScreenGuard = getFrameGuard(topScreenWidth, topScreenMargin, glRenderer.GetOutputShiftX(), glRenderer.GetOutputShiftY());
+        topScreenCrop = getFrameCrop();
         screenWidth = topScreenWidth * scale;
         frameHeight = (192 + 2 * topScreenMargin + 2 + 192) * scale;
     }
@@ -573,6 +574,7 @@ MelonInstance::FrameSize MelonInstance::getFrameSize()
         // Same as OpenGL, the compositor's width can lag behind the requested one
         topScreenWidth = computeRenderer.GetOutputWidth();
         topScreenMargin = computeRenderer.GetOutputMargin();
+        topScreenCrop = getFrameCrop();
         screenWidth = topScreenWidth * scale;
         frameHeight = (192 + 2 * topScreenMargin + 2 + 192) * scale;
     }
@@ -585,7 +587,7 @@ MelonInstance::FrameSize MelonInstance::getFrameSize()
         int scale = vulkanRenderer.GetOutputScale();
         topScreenWidth = vulkanRenderer.GetOutputWidth();
         topScreenMargin = vulkanRenderer.GetOutputMargin();
-        topScreenGuard = getFrameGuard(topScreenWidth, topScreenMargin, vulkanRenderer.GetOutputShiftX(), vulkanRenderer.GetOutputShiftY());
+        topScreenCrop = getFrameCrop();
         screenWidth = topScreenWidth * scale;
         frameHeight = (192 + 2 * topScreenMargin + 2 + 192) * scale;
     }
@@ -595,7 +597,7 @@ MelonInstance::FrameSize MelonInstance::getFrameSize()
         screenWidth = 256;
         frameHeight = 192 + 2 + 192;
     }
-    return FrameSize { screenWidth, frameHeight, topScreenWidth, topScreenMargin, topScreenGuard };
+    return FrameSize { screenWidth, frameHeight, topScreenWidth, topScreenMargin, topScreenCrop.guard, topScreenCrop.offsetX, topScreenCrop.offsetY };
 }
 
 bool MelonInstance::isFrameDepthWanted()
@@ -613,6 +615,8 @@ Frame* MelonInstance::beginFrame(const FrameSize& frameSize, bool isDepthWanted)
     renderFrame->topScreenWidth = frameSize.topScreenWidth;
     renderFrame->topScreenMargin = frameSize.topScreenMargin;
     renderFrame->topScreenGuard = frameSize.topScreenGuard;
+    renderFrame->viewOffsetX = frameSize.viewOffsetX;
+    renderFrame->viewOffsetY = frameSize.viewOffsetY;
     renderFrame->oneScreenHeight = 0;
     return renderFrame;
 }
@@ -639,7 +643,7 @@ void MelonInstance::setRendererInputs(Frame* renderFrame, int outputBuffer)
     nds->GPU.GetRenderer3D().SetFocusTextures(focus.data(), (u32) focus.size());
 }
 
-void MelonInstance::setFrameOutputLayout(Frame* renderFrame, bool isRendererAccelerated, int outputBuffer)
+void MelonInstance::setFrameOutputLayout(Frame* renderFrame, bool isRendererAccelerated, int outputBuffer, bool hasMapWings)
 {
     if (!isRendererAccelerated)
     {
@@ -664,7 +668,7 @@ void MelonInstance::setFrameOutputLayout(Frame* renderFrame, bool isRendererAcce
             renderFrame->pictureIds = outputLayout.PictureIds;
             renderFrame->scaleAt1x = outputLayout.Scale;
             renderFrame->halfScaleAt1x = outputLayout.HalfScale;
-            renderFrame->topWingLines = outputLayout.TopWingLines;
+            renderFrame->topWingLines = hasMapWings ? WideMelon::NativeHeight : outputLayout.TopWingLines;
             renderFrame->hasDepth = outputLayout.HasDepth && renderFrame->depthTexture != 0;
             renderFrame->depthProjection = outputLayout.Camera.Proj;
             renderFrame->depthViewport = outputLayout.Camera.Viewport;
@@ -687,9 +691,11 @@ bool MelonInstance::endFrame(bool isRendererAccelerated, int outputBuffer, int64
 {
     bool isSleeping = nds->CPUStop & CPUStop_Sleep;
     sleeping.store(isSleeping, std::memory_order_relaxed);
+    // Read here, as the next frame can start before the job below runs
+    const bool hasMapWings = wideMapLimits.has_value();
     if (!glThread) [[likely]]
     {
-        setFrameOutputLayout(renderFrame, isRendererAccelerated, outputBuffer);
+        setFrameOutputLayout(renderFrame, isRendererAccelerated, outputBuffer, hasMapWings);
         pushFrame(renderFrame, isSleeping, presentDueTimeNs);
         return isSleeping;
     }
@@ -697,9 +703,9 @@ bool MelonInstance::endFrame(bool isRendererAccelerated, int outputBuffer, int64
     // At most one frame waits to be pushed, so the presenter knows its due time
     glThread->WaitFor(GLThread::Reason_Frontend, glFrameEndTicket);
     frameQueue.announceFrame(presentDueTimeNs);
-    glFrameEndTicket = glThread->PostFrameEnd([this, isRendererAccelerated, outputBuffer, isSleeping, presentDueTimeNs, frameStart]()
+    glFrameEndTicket = glThread->PostFrameEnd([this, isRendererAccelerated, outputBuffer, hasMapWings, isSleeping, presentDueTimeNs, frameStart]()
     {
-        setFrameOutputLayout(renderFrame, isRendererAccelerated, outputBuffer);
+        setFrameOutputLayout(renderFrame, isRendererAccelerated, outputBuffer, hasMapWings);
         pushFrame(renderFrame, isSleeping, presentDueTimeNs);
         glFrameWorkNs.store(std::chrono::nanoseconds(std::chrono::steady_clock::now() - frameStart).count(), std::memory_order_relaxed);
     });

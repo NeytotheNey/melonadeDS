@@ -135,6 +135,8 @@ add_executable(melonade-desktop
     src/Audio.h
     src/camera/GbaExpand.cpp
     src/camera/GbaExpand.h
+    src/camera/LookBand.cpp
+    src/camera/LookBand.h
     src/camera/LuaWideCameraRequests.cpp
     src/camera/LuaWideCameraRequests.h
     src/camera/WideCamera.cpp
@@ -582,6 +584,7 @@ add_executable(melonade-desktop-tests
     tests/Test.h
     tests/TestMain.cpp
     tests/GbaExpandTests.cpp
+    tests/LookAroundTests.cpp
     tests/LuaBloomRequestsTests.cpp
     tests/LuaDepthOfFieldRequestsTests.cpp
     tests/LuaLayoutRequestsTests.cpp
@@ -596,6 +599,8 @@ add_executable(melonade-desktop-tests
     tests/WidescreenLaunchTests.cpp
     src/camera/GbaExpand.cpp
     src/camera/GbaExpand.h
+    src/camera/LookBand.cpp
+    src/camera/LookBand.h
     src/camera/LuaWideCameraRequests.cpp
     src/camera/LuaWideCameraRequests.h
     src/camera/WideCamera.cpp
@@ -771,6 +776,10 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/FramePacingTests.cpp
     "${APP_CPP}/renderer/FramePacing.cpp"
     "${APP_CPP}/renderer/FramePacing.h")
+# the app's view for a camera that looks around (renderer/LookAround), plain logic with no GL or JNI
+target_sources(melonade-desktop-tests PRIVATE
+    "${APP_CPP}/renderer/LookAround.cpp"
+    "${APP_CPP}/renderer/LookAround.h")
 # the app's Adaptive 3D controller (renderer/Adaptive3DController), plain logic with no GL or JNI
 target_sources(melonade-desktop-tests PRIVATE
     tests/Adaptive3DControllerTests.cpp

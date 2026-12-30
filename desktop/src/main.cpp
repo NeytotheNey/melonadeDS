@@ -805,6 +805,8 @@ int main(int argc, char** argv)
             instance.setFrontendSun({true, opts.Sun->Direction, opts.Sun->Up});
         // with the guard band that goes with it, which the core only renders while that sun is on
         instance.setFrontendSunGuard(opts.SunGuard, opts.SunGuardOnAllSides);
+        if (opts.WideLook)
+            instance.setLookBand(*opts.WideLook);
         instance.setDebugViewShift(opts.WideShiftX, opts.WideShiftY);
         instance.setFrontendHiddenTextures(opts.HiddenTextures);
         instance.setFrontendLightTextures(opts.LightTextures);
@@ -1343,9 +1345,11 @@ int main(int argc, char** argv)
         if (frame)
         {
             PrepareFrame(frame);
-            // the camera's window as last presented, without moving it on (a frame of another width draws without it)
+            // the camera's window as last presented, without moving it on (a frame drawn at another size or place draws without it)
             Frontend::FrameView view = Frontend::FrameView::Of(*frame);
-            view.Window = session.LastWideWindow;
+            const std::optional<Frontend::WideWindow>& last = session.LastWideWindow;
+            if (last && last->Margin() == view.UnguardedMargin() && last->FrameOffsetX == view.ViewOffsetX && last->FrameOffsetY == view.ViewOffsetY)
+                view.Window = last;
             windows.WindowShot(presenter, view, path);
             ReleaseFrame(frame);
         }
@@ -1374,12 +1378,12 @@ int main(int argc, char** argv)
                 fprintf(cameraShown.get(), "{\"seq\":%llu,\"top\":[%d,%d,%d,%d,%d,%d],", (unsigned long long) view.Sequence, view.TopWidth,
                     view.TopMargin, view.TopGuard.left, view.TopGuard.right, view.TopGuard.top, view.TopGuard.bottom);
                 PrintDepthCamera(cameraShown.get(), view.DepthTexture != 0, view.DepthCameraValid, view.DepthProjection, view.DepthViewport);
-                // the camera's window of the shown frame: show width, frame width, x, width, frame height, y, height, and its wing lines
+                // the camera's window of the shown frame: show width, frame width, x, width, frame height, y, height, the frame's x and y off center, and its wing lines
                 if (view.Window)
                 {
                     const Frontend::WideWindow& w = *view.Window;
-                    fprintf(cameraShown.get(), ",\"wide\":[%d,%d,%.3f,%.3f,%d,%.3f,%.3f],\"wings\":%d", w.ShowWidth, w.FrameWidth, w.X, w.Width,
-                        w.FrameHeight, w.Y, w.Height, view.TopWingLines);
+                    fprintf(cameraShown.get(), ",\"wide\":[%d,%d,%.3f,%.3f,%d,%.3f,%.3f,%d,%d],\"wings\":%d", w.ShowWidth, w.FrameWidth, w.X, w.Width,
+                        w.FrameHeight, w.Y, w.Height, w.FrameOffsetX, w.FrameOffsetY, view.TopWingLines);
                 }
                 fprintf(cameraShown.get(), "}\n");
                 cameraShownSequence = view.Sequence;
@@ -1890,7 +1894,6 @@ int main(int argc, char** argv)
                 if (ev.type == SDL_CONTROLLERBUTTONDOWN)
                 {
                     session.RightStickCamera = !session.RightStickCamera;
-                    input.RightStickMovesCursor = !session.RightStickCamera;
                     session.Camera.OnSticks(0.f, 0.f, false);
                     ui.Toast(session.RightStickCamera ? "Right stick: camera" : "Right stick: touch cursor");
                     printf("right stick: %s\n", session.RightStickCamera ? "camera" : "touch cursor");
@@ -1909,6 +1912,8 @@ int main(int argc, char** argv)
     };
     auto updateInput = [&]
     {
+        // the right stick is the camera's while that is on, which one that only looks around is with some frames
+        input.RightStickMovesCursor = !session.RightStickCamera || !session.Camera.IsEnabled();
         // combos held long enough, the touch cursor's move; then the DS buttons for the next frame (none under a menu)
         input.Tick();
         session.KeyMask = session.Emu && !ui.IsOpen() ? input.GameMask() : 0;

@@ -54,6 +54,7 @@ add_library(
         "${MELONADE_SHARED_DIR}/renderer/DynamicResController.cpp"
         "${MELONADE_SHARED_DIR}/renderer/FrameQueue.cpp"
         "${MELONADE_SHARED_DIR}/renderer/FramePacing.cpp"
+        "${MELONADE_SHARED_DIR}/renderer/LookAround.cpp"
         "${MELONADE_SHARED_DIR}/renderer/ScreenshotRenderer.cpp"
         "${MELONADE_SHARED_DIR}/renderer/SunGuard.cpp"
         "${MELONADE_SHARED_DIR}/retroachievements/ProgressCheck.cpp"

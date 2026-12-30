@@ -134,14 +134,14 @@ private fun getShownScreensDrawing(
     // A window for another frame width (one presented before a width change) is left out
     val window = wideWindow?.takeIf { it.fits(frameWidth) }
     // The DS top screen's native rows, which a screen shows without a window
-    val topScreenRows = frameMargin.coerceAtLeast(0).toFloat()
+    val topScreenRows = (frameMargin.coerceAtLeast(0) - (window?.frameOffsetY ?: 0)).toFloat()
 
     val wideScreen = wideScreenRect?.let {
         if (window != null) {
             val rect = getWideScreenDrawRect(it, narrowScreenRect, window.showWidth, isWideLayout, surfaceWidth)
             // The bottom screen has no margin, so swapped (the camera keeps 1x then) it shows all its rows
             val rowWindow = if (areScreensSwapped && window.frameHeight != SCREEN_HEIGHT) {
-                window.copy(frameHeight = SCREEN_HEIGHT, y = 0f, height = SCREEN_HEIGHT.toFloat())
+                window.copy(frameHeight = SCREEN_HEIGHT, y = 0f, height = SCREEN_HEIGHT.toFloat(), frameOffsetY = 0)
             } else {
                 window
             }
@@ -153,9 +153,12 @@ private fun getShownScreensDrawing(
     }
     val narrowScreen = narrowScreenRect?.let {
         val drawRect = if (isWideLayout && areScreensSwapped) getLetterboxedRect(it, consoleAspectRatio) else it
-        val leftU = (frameWidth.coerceAtLeast(SCREEN_WIDTH) - SCREEN_WIDTH) / (2f * frameWidth.coerceAtLeast(SCREEN_WIDTH))
+        val wideWidth = frameWidth.coerceAtLeast(SCREEN_WIDTH)
+        // The narrow screen's columns are the native ones, off the frame's middle where the camera looks around
+        val leftU = (wideWidth - SCREEN_WIDTH - 2 * (window?.frameOffsetX ?: 0)) / (2f * wideWidth)
+        val rightU = if (window == null || window.frameOffsetX == 0) 1f - leftU else leftU + SCREEN_WIDTH / wideWidth.toFloat()
         val firstRow = if (areScreensSwapped) topScreenRows else 0f
-        ScreenDrawing(drawRect, drawRect, leftU, 1f - leftU, topRow = firstRow, bottomRow = firstRow + SCREEN_HEIGHT)
+        ScreenDrawing(drawRect, drawRect, leftU, rightU, topRow = firstRow, bottomRow = firstRow + SCREEN_HEIGHT)
     }
 
     return if (areScreensSwapped) ScreensDrawing(narrowScreen, wideScreen) else ScreensDrawing(wideScreen, narrowScreen)

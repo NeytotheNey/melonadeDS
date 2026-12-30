@@ -28,13 +28,14 @@ struct SunGuardSides
     bool operator==(const SunGuardSides&) const = default;
 };
 
+/** The sides for a shown view that starts [shownShiftX] columns further left and [shownShiftY] rows further up than a centered one. */
 SunGuardSides pickSunGuardSides(const std::array<float, 3>& direction, const std::array<float, 16>& projection, const std::array<float, 4>& viewport,
-                                int shownWidth, int shownMargin);
+                                int shownWidth, int shownMargin, int shownShiftX = 0, int shownShiftY = 0);
 
 /** Guard per side for a requested [guard] at this scale: up to 4x as asked, above that guard * 4 / scale rounded up to even. */
 int sunGuardForScale(int guard, int scale);
 
-// A render view the OpenGL or Vulkan renderer is asked for (SetViewWidth, SetViewMargin and SetViewShift), with the guard band in it
+// A render view a GPU renderer is asked for (SetViewWidth, SetViewMargin and SetViewShift), with the guard band in it
 struct SunGuardView
 {
     int width = 256;
@@ -47,12 +48,28 @@ struct SunGuardView
 };
 
 /** The render view around the shown view for the wanted guard per side, shrinking the band before the shown view. */
-SunGuardView sunGuardView(int shownWidth, int shownMargin, const FrameGuard& wanted);
+SunGuardView sunGuardView(int shownWidth, int shownMargin, const FrameGuard& wanted, int shownShiftX = 0, int shownShiftY = 0);
 
 SunGuardView sunGuardStep(const SunGuardView& drawn, const SunGuardView& building, const SunGuardView& next);
 
-/** The guard band in a frame the OpenGL or Vulkan renderer drew at this size and shift, or the least that centers the shown screen. */
+/** The guard band in a frame a GPU renderer drew at this size and shift, or the least that centers the shown screen. */
 FrameGuard frameGuardFor(int width, int margin, int shiftX, int shiftY, const FrameGuard* noted);
+
+// A frame's guard band and how far the middle of what it shows is right of and below the native screen's
+struct FrameCrop
+{
+    FrameGuard guard;
+    int offsetX = 0;
+    int offsetY = 0;
+
+    bool operator==(const FrameCrop&) const = default;
+};
+
+/** The crop of a frame of [target]'s size whose polygons were built for [drawn]: what only the target has is empty, so it goes with [drawn]'s guard. */
+FrameCrop lookCrop(const SunGuardView& target, const SunGuardView& drawn);
+
+/** The columns and rows both views have, with the guard of [view]. */
+SunGuardView viewOverlap(const SunGuardView& view, const SunGuardView& other);
 
 }
 
