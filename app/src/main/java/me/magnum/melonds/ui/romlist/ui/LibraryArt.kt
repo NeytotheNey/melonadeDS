@@ -12,7 +12,6 @@ import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -49,6 +48,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -203,11 +203,10 @@ private fun ArtPicture(layer: ArtLayer, room: ContentRoom, art: GameArtSource, i
                 modifier = Modifier.padding(start = room.barStart).fillMaxHeight(),
             )
         }
-        val gap = if (room.sizes.isWide) PaddingValues(top = 12.dp, bottom = 13.dp) else PaddingValues(top = 26.dp, bottom = 26.dp)
         val area = Modifier
             .fillMaxSize()
             .padding(start = room.coverStart, top = room.padding.calculateTopPadding(), end = room.padding.calculateEndPadding(LocalLayoutDirection.current) + room.sizes.margin)
-            .padding(gap)
+            .padding(top = if (room.sizes.isWide) 12.dp else 26.dp, bottom = gapUnderCover(room.sizes))
         BoxWithConstraints(area, contentAlignment = if (room.sizes.isWide) Alignment.Center else Alignment.TopCenter) {
             val picture = rememberCover(game.cover, DpSize(maxWidth, maxHeight), Scale.FIT)
             val ink = if (colors.dark) tint.value else colors.ink
@@ -220,6 +219,9 @@ private fun ArtPicture(layer: ArtLayer, room: ContentRoom, art: GameArtSource, i
         }
     }
 }
+
+/** The room between a cover and the strip. */
+internal fun gapUnderCover(sizes: LibrarySizes): Dp = if (sizes.isWide) 13.dp else 26.dp
 
 private const val WASH = 0.45f
 
