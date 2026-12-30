@@ -210,6 +210,8 @@ class PassRegionsTest {
         // Without a window the DS rows of the part that has the native screen in the middle
         assertShown(sweptFrame(548, 48, FrameGuard(64, 0, 32, 0), 87, 48, null, 4), 64f, 438f, 32f, 224f)
         assertShown(guardedFrame(), 64f, 406f, 64f, 256f)
+        // A GBA game's, whose screen has 160 rows
+        assertShown(PresentFrameWrapper(isValidFrame = true, topScreenWidth = 240, oneScreenHeight = 160), 0f, 240f, 0f, 160f)
     }
 
     private fun window(x: Float, y: Float, width: Float, height: Float) = WideWindow(showWidth = 342, frameWidth = 548, x = x, width = width, y = y, height = height)

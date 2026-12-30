@@ -239,6 +239,12 @@ TEST(PassRegions, theShownPartGoesWithTheWindow)
     // without a window the DS rows of the part that has the native screen in the middle
     looking.Window = std::nullopt;
     CHECK(shown(looking) == std::vector<float>({64, 438, 32, 224}));
+
+    // a GBA game's, whose screen has 160 rows
+    FrameView gba;
+    gba.TopWidth = 240;
+    gba.OneScreenHeight = 160;
+    CHECK(shown(gba) == std::vector<float>({0, 240, 0, 160}));
 }
 
 TEST(PassRegions, theScreensQuadsStayInsideTheRegions)
