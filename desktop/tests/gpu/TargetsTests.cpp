@@ -749,8 +749,7 @@ TEST(VulkanRecord, SunShadows)
     Rig rig;
     CHECK(rig.Start(32, 16));
     // the views are only the depth resolve's, which these scenes don't have
-    int steps;
-    CHECK(MakeDepthPipelines(rig.Pipelines, steps) == VkDepthStep::Ready);
+    CHECK(MakeDepthPipelines(rig.Pipelines) == VkDepthStep::Ready);
     CHECK(rig.Targets.AddDepthOut(rig.Pipelines, {rig.Colors[0].View, rig.Colors[1].View}));
     for (int i = 0; i < 8; i++)
     {
@@ -1020,8 +1019,7 @@ TEST(VulkanRecord, DepthResolve)
     for (VulkanImage& out : outs)
         CHECK(device.CreateImage(out, width, height, kVkColorFormat, kColorUsage, VK_IMAGE_ASPECT_COLOR_BIT));
     CHECK(device.CreateBuffer(copy, width * height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, VulkanDevice::BufferKind::Readback));
-    int steps;
-    CHECK(MakeDepthPipelines(rig.Pipelines, steps) == VkDepthStep::Ready);
+    CHECK(MakeDepthPipelines(rig.Pipelines) == VkDepthStep::Ready);
     CHECK(rig.Targets.AddDepthOut(rig.Pipelines, {outs[0].View, outs[1].View}));
 
     const auto resolve = [&]() {

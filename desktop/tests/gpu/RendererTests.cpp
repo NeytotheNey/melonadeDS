@@ -3,9 +3,7 @@
 // before Test.h, whose TEST the JIT's emitter has a function of
 #include "NDS.h"
 
-#include <chrono>
 #include <memory>
-#include <thread>
 #include <vector>
 
 #include "GPU3D_Vulkan_Internal.h"
@@ -124,11 +122,12 @@ public:
     {
         Renderer->SetOutputDepthTexture(0, output);
         GLint texture = 0;
-        for (int renders = 1; renders < 500; renders++)
+        for (int renders = 1; renders < 10; renders++)
         {
             Render(LastScene);
             if (Depth(texture))
                 return renders;
+            Renderer->S->Pipelines.JoinDepth();
         }
         return 0;
     }
@@ -146,29 +145,6 @@ private:
 
     int LastScene = -1;
     GLuint Framebuffer = 0;
-};
-
-// In place of the driver's vkCreateGraphicsPipelines: each takes a whole step of CreateDepth, and one can fail.
-struct SlowPipelines
-{
-    static inline PFN_vkCreateGraphicsPipelines Real = nullptr;
-    static inline int Made = 0, FailAt = 0;
-
-    static void Use(VulkanRenderer& renderer, int failAt = 0)
-    {
-        PFN_vkCreateGraphicsPipelines& function = renderer.S->Device->Vk.vkCreateGraphicsPipelines;
-        Real = function;
-        function = Call;
-        Made = 0;
-        FailAt = failAt;
-    }
-
-    static VKAPI_ATTR VkResult VKAPI_CALL Call(VkDevice device, VkPipelineCache cache, u32 count, const VkGraphicsPipelineCreateInfo* infos,
-                                               const VkAllocationCallbacks* allocator, VkPipeline* pipelines)
-    {
-        std::this_thread::sleep_for(std::chrono::milliseconds(3));
-        return ++Made == FailAt ? VK_ERROR_OUT_OF_DEVICE_MEMORY : Real(device, cache, count, infos, allocator, pipelines);
-    }
 };
 
 }
@@ -356,73 +332,74 @@ TEST(VulkanRenderer, AdaptiveLeavesScenesOut)
     CHECK(!renderer.HasFailed());
 }
 
-// The first depth: the picture goes on without it while its pipelines are made, one or more in each frame.
+// The first depth: the picture goes on without it while a thread makes its pipelines.
 TEST(VulkanRenderer, DepthComesAfterItsPipelines)
 {
     Console console;
     CHECK(console.Create(2));
     VulkanRenderer& renderer = *console.Renderer;
     GPU& gpu = *console.Gpu;
-    SlowPipelines::Use(renderer);
+    // held at its 11th pipeline until allowed on
+    WatchedPipelines::Use(*renderer.S->Device, 10);
     GLuint output = 0;
     glGenTextures(1, &output);
     GLint texture = 0;
-    int scene = 1, frames = 0;
+    int scene = 1;
     console.Render(scene);
-    CHECK_EQ(0, SlowPipelines::Made);
 
     renderer.SetOutputDepthTexture(0, output);
-    while (frames < 10)
+    for (int i = 0; i < 5; i++)
     {
         console.Render(++scene);
-        CHECK_EQ(++frames, SlowPipelines::Made);
+        WatchedPipelines::WaitUntilBegun(11);
         CHECK(console.Shows(scene, 512, 384) && !console.Depth(texture));
         renderer.Blit(gpu);
-        // a redraw at line 0 is the same frame's
         console.Render(++scene, 0);
-        CHECK_EQ(frames, SlowPipelines::Made);
         CHECK(console.Shows(scene, 512, 384) && !console.Depth(texture));
     }
     // adaptive 3D goes on leaving out every other scene
     gpu.Adaptive3D = 2;
     gpu.Adaptive3DCount = {};
-    while (frames < 20)
+    for (int i = 0; i < 5; i++)
     {
         console.Render(++scene);
         CHECK(console.Shows(scene - 1, 512, 384));
         console.Render(++scene);
         CHECK(console.Shows(scene, 512, 384));
-        frames += 2;
     }
     CHECK_EQ(5, (int)gpu.Adaptive3DCount.Skipped);
     CHECK_EQ(0, (int)gpu.Adaptive3DCount.Refused);
-    CHECK_EQ(frames, SlowPipelines::Made);
     gpu.Adaptive3D = 1;
-    // a still scene goes on with it but isn't drawn again, also not for sun shadows, which need depth
+    // a still scene isn't drawn again, also not for sun shadows, which need depth
     const GLint still = console.Picture();
     SunShadows sun;
     sun.On = true;
     renderer.SetSunShadows(sun);
-    while (frames < 30)
+    for (int i = 0; i < 5; i++)
     {
         console.Render(scene);
-        CHECK_EQ(++frames, SlowPipelines::Made);
         CHECK(console.Picture() == still && !console.Depth(texture));
         renderer.Blit(gpu);
     }
-    // turned off halfway, it waits
+    // turned off halfway, the thread goes on to its end and the result waits
     renderer.SetOutputDepthTexture(0, 0);
+    console.Render(scene);
+    WatchedPipelines::Allow(WatchedPipelines::All);
+    renderer.S->Pipelines.JoinDepth();
+    const int made = WatchedPipelines::Made;
+    CHECK(made > 50);
     for (int i = 0; i < 5; i++)
     {
         console.Render(scene);
         CHECK(console.Picture() == still && !console.Depth(texture));
     }
-    CHECK_EQ(frames, SlowPipelines::Made);
 
-    // the rest, a frame that saves the cache and one that makes the images and draws the still scene
-    frames += console.WaitForDepth(output);
-    CHECK_EQ(frames, SlowPipelines::Made + 2);
-    CHECK(SlowPipelines::Made > 50);
+    // a frame that saves the cache, though not at line 0, and one that makes the images and draws the still scene
+    renderer.SetOutputDepthTexture(0, output);
+    for (int i = 0; i < 3; i++)
+        console.Render(scene, 0);
+    CHECK(console.Picture() == still && !console.Depth(texture));
+    CHECK_EQ(2, console.WaitForDepth(output));
     CHECK(console.Shows(scene, 512, 384));
     const GLint withDepth = console.Picture();
     CHECK(withDepth != still);
@@ -437,11 +414,34 @@ TEST(VulkanRenderer, DepthComesAfterItsPipelines)
     console.Render(scene);
     CHECK(!console.Depth(texture));
     CHECK_EQ(1, console.WaitForDepth(output));
-    CHECK_EQ(frames, SlowPipelines::Made + 2);
+    CHECK_EQ(made, WatchedPipelines::Made);
     renderer.SetOutputDepthTexture(0, 0);
     glDeleteTextures(1, &output);
     CHECK(!renderer.HasFailed());
     CHECK_EQ(0, (int)glGetError());
+}
+
+// Another renderer, or a stop, while the thread works
+TEST(VulkanRenderer, GoesWhileItsDepthThreadWorks)
+{
+    for (const int at : {1, 30})
+    {
+        Console console;
+        CHECK(console.Create(2));
+        WatchedPipelines::Use(*console.Renderer->S->Device, at - 1, 0, 3);
+        GLuint output = 0;
+        glGenTextures(1, &output);
+        console.Renderer->SetOutputDepthTexture(0, output);
+        console.Render(1);
+        WatchedPipelines::WaitUntilBegun(at);
+        WatchedPipelines::Allow(WatchedPipelines::All);
+        console.Gpu->SetRenderer3D(nullptr);
+        CHECK(WatchedPipelines::Made >= at && WatchedPipelines::Made < 74);
+        // and the ones from before the count
+        CHECK(WatchedPipelines::Destroyed > WatchedPipelines::Made);
+        glDeleteTextures(1, &output);
+        CHECK_EQ(0, (int)glGetError());
+    }
 }
 
 TEST(VulkanRenderer, AFailureForDepthLeavesThePicture)
@@ -451,13 +451,13 @@ TEST(VulkanRenderer, AFailureForDepthLeavesThePicture)
         Console console;
         CHECK(console.Create(2));
         VulkanRenderer& renderer = *console.Renderer;
-        SlowPipelines::Use(renderer, failAt);
+        WatchedPipelines::Use(*renderer.S->Device, WatchedPipelines::All, failAt);
         GLuint output = 0;
         glGenTextures(1, &output);
         console.Render(1);
         const GLint still = console.Picture();
         CHECK_EQ(0, console.WaitForDepth(output));
-        CHECK_EQ(failAt, SlowPipelines::Made);
+        CHECK_EQ(failAt, WatchedPipelines::Begun);
         CHECK(console.Picture() == still);
         GLint texture = 0;
         console.Render(2);

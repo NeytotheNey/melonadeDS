@@ -5,8 +5,10 @@
 #include <string.h>
 #include <string>
 #include <thread>
+#include <memory>
 #include <mutex>
 #include <chrono>
+#include <system_error>
 #ifndef _WIN32
 #include <dlfcn.h>
 #endif
@@ -133,10 +135,20 @@ struct Thread
 
 Thread* Thread_Create(std::function<void()> func, const char* name)
 {
-    Thread* thread = new Thread();
-    thread->Handle = std::thread(std::move(func));
-    return thread;
+    auto thread = std::make_unique<Thread>();
+    try
+    {
+        thread->Handle = std::thread(std::move(func));
+    }
+    catch (const std::system_error& error)
+    {
+        Log(LogLevel::Error, "Failed to create thread %s (%s)\n", name ? name : "", error.what());
+        return nullptr;
+    }
+    return thread.release();
 }
+
+void Thread_LowerPriority() {}
 
 void Thread_Free(Thread* thread)
 {
