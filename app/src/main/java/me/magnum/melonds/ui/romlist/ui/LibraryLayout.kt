@@ -23,7 +23,7 @@ private val NARROW_PADDING = 8.dp
 /** The width of the four buttons as squares. */
 internal val BUTTONS_WIDTH = CONTROL_HEIGHT * 4 + CONTROL_GAP * 3
 
-/** The least gap between the tabs and what is beside them in the one row of a low window. */
+/** The least gap between the tabs and what is beside them in the one row of a wide window. */
 internal val ONE_ROW_GAP = 16.dp
 
 // Three squares
@@ -127,7 +127,7 @@ internal fun planControls(width: Dp, wantedName: Dp, margin: Dp, labels: Control
     return ControlPlan(name, row = if (fillsRoom) room else labels.row(WIDE_PADDING, counts, steps).coerceAtMost(room), counts, steps)
 }
 
-/** Fits the tabs and the buttons, or the search field with its close button, into one row of a low window, which lies over the name; null where they don't fit into [leastRoom], that of the view with the least, even without the counts, so that neither the search nor another view changes the number of rows. */
+/** Fits the tabs and the buttons, or the search field with its close button, into one row of a wide window, which lies over the name; null where they don't fit into [leastRoom], that of the view with the least, even without the counts, so that neither the search nor another view changes the number of rows. */
 internal fun planOneRow(room: Dp, leastRoom: Dp, wantedName: Dp, labels: ControlLabels, isSearching: Boolean, wantsSteps: Boolean): ControlPlan? {
     val leastTabs = labels.tabsOfOneRow(NARROW_PADDING, counts = false, steps = false)
     val closeWidth = CONTROL_GAP + labels.close
