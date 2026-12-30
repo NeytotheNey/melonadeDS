@@ -190,6 +190,7 @@
                     android:layout_height="wrap_content"
                     android:minHeight="40dp"
                     android:paddingHorizontal="8dp"
+                    android:saveEnabled="false"
                     tools:text="@string/layout_editor_swap_ab_xy"
                     android:textColor="@color/textLayoutEditor" />
 

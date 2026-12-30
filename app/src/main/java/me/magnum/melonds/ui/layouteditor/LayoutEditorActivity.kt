@@ -98,7 +98,7 @@ class LayoutEditorActivity : AppCompatActivity() {
 
     private var externalLayoutEditorPresentation: ExternalLayoutEditorPresentation? = null
     private var savedExternalEditorState: ScreenEditorState? = null
-    // As the user set it in the editor, or null once that is stored
+    // As the user set it in the editor, or null once that is stored or gone
     private var changedButtonsSwapped: Boolean? = null
 
     private val mainScreenBackgroundPickerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -249,6 +249,8 @@ class LayoutEditorActivity : AppCompatActivity() {
                     } else {
                         handler.removeCallbacksAndMessages(null)
                         handler.post {
+                            // Like the editors' other changes, one not stored by now is replaced by what is shown
+                            changedButtonsSwapped = null
                             layoutEditorManager.layoutEditorView.areButtonsSwapped = currentLayout.areButtonsSwapped
                             layoutEditorManager.layoutEditorView.instantiateLayout(currentLayout.layout)
                             externalLayoutEditorPresentation?.instantiateLayout(currentLayout.layout, style, currentLayout.areButtonsSwapped)

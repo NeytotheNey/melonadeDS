@@ -100,6 +100,11 @@ class LayoutEditorItemControls(
         selectedView?.let { show(it) }
     }
 
+    fun setButtonsSwapped(areSwapped: Boolean) {
+        editor.areButtonsSwapped = areSwapped
+        fillPanel()
+    }
+
     /** Shows the pill for a group of [size] controls. */
     fun showGroup(size: Int) {
         isGroupShown = true

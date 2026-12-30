@@ -359,8 +359,7 @@ class LayoutEditorManagerView(
     }
 
     fun setButtonsSwapped(areSwapped: Boolean) {
-        binding.viewLayoutEditor.areButtonsSwapped = areSwapped
-        itemControls.refresh()
+        itemControls.setButtonsSwapped(areSwapped)
     }
 
     fun updateBackground(background: RuntimeBackground) {
