@@ -254,6 +254,19 @@ TEST(VulkanRenderer, AdaptiveLeavesScenesOut)
     console.Render(++scene);
     CHECK(console.Shows(scene, 768, 576));
 
+    // new hidden textures and new sun shadows
+    const u32 hidden = 1;
+    renderer.SetHiddenTextures(&hidden, 1);
+    console.Render(++scene);
+    CHECK(console.Shows(scene, 768, 576));
+    SunShadows sun;
+    sun.On = true;
+    renderer.SetSunShadows(sun);
+    console.Render(++scene);
+    CHECK(console.Shows(scene, 768, 576));
+    CHECK_EQ(1, (int)gpu.Adaptive3DCount.Why[AdaptiveWhy_Textures]);
+    CHECK_EQ(1, (int)gpu.Adaptive3DCount.Why[AdaptiveWhy_Sun]);
+
     // the game stops at a scene that was left out, so it's drawn without a change; a loaded state doesn't draw it
     console.Render(++scene);
     CHECK(console.Shows(scene - 1, 768, 576));

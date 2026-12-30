@@ -1445,9 +1445,10 @@ TEST(VulkanShared, OpenGLWaitsOnceForEachRender)
         CHECK_EQ(before + ++renders, Faults().Waits);
         CHECK_EQ((int)handoff.Images[i]->Texture, (int)Faults().WaitedTexture);
     }
-    // the next render uses up the signal of one that no Blit bound
+    // the next render has OpenGL use up the signal of one that no Blit bound
     CHECK(handoff.Render(0, 6) && handoff.Render(0, 7) && handoff.Blit(0) && handoff.Shows(7));
-    CHECK_EQ(before + ++renders, Faults().Waits);
+    renders += 2;
+    CHECK_EQ(before + renders, Faults().Waits);
     CHECK(handoff.Render(1, 8) && handoff.WaitVulkan());
     handoff.Device->Fail(VulkanError::DeviceLost, "a test's failure");
     CHECK(!handoff.Images[1]->BindForGL());
