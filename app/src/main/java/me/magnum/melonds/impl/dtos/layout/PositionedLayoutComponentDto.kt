@@ -15,6 +15,8 @@ data class PositionedLayoutComponentDto(
     val onTop: Boolean? = null,
     @SerializedName("spacing")
     val spacing: Float? = null,
+    @SerializedName("swapped")
+    val swapped: Boolean? = null,
 ) {
 
     companion object {
@@ -25,6 +27,7 @@ data class PositionedLayoutComponentDto(
                 positionedLayoutComponent.alpha,
                 positionedLayoutComponent.onTop,
                 positionedLayoutComponent.spacing,
+                positionedLayoutComponent.swapped,
             )
         }
     }
@@ -36,6 +39,7 @@ data class PositionedLayoutComponentDto(
             alpha ?: 1f,
             onTop ?: false,
             spacing?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f,
+            swapped ?: false,
         )
     }
 }

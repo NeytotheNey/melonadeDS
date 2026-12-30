@@ -346,10 +346,10 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
                 dpad.view.setOnTouchListener(DpadInputHandler(it, enableHapticFeedback, touchVibrator, dpad.spacing))
             }
             getLayoutComponentView(LayoutComponent.BUTTONS)?.let { buttons ->
-                buttons.view.setOnTouchListener(ButtonsInputHandler(it, enableHapticFeedback, touchVibrator, buttons.spacing))
+                buttons.view.setOnTouchListener(ButtonsInputHandler(it, enableHapticFeedback, touchVibrator, buttons.spacing, buttons.swapped))
             }
             getLayoutComponentView(LayoutComponent.BUTTONS_AB)?.let { buttons ->
-                buttons.view.setOnTouchListener(AbButtonsInputHandler(it, enableHapticFeedback, touchVibrator, buttons.spacing))
+                buttons.view.setOnTouchListener(AbButtonsInputHandler(it, enableHapticFeedback, touchVibrator, buttons.spacing, buttons.swapped))
             }
             getLayoutComponentView(LayoutComponent.BUTTON_L)?.view?.setOnTouchListener(SingleButtonInputHandler(it, Input.L, enableHapticFeedback, touchVibrator))
             getLayoutComponentView(LayoutComponent.BUTTON_R)?.view?.setOnTouchListener(SingleButtonInputHandler(it, Input.R, enableHapticFeedback, touchVibrator))

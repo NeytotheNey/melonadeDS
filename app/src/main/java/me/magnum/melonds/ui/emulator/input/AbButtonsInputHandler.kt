@@ -9,8 +9,14 @@ import me.magnum.melonds.ui.common.view.PressedInputsView
 import me.magnum.melonds.ui.common.view.RaisedButtons
 import kotlin.math.hypot
 
-/** The GBA's A and B: a touch presses the nearer button, or both on the band between them, so A+B works with one finger. */
-class AbButtonsInputHandler(inputListener: IInputListener, enableHapticFeedback: Boolean, touchVibrator: TouchVibrator, spacing: Float) : FeedbackInputHandler(inputListener, enableHapticFeedback, touchVibrator) {
+/** The GBA's A and B: a touch presses the nearer button, or both on the band between them, so A+B works with one finger. With [swapped], they trade places. */
+class AbButtonsInputHandler(
+    inputListener: IInputListener,
+    enableHapticFeedback: Boolean,
+    touchVibrator: TouchVibrator,
+    spacing: Float,
+    private val swapped: Boolean,
+) : FeedbackInputHandler(inputListener, enableHapticFeedback, touchVibrator) {
 
     private companion object {
         // Half the width of the band, in design units, where a touch is about as near to both buttons
@@ -18,8 +24,8 @@ class AbButtonsInputHandler(inputListener: IInputListener, enableHapticFeedback:
     }
 
     private val designSize = RaisedButtons.spacedDesignSize(spacing)
-    private val aCenterX = RaisedButtons.abACenterX(spacing)
-    private val bCenterY = RaisedButtons.abBCenterY(spacing)
+    private val rightCenterX = RaisedButtons.abRightCenterX(spacing)
+    private val leftCenterY = RaisedButtons.abLeftCenterY(spacing)
 
     private val trackedPointerIds = mutableSetOf<Int>()
     private var isAPressed = false
@@ -49,8 +55,10 @@ class AbButtonsInputHandler(inputListener: IInputListener, enableHapticFeedback:
             }
             val x = event.getX(index) * designSize / v.width
             val y = event.getY(index) * designSize / v.height
-            val toA = hypot(x - aCenterX, y - RaisedButtons.AB_A_CENTER_Y)
-            val toB = hypot(x - RaisedButtons.AB_B_CENTER_X, y - bCenterY)
+            val toRight = hypot(x - rightCenterX, y - RaisedButtons.AB_RIGHT_CENTER_Y)
+            val toLeft = hypot(x - RaisedButtons.AB_LEFT_CENTER_X, y - leftCenterY)
+            val toA = if (swapped) toLeft else toRight
+            val toB = if (swapped) toRight else toLeft
             aPressed = aPressed || toA <= toB + BOTH_BAND
             bPressed = bPressed || toB <= toA + BOTH_BAND
         }

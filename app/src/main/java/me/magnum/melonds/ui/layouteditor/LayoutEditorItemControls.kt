@@ -321,6 +321,11 @@ class LayoutEditorItemControls(
             if (fillingControls) return@setOnCheckedChangeListener
             editor.setSelectedScreenOnTop(isChecked)
         }
+        binding.switchSwapButtons.setText(if (isGba) R.string.layout_editor_swap_ab else R.string.layout_editor_swap_ab_xy)
+        binding.switchSwapButtons.setOnCheckedChangeListener { _, isChecked ->
+            if (fillingControls) return@setOnCheckedChangeListener
+            editor.setSelectedViewSwapped(isChecked)
+        }
 
         binding.buttonPanelCenterHorizontal.setOnClickListener { editor.centerSelectedViewHorizontally() }
         binding.buttonPanelCenterVertical.setOnClickListener { editor.centerSelectedViewVertically() }
@@ -387,6 +392,9 @@ class LayoutEditorItemControls(
         binding.layoutSpacingRow.root.isVisible = view.component == LayoutComponent.DPAD || view.component == LayoutComponent.BUTTONS || view.component == LayoutComponent.BUTTONS_AB
         binding.layoutSpacingRow.seekBar.progress = spacing
         binding.layoutSpacingRow.textValue.text = context.getString(R.string.percent_value, spacing)
+
+        binding.switchSwapButtons.isVisible = view.component == LayoutComponent.BUTTONS || view.component == LayoutComponent.BUTTONS_AB
+        binding.switchSwapButtons.isChecked = view.swapped
 
         // A GBA layout has one screen, so nothing to be above
         binding.switchAboveScreen.isVisible = isScreen && !isGba

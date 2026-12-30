@@ -251,7 +251,7 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
     fun buildCurrentLayout(): List<PositionedLayoutComponent> {
         // From the layout params, so a change made just before is kept even if the views haven't been laid out again yet
         return views.values.map {
-            PositionedLayoutComponent(getParamsRect(it), it.component, it.baseAlpha, it.onTop, it.spacing)
+            PositionedLayoutComponent(getParamsRect(it), it.component, it.baseAlpha, it.onTop, it.spacing, it.swapped)
         }
     }
 
@@ -867,11 +867,20 @@ class LayoutEditorView(context: Context, attrs: AttributeSet?) : LayoutView(cont
         val newRect = clampInside(Rect((centerX - roundedWidth / 2f).roundToInt(), (centerY - roundedHeight / 2f).roundToInt(), roundedWidth, roundedHeight))
 
         view.spacing = spacing
-        viewBuilderFactory.getLayoutComponentViewBuilder(view.component).applySpacing(view.view, spacing)
+        viewBuilderFactory.getLayoutComponentViewBuilder(view.component).arrangeButtons(view.view, spacing, view.swapped)
         applyRect(view, newRect)
         baseline.lastRect = newRect
         modifiedByUser = true
         updateSelectedViewAnchorAfterLayout()
+    }
+
+    /** Makes A and B trade places, and X and Y, on the ABXY or A/B item. */
+    fun setSelectedViewSwapped(swapped: Boolean) {
+        selectedView?.let {
+            it.swapped = swapped
+            viewBuilderFactory.getLayoutComponentViewBuilder(it.component).arrangeButtons(it.view, it.spacing, swapped)
+            modifiedByUser = true
+        }
     }
 
     fun setSelectedScreenOnTop(onTop: Boolean) {

@@ -185,6 +185,15 @@
                     layout="@layout/view_layout_editor_slider_row" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switch_swap_buttons"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="40dp"
+                    android:paddingHorizontal="8dp"
+                    tools:text="@string/layout_editor_swap_ab_xy"
+                    android:textColor="@color/textLayoutEditor" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switch_above_screen"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
