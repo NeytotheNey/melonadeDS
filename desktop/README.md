@@ -291,7 +291,7 @@ F10 = fit of the focused detached window.
 | `frame_pacing_smooth_30fps` | `true`, `false` | Frame interpolation: in-between 3D scenes in 30 fps games, not with Software (default off, as in the app; `--smooth30`) |
 | `frame_pacing_lock_60hz` | `true`, `false` | Force 60 Hz: exclusive fullscreen runs the monitor at a multiple of 60 Hz (default off, unlike the app: switching a PC monitor's mode blanks it and moves other windows) |
 | `enable_jit` | `true`, `false` | from the next game on (default on) |
-| `adaptive_3d` | `"0"` off, `"1"` auto, `"2"` half rate, `"3"` third rate | [Adaptive 3D](README-details.md#adaptive-3d): draws the 3D scene less often, OpenGL and Compute only (default off, as in the app) |
+| `adaptive_3d` | `"0"` off, `"1"` auto, `"2"` half rate, `"3"` third rate | [Adaptive 3D](README-details.md#adaptive-3d): draws the 3D scene less often, not with the software renderer (default off, as in the app) |
 | `console_type` | `ds`, `dsi` | from the next game on; DSi needs the custom BIOS and both folders below |
 | `use_custom_bios`, `bios_dir`, `dsi_bios_dir`, `show_bios` | | the custom BIOS and firmware (off: FreeBIOS) and the boot screen, from the next game on |
 | `firmware_settings_nickname`, `_message`, `_language`, `_colour`, `_birthday` | text; text; `"0"`-`"5"`; 0-15; `DD/MM` | the generated [firmware](README-details.md#firmware)'s player, from the next game on (defaults `melonDS`, none, `"1"` English, 0, `01/01`) |

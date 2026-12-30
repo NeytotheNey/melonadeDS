@@ -137,7 +137,7 @@ public:
 
     /**
      * The "Dynamic resolution (Experimental)" setting or debug.melonade.dynres (dynResMode): after each frame, its emulator thread [workNs]
-     * against [budgetNs], and whether it was paced at normal speed ([isSteady]). Picks the OpenGL renderer's scale for the next frames and logs
+     * against [budgetNs], and whether it was paced at normal speed ([isSteady]). Picks the OpenGL or Vulkan renderer's scale for the next frames and logs
      * the DYNRES line; does nothing while the mode is off. Emulator thread only
      */
     void updateDynamicRes(int64_t workNs, int64_t budgetNs, bool isSteady)
@@ -456,8 +456,8 @@ private:
     int adaptive3DMode = 0;
     Adaptive3DController adaptive3DController;
     int adaptive3DLogFrames = 0;
-    // Dynamic resolution's mode in effect (0 off, 1 auto, 2 flip) from applyDynamicResMode(), the scale updateRenderer() gives the OpenGL
-    // renderer in place of the setting's while it's on, whether that scale changed since updateRenderer() last ran, the paced frames since the
+    // Dynamic resolution's mode in effect (0 off, 1 auto, 2 flip) from applyDynamicResMode(), the scale updateRenderer() gives OpenGL or
+    // Vulkan in place of the setting's while it's on, whether that scale changed since updateRenderer() last ran, the paced frames since the
     // last flip, the frames since the last DYNRES line, the longest scale change since then and whether the mode was logged as ignored;
     // emulator thread only
     int dynResMode = 0;

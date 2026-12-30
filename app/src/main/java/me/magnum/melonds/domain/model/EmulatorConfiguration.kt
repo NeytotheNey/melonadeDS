@@ -18,7 +18,7 @@ data class EmulatorConfiguration(
         // Where -PnativePgo=generate builds write .profraw files: the external files dir, which adb reads without run-as.
         val pgoDumpDirectory: String? = null,
         val fastForwardSpeedMultiplier: Float,
-        // 0 off, 1 auto, 2 or 3 a forced divisor for how often the OpenGL and compute renderers draw the 3D scene.
+        // 0 off, 1 auto, 2 or 3 a forced divisor for how often the OpenGL, compute and Vulkan renderers draw the 3D scene.
         val adaptive3DMode: Int,
         // Lowers and raises the 3D scale of the OpenGL and Vulkan renderers with the emulator thread's load (MelonInstance::updateDynamicRes)
         val dynamicResEnabled: Boolean,

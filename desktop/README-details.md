@@ -205,8 +205,8 @@ page is `src/ui/MultiplayerScreen.cpp`, its logic `src/Multiplayer.cpp`. A sessi
 ### Adaptive 3D
 
 The app's setting, on the shared code (`MelonInstance::updateAdaptive3D`): half and third rate always draw every second or third 3D scene,
-and Auto only once the emulator thread can't hold full speed, never while fast forwarding or in the first frame after a pause. OpenGL and
-Compute only. `--set Adaptive3D=N` sets the core's switch, which the setting's modes write over.
+and Auto only once the emulator thread can't hold full speed, never while fast forwarding or in the first frame after a pause. OpenGL,
+Compute and Vulkan only. `--set Adaptive3D=N` sets the core's switch, which the setting's modes write over.
 
 ### Save backups
 
