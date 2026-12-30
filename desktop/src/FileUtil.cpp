@@ -45,8 +45,8 @@ namespace
 
 const std::error_code IO_ERROR(ERROR_IO_DEVICE, std::system_category());
 // long enough for most virus scans and backups of a small file, and short, as a refusal that lasts costs each write all of it
-constexpr std::chrono::milliseconds MAX_REPLACE_WAIT(200);
-constexpr std::chrono::milliseconds REPLACE_POLL(10);
+constexpr std::chrono::milliseconds MAX_OPEN_ELSEWHERE_WAIT(200);
+constexpr std::chrono::milliseconds OPEN_ELSEWHERE_POLL(10);
 
 bool IsNothingThere(DWORD error)
 {
@@ -94,7 +94,7 @@ std::error_code Replace(const fs::path& temp, const fs::path& file, std::chrono:
         bool isMaybeOpen = error.value() == ERROR_ACCESS_DENIED || error.value() == ERROR_SHARING_VIOLATION;
         if (!isMaybeOpen || std::chrono::steady_clock::now() >= until)
             return error;
-        std::this_thread::sleep_for(REPLACE_POLL);
+        std::this_thread::sleep_for(OPEN_ELSEWHERE_POLL);
     }
     return {};
 }
@@ -364,6 +364,26 @@ FlushResult FlushToDisk(const fs::path& path)
 #endif
 }
 
+bool CanWrite(const fs::path& file)
+{
+#ifdef _WIN32
+    auto until = std::chrono::steady_clock::now() + MAX_OPEN_ELSEWHERE_WAIT;
+    HANDLE opened;
+    while ((opened = CreateFileW(file.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr))
+        == INVALID_HANDLE_VALUE)
+    {
+        // (on a share this error can hide that the file is read-only, so only an open that works says yes)
+        if (GetLastError() != ERROR_SHARING_VIOLATION || std::chrono::steady_clock::now() >= until)
+            return false;
+        std::this_thread::sleep_for(OPEN_ELSEWHERE_POLL);
+    }
+    CloseHandle(opened);
+    return true;
+#else
+    return std::fstream(file, std::ios::binary | std::ios::in | std::ios::out).is_open();
+#endif
+}
+
 bool CanWriteIn(const fs::path& folder)
 {
     fs::path probe = folder / "write-test";
@@ -404,7 +424,7 @@ bool WriteFileAtomically(const fs::path& file, const void* data, size_t size, co
     if (ok)
     {
         // (the other writes may be the UI thread's, which doesn't wait)
-        refused = Replace(temp, file, isDurable ? MAX_REPLACE_WAIT : std::chrono::milliseconds(0));
+        refused = Replace(temp, file, isDurable ? MAX_OPEN_ELSEWHERE_WAIT : std::chrono::milliseconds(0));
         ok = !refused;
     }
     // (libstdc++'s remove doesn't find a "\\?\UNC\" path, which WriteTarget gives for a link to a share)
