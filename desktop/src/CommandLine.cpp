@@ -55,7 +55,7 @@ void Usage()
         "  --gpu2d-affine N            with --gpu2d, rotated BGs drawn with the plain composite: 1 with the affine\n"
         "                              stack still written, 2 without it, -1 lifts the 6x cap on sharp rotated\n"
         "                              BGs (debug.melonade.gpu2daffine)\n"
-        "  --smooth30                  gl/compute: in-between frames for 30 fps games (half camera), the app's Frame\n"
+        "  --smooth30                  gl/compute/vulkan: in-between frames for 30 fps games (half camera), the app's Frame\n"
         "                              interpolation (frame_pacing_smooth_30fps) for the run\n"
         "  --halfcam N                 debug.melonade.halfcam N, 1-5 (3 and up log HALFCAM lines), replaces --smooth30\n"
         "  --no-threaded2d             2D on the emulator thread\n"
