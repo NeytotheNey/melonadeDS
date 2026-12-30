@@ -197,7 +197,7 @@ Only frames paced at normal speed count; other frames leave the scale where it i
 
 ## widepolys
 
-`notes/plans/plan-widemelon-polylist.md`. Default 1 since 11-14; `0` is the code before it exactly. With the view wider than 256, the game sees the native view's polygon and vertex RAM counts and DISP3DCNT bit 13, and the scene is kept in a list twice the DS's size, half of it for polygons only the wings show. Latched at the next polygon RAM swap.
+`notes/plans/archive/plan-widemelon-polylist.md`. Default 1 since 11-14; `0` is the code before it exactly. With the view wider than 256, the game sees the native view's polygon and vertex RAM counts and DISP3DCNT bit 13, and the scene is kept in a list twice the DS's size, half of it for polygons only the wings show. Latched at the next polygon RAM swap.
 
 Savestates add a `GP3W` section only while it's on (old builds skip it; a state saved with a bank over 2048 shows one garbage frame there). Compute builds its programs for 4096 polygons on wide targets with it on (12-bit polygon indices in the work descriptors). A/B it with `widedrops=1`. Desktop: `--set WidePolys=1`; swi-harness: `--wide-check W --wide-polys 1`, `WIDEPOLYS=1` for `wide_check.sh`. See also `docs/code-notes.md`, "WideMelon polygon list and savestates".
 
@@ -244,7 +244,7 @@ The app's "Fix floor seams" setting (Display → Accuracy, OpenGL and Vulkan onl
 
 ## gltexcache
 
-T2 (`notes/plans/plan-t2-texcache.md`), a sum of bits, default 449 since 11-14. `0` draws as before and makes no GL objects; `1`, the default from 11-13, is the A/B baseline. Textures are decoded once on the CPU into a 16 MB texel heap, kept until texture VRAM under them changes, and the render programs read that instead of decoding VRAM per fragment.
+T2 (`notes/plans/archive/plan-t2-texcache.md`), a sum of bits, default 449 since 11-14. `0` draws as before and makes no GL objects; `1`, the default from 11-13, is the A/B baseline. Textures are decoded once on the CPU into a 16 MB texel heap, kept until texture VRAM under them changes, and the render programs read that instead of decoding VRAM per fragment.
 
 | Bit | Effect |
 |---|---|
@@ -275,7 +275,7 @@ With `scenestats` or `gltimers` on, a `COMP1X` line once a second counts the fra
 
 ## debandfold
 
-Frontend (`notes/plans/plan-deband-outcap.md` part A), default 1 since 11-15 (`0` is the old deband pre-pass). Debands inside the Sharp or Linear screen shader instead of a pre-pass over every frame texel, while no Lua tilt-shift, bloom or vignette runs and the screens draw fewer pixels than the frame has texels. Read by the Kotlin renderer at each game start, so it's not in the perf log's active switches. The `DEBANDFOLD` logcat line says which path each surface uses whenever that changes.
+Frontend (`notes/plans/archive/plan-deband-outcap.md` part A), default 1 since 11-15 (`0` is the old deband pre-pass). Debands inside the Sharp or Linear screen shader instead of a pre-pass over every frame texel, while no Lua tilt-shift, bloom or vignette runs and the screens draw fewer pixels than the frame has texels. Read by the Kotlin renderer at each game start, so it's not in the perf log's active switches. The `DEBANDFOLD` logcat line says which path each surface uses whenever that changes.
 
 ## skiprepeat
 
@@ -300,7 +300,7 @@ Read at each game start by both sides. With `gltimers` or `scenestats` on, a `SK
 
 ## outcap
 
-K4 (`notes/plans/plan-k4-output-cap.md`), a sum of bits, default 1 (`0` keeps the output at the internal scale). Caps the compositor's output at the scale the screens are shown at.
+K4 (`notes/plans/archive/plan-k4-output-cap.md`), a sum of bits, default 1 (`0` keeps the output at the internal scale). Caps the compositor's output at the scale the screens are shown at.
 
 - While deband is on, the cap also takes scales that don't divide the internal one (8x gives 6x for a need of 6).
 - With deband off it stays at a whole fraction (8x stays 8x for a 6x screen), since the smaller frame only pays for itself through deband's cost.
@@ -368,7 +368,7 @@ Unset follows Video > Renderer ("SporkGL (Experimental)" is `1`, Compute `0`). S
 
 ## sporkbatch
 
-`notes/plans/plan-spork-hull.md` candidate 1. Unset batches SporkGL's draws on Adreno only (`GL_RENDERER` contains "Adreno"); `1` batches on any GPU, `0` never, for A/Bs.
+`notes/plans/archive/plan-spork-hull.md` candidate 1. Unset batches SporkGL's draws on Adreno only (`GL_RENDERER` contains "Adreno"); `1` batches on any GPU, `0` never, for A/Bs.
 
 Why: at the White 2 title, GPU cycles per frame batched against not are 0.70, 0.74 and 0.37 on the Adreno 640, 722 and 840; the Mali-G715 gains nothing (fragment active +4%).
 
@@ -387,7 +387,7 @@ The `SPORK` line's `batch` field gives the path used and why:
 
 ## sporkrowbin
 
-`notes/plans/plan-spork-hull.md` candidate 2. Unset or `1` reads the bin test per row on every GPU; `0` runs the test per fragment, for A/Bs.
+`notes/plans/archive/plan-spork-hull.md` candidate 2. Unset or `1` reads the bin test per row on every GPU; `0` runs the test per fragment, for A/Bs.
 
 On, a compute pass after InterpSpans writes, for each X span row, the x range where both of the fragment's bin tests (coarse and fine tile) pass. The fragment shader reads that one word instead of running the tests (two `BinPolygon` calls and up to 8 span loads per covered fragment).
 
@@ -558,7 +558,7 @@ Skips compositing DS halves that no active display surface shows (`GPU::CompShow
 
 ## When defaults changed
 
-The experiment codes are the ones in `notes/plans/plan-gpu-discovery.md` and the other plans.
+The experiment codes are the ones in `notes/plans/archive/plan-gpu-discovery.md` and the other plans.
 
 | Switch | Experiment | Default since | Measured |
 |---|---|---|---|
