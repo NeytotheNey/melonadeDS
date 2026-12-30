@@ -4,7 +4,7 @@ Long notes for [README.md](README.md): how the code does it, exact rules, limits
 
 ## How it works
 
-The Windows and Linux app, growing out of the desktop test frontend (`notes/plans/archive/plan-desktop-app.md`): it runs the
+The Windows and Linux app, growing out of the desktop test frontend: it runs the
 same core and the same OpenGL, Compute and Vulkan renderers as the Android app (`melonDS-android-lib`), in an
 SDL2 window, and the app's own native code around them: `MelonInstance` with its saves, savestates,
 frame queue, game state reads and the rest of `melonade-shared` (`app/src/main/cpp/SharedNative.cmake`).
@@ -771,7 +771,7 @@ waits for that, for a second at most. The library and the details show it from t
 ### When a sync runs
 
 The library's details and art (`src/MetadataSync.cpp`) come from RetroAchievements as the app gets them (`RomMetadataSyncWorker`,
-`RomMetadataSyncPlanner`, `notes/plans/plan-launcher.md` sections 2 and 3), with the libretro thumbnails as the fallback that needs no
+`RomMetadataSyncPlanner`), with the libretro thumbnails as the fallback that needs no
 account. A sync runs on a worker thread after each library scan, when a Web API key is saved, on Refresh metadata and with `--sync-now`,
 never while a game runs: a game starting stops it (its requests are cancelled, a key test's too) and the library coming back asks for it
 again. A scan that finishes while a sync runs leaves it as it is; one that waits to try again starts over at once, as in the app. Removing the key
@@ -1083,7 +1083,7 @@ The log's `motion:` line says which. A hidden run has only `--ui-script`'s `moti
 
 ### How the camera renders
 
-The app's WideMelon camera (`notes/plans/plan-widemelon.md`; `src/camera/`, ports of `WideCamera.kt`, `WideCameraController.kt`, `LookBand.kt`,
+The app's WideMelon camera (`src/camera/`, ports of `WideCamera.kt`, `WideCameraController.kt`, `LookBand.kt`,
 `LuaWideCameraRequests.kt` and `WidescreenLaunch.kt`), wired as the app's `EmulatorActivity`, `EmulatorViewModel` and
 `FrameRenderCoordinator` wire it. A game's widescreen settings (Game settings, or the `--wide` flags) are resolved when it boots
 (`ResolveWidescreenLaunch`; the software renderer is never wide): the width it's shown at, and with the camera on its widest view. The
