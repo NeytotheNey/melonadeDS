@@ -267,6 +267,39 @@ TEST(VulkanTextureScan, findsClearTexels)
     CHECK(!scan->IsOpaque(TexParam(4, 0x7FF00, 2, 2)));
 }
 
+TEST(VulkanTextureScan, findsTheAlphasOfA3I5AndA5I3)
+{
+    const auto scan = std::make_unique<VkTextureScan>();
+    std::vector<u8> memory(512*1024);
+    for (u32 format : {1u, 6u})
+    {
+        const u32 param = TexParam(format, 0x2000, 1, 1);
+        for (int b = 0; b < 256; b++)
+        {
+            // one byte among clear ones, and last
+            std::fill(memory.begin(), memory.end(), (u8)0);
+            memory[0x20FF] = (u8)b;
+            scan->BeginFrame(memory.data(), AllDirty());
+            const u32 alpha = format == 6 ? b >> 3 : (b >> 5) * 4 + (b >> 5) / 2;
+            CHECK_EQ(alpha == 31 ? VkAlphaClass_Full : alpha > 0 ? VkAlphaClass_Partial : 0, (int)scan->AlphaClass(param));
+        }
+
+        // the last byte is 0xFF; remembered until its own memory changes
+        memory[0x2000] = 0x80;
+        VkTextureDirty dirty;
+        dirty.TextureChanged = true;
+        dirty.Texture[0x2200 / 512] = true;
+        scan->BeginFrame(memory.data(), dirty);
+        CHECK_EQ((int)VkAlphaClass_Full, (int)scan->AlphaClass(param));
+        dirty.Texture[0x2000 / 512] = true;
+        scan->BeginFrame(memory.data(), dirty);
+        CHECK_EQ(VkAlphaClass_Full | VkAlphaClass_Partial, (int)scan->AlphaClass(param));
+        // what reaches past the memory is never sure
+        CHECK_EQ(VkAlphaClass_Full | VkAlphaClass_Partial, (int)scan->AlphaClass(TexParam(format, 0x7FF00, 2, 2)));
+    }
+    CHECK_EQ(VkAlphaClass_Full | VkAlphaClass_Partial, (int)scan->AlphaClass(TexParam(4, 0x2000, 1, 1)));
+}
+
 TEST(VulkanTextureScan, readsTheModesOf4x4Blocks)
 {
     const auto scan = std::make_unique<VkTextureScan>();
