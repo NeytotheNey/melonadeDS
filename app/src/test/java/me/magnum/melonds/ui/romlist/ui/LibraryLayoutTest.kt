@@ -190,6 +190,16 @@ class LibraryLayoutTest {
     }
 
     @Test
+    fun anUnfoldedPhoneHasRoomForOneRowBesideTheDetails() {
+        listOf(852 to 808, 943 to 656).forEach { (width, height) ->
+            val sizes = librarySizes(width.dp, height.dp)
+            val plan = oneRow(room = (width.dp - sizes.side - sizes.margin * 2).value, steps = true)!!
+            assertTrue(plan.counts)
+            assertTrue(plan.steps)
+        }
+    }
+
+    @Test
     fun inOneRowTheCountsGoFirstAndThenTheRow() {
         assertTrue(oneRow(room = 430f)!!.counts)
         val withoutCounts = oneRow(room = 368f)!!

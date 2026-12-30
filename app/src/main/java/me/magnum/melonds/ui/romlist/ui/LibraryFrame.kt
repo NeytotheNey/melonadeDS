@@ -139,7 +139,7 @@ internal fun LibraryFrame(
             val wantsSteps = terminalShowsKeyHints()
             val controlsEnd = gamesEnd - sizes.margin
             val rowStart = oneRowStart(insets.barStart, insets.start, sizes.margin, controlsEnd, insets.top + ONE_ROW_TOP, cutouts(maxWidth, maxHeight))
-            val oneRow = if (isLow) planOneRow(controlsEnd - rowStart, leastRoom = controlsEnd - rowStart - (sizesWithSide.side - sizes.side), name, labels, state.isSearchActive, wantsSteps) else null
+            val oneRow = if (sizes.isWide) planOneRow(controlsEnd - rowStart, leastRoom = controlsEnd - rowStart - (sizesWithSide.side - sizes.side), name, labels, state.isSearchActive, wantsSteps) else null
             // The name takes no notice of a cutout, so it can reach less far than what keeps clear of that
             val plan = oneRow ?: planControls(controlsEnd - insets.barStart, name, margin = insets.start - insets.barStart + sizes.margin, labels, fillsRoom = !sizes.isWide, wantsSteps)
             val besideName = maxOf(insets.barStart + plan.name, insets.start + sizes.margin)
