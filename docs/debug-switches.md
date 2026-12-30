@@ -119,7 +119,7 @@ To check a shader change, dump both builds, diff the folders, then run `python t
 
 ## OpenGL 3D
 
-The experiments are in `notes/plans/plan-gpu-discovery.md`. All of these except `gltexprobe` must not change the image: A/B them with `hash3d=1`, and `gltimers=1` for the cost.
+The experiments are in `notes/plans/archive/plan-gpu-discovery.md`. All of these except `gltexprobe` must not change the image: A/B them with `hash3d=1`, and `gltimers=1` for the cost.
 
 | Switch | Default | What it does |
 |---|---|---|
@@ -152,7 +152,7 @@ OpenGL and Compute.
 | `launchlog` | 0 | Frontend. `1`: a `LAUNCHCARD` line for each game start: when its card showed, the game ran, its first frame was drawn and the card was gone, in ms. Also a `LAUNCHSTEP` line as each step of the start is reached. |
 | `covermascot` | unset | Frontend, folds only. Rind on the cover screen during a game: unset follows the setting, `0` off, `1` on, `2` a still picture that isn't redrawn. Read each time he would appear, with `CoverMascot` (session) and `RindView` (frames drawn) lines in logcat. |
 | `gbamascot` | unset | Frontend, dual-screen handhelds only. Rind beside a GBA game: unset follows the Companion app setting, `0` off, `1` on in place of a companion app, `2` a still picture. Read as he opens and at each check of his place, with `GbaMascot` (opens, closes) and `RindView` (frames drawn) lines in logcat. |
-| `outcap` | 1 | Caps the output at the scale the screens are shown at. A sum of bits: `2` always allows fractional ratios, `4` never does (`2` wins). `0` keeps the output at the internal scale. The `OUTCAP` line gives the ratio and why. See `notes/plans/plan-k4-output-cap.md`. [more](debug-switches-details.md#outcap) |
+| `outcap` | 1 | Caps the output at the scale the screens are shown at. A sum of bits: `2` always allows fractional ratios, `4` never does (`2` wins). `0` keeps the output at the internal scale. The `OUTCAP` line gives the ratio and why. See `notes/plans/archive/plan-k4-output-cap.md`. [more](debug-switches-details.md#outcap) |
 | `outcapneed` | unset | `1`-`16` overrides the scale the screens need. |
 | `outcap3d` | 3 | How a capped output pixel is made from the 3D pixels under it. `0` exact supersample, `1` and `2` cheaper and inexact, `3` exact at edges and clamping blends. |
 
@@ -191,7 +191,7 @@ See `notes/research/compute-on-mali.md`. All but `computecheck` recompile at the
 
 ## SporkGL
 
-SporkGL is a mode of the compute renderer (`notes/plans/plan-sporkgl.md`). The GPU's rasteriser draws each polygon's hull and a fragment shader runs Compute's per-pixel code. The image must be the same as Compute's. Set these before the game starts.
+SporkGL is a mode of the compute renderer (`notes/plans/archive/plan-sporkgl.md`). The GPU's rasteriser draws each polygon's hull and a fragment shader runs Compute's per-pixel code. The image must be the same as Compute's. Set these before the game starts.
 
 | Switch | Default | What it does |
 |---|---|---|
@@ -203,7 +203,7 @@ With SporkGL on, a `SPORK` line each second counts renders, fallbacks and their 
 
 ## Fused Compute pass
 
-`computefuse` runs Rasterise's per-pixel code inside DepthBlend's walk, one pass per tile, so there is no tile memory and no work list (`notes/plans/plan-compute-fused.md`). The image must be the same as Compute's. Set it before the game starts. Off while SporkGL is on.
+`computefuse` runs Rasterise's per-pixel code inside DepthBlend's walk, one pass per tile, so there is no tile memory and no work list (`notes/plans/archive/plan-compute-fused.md`). The image must be the same as Compute's. Set it before the game starts. Off while SporkGL is on.
 
 | Switch | Default | What it does |
 |---|---|---|

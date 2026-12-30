@@ -252,7 +252,7 @@ Overrides apply(NDS& nds)
     // on (1) in the core
     if (read("computeflat", value))
         gpu.ComputeFlat = std::clamp(atoi(value), 0, 1);
-    // SporkGL (notes/plans/plan-sporkgl.md): the renderer setting sets GPU::SporkGL (MelonInstance::updateRenderer), so this overrides that
+    // SporkGL (notes/plans/archive/plan-sporkgl.md): the renderer setting sets GPU::SporkGL (MelonInstance::updateRenderer), so this overrides that
     if (read("sporkgl", value))
         overrides.sporkGL = std::clamp(atoi(value), 0, 4);
     // SporkGL's batched draws: unset leaves the core's choice by GPU (-1)
@@ -269,7 +269,7 @@ Overrides apply(NDS& nds)
     if (read("vertexid", value))
         gpu.GPU3D.SetVertexIdLogging(std::clamp(atoi(value), 0, 2));
 
-    // GPU discovery (notes/plans/plan-gpu-discovery.md)
+    // GPU discovery (notes/plans/archive/plan-gpu-discovery.md)
     if (read("gltimers", value))
         gpu.GLTimers = std::clamp(atoi(value), 0, 2);
     if (read("scenestats", value))
