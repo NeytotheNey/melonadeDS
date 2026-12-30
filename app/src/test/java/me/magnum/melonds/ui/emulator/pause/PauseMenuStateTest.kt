@@ -21,6 +21,9 @@ class PauseMenuStateTest {
 
     private fun state(menu: PauseMenu = menu()) = PauseMenuState(menu, TerminalStyle(), dark = true)
 
+    private fun actions(onOptionSelected: (PauseMenuOption) -> Unit = {}, onSaveToSlot: (SaveStateSlot) -> Unit = {}) =
+        PauseMenuActions({}, onOptionSelected, onSaveToSlot, {}, {}, { null }, { emptyList() }, MultiplayerController(fakeOf(), fakeOf(), CoroutineScope(EmptyCoroutineContext)))
+
     @Test
     fun onlyWhatOpensAScreenOrADialogReturnsToTheMenu() {
         val returning = RomPauseMenuOption.entries.filter { it.returnsToMenu }
@@ -102,7 +105,7 @@ class PauseMenuStateTest {
     @Test
     fun aResetOnlyHappensOnceConfirmed() {
         val picked = mutableListOf<PauseMenuOption>()
-        val actions = PauseMenuActions({}, { picked += it }, {}, {}, {}, { null }, { emptyList() }, MultiplayerController(fakeOf(), fakeOf(), CoroutineScope(EmptyCoroutineContext)))
+        val actions = actions(onOptionSelected = { picked += it })
         val state = state()
         state.requestReset()
         assertFalse(state.isResetPending)
@@ -125,6 +128,49 @@ class PauseMenuStateTest {
         state.confirmReset(actions)
         state.confirmReset(actions)
         assertEquals(listOf<PauseMenuOption>(RomPauseMenuOption.RESET), picked)
+    }
+
+    @Test
+    fun aSaveOverAUsedSlotOnlyHappensOnceConfirmed() {
+        val saved = mutableListOf<SaveStateSlot>()
+        val actions = actions(onSaveToSlot = { saved += it })
+        val used = SaveStateSlot(1, true, null, null)
+        val state = state()
+        state.onSlotsLoaded(listOf(SaveStateSlot(0, false, null, null), used))
+        state.openStates(SaveStateMode.SAVE, "pause_slot_1")
+
+        state.requestSave(used, actions)
+        assertEquals(used, state.pendingOverwrite)
+        assertEquals(PauseMenuState.TAG_CONFIRM, state.focus.focused)
+        assertTrue(state.back())
+        state.confirmOverwrite(used, actions)
+        assertEquals(PauseMenuTab.STATES, state.tab)
+        assertEquals("pause_slot_1", state.focus.focused)
+
+        state.requestSave(used, actions)
+        state.openTab(PauseMenuTab.GAME)
+        state.openStates(SaveStateMode.SAVE, "pause_slot_1")
+        assertEquals(null, state.pendingOverwrite)
+        assertEquals(emptyList<SaveStateSlot>(), saved)
+
+        state.requestSave(used, actions)
+        state.confirmOverwrite(used, actions)
+        state.confirmOverwrite(used, actions)
+        assertEquals(listOf(used), saved)
+    }
+
+    @Test
+    fun aSaveToAnEmptySlotDoesNotAsk() {
+        val saved = mutableListOf<SaveStateSlot>()
+        val empty = SaveStateSlot(0, false, null, null)
+        val state = state()
+        state.onSlotsLoaded(listOf(empty))
+        state.openStates(SaveStateMode.SAVE, "pause_slot_0")
+
+        state.requestSave(empty, actions(onSaveToSlot = { saved += it }))
+
+        assertEquals(null, state.pendingOverwrite)
+        assertEquals(listOf(empty), saved)
     }
 
     @Test

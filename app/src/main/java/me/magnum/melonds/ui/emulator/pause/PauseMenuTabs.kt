@@ -184,8 +184,11 @@ private fun SlotRow(gap: Dp = SLOT_GAP, content: @Composable RowScope.() -> Unit
 @Composable
 internal fun StatesTab(state: PauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>, room: TabRoom, modifier: Modifier) {
     val pendingDelete = state.pendingDelete
+    val pendingOverwrite = state.pendingOverwrite
     if (pendingDelete != null) {
         DeleteConfirm(state, pendingDelete, modifier)
+    } else if (pendingOverwrite != null) {
+        OverwriteConfirm(state, pendingOverwrite, actions, modifier)
     } else {
         ModeRow(state, modifier)
         SlotGrid(state, actions, screenshots, room, modifier)
@@ -222,7 +225,7 @@ private fun SlotGrid(state: PauseMenuState, actions: PauseMenuActions, screensho
                     val item = rememberMenuItem(slotTag(slot.slot), {
                         when {
                             state.isSlotBusy(slot) -> Unit
-                            !loading -> actions.onSaveToSlot(slot)
+                            !loading -> state.requestSave(slot, actions)
                             slot.exists -> actions.onLoadFromSlot(slot)
                         }
                     })
@@ -257,6 +260,21 @@ private fun slotDateOrStandIn(state: PauseMenuState, slot: SaveStateSlot, brief:
 private fun DeleteConfirm(state: PauseMenuState, slot: SaveStateSlot, modifier: Modifier) {
     val question = stringResource(R.string.pause_menu_delete_slot_confirm, slotName(slot))
     ConfirmButtons(state, question, stringResource(R.string.delete), onConfirm = { state.confirmDelete(slot) }, onCancel = state::cancelDelete, modifier)
+}
+
+@Composable
+private fun OverwriteConfirm(state: PauseMenuState, slot: SaveStateSlot, actions: PauseMenuActions, modifier: Modifier) {
+    val question = stringResource(R.string.pause_menu_overwrite_slot_confirm, slotName(slot))
+    val onConfirm = ignoringDoubleTap { state.confirmOverwrite(slot, actions) }
+    ConfirmButtons(state, question, stringResource(R.string.save), onConfirm, onCancel = state::cancelOverwrite, modifier)
+}
+
+/** [onConfirm] without the second tap of a double tap, as the button can come up right under the tap that asked. */
+@Composable
+private fun ignoringDoubleTap(onConfirm: () -> Unit): () -> Unit {
+    val doubleTapMillis = LocalViewConfiguration.current.doubleTapTimeoutMillis
+    val shownAt = remember { SystemClock.uptimeMillis() }
+    return { if (SystemClock.uptimeMillis() - shownAt > doubleTapMillis) onConfirm() }
 }
 
 // Its buttons aren't registered for D-pad navigation: the state drives them while it waits for an answer
@@ -319,10 +337,7 @@ private fun ToolRows(state: PauseMenuState, actions: PauseMenuActions, rowHeight
 @Composable
 internal fun SystemTab(state: PauseMenuState, actions: PauseMenuActions, rowHeight: Dp, modifier: Modifier) {
     if (state.isResetPending) {
-        // The button can come up right under the tap on the row, so the second one of a double tap doesn't count
-        val doubleTapMillis = LocalViewConfiguration.current.doubleTapTimeoutMillis
-        val shownAt = remember { SystemClock.uptimeMillis() }
-        val onConfirm = { if (SystemClock.uptimeMillis() - shownAt > doubleTapMillis) state.confirmReset(actions) }
+        val onConfirm = ignoringDoubleTap { state.confirmReset(actions) }
         ConfirmButtons(state, stringResource(R.string.pause_menu_reset_confirm), stringResource(R.string.reset), onConfirm, onCancel = state::cancelReset, modifier)
     } else {
         SystemRows(state.content, actions, state::requestReset, rowHeight, modifier)
