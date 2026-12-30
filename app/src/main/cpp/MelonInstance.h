@@ -29,6 +29,7 @@
 #include "scripting/LuaEngine.h"
 #include "gamestate/BattleNetworkMap.h"
 #include "gamestate/KirbyMap.h"
+#include "gamestate/MarioKartCulling.h"
 #include "gamestate/GameState.h"
 
 using namespace melonDS;
@@ -336,6 +337,7 @@ private:
     GameState gameState;
     BattleNetworkMap battleNetworkMap;
     KirbyMap kirbyMap;
+    MarioKartCulling marioKartCulling;
     LuaEngine luaEngine;
     // EmulatorConfiguration::luaDrawingsInScreenshots for the emulator thread, since the configuration can be replaced on another thread
     std::atomic_bool luaDrawingsInScreenshots = false;
