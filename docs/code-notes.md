@@ -834,7 +834,7 @@ The files, all in the core's `src/`:
 3. `VulkanTextures::Upload` records the changed rows, `UploadHeap` what the texel heap decoded in step 1. The first upload has to have every dirty bit set.
 4. `VulkanSharedImage::RecordAcquire`: the color image is in `COLOR_ATTACHMENT_OPTIMAL` from here to step 7, with no content.
 5. `RecordVkScene`: the scene pass, then edge marking and fog. With either, or for tools that keep them, the scene pass is `SceneKeepPass`, else `ScenePass`, which drops attributes and depth. The render passes carry all external dependencies, also between two frames in flight, and `RecordVkScene` adds no barriers around them.
-6. `VulkanReadback::Record`, in the 60 renders after one that a capture read. A compute shader reads one texel of the color image for each native pixel. So `PrepareCaptureFrame` does nothing and `GetLine(0)` only waits.
+6. `VulkanReadback::Record`, in the 60 renders after one that a capture read. A compute shader reads one texel of the color image for each native pixel. So `PrepareCaptureFrame` does nothing and `GetLine(0)` only waits. That is as early as OpenGL's early readback, whose `TakeEarlyCaptureFrame` only says here whether the render had one, which saves the flush at line 0.
 7. `RecordRelease`, then `BeforeSubmit`, `VulkanFrames::Submit` and `AfterSubmit`.
 
 A render that is left out does none of this, and the next Blit reads the same image again. Each Blit calls `BindForGL` once or more (`SetupAccelFrame`) and `EndGLUse` once.

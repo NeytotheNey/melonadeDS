@@ -177,6 +177,7 @@ TEST(VulkanRenderer, CapturesGetTheLastRender)
             console.Render(++scene);
             renderer.Blit(gpu);
         }
+        CHECK(!renderer.TakeEarlyCaptureFrame(true));
         CHECK(console.Captures(scene));
         // the same picture again, and a render that is left out
         CHECK(console.Captures(scene));
@@ -189,6 +190,7 @@ TEST(VulkanRenderer, CapturesGetTheLastRender)
             console.Render(++scene);
             CHECK(console.Shows(scene - 1, 768, 576));
             renderer.Blit(gpu);
+            CHECK(renderer.TakeEarlyCaptureFrame(true) && !renderer.TakeEarlyCaptureFrame(false));
             CHECK(console.Captures(scene));
         }
         // a redraw at line 0, right before the capture
