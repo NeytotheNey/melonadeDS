@@ -42,6 +42,7 @@ private val MODE_HEIGHT = 44.dp
 private val MODE_GAP = 6.dp
 private val THREE_COLUMNS_MIN_WIDTH = 400.dp
 private val FOUR_COLUMNS_MIN_WIDTH = 560.dp
+private val MIN_PREVIEW_WIDTH = 120.dp
 
 /** The space a tab has before it scrolls, without the part only Resume reaches into. */
 internal class TabRoom(val width: Dp, val height: Dp) {
@@ -154,10 +155,11 @@ private fun QuickSlots(
                     val date = slotDateOrStandIn(state, slot, brief = dates != SlotDates.FULL)
                     // Without room for the date on the card a screen reader still says it
                     val spokenDate = date ?: stringResource(R.string.pixel_slot_empty)
-                    val item = rememberMenuItem("pause_quick_$index", {
+                    val tag = "pause_quick_$index"
+                    val item = rememberMenuItem(tag, {
                         when {
                             state.isSlotBusy(slot) -> Unit
-                            slot.exists && state.canLoad -> actions.onLoadFromSlot(slot)
+                            slot.exists && state.canLoad -> state.useSlot(slot, SaveStateMode.LOAD, tag, actions)
                             else -> state.openStates(SaveStateMode.SAVE, slotTag(slot.slot))
                         }
                     })
@@ -185,7 +187,7 @@ private fun SlotRow(gap: Dp = SLOT_GAP, content: @Composable RowScope.() -> Unit
 internal fun StatesTab(state: PauseMenuState, actions: PauseMenuActions, screenshots: Map<Int, ImageBitmap>, room: TabRoom, modifier: Modifier) {
     val pendingDelete = state.pendingDelete
     if (pendingDelete != null) {
-        DeleteConfirm(state, pendingDelete, modifier)
+        DeleteConfirm(state, pendingDelete, screenshots, room, modifier)
     } else {
         ModeRow(state, modifier)
         SlotGrid(state, actions, screenshots, room, modifier)
@@ -219,13 +221,7 @@ private fun SlotGrid(state: PauseMenuState, actions: PauseMenuActions, screensho
         rows.forEach { row ->
             SlotRow {
                 row.forEach { slot ->
-                    val item = rememberMenuItem(slotTag(slot.slot), {
-                        when {
-                            state.isSlotBusy(slot) -> Unit
-                            !loading -> actions.onSaveToSlot(slot)
-                            slot.exists -> actions.onLoadFromSlot(slot)
-                        }
-                    })
+                    val item = rememberMenuItem(slotTag(slot.slot), { state.useSlot(slot, state.mode, slotTag(slot.slot), actions) })
                     TerminalSlotCard(
                         name = slotName(slot),
                         date = slotDateOrStandIn(state, slot),
@@ -254,15 +250,50 @@ private fun slotDateOrStandIn(state: PauseMenuState, slot: SaveStateSlot, brief:
 }
 
 @Composable
-private fun DeleteConfirm(state: PauseMenuState, slot: SaveStateSlot, modifier: Modifier) {
+private fun DeleteConfirm(state: PauseMenuState, slot: SaveStateSlot, screenshots: Map<Int, ImageBitmap>, room: TabRoom, modifier: Modifier) {
     val question = stringResource(R.string.pause_menu_delete_slot_confirm, slotName(slot))
     ConfirmButtons(state, question, stringResource(R.string.delete), onConfirm = { state.confirmDelete(slot) }, onCancel = state::cancelDelete, modifier)
+    SlotPreview(slot, screenshots, room, modifier)
+}
+
+@Composable
+internal fun SlotConfirm(
+    state: PauseMenuState,
+    question: SlotQuestion,
+    actions: PauseMenuActions,
+    screenshots: Map<Int, ImageBitmap>,
+    room: TabRoom,
+    modifier: Modifier,
+) {
+    val isSave = question.mode == SaveStateMode.SAVE
+    val text = stringResource(if (isSave) R.string.pause_menu_overwrite_slot_confirm else R.string.pause_menu_load_slot_confirm, slotName(question.slot))
+    val confirm = stringResource(if (isSave) R.string.save else R.string.pause_menu_load)
+    ConfirmButtons(state, text, confirm, ignoringDoubleTap { state.confirmSlot(actions) }, onCancel = state::cancelSlot, modifier)
+    SlotPreview(question.slot, screenshots, room, modifier)
+}
+
+/** The state a question is about, as big as fits under the question's buttons. */
+@Composable
+private fun SlotPreview(slot: SaveStateSlot, screenshots: Map<Int, ImageBitmap>, room: TabRoom, modifier: Modifier) {
+    val fontScale = LocalDensity.current.fontScale
+    val cardHeight = room.height - monoHeight(2, 16f, fontScale) - BUTTON_HEIGHT - TAB_GAP * 2
+    fun widthFor(labelLines: Int) = minOf(maxOf((cardHeight - slotLabelHeight(labelLines, fontScale)) * 4 / 3, MIN_PREVIEW_WIDTH), room.width)
+    val width = widthFor(1).takeIf { slotDateFits(it, full = true, fontScale) } ?: widthFor(2)
+    TerminalSlotCard(slotName(slot), slotDate(slot, brief = false), screenshots[slot.slot], onClick = null, modifier.width(width))
+}
+
+/** [onConfirm] without the second tap of a double tap, as the button can come up right under the tap that asked. */
+@Composable
+private fun ignoringDoubleTap(onConfirm: () -> Unit): () -> Unit {
+    val doubleTapMillis = LocalViewConfiguration.current.doubleTapTimeoutMillis
+    val shownAt = remember { SystemClock.uptimeMillis() }
+    return { if (SystemClock.uptimeMillis() - shownAt > doubleTapMillis) onConfirm() }
 }
 
 // Its buttons aren't registered for D-pad navigation: the state drives them while it waits for an answer
 @Composable
 private fun ConfirmButtons(state: PauseMenuState, question: String, confirm: String, onConfirm: () -> Unit, onCancel: () -> Unit, modifier: Modifier) {
-    TerminalText(question, modifier, TerminalTheme.typography.mono16, TerminalTheme.colors.ink, maxLines = 2)
+    TerminalText(question, modifier, TerminalTheme.typography.mono16, TerminalTheme.colors.ink, maxLines = 3)
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(BUTTON_GAP)) {
         val focused = state.focus.focused
         TerminalBoxButton(
@@ -319,10 +350,7 @@ private fun ToolRows(state: PauseMenuState, actions: PauseMenuActions, rowHeight
 @Composable
 internal fun SystemTab(state: PauseMenuState, actions: PauseMenuActions, rowHeight: Dp, modifier: Modifier) {
     if (state.isResetPending) {
-        // The button can come up right under the tap on the row, so the second one of a double tap doesn't count
-        val doubleTapMillis = LocalViewConfiguration.current.doubleTapTimeoutMillis
-        val shownAt = remember { SystemClock.uptimeMillis() }
-        val onConfirm = { if (SystemClock.uptimeMillis() - shownAt > doubleTapMillis) state.confirmReset(actions) }
+        val onConfirm = ignoringDoubleTap { state.confirmReset(actions) }
         ConfirmButtons(state, stringResource(R.string.pause_menu_reset_confirm), stringResource(R.string.reset), onConfirm, onCancel = state::cancelReset, modifier)
     } else {
         SystemRows(state.content, actions, state::requestReset, rowHeight, modifier)

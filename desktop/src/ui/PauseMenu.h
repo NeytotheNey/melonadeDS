@@ -23,6 +23,8 @@ struct QuestionSpec
     const char* No;
     bool IsYesDanger = false, IsYesDefault = false;
     std::function<void(App&)> Accept, Decline;
+    // draws a picture into the box under the text; without it there's no box
+    std::function<void(App&, ImVec2 min, ImVec2 max)> DrawPicture;
     // it opens on its own, so for its first second a press can be meant for what was there before, and it takes none
     bool IsUnasked = false;
 };
@@ -66,7 +68,7 @@ public:
     // a card's height without its picture, in reference pixels
     static float LabelHeight(int lines);
 
-    // Each looks at the slots again first, as a sync tool may have changed them; Save and Load close the menu, and saving over a used slot asks.
+    // Each looks at the slots again first, as a sync tool may have changed them; Save and Load close the menu, and both ask when the slot is used.
     void Save(App& app, int number);
     void Load(App& app, int number);
     void AskDelete(App& app, int number);
@@ -81,6 +83,7 @@ private:
     };
     void List(App& app);
     void SaveNow(App& app, int number);
+    void LoadNow(App& app, int number);
     // asks, and again when the slot has another state by the time the answer comes
     void Ask(App& app, QuestionSpec question, int number, void (PauseSlots::*again)(App&, int), void (PauseSlots::*accept)(App&, int));
     void DeleteNow(App& app, int number);

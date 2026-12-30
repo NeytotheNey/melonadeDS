@@ -243,6 +243,8 @@ void PauseSlots::Ask(App& app, QuestionSpec question, int number, void (PauseSlo
         bool isSame = Exists(number) && Entries[number].Slot.Stamp == stamp;
         (this->*(isSame ? accept : again))(app, number);
     };
+    if (!Entries[number].Picture.empty())
+        question.DrawPicture = [this, number](App& app, ImVec2 min, ImVec2 max) { DrawPicture(app, Entries[number], min, max, IM_COL32_WHITE); };
     app.Push(MakeQuestionScreen(std::move(question)));
 }
 
@@ -274,6 +276,18 @@ void PauseSlots::Load(App& app, int number)
         app.Toast(Frontend::SlotName(number) + " is empty now");
         return;
     }
+    QuestionSpec question;
+    question.Id = "ask load slot " + std::to_string(number);
+    question.Title = "Load " + Frontend::SlotName(number) + "?";
+    question.Body = "The game goes back to the state from " + Entries[number].Slot.When + ". Anything you haven't saved is lost.";
+    question.Yes = "Load";
+    question.No = "Cancel";
+    question.IsYesDefault = true;
+    Ask(app, std::move(question), number, &PauseSlots::Load, &PauseSlots::LoadNow);
+}
+
+void PauseSlots::LoadNow(App& app, int number)
+{
     app.Busy = true;
     BusySlot = number;
     app.GetHost().LoadSlot(number, [ui = &app, number](bool ok)

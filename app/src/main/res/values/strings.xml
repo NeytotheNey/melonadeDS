@@ -276,6 +276,8 @@
     <string name="pause_menu_slot">Slot %1$d</string>
     <string name="pause_menu_load">Load</string>
     <string name="pause_menu_delete_slot_confirm">Delete %1$s?</string>
+    <string name="pause_menu_overwrite_slot_confirm">Save over %1$s?</string>
+    <string name="pause_menu_load_slot_confirm">Load %1$s? Anything you haven\'t saved is lost.</string>
     <string name="pause_menu_pick_save_slot">Pick a slot to save to</string>
     <string name="pause_menu_pick_load_slot">Pick a slot to load</string>
     <string name="pause_menu_cheats_summary">Codes for this game</string>

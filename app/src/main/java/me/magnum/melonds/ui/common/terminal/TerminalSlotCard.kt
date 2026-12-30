@@ -30,13 +30,13 @@ import me.magnum.melonds.R
 private const val DS_SCREEN_ASPECT = 4f / 3f
 private const val RESTING_PICTURE_ALPHA = 0.75f
 
-/** A save slot: its [picture] over [name] and [date], or a flat box and "Empty" while [date] is null; a new [printKey] prints the picture in, and [fillHeight] stretches it to the height given. */
+/** A save slot: its [picture] over [name] and [date], or a flat box and "Empty" while [date] is null; a new [printKey] prints the picture in, [fillHeight] stretches it to the height given, and a null [onClick] makes it a still picture. */
 @Composable
 fun TerminalSlotCard(
     name: String,
     date: String?,
     picture: ImageBitmap?,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     enabled: Boolean = true,
@@ -53,22 +53,25 @@ fun TerminalSlotCard(
     Column(
         modifier
             .terminalBox(border = edge, borderWidth = if (active) 2.dp else 1.dp)
-            .combinedClickable(
-                interactionSource,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onLongClickLabel = onLongClickLabel,
-                onLongClick = onLongClick.takeIf { date != null },
-                onClick = onClick,
+            .then(
+                if (onClick == null) Modifier else Modifier
+                    .combinedClickable(
+                        interactionSource,
+                        indication = null,
+                        enabled = enabled,
+                        role = Role.Button,
+                        onLongClickLabel = onLongClickLabel,
+                        onLongClick = onLongClick.takeIf { date != null },
+                        onClick = onClick,
+                    )
+                    .semantics { this.selected = selected }
             )
-            .semantics { this.selected = selected }
             .fadedUnless(enabled)
             .padding(5.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         val pictureSize = if (fillHeight) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().aspectRatio(DS_SCREEN_ASPECT)
-        val dimmed = if (colors.dark && !active) Modifier.alpha(RESTING_PICTURE_ALPHA) else Modifier
+        val dimmed = if (colors.dark && !active && onClick != null) Modifier.alpha(RESTING_PICTURE_ALPHA) else Modifier
         val print = Modifier.terminalReveal(TerminalReveal.PRINT, printKey)
         Spacer(pictureSize.terminalBox(colors.pictureEmpty).then(dimmed).then(print).slotPicture(picture))
         val ink = if (active) colors.onAccent else colors.text
