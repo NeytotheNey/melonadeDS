@@ -65,6 +65,9 @@ private val BRACKET_LINE = 3.dp
 private val BRACKET_GAP = 2.dp
 private val BRACKET_ARM = 18.dp
 
+/** How far the brackets reach out of a tile. */
+internal val BRACKET_REACH = BRACKET_GAP + BRACKET_LINE
+
 /** The games of [page] as square covers in columns, with brackets around the one of [selectedKey], which stays in view. */
 @Composable
 internal fun GameGrid(

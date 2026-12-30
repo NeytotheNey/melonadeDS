@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +63,8 @@ import me.magnum.melonds.ui.romlist.filterLibrary
 import me.magnum.melonds.ui.romlist.gamesForFocus
 import me.magnum.melonds.ui.romlist.offersShowAll
 import me.magnum.melonds.ui.romlist.shown
+import me.magnum.melonds.ui.romlist.titleLetter
+import me.magnum.melonds.ui.romlist.titleLetters
 import me.magnum.melonds.ui.romlist.ui.preview.LibraryPreviewTheme
 import me.magnum.melonds.ui.romlist.ui.preview.PreviewRomLibrary
 
@@ -166,6 +169,7 @@ internal fun RomListScreen(
         },
         title = { shownRom.value?.let { metadataSnapshot.metadataFor(it).displayTitle(it) } },
     )
+    val letters = if (sortingMode == SortingMode.ALPHABETICALLY) rememberLetters(openPage, metadataSnapshot, sortingOrder, shownRom) else null
     val controls = LibraryControls(
         tabCounts = remember(pages) { pages.mapNotNull { page -> page.roms?.let { page.tab to it.size } }.toMap() },
         viewMode = shownView,
@@ -207,7 +211,7 @@ internal fun RomListScreen(
             },
         ) { modifier, room ->
             if (hasSearchDirectories) {
-                LibraryContent(state, shownView, pages, view, room, modifier)
+                LibraryContent(state, shownView, pages, view, letters, room, modifier)
             } else {
                 NoSearchDirectoriesContent(modifier.padding(room.padding), onDirectorySelected)
             }
@@ -277,6 +281,15 @@ private fun rememberPages(roms: List<Rom>?, filter: RomLibraryFilter, metadata: 
                 },
             )
         }
+    }
+}
+
+/** The letters of the titles that [page] shows; that of [shownRom] is for drawing, which then is all that a new selection costs. */
+@Composable
+private fun rememberLetters(page: LibraryPage, metadata: RomMetadataSnapshot, order: SortingOrder, shownRom: State<Rom?>): LibraryLetters {
+    return remember(page, metadata, order, shownRom) {
+        fun titleOf(rom: Rom) = metadata.metadataFor(rom).displayTitle(rom)
+        LibraryLetters(titleLetters(page.roms.orEmpty().map(::titleOf), order), shown = { shownRom.value?.let { titleLetter(titleOf(it)) } })
     }
 }
 

@@ -1,13 +1,20 @@
 package me.magnum.melonds.ui.romlist.ui
 
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.plus
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
@@ -24,13 +31,16 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import me.magnum.melonds.domain.model.RomListViewMode
@@ -68,9 +78,9 @@ internal class LibraryViewState(
     val onGameAtEnd: (ShownGame?) -> Unit,
 )
 
-/** The open tab's games as pictures, or the tabs' lists or grids side by side; from the controls, keys come in at the game that is shown large, and stop at the edges. */
+/** The open tab's games as pictures, or the tabs' lists or grids side by side, with their [letters] if there are any; from the controls, keys come in at the game that is shown large, and stop at the edges. */
 @Composable
-internal fun LibraryContent(state: LibraryScreenState, viewMode: RomListViewMode, pages: List<LibraryPage>, view: LibraryViewState, room: ContentRoom, modifier: Modifier) {
+internal fun LibraryContent(state: LibraryScreenState, viewMode: RomListViewMode, pages: List<LibraryPage>, view: LibraryViewState, letters: LibraryLetters?, room: ContentRoom, modifier: Modifier) {
     val libraryFocus = LocalLibraryFocus.current
     val openPage = pages[state.tab.ordinal]
     val edges = Modifier
@@ -112,6 +122,23 @@ internal fun LibraryContent(state: LibraryScreenState, viewMode: RomListViewMode
                 RomListViewMode.GRID, RomListViewMode.MOSAIC -> LibraryPictures(state, openPage, view, room, edges)
             }
         }
+        if (letters != null) LettersBeside(letters, viewMode, room)
+    }
+}
+
+/** The [letters] in the end margin of a list or a grid, or between a picture's cover and the strip. */
+@Composable
+private fun BoxScope.LettersBeside(letters: LibraryLetters, viewMode: RomListViewMode, room: ContentRoom) {
+    val sizes = room.sizes
+    val end = room.padding.calculateEndPadding(LocalLayoutDirection.current)
+    if (viewMode == RomListViewMode.GRID) {
+        val place = Modifier.align(Alignment.BottomStart).padding(start = room.coverStart, end = end + sizes.margin, bottom = sizes.strip)
+        LetterRail(letters, Orientation.Horizontal, isOverPicture = true, place.fillMaxWidth().height(gapUnderCover(sizes)))
+    } else {
+        // A narrow margin has just enough room beside the brackets
+        val start = if (viewMode == RomListViewMode.TILES && !sizes.isWide) BRACKET_REACH else 0.dp
+        val place = Modifier.align(Alignment.TopEnd).padding(top = room.padding.calculateTopPadding(), end = end - sizes.margin, bottom = room.padding.calculateBottomPadding())
+        LetterRail(letters, Orientation.Vertical, isOverPicture = false, place.width(sizes.margin - start).fillMaxHeight())
     }
 }
 

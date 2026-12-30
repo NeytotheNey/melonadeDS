@@ -9,14 +9,22 @@ import java.text.Normalizer
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
@@ -30,6 +38,7 @@ import me.magnum.melonds.domain.model.RomScanningStatus
 import me.magnum.melonds.domain.model.SortingMode
 import me.magnum.melonds.domain.model.SortingOrder
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.domain.model.rom.RomMetadataSnapshot
 import me.magnum.melonds.domain.repositories.RomMetadataRepository
 import me.magnum.melonds.domain.repositories.RomsRepository
 import me.magnum.melonds.domain.repositories.SaveStatesRepository
@@ -40,6 +49,9 @@ import me.magnum.melonds.utils.SubjectSharedFlow
 import me.magnum.rcheevosapi.RAWebApiKeyStore
 
 private const val TAG = "RomListViewModel"
+
+// A start without any stored metadata must not keep the games back for longer
+private const val FIRST_METADATA_WAIT_MS = 1000L
 
 private val COMBINING_MARKS_PATTERN = Regex("\\p{Mn}+")
 
@@ -56,6 +68,7 @@ data class SavedSlots(val saved: Int, val total: Int) {
     }
 }
 
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
 class RomListViewModel @Inject constructor(
     private val romsRepository: RomsRepository,
@@ -106,8 +119,8 @@ class RomListViewModel @Inject constructor(
             }
         }.launchIn(viewModelScope)
 
-        combine(romsRepository.getRoms(), _searchQuery) { roms, query ->
-            val romList = if (query.isEmpty()) {
+        val foundRoms = combine(romsRepository.getRoms(), _searchQuery) { roms, query ->
+            if (query.isEmpty()) {
                 roms
             } else {
                 withContext(Dispatchers.Default) {
@@ -124,19 +137,27 @@ class RomListViewModel @Inject constructor(
                     }
                 }
             }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null).filterNotNull()
 
-            _roms.value = when (_sortingMode.value) {
-                SortingMode.ALPHABETICALLY -> romList.sortedWith(buildAlphabeticalRomComparator(_sortingOrder.value))
-                SortingMode.RECENTLY_PLAYED -> romList.sortedWith(buildRecentlyPlayedRomComparator(_sortingOrder.value))
+        _sortingMode.flatMapLatest { sortingMode ->
+            when (sortingMode) {
+                SortingMode.ALPHABETICALLY -> combine(romsWithTitles(foundRoms), _sortingOrder) { roms, sortingOrder -> roms.sortedByTitle(sortingOrder) }
+                SortingMode.RECENTLY_PLAYED -> combine(foundRoms, _sortingOrder) { roms, sortingOrder -> roms.sortedWith(buildRecentlyPlayedRomComparator(sortingOrder)) }
             }
-        }.launchIn(viewModelScope)
+        }.onEach { _roms.value = it }.launchIn(viewModelScope)
+    }
 
-        combine(_sortingMode, _sortingOrder) { sortingMode, sortingOrder ->
-            _roms.value = when (sortingMode) {
-                SortingMode.ALPHABETICALLY -> _roms.value?.sortedWith(buildAlphabeticalRomComparator(sortingOrder))
-                SortingMode.RECENTLY_PLAYED -> _roms.value?.sortedWith(buildRecentlyPlayedRomComparator(sortingOrder))
-            }
-        }.launchIn(viewModelScope)
+    /** The [roms] with their places by the titles the library shows, again only when a title or a ROM changed. */
+    private fun romsWithTitles(roms: Flow<List<Rom>>): Flow<List<Pair<Rom, TitlePlace>>> {
+        // Only while the library is on the screen, as no database work may run during a game
+        val metadata = _roms.subscriptionCount.map { it > 0 }.distinctUntilChanged()
+            .flatMapLatest { isShown -> if (isShown) romMetadata else emptyFlow() }
+            // The titles stored on the device come a moment after the start, and the games would change places then
+            .debounce { if (it === RomMetadataSnapshot.EMPTY) FIRST_METADATA_WAIT_MS else 0L }
+        return combine(roms, metadata) { romList, snapshot -> romList.map { it to snapshot.metadataFor(it).displayTitle(it) } }
+            .distinctUntilChanged()
+            .map { titled -> titled.map { (rom, title) -> rom to TitlePlace(title, rom.uri.toString()) } }
+            .flowOn(Dispatchers.Default)
     }
 
     fun hasRetroAchievementsWebApiKey(): Boolean {
@@ -212,18 +233,6 @@ class RomListViewModel @Inject constructor(
 
     private fun toRomIcon(icon: RomIconProvider.CachedRomIcon): RomIcon {
         return RomIcon(icon.bitmap?.takeUnless { icon.isBlank }, settingsRepository.getRomIconFiltering())
-    }
-
-    private fun buildAlphabeticalRomComparator(sortingOrder: SortingOrder): Comparator<Rom> {
-        return if (sortingOrder == SortingOrder.ASCENDING) {
-            Comparator { o1: Rom, o2: Rom ->
-                String.CASE_INSENSITIVE_ORDER.compare(o1.config.customName ?: o1.name, o2.config.customName ?: o2.name)
-            }
-        } else {
-            Comparator { o1: Rom, o2: Rom ->
-                String.CASE_INSENSITIVE_ORDER.compare(o2.config.customName ?: o2.name, o1.config.customName ?: o1.name)
-            }
-        }
     }
 
     private fun buildRecentlyPlayedRomComparator(sortingOrder: SortingOrder): Comparator<Rom> {
