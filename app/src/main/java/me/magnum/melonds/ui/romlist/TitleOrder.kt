@@ -7,7 +7,9 @@ private const val NO_LETTER = '#'
 
 /** The letter from A to Z that [title] starts with, accents aside, or '#' for anything else. */
 fun titleLetter(title: String): Char {
-    val letter = normalizeForSearch(title.take(1)).firstOrNull()?.uppercaseChar()
+    val first = title.firstOrNull() ?: return NO_LETTER
+    // ASCII has no accents to remove, which takes long for a whole library
+    val letter = (if (first.code < 128) first else normalizeForSearch(first.toString()).firstOrNull())?.uppercaseChar()
     return if (letter != null && letter in 'A'..'Z') letter else NO_LETTER
 }
 
