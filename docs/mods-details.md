@@ -340,8 +340,8 @@ PokeDaisy's auto zoom. For the carts PokeDaisy's field read knows (Platinum US r
 
 (USA Rev 1, `ASME`; `gamestate/WideCulling.cpp`, as for Mario Kart DS, with the same rules for when it writes and for savestates.) The level is drawn whole, but each object is checked against the camera's view before it moves and is drawn (`0x0201503C`, called at `0x02011024`).
 
-- **The check:** the camera passes the aspect ratio (always 4:3), the angle, near (always `0x1000`) and far to `0x02015630` every frame, and `0x020154F0` builds the four side planes from them: the top edge is near * tan, the side edge is top * aspect. The projection doesn't use these planes.
-- **The change:** two instructions there, at `0x02015524` and `0x02015540`, load near and the aspect ratio of the wide view instead. That fits any width and height, rounded up by less than 2%.
+- **The check:** the camera passes the aspect ratio (4:3, but 16:9 in the scene that command 5 of a cutscene letterboxes), the angle, near (always `0x1000`) and far to `0x02015630` every frame, and `0x020154F0` builds the four side planes from them: the top edge is near * tan, the side edge is top * aspect. The projection doesn't use these planes.
+- **The change:** one instruction there, at `0x02015524`, loads near scaled by width / 256 or height / 192, the higher one, rounded up by less than 2%. The scene's own aspect ratio stays.
 - **Objects in the wings are awake:** the same check lets some objects wait while they are off screen, so they start to move a little earlier than in 4:3. That also draws other random numbers, so dust and snow differ. In runs through three levels the player was at the same places with and without the change.
 - **Finding it again:** level id at `0x020988A4`, the level loader at `0x02029EA0` (level, entrance, star, flag).
 

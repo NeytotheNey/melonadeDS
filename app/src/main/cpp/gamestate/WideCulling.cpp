@@ -1,5 +1,6 @@
 #include "WideCulling.h"
 
+#include <algorithm>
 #include <cstring>
 
 #include "NDS.h"
@@ -24,8 +25,7 @@ struct Word
 struct WideCulling::Game
 {
     char code[5];
-    // The games unpack their code in place from the top down, and copy from what they already unpacked. This word is finished
-    // last, so with it there no changed instruction gets copied.
+    // Finished last when the game unpacks its code, which copies from what is already unpacked, so no changed instruction gets copied
     u32 lastUnpackedAddress;
     u32 lastUnpackedWord;
     u32 wordCount;
@@ -53,30 +53,23 @@ static u32 getMarioKartBits(u32 index, u32 width, u32 height)
     return shift << 7;
 }
 
-// Near and the aspect ratio, 0x1000 and 0x1555 (4:3) at 256x192. The top edge is near * tan and the side edge is top * aspect.
-static u32 getMario64Bits(u32 index, u32 width, u32 height)
+// Near, 0x1000 at 256x192, as the edges are near * tan * the scene's own aspect ratio.
+static u32 getMario64Bits(u32, u32 width, u32 height)
 {
-    if (index == 0)
-        return encodeImmediate((0x1000 * height + 191) / 192);
-    return encodeImmediate((0x1000 * width + height - 1) / height);
+    return encodeImmediate(std::max(0x1000 * width / 256, (0x1000 * height + 191) / 192));
 }
 
 static constexpr WideCulling::Game kGames[] = {
-    // Mario Kart DS: where the camera's update passes near and far to the function that builds the planes objects are checked
-    // against, from edge / near. The projection reads its own copy afterwards, so the picture stays the same.
-    // From ldr r2, [r4, #0x70]; str r2, [sp]; ldr r2, [r4, #0x74]; str r2, [sp, #4]
-    // to add ip, r4, #0x70; ldm ip, {r2, r3}; asr r2, r2, #shift; stm sp, {r2, r3}. r3 is loaded again after this.
+    // Mario Kart DS: where the camera passes near and far to the function that builds the planes objects are checked against
     {"AMCE", 0x02004000, 0xE585001C, 4, {
-        {0x02077214, 0xE5942070, 0xE284C070, 0},
-        {0x02077218, 0xE58D2000, 0xE89C000C, 0},
-        {0x0207721C, 0xE5942074, 0xE1A02042, 0xF80},
-        {0x02077220, 0xE58D2004, 0xE88D000C, 0},
+        {0x02077214, 0xE5942070, 0xE284C070, 0}, // ldr r2, [r4, #0x70] -> add ip, r4, #0x70
+        {0x02077218, 0xE58D2000, 0xE89C000C, 0}, // str r2, [sp] -> ldm ip, {r2, r3}
+        {0x0207721C, 0xE5942074, 0xE1A02042, 0xF80}, // ldr r2, [r4, #0x74] -> asr r2, r2, #shift
+        {0x02077220, 0xE58D2004, 0xE88D000C, 0}, // str r2, [sp, #4] -> stm sp, {r2, r3}
     }, getMarioKartBits},
-    // Super Mario 64 DS (Rev 1): the function that builds the planes, which the projection doesn't use.
-    // From ldr r2, [r4, #0x50] and ldr r0, [r4, #0x4c] to mov r2, #near and mov r0, #aspect
-    {"ASME", 0x02008000, 0xE8BD4070, 2, {
-        {0x02015524, 0xE5942050, 0xE3A02000, 0xFFF},
-        {0x02015540, 0xE594004C, 0xE3A00000, 0xFFF},
+    // Super Mario 64 DS (Rev 1): the function that builds the planes
+    {"ASME", 0x02008000, 0xE8BD4070, 1, {
+        {0x02015524, 0xE5942050, 0xE3A02000, 0xFFF}, // ldr r2, [r4, #0x50] -> mov r2, #near
     }, getMario64Bits},
 };
 
