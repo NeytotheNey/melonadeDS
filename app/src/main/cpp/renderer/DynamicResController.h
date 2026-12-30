@@ -4,7 +4,7 @@
 #include <cstdint>
 
 /**
- * Picks the OpenGL renderer's scale from the emulator thread's work time, one call per frame paced at normal speed: down a step when too many
+ * Picks the OpenGL or Vulkan renderer's scale from the emulator thread's work time, one call per frame paced at normal speed: down a step when too many
  * recent frames went over budget, and up a step, as a probe, after a stretch of quiet blocks. It stays between the user's scale and the
  * floor, half of it rounded up. Plain logic, so it can be tested on its own; it never allocates. Emulator thread only.
  *

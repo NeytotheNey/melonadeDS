@@ -37,7 +37,7 @@ struct Options
     std::string CameraDumpPath;    // --camera-dump: each 3D scene's projections and viewports, a JSON line per scene
     std::string CameraShownPath;   // --camera-shown: the depth camera each presented frame came with, a JSON line per frame
     std::string ListTexturesPath;  // --list-textures: each drawn frame's textures with their content hashes, a line per texture
-    std::vector<melonDS::u32> HiddenTextures; // --hide-textures: the content hashes the OpenGL renderer leaves out
+    std::vector<melonDS::u32> HiddenTextures; // --hide-textures: the content hashes the OpenGL and Vulkan renderers leave out
     std::vector<melonDS::u32> LightTextures;  // --light-textures: the content hashes it flags as lights in the depth (flag 32)
     std::vector<melonDS::u32> UiTextures;     // --ui-textures: the content hashes whose pixels the depth hands over as 2D (flags 1 and 64)
     std::vector<melonDS::u32> FocusTextures;  // --focus-textures: the content hashes whose biggest polygon the depth of field focuses on
@@ -54,7 +54,7 @@ struct Options
     std::optional<bool> WideCameraArg;
     std::optional<int> WideCameraMaxArg;
     std::optional<float> WideCameraZoomArg;
-    int WideShiftX = 0;        // --wide-shift: the OpenGL view shift (MelonInstance::setDebugViewShift)
+    int WideShiftX = 0;        // --wide-shift: the view shift (MelonInstance::setDebugViewShift)
     int WideShiftY = 0;
     bool Jit = true;
     bool FastMem = false;      // --fastmem: the JIT with fast memory, which the app always uses

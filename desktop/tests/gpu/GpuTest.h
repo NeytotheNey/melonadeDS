@@ -24,6 +24,9 @@ inline bool TestHighPriority()
     return priority && std::atoi(priority);
 }
 
+// Whether the process's one GL context is current, in a hidden window on the GPU of MELONADE_VK_GPU; made by the first call, never destroyed.
+bool HasContext();
+
 // MELONADE_VK_GPU picks the GPU by its number, 0 without it; null, with the reason in the log, when there's none
 inline std::unique_ptr<melonDS::VulkanDevice> MakeTestDevice(melonDS::VulkanDepthRange range = TestDepthRange())
 {

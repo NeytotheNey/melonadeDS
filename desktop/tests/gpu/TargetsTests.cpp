@@ -116,7 +116,7 @@ struct Rig
         s.Height = height;
         s.Scale = scale;
         s.HasPolygons = true;
-        s.EdgeMark = s.EdgePass = s.FogPass = false;
+        s.EdgeMark = s.EdgePass = s.FogPass = s.DepthTags = false;
         s.NumVertices = s.NumIndices = s.NumEdges = 0;
         SetClear({0, 0, 0, 0}, 0, false, 0xFFFFFF);
         Draws->NumDraws = 0;
@@ -731,6 +731,68 @@ TEST(VulkanRecord, EdgeAndFog)
     CHECK(rig.Clean());
 }
 
+// a sun shadow over quad, as BuildVkSunShadows adds it
+static void AddSunShadow(Rig& rig, const Quad& quad, VkRenderMode mode)
+{
+    VkScene& s = *rig.Scene;
+    const u32 firstIndex = s.NumIndices;
+    rig.Add(quad, VkSunKey(mode), 0);
+    rig.Draws->NumDraws--;
+    for (u32 i = s.NumVertices - 4; i < s.NumVertices; i++)
+        s.Vertices[i].Attr |= kVkVtxAttrSunShadow;
+    s.SunDraws[s.NumSunDraws++] = {firstIndex, 6, mode};
+}
+
+// they raise the attributes' alpha to 0.5 where they are at most their bias behind the depth, and change nothing else
+TEST(VulkanRecord, SunShadows)
+{
+    Rig rig;
+    CHECK(rig.Start(32, 16));
+    // the views are only the depth resolve's, which these scenes don't have
+    CHECK(rig.Pipelines.CreateDepth() && rig.Targets.AddDepthOut(rig.Pipelines, {rig.Colors[0].View, rig.Colors[1].View}));
+    for (int i = 0; i < 8; i++)
+    {
+        const bool edge = i & 1, fog = i & 2, otherCamera = i & 4;
+        rig.ClearScene(32, 16, 1);
+        rig.SetClear({0, 0, 31, 31}, 63, false, 0x7FFFFF);
+        rig.Scene->ClearAttr[3] = otherCamera;
+        rig.Scene->EdgePass = edge;
+        rig.Scene->FogPass = fog;
+        rig.Add({0, 0, 32, 12, kMiddle, {0, 255, 0, 31}, 8, true}, OpaqueKey(edge), 8);
+        rig.Scene->NumSunDraws = 0;
+        CHECK(rig.Render());
+        // color and attributes, then the depth, whose copy has bits of no meaning
+        std::vector<u8> before(rig.Copied(0, 0, 0), rig.Copied(2, 0, 0));
+        std::vector<int> depth;
+        for (int at = 0; at < 32 * 16; at++)
+            depth.push_back(rig.Depth(at % 32, at / 32));
+
+        const u32 behind = kMiddle + (u32)kVkSunDepthBias;
+        AddSunShadow(rig, {2, 2, 10, 6, behind}, VkRenderMode_Opaque);
+        AddSunShadow(rig, {2, 6, 10, 14, behind + 0x100}, VkRenderMode_Opaque);  // under the ground, but over the clear plane
+        AddSunShadow(rig, {12, 2, 18, 6, kNear, {0, 0, 0, 16}}, VkRenderMode_Translucent);
+        AddSunShadow(rig, {20, 2, 24, 6, kNear, {0, 0, 0, 31}}, VkRenderMode_Translucent);  // these pixels are the opaque draw's
+        AddSunShadow(rig, {26, 2, 30, 6, kNear, {0, 0, 0, 16}}, VkRenderMode_Opaque);
+        CHECK(rig.Render());
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 32; x++)
+            {
+                const bool shadow = (y >= 2 && y < 6 && ((x >= 2 && x < 10) || (x >= 12 && x < 18))) || (y >= 12 && y < 14 && x >= 2 && x < 10);
+                u8& tag = before[(32 * 16 + y * 32 + x) * 4 + 3];
+                CHECK_EQ(otherCamera ? 255 : 0, (int)tag);
+                CHECK_EQ(depth[y * 32 + x], rig.Depth(x, y));
+                if (shadow && !otherCamera)
+                {
+                    // 127.5, which a GPU can round either way
+                    tag = rig.Copied(1, x, y)[3];
+                    CHECK(tag == 127 || tag == 128);
+                }
+            }
+        CHECK(std::equal(before.begin(), before.end(), rig.Copied(0, 0, 0)));
+    }
+    CHECK(rig.Clean());
+}
+
 TEST(VulkanRecord, SetsOnlyWhatChanged)
 {
     Rig rig;
@@ -935,6 +997,110 @@ TEST(VulkanTargets, LeavesEverythingAfterATimeout)
     rig.Targets.Destroy();
     CHECK_EQ(0, framebuffers.Calls + views.Calls + images.Calls);
     CHECK(!rig.Targets.SceneFramebuffers[0] && !rig.Targets.Depth.Image);
+}
+
+// The frontend's depth: the DS's 24 bits as they went in, and the flags of the tags, which go with the depth
+TEST(VulkanRecord, DepthResolve)
+{
+    constexpr u32 far = 0xFFFFFF, seeThrough = 0x300000;
+    const struct { u32 Depth, Tags; int Flags; } columns[] =
+    {
+        {0, 0, 0}, {1, kVkVtxAttrUi, 64}, {0x123456, kVkVtxAttrLight, 32}, {0x7FFFFF, kVkVtxAttrSunShadow, 16}, {0x800000, kVkVtxAttrOtherCamera, 8},
+        {0xABCDEF, kVkVtxAttrSunShadow | kVkVtxAttrUi | kVkVtxAttrOtherCamera | kVkVtxAttrLight, 16},
+        {0xFFFDFF, kVkVtxAttrUi | kVkVtxAttrOtherCamera | kVkVtxAttrLight, 64}, {0xFFFFFE, kVkVtxAttrOtherCamera | kVkVtxAttrLight, 8},
+    };
+    constexpr int width = 40, height = 12;
+    Rig rig;
+    CHECK(rig.Start(width, height, 1, false));
+    VulkanDevice& device = *rig.Device;
+    VulkanImage outs[kVkFrames];
+    VulkanBuffer copy;
+    for (VulkanImage& out : outs)
+        CHECK(device.CreateImage(out, width, height, kVkColorFormat, kColorUsage, VK_IMAGE_ASPECT_COLOR_BIT));
+    CHECK(device.CreateBuffer(copy, width * height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, VulkanDevice::BufferKind::Readback));
+    CHECK(rig.Pipelines.CreateDepth() && rig.Targets.AddDepthOut(rig.Pipelines, {outs[0].View, outs[1].View}));
+
+    const auto resolve = [&]() {
+        const bool ok = rig.Submit([&](const VkFrame& frame) {
+            const VkImage out = outs[frame.Index].Image;
+            rig.Barrier(frame.Cmd, out, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+            if (!RecordVkScene(device, rig.Pipelines, rig.Targets, frame, *rig.Scene, *rig.Draws))
+                return false;
+            rig.Barrier(frame.Cmd, out, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+            const VkBufferImageCopy region {0, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {}, {width, height, 1}};
+            device.Vk.vkCmdCopyImageToBuffer(frame.Cmd, out, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, copy.Buffer, 1, &region);
+            return true;
+        });
+        return ok && rig.Finish() && device.InvalidateBuffer(copy);
+    };
+    const auto is = [&](int x, int y, u32 depth, int flags) {
+        const u8* got = (const u8*)copy.Mapped + (y * width + x) * 4;
+        const u32 gotDepth = got[0] << 16 | got[1] << 8 | got[2];
+        // D24 has no 0x800000 / 2^24 and gives the next, as in OpenGL
+        if ((gotDepth == depth || (depth == 0x800000 && gotDepth == 0x800001)) && got[3] == flags)
+            return true;
+        std::printf("resolved at %d, %d: %06X flags %d, not %06X flags %d\n", x, y, gotDepth, got[3], depth, flags);
+        return false;
+    };
+
+    for (int i = 0; i < 8; i++)
+    {
+        const bool edge = i & 1, fog = i & 2, wbuffer = i & 4;
+        rig.ClearScene(width, height, 1);
+        rig.Scene->DepthTags = true;
+        rig.Scene->EdgePass = edge;
+        rig.Scene->FogPass = fog;
+        rig.Scene->Push.WBuffer = wbuffer;
+        for (int c = 0; c < 8; c++)
+        {
+            rig.Add({c * 5, 0, c * 5 + 4, 8, columns[c].Depth}, VkTagKey(OpaqueKey(edge)), 1);
+            for (u32 v = rig.Scene->NumVertices - 4; v < rig.Scene->NumVertices; v++)
+                rig.Scene->Vertices[v].Attr |= columns[c].Tags;
+        }
+        // a light's translucent pixels over the last column's, once without writing the depth, which leaves the tag alone too
+        for (const bool write : {false, true})
+        {
+            const int top = write ? 4 : 0;
+            rig.Add({35, top, 39, top + 4, seeThrough, {255, 255, 255, 16}},
+                    VkTagKey(SceneKey(VkRenderMode_Translucent, VkStencil_Trans, VkCompare_Less, write, VkBlend_Trans)), 2);
+            for (u32 v = rig.Scene->NumVertices - 4; v < rig.Scene->NumVertices; v++)
+                rig.Scene->Vertices[v].Attr |= kVkVtxAttrLight;
+        }
+        CHECK(resolve());
+        const int w = wbuffer ? 4 : 0;
+        for (int c = 0; c < 8; c++)
+        {
+            CHECK(is(c * 5 + 1, 2, columns[c].Depth, columns[c].Flags | w));
+            CHECK(is(c * 5 + 1, 6, c == 7 ? seeThrough : columns[c].Depth, (c == 7 ? 32 : columns[c].Flags) | w));
+            CHECK(is(c * 5 + 4, 2, far, w) && is(c * 5 + 1, 10, far, w));
+        }
+    }
+
+    // without polygons it is the clear plane's
+    rig.ClearScene(width, height, 1);
+    rig.SetClear({0, 0, 0, 0}, 0, false, 0x1234FF);
+    rig.Scene->DepthTags = true;
+    rig.Scene->HasPolygons = false;
+    CHECK(resolve() && is(0, 0, 0x1234FF, 0) && is(width - 1, height - 1, 0x1234FF, 0));
+    CHECK(rig.Clean());
+
+    rig.Targets.RemoveDepthOut();
+    CHECK(!rig.Targets.DepthOutFramebuffers[0] && !rig.Targets.SunFramebuffer && rig.Targets.SceneFramebuffers[0]);
+    // a failure here can be taken back, and the picture goes on
+    {
+        Hook<&VulkanApi::vkCreateFramebuffer> hook(device.Vk, 2);
+        CHECK(!rig.Targets.AddDepthOut(rig.Pipelines, {outs[0].View, outs[1].View}));
+    }
+    CHECK(device.HasFailed() && device.Forgive() && !device.HasFailed());
+    rig.Targets.RemoveDepthOut();
+    CHECK(rig.Render());
+    for (VulkanImage& out : outs)
+        device.DestroyImage(out);
+    device.DestroyBuffer(copy);
+    CHECK(rig.Clean());
+    // a timeout can't, as the GPU may still use anything
+    device.Fail(VulkanError::Timeout, "the test");
+    CHECK(!device.Forgive() && device.HasFailed());
 }
 
 // a pipeline that can't be made, for the first draw, a later one, edge marking and fog; the command buffer has to end all the same

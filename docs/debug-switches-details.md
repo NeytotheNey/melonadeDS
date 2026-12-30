@@ -136,7 +136,7 @@ Setting it also logs a `COMPPACE` line once a second. `capspin` doesn't change t
 
 ## adaptive3d
 
-OpenGL and Compute, a prototype (`notes/plans/plan-adaptive-3d.md`). Unset by default, so the Settings > Performance > Adaptive 3D (Experimental) setting decides. Set to any value (`0` included), it overrides the setting.
+OpenGL, Vulkan and Compute, a prototype (`notes/plans/plan-adaptive-3d.md`). Unset by default, so the Settings > Performance > Adaptive 3D (Experimental) setting decides. Set to any value (`0` included), it overrides the setting.
 
 It draws one of every N 3D scenes that changed and keeps showing the last 3D image in between, while 2D, audio and the game stay at full speed. `2` or `3` force that divisor, during fast-forward too, for A/B runs.
 
@@ -169,7 +169,7 @@ Setting it to 1-3 logs an `ADAPT3D` line once a second:
 
 ## dynres
 
-OpenGL, a prototype (`notes/plans/plan-dynamic-res.md`). It lowers and raises the 3D internal resolution (the scale) between frames, between the setting's scale and its floor, half of it rounded up. The Settings > Performance > Dynamic resolution (Experimental) setting is hidden until the feature is finished, and it always reads as off. So it is off by default, and only this switch turns it on. Not on the desktop.
+OpenGL and Vulkan, a prototype (`notes/plans/plan-dynamic-res.md`). It lowers and raises the 3D internal resolution (the scale) between frames, between the setting's scale and its floor, half of it rounded up. The Settings > Performance > Dynamic resolution (Experimental) setting is hidden until the feature is finished, and it always reads as off. So it is off by default, and only this switch turns it on. Not on the desktop.
 
 `0` is off. `1` is auto:
 
@@ -181,7 +181,7 @@ OpenGL, a prototype (`notes/plans/plan-dynamic-res.md`). It lowers and raises th
 
 `2` flips between the setting's scale and the floor every 300 paced frames, to measure a switch.
 
-Only frames paced at normal speed count; other frames leave the scale where it is. A change of the scale setting or of the renderer starts it over at the setting's scale. It is ignored, with one `DYNRES ignored` line, while adaptive 3D is on (setting or switch) or the renderer isn't OpenGL.
+Only frames paced at normal speed count; other frames leave the scale where it is. A change of the scale setting or of the renderer starts it over at the setting's scale. It is ignored, with one `DYNRES ignored` line, while adaptive 3D is on (setting or switch) or the renderer isn't OpenGL or Vulkan.
 
 `1` and `2` log a `DYNRES` line once a second:
 
@@ -193,7 +193,7 @@ Only frames paced at normal speed count; other frames leave the scale where it i
 | `floor` | the lowest scale |
 | `over`, `maxwork_ms` | as on the `ADAPT3D` line. They include the grace frames, so a switch's cost shows there. |
 | `downs`, `ups` | the auto mode's steps (0 in flip mode) |
-| `switch_ms` | the longest scale change (the `updateRenderer` call that applied it) since the last line, 0 when none |
+| `switch_ms` | the longest scale change (the `updateRenderer` call that applied it) since the last line, 0 when none; Vulkan's happens in the frame's render instead and counts in `maxwork_ms` |
 
 ## widepolys
 

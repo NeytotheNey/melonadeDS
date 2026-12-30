@@ -792,15 +792,21 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/VulkanDrawListTests.cpp
     tests/VulkanEdgesTests.cpp
     tests/VulkanSceneTests.cpp
+    tests/VulkanSunTests.cpp
     tests/VulkanTexelsTests.cpp
+    tests/VulkanTexSetsTests.cpp
     tests/VulkanTypesTests.cpp
     "${CORE_LIB}/src/GPU3D_Vulkan_DrawList.cpp"
     "${CORE_LIB}/src/GPU3D_Vulkan_DrawList.h"
     "${CORE_LIB}/src/GPU3D_Vulkan_Edges.cpp"
     "${CORE_LIB}/src/GPU3D_Vulkan_Scene.cpp"
     "${CORE_LIB}/src/GPU3D_Vulkan_Scene.h"
+    "${CORE_LIB}/src/GPU3D_Vulkan_Sun.cpp"
+    "${CORE_LIB}/src/GPU3D_Vulkan_Sun.h"
     "${CORE_LIB}/src/GPU3D_Vulkan_TexScan.cpp"
     "${CORE_LIB}/src/GPU3D_Vulkan_TexScan.h"
+    "${CORE_LIB}/src/GPU3D_Vulkan_TexSets.cpp"
+    "${CORE_LIB}/src/GPU3D_Vulkan_TexSets.h"
     "${CORE_LIB}/src/GPU3D_Vulkan_TexelHeap.cpp"
     "${CORE_LIB}/src/GPU3D_Vulkan_TexelHeap.h"
     "${CORE_LIB}/src/GPU3D_OpenGLTexHeap.cpp"
@@ -1010,10 +1016,13 @@ if (ENABLE_VKRENDERER)
     add_executable(vktest EXCLUDE_FROM_ALL
         tests/Test.h
         tests/TestMain.cpp
+        tests/gpu/ConsoleStubs.cpp
         tests/gpu/DeviceTests.cpp
         tests/gpu/GpuTest.h
         tests/gpu/PipelinesTests.cpp
+        tests/gpu/RendererTests.cpp
         tests/gpu/SharedTests.cpp
+        tests/gpu/SunTests.cpp
         tests/gpu/TargetsTests.cpp
         tests/gpu/TexturesTests.cpp)
     foreach (tool vkreplay vktest)
@@ -1028,6 +1037,8 @@ if (ENABLE_VKRENDERER)
             target_link_libraries(${tool} PRIVATE -Wl,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,-Bdynamic)
         endif()
     endforeach()
+    # it calls GLRenderer's own functions
+    set_source_files_properties(tests/gpu/SunTests.cpp PROPERTIES COMPILE_OPTIONS -fno-access-control)
     # a hidden window for the tests that share images with OpenGL
     target_link_libraries(vktest PRIVATE SDL2::SDL2)
     if (WIN32)

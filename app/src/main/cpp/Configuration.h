@@ -130,7 +130,7 @@ typedef struct
     bool dynamicRes;
     bool framePacingVsync;
     bool framePacingBuffer;
-    // OpenGL and compute only: in-between 3D scenes in games that run at 30 FPS.
+    // OpenGL, compute and Vulkan only: in-between 3D scenes in games that run at 30 FPS.
     bool framePacingSmooth30Fps;
     bool showBootScreen;
     bool useJit;

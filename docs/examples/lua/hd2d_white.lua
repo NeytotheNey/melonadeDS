@@ -1,4 +1,4 @@
--- description: HD-2D look for Pokémon White (and Black): sun shadows, shading, depth of field, haze, bloom with glowing windows at night, and vignette in the overworld (the sun shadows, shading, depth of field and haze need the OpenGL renderer; the tilt-shift is a fake one for the others). Text keeps the sun shadows, shading, depth of field, haze and vignette, battles and menus clear it all. Hold L, tap R: off/auto.
+-- description: HD-2D look for Pokémon White (and Black): sun shadows, shading, depth of field, haze, bloom with glowing windows at night, and vignette in the overworld (the sun shadows, shading, depth of field and haze need the OpenGL or Vulkan renderer; the tilt-shift is a fake one for the others). Text keeps the sun shadows, shading, depth of field, haze and vignette, battles and menus clear it all. Hold L, tap R: off/auto.
 -- section: Light and shadow
 -- option: sun type=number min=0 max=1 step=0.05 default=0.6 label="Sun shadow strength"
 -- option: sun_length type=number min=32 max=160 step=8 default=96 label="Sun shadow length"
