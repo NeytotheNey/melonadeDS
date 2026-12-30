@@ -152,12 +152,14 @@ void Thread_LowerPriority() {}
 
 void Thread_Free(Thread* thread)
 {
+    if (!thread) return;
     if (thread->Handle.joinable()) thread->Handle.detach();
     delete thread;
 }
 
 void Thread_Wait(Thread* thread)
 {
+    if (!thread) return;
     if (thread->Handle.joinable()) thread->Handle.join();
 }
 
