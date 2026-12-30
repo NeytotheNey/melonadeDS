@@ -35,7 +35,7 @@ SunGuardSides pickSunGuardSides(const std::array<float, 3>& direction, const std
 /** Guard per side for a requested [guard] at this scale: up to 4x as asked, above that guard * 4 / scale rounded up to even. */
 int sunGuardForScale(int guard, int scale);
 
-// A render view the OpenGL renderer is asked for (GLRenderer::SetViewWidth, SetViewMargin and SetViewShift), with the guard band in it
+// A render view a GPU renderer is asked for (SetViewWidth, SetViewMargin and SetViewShift), with the guard band in it
 struct SunGuardView
 {
     int width = 256;
@@ -52,7 +52,7 @@ SunGuardView sunGuardView(int shownWidth, int shownMargin, const FrameGuard& wan
 
 SunGuardView sunGuardStep(const SunGuardView& drawn, const SunGuardView& building, const SunGuardView& next);
 
-/** The guard band in a frame the OpenGL renderer drew at this size and shift, or the least that centers the shown screen. */
+/** The guard band in a frame a GPU renderer drew at this size and shift, or the least that centers the shown screen. */
 FrameGuard frameGuardFor(int width, int margin, int shiftX, int shiftY, const FrameGuard* noted);
 
 // A frame's guard band and how far the middle of what it shows is right of and below the native screen's

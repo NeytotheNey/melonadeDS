@@ -554,7 +554,7 @@ private:
         SectionLabel(app, "Speed");
         Selector(app, "fast_forward_speed_multiplier", "Fast-forward max speed", kSpeeds, "-1");
         Selector(app, "adaptive_3d", "Adaptive 3D (Experimental)", kAdaptive3D, "0",
-            "Draws the 3D scene less often (Auto: only when this PC can't hold full speed). OpenGL and Compute only");
+            "Draws the 3D scene less often (Auto: only when this PC can't hold full speed). OpenGL, Vulkan and Compute only");
         SectionLabel(app, "Diagnostics");
         if (DetailRow(app, "##overlay", 0, "Performance overlay", "Shows FPS, CPU, GPU and more over the game", TakeFirst()))
             app.Push(MakePerformanceOverlayScreen());

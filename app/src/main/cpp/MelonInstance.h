@@ -71,7 +71,7 @@ public:
     int getLookLimits() const { return lookLimits.load(std::memory_order_relaxed); }
     // Whether the frontend wants each frame's depth (Frame::depthTexture) whatever the scripts ask for (the desktop's --dof); any thread
     void setDepthWanted(bool wanted) { isFrontendDepthWanted.store(wanted, std::memory_order_relaxed); }
-    // Sun shadows OpenGL draws while no script asks for its own (desktop --sun); emulator thread, between frames.
+    // Sun shadows OpenGL and Vulkan draw while no script asks for its own (desktop --sun); emulator thread, between frames.
     void setFrontendSun(const melonDS::SunShadows& sun) { frontendSun = sun; }
     // Sun guard band in DS pixels, and whether it goes on all four sides; emulator thread, between frames.
     void setFrontendSunGuard(int guard, bool allSides = false)
@@ -85,7 +85,7 @@ public:
         debugViewShiftX = x;
         debugViewShiftY = y;
     }
-    // Texture hashes OpenGL leaves out while no script hides any (desktop --hide-textures); emulator thread.
+    // Texture hashes OpenGL and Vulkan leave out while no script hides any (desktop --hide-textures); emulator thread.
     void setFrontendHiddenTextures(std::vector<u32> hashes) { frontendHiddenTextures = std::move(hashes); }
     // The texture hashes it flags as lights while no script lights any (the desktop's --light-textures); emulator thread, between frames
     void setFrontendLightTextures(std::vector<u32> hashes) { frontendLightTextures = std::move(hashes); }
@@ -142,7 +142,7 @@ public:
 
     /**
      * The "Dynamic resolution (Experimental)" setting or debug.melonade.dynres (dynResMode): after each frame, its emulator thread [workNs]
-     * against [budgetNs], and whether it was paced at normal speed ([isSteady]). Picks the OpenGL renderer's scale for the next frames and logs
+     * against [budgetNs], and whether it was paced at normal speed ([isSteady]). Picks the OpenGL or Vulkan renderer's scale for the next frames and logs
      * the DYNRES line; does nothing while the mode is off. Emulator thread only
      */
     void updateDynamicRes(int64_t workNs, int64_t budgetNs, bool isSteady)
@@ -291,7 +291,7 @@ private:
     void pushFrame(Frame* renderFrame, bool isSleeping, int64_t presentDueTimeNs);
     // runFrame() step, last, after frame++: the player's screenshot and the rewind capture of the frame just pushed, when due.
     void captureFrame(bool isSleeping, bool isRendererAccelerated);
-    // Notes the view the OpenGL or Compute renderer resolved with the guard it was asked for, for getFrameCrop().
+    // Notes the view the GPU renderer resolved with the guard it was asked for, for getFrameCrop().
     void noteRenderView(const FrameGuard& guard);
     // The guard noted with this view, null without one
     const FrameGuard* findNotedGuard(int width, int margin, int shiftX, int shiftY) const;
@@ -367,7 +367,7 @@ private:
     std::array<float, 16> sunCameraProjection {};
     std::array<float, 4> sunCameraViewport {};
     bool hasSunCamera = false;
-    // Ring of views the OpenGL renderer resolved with their guards, so older frames crop correctly; emulator thread only.
+    // Ring of views the GPU renderer resolved with their guards, so older frames crop correctly; emulator thread only.
     struct RenderViewNote
     {
         int width;
@@ -397,7 +397,7 @@ private:
     // Top screen 3D width and margin as shown by the emulator thread; they follow setWideView() only.
     int wideViewWidth;
     int wideViewMargin;
-    // The view the GPU renderer is told to draw (updateRenderView): the shown one, widened by the sun's guard band on OpenGL
+    // The view the GPU renderer is told to draw (updateRenderView): the shown one, widened by the sun's guard band on OpenGL and Vulkan
     int renderViewWidth;
     int renderViewMargin;
     // The view's shift and the guard band in it, sunGuard as far as it fits; shift without the debug one.
@@ -491,8 +491,8 @@ private:
     int adaptive3DMode = 0;
     Adaptive3DController adaptive3DController;
     int adaptive3DLogFrames = 0;
-    // Dynamic resolution's mode in effect (0 off, 1 auto, 2 flip) from applyDynamicResMode(), the scale updateRenderer() gives the OpenGL
-    // renderer in place of the setting's while it's on, whether that scale changed since updateRenderer() last ran, the paced frames since the
+    // Dynamic resolution's mode in effect (0 off, 1 auto, 2 flip) from applyDynamicResMode(), the scale updateRenderer() gives OpenGL or
+    // Vulkan in place of the setting's while it's on, whether that scale changed since updateRenderer() last ran, the paced frames since the
     // last flip, the frames since the last DYNRES line, the longest scale change since then and whether the mode was logged as ignored;
     // emulator thread only
     int dynResMode = 0;

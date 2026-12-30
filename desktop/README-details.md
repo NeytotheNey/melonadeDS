@@ -119,7 +119,7 @@ titles), which need only `rc_client.h`'s types. It's built from those sources al
 The core's Vulkan renderer is tested there up to its draw list, which has no Vulkan in it. What needs a GPU is in `tests/gpu/`, a program
 of its own that only builds by name: `cmake --build build-desktop --target vktest` (`build-desktop-linux` on Linux). `MELONADE_VK_GPU` picks the GPU by its number; on
 Linux `DRI_PRIME` has to move OpenGL to the same one. The tests also check for messages of the Vulkan validation layer when it's
-installed; with `VK_ADD_LAYER_PATH` set to its folder they know it's there. The
+installed; with `VK_ADD_LAYER_PATH` set to its folder they know it's there. `RendererTests` runs the whole renderer on a console without a game. The
 target `vkreplay` (`tools/vkreplay/`) draws a dumped 3D frame with Vulkan and compares it with OpenGL's images.
 
 ## Running
@@ -205,8 +205,8 @@ page is `src/ui/MultiplayerScreen.cpp`, its logic `src/Multiplayer.cpp`. A sessi
 ### Adaptive 3D
 
 The app's setting, on the shared code (`MelonInstance::updateAdaptive3D`): half and third rate always draw every second or third 3D scene,
-and Auto only once the emulator thread can't hold full speed, never while fast forwarding or in the first frame after a pause. OpenGL and
-Compute only. `--set Adaptive3D=N` sets the core's switch, which the setting's modes write over.
+and Auto only once the emulator thread can't hold full speed, never while fast forwarding or in the first frame after a pause. OpenGL,
+Compute and Vulkan only. `--set Adaptive3D=N` sets the core's switch, which the setting's modes write over.
 
 ### Save backups
 
@@ -246,7 +246,7 @@ Syntax: `--wide-look L,R,T,B`
 
 Syntax: `--wide-shift X,Y`
 
-Debug, OpenGL and Compute: the core's view shift (`GLRenderer::SetViewShift`, and `ComputeRenderer`'s), the native 256 x 192 moved X columns right and Y rows down inside the `--wide` / `--wide-margin` view, so it starts at column (W-256)/2+X and row M+Y of the top half (clamped to the view), on top of the sun guard band's own shift. The window shows the most of the view that's centred on the native screen (`frameGuardFor`), so check the whole of it with `--screenshot` or `--depth-raw`.
+Debug, OpenGL, Compute and Vulkan: the core's view shift (`SetViewShift`), the native 256 x 192 moved X columns right and Y rows down inside the `--wide` / `--wide-margin` view, so it starts at column (W-256)/2+X and row M+Y of the top half (clamped to the view), on top of the sun guard band's own shift. The window shows the most of the view that's centred on the native screen (`frameGuardFor`), so check the whole of it with `--screenshot` or `--depth-raw`.
 
 ### `--lua-script`
 
@@ -264,7 +264,7 @@ The Lua tilt-shift's passes over the top screen, for tests, over any script's ti
 
 Syntax: `--bloom STRENGTH[,THRESHOLD,RADIUS[,VIGNETTE,SIZE]]`
 
-The Lua bloom's and vignette's passes over the top screen, for tests, over any script's bloom for the run (as `--haze`, `--dof`, `--shade` and `--sun` are over the scripts' haze, depth of field, shading and sun), clamped as `melon.screen.bloom` and `vignette` clamp them: the glow's strength (0-2), the luma it starts at (0-1, 0.7 left out) and its radius in DS pixels (0-8, 3), then the vignette's strength (0-1) and where it starts as a fraction of the half-diagonal (0-1, 0.6); both strengths at 0 is none (the app's `Bloom`). As Lua's default `only_3d`, only the 3D glows, not 2D drawn over it such as text boxes: the glow asks the core for each frame's depth, which only `--renderer gl` hands out, and without it every bright pixel glows. Only `--window-shot` shows them.
+The Lua bloom's and vignette's passes over the top screen, for tests, over any script's bloom for the run (as `--haze`, `--dof`, `--shade` and `--sun` are over the scripts' haze, depth of field, shading and sun), clamped as `melon.screen.bloom` and `vignette` clamp them: the glow's strength (0-2), the luma it starts at (0-1, 0.7 left out) and its radius in DS pixels (0-8, 3), then the vignette's strength (0-1) and where it starts as a fraction of the half-diagonal (0-1, 0.6); both strengths at 0 is none (the app's `Bloom`). As Lua's default `only_3d`, only the 3D glows, not 2D drawn over it such as text boxes: the glow asks the core for each frame's depth, which only `--renderer gl` and `vulkan` hand out, and without it every bright pixel glows. Only `--window-shot` shows them.
 
 ### `--bloom-lights`
 
@@ -276,37 +276,37 @@ With `--bloom`, bloom's `lights = true`: the pixels of the light textures (`--li
 
 Syntax: `--haze STRENGTH[,START,FALLOFF[,RRGGBB]]`
 
-The Lua haze over the top screen's 3D, for tests, clamped as `melon.screen.haze` clamps it: how far the farthest 3D goes towards the color (0-1), the raw depth where it starts and how far past that it reaches full strength (0-1, 0.9968 and 0.0008, tuned for Pokémon White's field), and the color as hex RRGGBB (DCE6F0). 2D over the 3D and what's behind the 3D stay as they are. It asks the core for each frame's depth, which only `--renderer gl` hands out; without it there's no haze. Only `--window-shot` shows it.
+The Lua haze over the top screen's 3D, for tests, clamped as `melon.screen.haze` clamps it: how far the farthest 3D goes towards the color (0-1), the raw depth where it starts and how far past that it reaches full strength (0-1, 0.9968 and 0.0008, tuned for Pokémon White's field), and the color as hex RRGGBB (DCE6F0). 2D over the 3D and what's behind the 3D stay as they are. It asks the core for each frame's depth, which only `--renderer gl` and `vulkan` hand out; without it there's no haze. Only `--window-shot` shows it.
 
 ### `--dof`
 
 Syntax: `--dof STRENGTH,RADIUS[,RANGE,FALLOFF[,FOCUS_X,FOCUS_Y[,FOCUS_DEPTH]]]`
 
-The Lua depth of field's passes over the top screen, for tests, clamped as `melon.screen.depth_of_field` clamps them: its strength (0-1) and radius in DS pixels (0-12), the sharp range around the focus and the falloff past it relative to the focus's distance from the camera, as `|1 - s / d|` (0-1, 0.045 and 0.33), and the focus point in DS pixels of the top screen (128,96) or a focus depth (0-1) instead. With `--focus-textures` and no focus depth it focuses on those textures' biggest polygon, and the point is the fallback. It asks the core for each frame's depth (`MelonInstance::setDepthWanted`), which only `--renderer gl` hands out. Only `--window-shot` shows it.
+The Lua depth of field's passes over the top screen, for tests, clamped as `melon.screen.depth_of_field` clamps them: its strength (0-1) and radius in DS pixels (0-12), the sharp range around the focus and the falloff past it relative to the focus's distance from the camera, as `|1 - s / d|` (0-1, 0.045 and 0.33), and the focus point in DS pixels of the top screen (128,96) or a focus depth (0-1) instead. With `--focus-textures` and no focus depth it focuses on those textures' biggest polygon, and the point is the fallback. It asks the core for each frame's depth (`MelonInstance::setDepthWanted`), which only `--renderer gl` and `vulkan` hand out. Only `--window-shot` shows it.
 
 ### `--shade`
 
 Syntax: `--shade STRENGTH[,RADIUS,RANGE[,RRGGBB]]`
 
-The Lua shading over the top screen's 3D, for tests, clamped as `melon.screen.shade` clamps it: how far the most shaded pixels go towards the tint (0-1), the radius in DS pixels the depth is blurred over (1-16, 8), how much farther than that blurred depth a pixel is when it's fully shaded in raw depth (0-1, 0.0008, tuned for Pokémon White's field), and the tint as hex RRGGBB (33384F). 2D over the 3D and what's behind the 3D stay as they are. It runs before `--dof`, which blurs it with the rest. It asks the core for each frame's depth, which only `--renderer gl` hands out; without it there's no shading. Only `--window-shot` shows it.
+The Lua shading over the top screen's 3D, for tests, clamped as `melon.screen.shade` clamps it: how far the most shaded pixels go towards the tint (0-1), the radius in DS pixels the depth is blurred over (1-16, 8), how much farther than that blurred depth a pixel is when it's fully shaded in raw depth (0-1, 0.0008, tuned for Pokémon White's field), and the tint as hex RRGGBB (33384F). 2D over the 3D and what's behind the 3D stay as they are. It runs before `--dof`, which blurs it with the rest. It asks the core for each frame's depth, which only `--renderer gl` and `vulkan` hand out; without it there's no shading. Only `--window-shot` shows it.
 
 ### `--sun`
 
 Syntax: `--sun STRENGTH[,LENGTH,STEPS,BIAS[,SOFTNESS[,RRGGBB[,DX,DY,DZ[,UX,UY,UZ[,NEAR]]]]]]`
 
-The Lua sun shadows over the top screen's 3D, for tests, clamped as `melon.screen.sun` clamps them: how far shadowed pixels go towards the tint (0-1), how far the march reaches in the camera's view-space units (1-1024, 96) in how many steps (1-128, 64), the bias in units (0-64, 1), the softness in DS pixels (0-8, 1.5), the tint as hex RRGGBB (33384F), the direction towards the sun (0.50,0.83,0.26) and the world's up (0.0006,0.607,0.794) in view space, both normalized, and how far from the camera 3D has to be to cast, in units (0-1024, 0: everything casts) (defaults tuned for Pokémon White's field). The core gets the direction and up as well and draws the characters' own shadows into the depth's flags (flag 16), as `melon.screen.sun` has it. 2D over the 3D and what's behind the 3D stay as they are. It runs after `--shade` and before `--dof`, which blurs it with the rest. It asks the core for each frame's depth, which only `--renderer gl` hands out, and needs the frame's depth camera (`--camera-shown` shows it); without either there are no shadows. Only `--window-shot` shows it.
+The Lua sun shadows over the top screen's 3D, for tests, clamped as `melon.screen.sun` clamps them: how far shadowed pixels go towards the tint (0-1), how far the march reaches in the camera's view-space units (1-1024, 96) in how many steps (1-128, 64), the bias in units (0-64, 1), the softness in DS pixels (0-8, 1.5), the tint as hex RRGGBB (33384F), the direction towards the sun (0.50,0.83,0.26) and the world's up (0.0006,0.607,0.794) in view space, both normalized, and how far from the camera 3D has to be to cast, in units (0-1024, 0: everything casts) (defaults tuned for Pokémon White's field). The core gets the direction and up as well and draws the characters' own shadows into the depth's flags (flag 16), as `melon.screen.sun` has it. 2D over the 3D and what's behind the 3D stay as they are. It runs after `--shade` and before `--dof`, which blurs it with the rest. It asks the core for each frame's depth, which only `--renderer gl` and `vulkan` hand out, and needs the frame's depth camera (`--camera-shown` shows it); without either there are no shadows. Only `--window-shot` shows it.
 
 ### `--sun-guard`
 
 Syntax: `--sun-guard G`
 
-`--sun`'s guard band, as `melon.screen.sun`'s `guard` asks for it (`MelonInstance::setFrontendSunGuard`): while `--sun` is on and no script's sun is, OpenGL renders G more DS pixels past the sides of the top screen the sun's march can leave it through, as columns on the left or right and rows above or below (0-128, rounded up to even on each side unless all four are guarded, kept within WideMelon's 768 wide and 128 margin rows around `--wide`'s view; above `--scale 4` each side gets G * 4 / scale rounded up to even, at most G, so 64 is 44 at 6x and 32 at 8x, as `sunGuardForScale` has it), which the filters and the sun's march take in but the window doesn't show, so casters just off screen still cast. The sides come from the sun's direction and the last frame's valid depth camera (all four until there is one); a `SUNGUARD left right top bottom` line on stderr gives each change. Each frame carries its own (`Frame::topScreenGuard`, per side), which the window crops and the output cap leaves out. A side's lower guard only applies after 3 s, as the script's does.
+`--sun`'s guard band, as `melon.screen.sun`'s `guard` asks for it (`MelonInstance::setFrontendSunGuard`): while `--sun` is on and no script's sun is, OpenGL and Vulkan render G more DS pixels past the sides of the top screen the sun's march can leave it through, as columns on the left or right and rows above or below (0-128, rounded up to even on each side unless all four are guarded, kept within WideMelon's 768 wide and 128 margin rows around `--wide`'s view; above `--scale 4` each side gets G * 4 / scale rounded up to even, at most G, so 64 is 44 at 6x and 32 at 8x, as `sunGuardForScale` has it), which the filters and the sun's march take in but the window doesn't show, so casters just off screen still cast. The sides come from the sun's direction and the last frame's valid depth camera (all four until there is one); a `SUNGUARD left right top bottom` line on stderr gives each change. Each frame carries its own (`Frame::topScreenGuard`, per side), which the window crops and the output cap leaves out. A side's lower guard only applies after 3 s, as the script's does.
 
 ### `--depth-shot`
 
 Syntax: `--depth-shot FILE.png`
 
-When `--frames` or `--ui-script` ends the run, the last frame's top screen depth (OpenGL only; the core's depth for the Lua post effects, asked for by this flag alone) as a grayscale PNG: the 3D from near (dark) to far (light) over the range it covers, 2D on top black, transparent 3D white. It prints the depth range, how many distinct depth values the 3D has (and how many of them 16 bits would tell apart), and how many pixels carry each flag.
+When `--frames` or `--ui-script` ends the run, the last frame's top screen depth (OpenGL and Vulkan only; the core's depth for the Lua post effects, asked for by this flag alone) as a grayscale PNG: the 3D from near (dark) to far (light) over the range it covers, 2D on top black, transparent 3D white. It prints the depth range, how many distinct depth values the 3D has (and how many of them 16 bits would tell apart), and how many pixels carry each flag.
 
 ### `--depth-raw`
 
@@ -330,25 +330,25 @@ Debug: a JSON line per newly presented frame with the depth camera it came with 
 
 Syntax: `--list-textures FILE`
 
-Debug: a line per texture of each frame the OpenGL renderer draws (`Renderer3D::SetTextureListing`): the frame, its content hash (what `--hide-textures`, `--light-textures`, `--ui-textures`, `--focus-textures` and `melon.gpu.hide_textures`, `light_textures`, `ui_textures` and `focus_textures` take), its TexParam without the repeat, flip and transform bits, its TexPalette, format and size, how many polygons used it and how many were translucent, the first one's alpha and polygon ID, and the polygons' box in the frame's 3D pixels, with `hidden` when the hidden textures left them out, `light` when the light textures marked them, `ui` when the UI textures did and `focus` when the focus textures listed them. White's blob shadows are the 16x16 format 2 texture drawn at alpha 19, ID 2, and its speech bubble tails the 8x8 format 3 one at ID 63.
+Debug: a line per texture of each frame the OpenGL or Vulkan renderer draws (`Renderer3D::SetTextureListing`): the frame, its content hash (what `--hide-textures`, `--light-textures`, `--ui-textures`, `--focus-textures` and `melon.gpu.hide_textures`, `light_textures`, `ui_textures` and `focus_textures` take), its TexParam without the repeat, flip and transform bits, its TexPalette, format and size, how many polygons used it and how many were translucent, the first one's alpha and polygon ID, and the polygons' box in the frame's 3D pixels, with `hidden` when the hidden textures left them out, `light` when the light textures marked them, `ui` when the UI textures did and `focus` when the focus textures listed them. White's blob shadows are the 16x16 format 2 texture drawn at alpha 19, ID 2, and its speech bubble tails the 8x8 format 3 one at ID 63.
 
 ### `--light-textures`
 
 Syntax: `--light-textures HASH,...`
 
-The OpenGL renderer flags the pixels these textures' polygons draw as lights (flag 32 in the depth's flags, see `--depth-raw`), as `melon.gpu.light_textures` has it (hex content hashes from `--list-textures`, at most 64); a script's own list wins over it. White's lit windows at night are `84D7B868`.
+The OpenGL and Vulkan renderers flag the pixels these textures' polygons draw as lights (flag 32 in the depth's flags, see `--depth-raw`), as `melon.gpu.light_textures` has it (hex content hashes from `--list-textures`, at most 64); a script's own list wins over it. White's lit windows at night are `84D7B868`.
 
 ### `--ui-textures`
 
 Syntax: `--ui-textures HASH,...`
 
-The depth hands the pixels these textures' polygons draw over as 2D on top (depth 0, flags 1 and 64, see `--depth-raw`), as `melon.gpu.ui_textures` has it, so every depth effect leaves them and takes nothing from them (hex content hashes from `--list-textures`, at most 64; OpenGL only); a script's own list wins over it. White's speech bubble tails are `BE2606E4`.
+The depth hands the pixels these textures' polygons draw over as 2D on top (depth 0, flags 1 and 64, see `--depth-raw`), as `melon.gpu.ui_textures` has it, so every depth effect leaves them and takes nothing from them (hex content hashes from `--list-textures`, at most 64; OpenGL and Vulkan only); a script's own list wins over it. White's speech bubble tails are `BE2606E4`.
 
 ### `--focus-textures`
 
 Syntax: `--focus-textures HASH,...`
 
-`--dof` focuses on the polygon of these textures that covers the biggest box on screen, as `melon.gpu.focus_textures` has it (hex content hashes from `--list-textures`, at most 64; OpenGL only), eased from scene to scene and held 8 frames once it's gone; a script's own list wins over it, and `--dof`'s focus depth over both. White's female player is `A762276B`.
+`--dof` focuses on the polygon of these textures that covers the biggest box on screen, as `melon.gpu.focus_textures` has it (hex content hashes from `--list-textures`, at most 64; OpenGL and Vulkan only), eased from scene to scene and held 8 frames once it's gone; a script's own list wins over it, and `--dof`'s focus depth over both. White's female player is `A762276B`.
 
 ### `--layout`
 

@@ -151,7 +151,7 @@ Reads in `0x04xxxxxx` (I/O) raise an error, because I/O reads change hardware st
 
 ### melon.screen
 
-The effects apply to the DS top screen, whichever way the screens are swapped. Each call keeps its effect until the script changes it, so it is safe to call every frame. The newest running script wins, and a stopping script's effects go away. Effects marked "OpenGL" read the 3D depth: they do nothing on Compute and Software, and start one frame late.
+The effects apply to the DS top screen, whichever way the screens are swapped. Each call keeps its effect until the script changes it, so it is safe to call every frame. The newest running script wins, and a stopping script's effects go away. Effects marked "OpenGL and Vulkan" read the 3D depth: they do nothing on Compute and Software, and start one frame late.
 
 | Function | What it does |
 |---|---|
@@ -159,12 +159,12 @@ The effects apply to the DS top screen, whichever way the screens are swapped. E
 | `show_controls(bool)` | Shows or hides the on-screen controls. |
 | `set_layout(key)` | Switches to the layout the player picked in the `type=layout` option `key`. `nil` goes back to the player's layout. [more](docs/mods-details.md#melonscreenset_layout) |
 | `tilt_shift(top, bottom[, opts])` | Blurs above and below a sharp band, with an optional color boost. `opts`: `center` 0.5, `width` 0.3, `radius` 6, `saturation` 1, `contrast` 1, `color` nil. [more](docs/mods-details.md#melonscreentilt_shift) |
-| `bloom(strength[, opts])` | A glow on bright parts, `strength` 0 to 2. `opts`: `threshold` 0.7, `radius` 3, `only_3d` true (OpenGL), `lights` false (OpenGL), `light_threshold` 0.65, `light_strength` 1. [more](docs/mods-details.md#melonscreenbloom) |
+| `bloom(strength[, opts])` | A glow on bright parts, `strength` 0 to 2. `opts`: `threshold` 0.7, `radius` 3, `only_3d` true (OpenGL and Vulkan), `lights` false (OpenGL and Vulkan), `light_threshold` 0.65, `light_strength` 1. [more](docs/mods-details.md#melonscreenbloom) |
 | `vignette(strength[, opts])` | Darkens towards the corners. `opts`: `size` 0.6. [more](docs/mods-details.md#melonscreenvignette) |
-| `haze(strength[, opts])` | OpenGL. Fades far 3D towards a pale color. `opts`: `color` 0xDCE6F0, `start` 0.9968, `falloff` 0.0008 (raw depth, tuned per game). [more](docs/mods-details.md#melonscreenhaze) |
-| `depth_of_field(strength[, opts])` | OpenGL. Blurs 3D by its distance from a focus. `opts`: `radius` 4, `focus_x` 128, `focus_y` 96, `focus_depth` nil, `range` 0.045, `falloff` 0.33. [more](docs/mods-details.md#melonscreendepth_of_field) |
-| `shade(strength[, opts])` | OpenGL. Soft contact shadows at the base of walls and under roofs. `opts`: `radius` 8, `range` 0.0008, `color` 0x33384F. [more](docs/mods-details.md#melonscreenshade) |
-| `sun(strength[, opts])` | OpenGL. Shadows cast in one direction, by the scene and by characters. `opts`: `direction`, `up`, `length` 96, `steps` 64, `bias` 1, `softness` 1.5, `color` 0x33384F, `near` 0, `guard` 0. [more](docs/mods-details.md#melonscreensun) |
+| `haze(strength[, opts])` | OpenGL and Vulkan. Fades far 3D towards a pale color. `opts`: `color` 0xDCE6F0, `start` 0.9968, `falloff` 0.0008 (raw depth, tuned per game). [more](docs/mods-details.md#melonscreenhaze) |
+| `depth_of_field(strength[, opts])` | OpenGL and Vulkan. Blurs 3D by its distance from a focus. `opts`: `radius` 4, `focus_x` 128, `focus_y` 96, `focus_depth` nil, `range` 0.045, `falloff` 0.33. [more](docs/mods-details.md#melonscreendepth_of_field) |
+| `shade(strength[, opts])` | OpenGL and Vulkan. Soft contact shadows at the base of walls and under roofs. `opts`: `radius` 8, `range` 0.0008, `color` 0x33384F. [more](docs/mods-details.md#melonscreenshade) |
+| `sun(strength[, opts])` | OpenGL and Vulkan. Shadows cast in one direction, by the scene and by characters. `opts`: `direction`, `up`, `length` 96, `steps` 64, `bias` 1, `softness` 1.5, `color` 0x33384F, `near` 0, `guard` 0. [more](docs/mods-details.md#melonscreensun) |
 
 The passes run in this order after the video filter: `shade`, `sun`, `depth_of_field`, then haze, bloom and vignette, then `tilt_shift`. They work on the finished frame, so `tilt_shift`, `vignette` and a bloom without `only_3d` change 2D too. None of them changes `melon.draw`. [more](docs/mods-details.md#bloom-vignette-and-haze-together)
 
@@ -172,7 +172,7 @@ Examples: `docs/examples/lua/hd2d_white.lua`, `tilt_shift_test.lua`, `tilt_shift
 
 ### melon.gpu
 
-OpenGL only. Each function takes a table of up to 64 texture content hashes, such as `0xC9FDE257`. `nil` or `{}` clears the list. The list stays until the script changes it, and the newest running script with a non-empty list wins. The desktop's `--list-textures` shows the hashes.
+OpenGL and Vulkan only. Each function takes a table of up to 64 texture content hashes, such as `0xC9FDE257`. `nil` or `{}` clears the list. The list stays until the script changes it, and the newest running script with a non-empty list wins. The desktop's `--list-textures` shows the hashes.
 
 | Function | What it does |
 |---|---|

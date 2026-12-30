@@ -96,7 +96,7 @@ To check a shader change, dump both builds, diff the folders, then run `python t
 | `capspin` | -1 | Compute. `-1` picks by GPU (`0` on Tegra, `6000` elsewhere). `0` sleeps in the capture readback's map. `1`-`20000` polls a fence for up to that many µs first. |
 | `capbuf` | -1 | OpenGL and Compute on Android, read when the renderer is made. The buffers display capture reads the 3D image back through: `0` the driver's, `1` hardware buffers, `-1` hardware buffers only if a short test finds them faster and right. The image must stay the same. [more](debug-switches-details.md#capbuf) |
 | `adaptive3d` | setting | Prototype. Draws one of every N changed 3D scenes; 2D, audio and the game stay at full speed. `0` off, `1` auto, `2` or `3` force that N (also in fast-forward). `1`-`3` log an `ADAPT3D` line. See `notes/plans/plan-adaptive-3d.md`. [more](debug-switches-details.md#adaptive3d) |
-| `dynres` | off | Prototype, OpenGL. The setting is hidden and always off; only this switch turns it on. Lowers and raises the 3D scale between frames, down to half the setting's scale. `0` off, `1` auto, `2` flips every 300 paced frames. `1` and `2` log a `DYNRES` line. [more](debug-switches-details.md#dynres) |
+| `dynres` | off | Prototype, OpenGL and Vulkan. The setting is hidden and always off; only this switch turns it on. Lowers and raises the 3D scale between frames, down to half the setting's scale. `0` off, `1` auto, `2` flips every 300 paced frames. `1` and `2` log a `DYNRES` line. [more](debug-switches-details.md#dynres) |
 
 ## 2D
 
@@ -127,7 +127,7 @@ The experiments are in `notes/plans/archive/plan-gpu-discovery.md`. All of these
 | `shadowfix` | 1 | `0` clears the shadow mask over the whole screen for every mask, instead of per line like software. |
 | `maskdepth` | 1 | `0`: depth-equal shadow masks and shadows use plain `GL_LESS`/`GL_LEQUAL`, without the DS margin. Vulkan ignores it. |
 | `equaldepth` | 1 | `0`: the same for all other depth-equal polygons. |
-| `gltrans` | 3 | A sum of bits. `1` skips pass 3's opaque redraw after the clear0 pass. `2` skips need-opaque draws their texture can't pass. `4` drops the clear0 pass when clear alpha is 0 and the GPU has framebuffer fetch. A/B `3` against `7`. `0` draws as before. [more](debug-switches-details.md#gltrans) |
+| `gltrans` | 3 | A sum of bits. `1` skips pass 3's opaque redraw after the clear0 pass. `2` skips need-opaque draws their texture can't pass. `4` drops the clear0 pass when clear alpha is 0 and the GPU has framebuffer fetch. A/B `3` against `7`. `0` draws as before. Vulkan ignores `4`. [more](debug-switches-details.md#gltrans) |
 | `gledgeskip` | 1 | Leaves out the final pass's edge-marking draw (and the whole final pass with fog off) when nothing set the edge flag. A/B `gledgeskip=0 glclear=0` against the defaults. |
 | `gledgemark` | setting | Edge marking. Overrides the "Edge marking" setting (on by default). `0` no edge flags, `1` flags at polygon outlines, `2` flags every opaque fragment (Vulkan treats it as `1`). [more](debug-switches-details.md#gledgemark) |
 | `gledgefast` | 2 | A sum of bits that speeds up edge marking. `1` early discard and scissor (no gain, off). `2` flat varyings for polygons with up to 4 edges. `4` makes those programs fail, to test the fallback. [more](debug-switches-details.md#gledgefast) |

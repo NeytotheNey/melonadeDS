@@ -547,7 +547,7 @@ MelonInstance::FrameSize MelonInstance::getFrameSize()
     int topScreenWidth = 256;
     // The WideMelon camera's rows above and below the top screen's 192, in DS pixels (always 0 on Software)
     int topScreenMargin = 0;
-    // The sun's guard band in both of those, and how far off center the camera's view is (the band OpenGL only, both 0 on Software and Vulkan)
+    // The sun's guard band in both of those (OpenGL and Vulkan only), and how far off center the camera's view is (OpenGL and Compute only)
     FrameCrop topScreenCrop {};
     if (currentRenderer == Renderer::OpenGl)
     {
@@ -581,12 +581,13 @@ MelonInstance::FrameSize MelonInstance::getFrameSize()
 #ifdef VKRENDERER_ENABLED
     else if (currentRenderer == Renderer::Vulkan)
     {
-        // As Compute
+        // As OpenGL
         auto& vulkanRenderer = static_cast<VulkanRenderer&>(nds->GPU.GetRenderer3D());
         vulkanRenderer.SetOutputNeed(nds->GPU, outputScaleNeed);
         int scale = vulkanRenderer.GetOutputScale();
         topScreenWidth = vulkanRenderer.GetOutputWidth();
         topScreenMargin = vulkanRenderer.GetOutputMargin();
+        topScreenCrop = getFrameCrop();
         screenWidth = topScreenWidth * scale;
         frameHeight = (192 + 2 * topScreenMargin + 2 + 192) * scale;
     }
@@ -601,8 +602,9 @@ MelonInstance::FrameSize MelonInstance::getFrameSize()
 
 bool MelonInstance::isFrameDepthWanted()
 {
-    // Depth effects need the top half's depth, which only OpenGL provides; script requests lag one frame.
-    return currentRenderer == Renderer::OpenGl && (isFrontendDepthWanted.load(std::memory_order_relaxed) || luaEngine.wantsDepth());
+    // Depth effects need the top half's depth, which only OpenGL and Vulkan provide; script requests lag one frame.
+    bool canGiveDepth = currentRenderer == Renderer::OpenGl || currentRenderer == Renderer::Vulkan;
+    return canGiveDepth && (isFrontendDepthWanted.load(std::memory_order_relaxed) || luaEngine.wantsDepth());
 }
 
 Frame* MelonInstance::beginFrame(const FrameSize& frameSize, bool isDepthWanted)

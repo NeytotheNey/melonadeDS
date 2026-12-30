@@ -218,10 +218,10 @@ struct LuaScript
     LuaSun sun;
     LuaSun sentSun;
     unsigned int sentSunOrder = 0;
-    // Hashes OpenGL leaves out, with when they last changed to non-empty (newest list wins); native only, app not told.
+    // Hashes OpenGL and Vulkan leave out, with when they last changed to non-empty (newest list wins); native only, app not told.
     std::vector<melonDS::u32> hiddenTextures;
     unsigned int hiddenTexturesOrder = 0;
-    // melon.gpu.light_textures(): the same for the texture hashes the OpenGL renderer flags as lights in the depth.
+    // melon.gpu.light_textures(): the same for the texture hashes OpenGL and Vulkan flag as lights in the depth.
     std::vector<melonDS::u32> lightTextures;
     unsigned int lightTexturesOrder = 0;
     // melon.gpu.ui_textures(): and for the texture hashes whose polygons the depth hands over as 2D on top (LuaEngine::uiTextures)

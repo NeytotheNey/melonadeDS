@@ -51,8 +51,8 @@ static double distanceDepth(double distance, bool wbuffer, const std::array<floa
 
 void MelonInstance::updateSunGuard()
 {
-    // Only OpenGL has a guard band, the other renderers' view drops it at once
-    if (currentRenderer != Renderer::OpenGl)
+    // Only OpenGL and Vulkan have a guard band, the other renderers' view drops it at once
+    if (currentRenderer != Renderer::OpenGl && currentRenderer != Renderer::Vulkan)
     {
         sunGuard = {};
         pendingSunGuard = {};
@@ -63,7 +63,15 @@ void MelonInstance::updateSunGuard()
     std::optional<int> scriptGuard = luaEngine.sunGuard();
     int guard = scriptGuard ? *scriptGuard : (frontendSun.On ? frontendSunGuard : 0);
     // Shrunk above 4x by the renderer scale, so the band follows a settings change a frame later via the hold.
-    guard = sunGuardForScale(guard, static_cast<GLRenderer&>(nds->GPU.GetRenderer3D()).GetScaleFactor());
+    Renderer3D& renderer = nds->GPU.GetRenderer3D();
+    int scale;
+#ifdef VKRENDERER_ENABLED
+    if (currentRenderer == Renderer::Vulkan)
+        scale = static_cast<VulkanRenderer&>(renderer).GetScaleFactor();
+    else
+#endif
+        scale = static_cast<GLRenderer&>(renderer).GetScaleFactor();
+    guard = sunGuardForScale(guard, scale);
     // The sides that sun's march can leave the shown screen through, all four until a scene had a camera
     SunGuardSides sides;
     if (guard > 0 && hasSunCamera && !isSunGuardOnAllSides)
@@ -100,7 +108,7 @@ void MelonInstance::updateLookView()
 {
     const int width = WideMelon::SanitizeWidth(wideViewWidth);
     const int margin = WideMelon::SanitizeMargin(wideViewMargin, width);
-    // Only OpenGL and Compute draw a view off center, and one that didn't fit the GPU would lose its size
+    // Only for OpenGL and Compute, and a view that didn't fit the GPU would lose its size
     bool isAvailable = nds->GPU.WideY && width > WideMelon::NativeWidth;
     if (currentRenderer == Renderer::OpenGl)
     {
@@ -140,8 +148,9 @@ void MelonInstance::updateRenderView()
     const SunGuardView centered { shownWidth, shownMargin, 0, 0, {} };
     SunGuardView next = sunGuardView(shownView.width, shownView.margin, sunGuard, shownView.shiftX, shownView.shiftY);
     SunGuardView view = next;
+    bool hasGuardBand = currentRenderer == Renderer::OpenGl || currentRenderer == Renderer::Vulkan;
     // A view that moves would grow with each step of this, and getFrameCrop cuts off what its frames don't have
-    if (currentRenderer == Renderer::OpenGl && !isLookViewShown && (next.guard != FrameGuard {} || renderViewGuard != FrameGuard {}))
+    if (hasGuardBand && !isLookViewShown && (next.guard != FrameGuard {} || renderViewGuard != FrameGuard {}))
     {
         const GPU3D& gpu3d = nds->GPU.GPU3D;
         SunGuardView drawn { gpu3d.RenderViewWidth, gpu3d.RenderViewMargin, gpu3d.RenderViewShiftX - debugViewShiftX,
@@ -200,11 +209,17 @@ void MelonInstance::updateRenderView()
         noteRenderView(renderViewGuard);
     }
 #ifdef VKRENDERER_ENABLED
-    else if (currentRenderer == Renderer::Vulkan && isViewChanged)
+    else if (currentRenderer == Renderer::Vulkan)
     {
+        // As OpenGL
         auto& vulkanRenderer = static_cast<VulkanRenderer&>(nds->GPU.GetRenderer3D());
-        vulkanRenderer.SetViewWidth(renderViewWidth);
-        vulkanRenderer.SetViewMargin(renderViewMargin);
+        if (isViewChanged)
+        {
+            vulkanRenderer.SetViewWidth(renderViewWidth);
+            vulkanRenderer.SetViewMargin(renderViewMargin);
+        }
+        vulkanRenderer.SetViewShift(renderViewShiftX + debugViewShiftX, renderViewShiftY + debugViewShiftY);
+        noteRenderView(renderViewGuard);
     }
 #endif
 }
@@ -438,8 +453,9 @@ void MelonInstance::updateRenderer()
     if (debugOverrides.dynres >= 0)
         dynamicRes = debugOverrides.dynres;
 #endif
-    // Before the renderer gets its scale below. The settings are only OpenGL ones while OpenGL is the renderer in use, also for Vulkan
-    int userGlScale = currentRenderer == Renderer::OpenGl ? static_cast<OpenGlRenderSettings&>(*configuration->renderSettings).scale : 1;
+    // Before the renderer gets its scale below. The settings are only OpenGL ones while OpenGL or Vulkan is the renderer in use
+    bool hasGlSettings = currentRenderer == Renderer::OpenGl || currentRenderer == Renderer::Vulkan;
+    int userGlScale = hasGlSettings ? static_cast<OpenGlRenderSettings&>(*configuration->renderSettings).scale : 1;
     applyDynamicResMode(dynamicRes, adaptive3D, userGlScale, isNewRenderer);
 
     // The internal resolution the GPU renderers are asked for, for the GPU 2D shadow below
@@ -492,10 +508,14 @@ void MelonInstance::updateRenderer()
             const auto& vulkanRenderSettings = static_cast<const OpenGlRenderSettings&>(*configuration->renderSettings);
             auto& vulkanRenderer3D = static_cast<VulkanRenderer&>(nds->GPU.GetRenderer3D());
             // Same order as OpenGL, so a new renderer's targets are only sized once
-            vulkanRenderer3D.SetViewWidth(wideViewWidth);
-            vulkanRenderer3D.SetViewMargin(wideViewMargin);
-            vulkanRenderer3D.SetRenderSettings(vulkanRenderSettings.scale);
-            renderScale = vulkanRenderSettings.scale;
+            vulkanRenderer3D.SetViewWidth(renderViewWidth);
+            vulkanRenderer3D.SetViewMargin(renderViewMargin);
+            vulkanRenderer3D.SetViewShift(renderViewShiftX + debugViewShiftX, renderViewShiftY + debugViewShiftY);
+            // As OpenGL's, but the targets only follow it at the next render, which draws them right away
+            int scale = dynResMode != 0 ? dynResScale : vulkanRenderSettings.scale;
+            vulkanRenderer3D.SetRenderSettings(scale);
+            noteRenderView(renderViewGuard);
+            renderScale = scale;
             break;
         }
 #endif
@@ -686,8 +706,9 @@ void MelonInstance::runAdaptive3D(int64_t workNs, int64_t budgetNs, bool isStead
 
 void MelonInstance::applyDynamicResMode(int mode, int adaptive3D, int userScale, bool isNewRenderer)
 {
-    // One at a time with adaptive 3D, and only OpenGL changes its scale cheaply
-    if (mode > 0 && (adaptive3D != 0 || currentRenderer != Renderer::OpenGl))
+    // One at a time with adaptive 3D, and only OpenGL and Vulkan change their scale cheaply
+    bool canChangeScale = currentRenderer == Renderer::OpenGl || currentRenderer == Renderer::Vulkan;
+    if (mode > 0 && (adaptive3D != 0 || !canChangeScale))
     {
         bool shouldLog = !isDynResIgnoredLogged;
 #ifndef MELONADE_DEBUG_TOOLS
@@ -697,7 +718,7 @@ void MelonInstance::applyDynamicResMode(int mode, int adaptive3D, int userScale,
 #endif
         if (shouldLog)
         {
-            LOG_INFO(LOG_TAG_DEBUG, "DYNRES ignored: adaptive 3D mode %d, renderer %d (it needs adaptive 3D off and OpenGL)", adaptive3D,
+            LOG_INFO(LOG_TAG_DEBUG, "DYNRES ignored: adaptive 3D mode %d, renderer %d (it needs adaptive 3D off and OpenGL or Vulkan)", adaptive3D,
                      static_cast<int>(currentRenderer));
             isDynResIgnoredLogged = true;
         }

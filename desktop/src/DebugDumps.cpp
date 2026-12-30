@@ -23,7 +23,7 @@ void DepthShot(const Frame& frame, const std::string& path, const std::string& r
 {
     if (!frame.hasDepth || !frame.depthTexture)
     {
-        fprintf(stderr, "--depth-shot: the frame has no depth (OpenGL only, and not on its first frame)\n");
+        fprintf(stderr, "--depth-shot: the frame has no depth (OpenGL and Vulkan only, and not on its first frame)\n");
         return;
     }
     const int width = (int) frame.depthWidth, height = (int) frame.depthHeight;
@@ -137,7 +137,7 @@ void DumpCameraScene(FILE* file, u32 frame, const GPU3D::CameraLog& log)
     fprintf(file, "]}\n");
 }
 
-// --list-textures: one line per texture of the last OpenGL frame (see the code for fields).
+// --list-textures: one line per texture of the last OpenGL or Vulkan frame (see the code for fields).
 void ListTextures(FILE* file, u32 frame, const TextureList& list)
 {
     for (const TextureListEntry& e : list.Entries)
