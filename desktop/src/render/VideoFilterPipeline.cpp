@@ -75,7 +75,8 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     // Without a glow only haze and vignette remain; haze, 3D-only glow and lights need the frame's depth.
     bool hasDepth = frame.DepthTexture != 0;
     BloomEffect::BloomPasses* bloomPasses = bloom && bloom->HasBloom() ? BloomPart.GetPasses() : nullptr;
-    int combineVariant = bloom ? BloomPart.PickCombineVariant(bloomPasses != nullptr, bloom->HasHaze() && hasDepth, bloom->HasVignette()) : BloomEffect::NO_COMBINE;
+    bool hasGlow = bloomPasses && !bloom->IsGlowHeld(frame.DepthPending);
+    int combineVariant = bloom ? BloomPart.PickCombineVariant(hasGlow, bloom->HasHaze() && hasDepth, bloom->HasVignette()) : BloomEffect::NO_COMBINE;
     BloomEffect::BloomPasses* glowPasses = combineVariant != BloomEffect::NO_COMBINE && (combineVariant & BloomEffect::COMBINE_GLOW) ? bloomPasses : nullptr;
     int brightVariant = bloom && glowPasses && hasDepth ? (bloom->OnlyThreeD ? BloomEffect::BRIGHT_ONLY_3D : 0) | (bloom->HasLights() ? BloomEffect::BRIGHT_LIGHTS : 0) : 0;
     PrePass* depthBrightPass = brightVariant ? BloomPart.GetDepthBrightPass(brightVariant) : nullptr;

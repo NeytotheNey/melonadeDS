@@ -362,7 +362,7 @@ TEST(VulkanRenderer, DepthComesAfterItsPipelines)
     Console console;
     CHECK(console.Create(2));
     VulkanRenderer& renderer = *console.Renderer;
-    const GPU& gpu = *console.Gpu;
+    GPU& gpu = *console.Gpu;
     SlowPipelines::Use(renderer);
     GLuint output = 0;
     glGenTextures(1, &output);
@@ -383,12 +383,27 @@ TEST(VulkanRenderer, DepthComesAfterItsPipelines)
         CHECK_EQ(frames, SlowPipelines::Made);
         CHECK(console.Shows(scene, 512, 384) && !console.Depth(texture));
     }
+    // adaptive 3D goes on leaving out every other scene
+    gpu.Adaptive3D = 2;
+    gpu.Adaptive3DCount = {};
+    while (frames < 20)
+    {
+        console.Render(++scene);
+        CHECK(console.Shows(scene - 1, 512, 384));
+        console.Render(++scene);
+        CHECK(console.Shows(scene, 512, 384));
+        frames += 2;
+    }
+    CHECK_EQ(5, (int)gpu.Adaptive3DCount.Skipped);
+    CHECK_EQ(0, (int)gpu.Adaptive3DCount.Refused);
+    CHECK_EQ(frames, SlowPipelines::Made);
+    gpu.Adaptive3D = 1;
     // a still scene goes on with it but isn't drawn again, also not for sun shadows, which need depth
     const GLint still = console.Picture();
     SunShadows sun;
     sun.On = true;
     renderer.SetSunShadows(sun);
-    while (frames < 20)
+    while (frames < 30)
     {
         console.Render(scene);
         CHECK_EQ(++frames, SlowPipelines::Made);
@@ -447,11 +462,50 @@ TEST(VulkanRenderer, AFailureForDepthLeavesThePicture)
         GLint texture = 0;
         console.Render(2);
         CHECK(console.Shows(2, 512, 384) && !console.Depth(texture));
+        // none comes any more
+        OutputLayout layout;
+        renderer.Blit(*console.Gpu);
+        renderer.TakeOutputLayout(0, layout);
+        CHECK(!layout.DepthPending);
         renderer.SetOutputDepthTexture(0, 0);
         glDeleteTextures(1, &output);
         CHECK(!renderer.HasFailed());
         CHECK_EQ(0, (int)glGetError());
     }
+}
+
+// OutputLayout::DepthPending: a Blit without depth tells whether later ones get it.
+TEST(VulkanRenderer, ABlitTellsThatDepthComes)
+{
+    Console console;
+    CHECK(console.Create(2));
+    VulkanRenderer& renderer = *console.Renderer;
+    const GPU& gpu = *console.Gpu;
+    GLuint output = 0;
+    glGenTextures(1, &output);
+    const auto isPending = [&]() {
+        OutputLayout layout;
+        renderer.Blit(gpu);
+        renderer.TakeOutputLayout(0, layout);
+        return layout.DepthPending;
+    };
+    console.Render(1);
+    CHECK(isPending());
+    CHECK(console.WaitForDepth(output));
+    CHECK(!isPending());
+    // off and on again, with the picture from before kept for the Blit
+    renderer.SetOutputDepthTexture(0, 0);
+    console.Render(2);
+    CHECK(isPending());
+    renderer.SetOutputDepthTexture(0, output);
+    CHECK(renderer.KeepFrameForBlit(gpu));
+    console.Render(3);
+    CHECK(isPending());
+    CHECK(!isPending());
+    renderer.SetOutputDepthTexture(0, 0);
+    glDeleteTextures(1, &output);
+    CHECK(!renderer.HasFailed());
+    CHECK_EQ(0, (int)glGetError());
 }
 
 // The kept picture's depth and camera go with its color.

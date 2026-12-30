@@ -35,6 +35,8 @@ struct FrameView
     melonDS::u64 Sequence = 0;
     // the top screen half's depth (Frame::depthTexture, GL_RGBA8), 0 when the frame has none
     GLuint DepthTexture = 0;
+    // Frame::isDepthPending: the frame has none, but later ones get it
+    bool DepthPending = false;
     std::array<float, 16> DepthProjection {};
     std::array<float, 4> DepthViewport {};
     bool DepthCameraValid = false;
@@ -117,6 +119,8 @@ struct Bloom
     bool HasVignette() const { return Vignette > 0.f; }
     bool HasHaze() const { return Haze > 0.f; }
     bool HasLights() const { return Lights && HasBloom(); }
+    // the glow waits for the frame's depth, as it would light up the 2D until then
+    bool IsGlowHeld(bool isDepthPending) const { return OnlyThreeD && isDepthPending; }
     bool IsOff() const { return !HasBloom() && !HasVignette() && !HasHaze(); }
 };
 

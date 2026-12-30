@@ -43,6 +43,8 @@ data class PresentFrameWrapper(
     var halfScaleAt1x: Int = 1,
     // The top screen half's depth for a depth of field (GL_RGBA8, textureWidth by the top half's rows), or 0 for none.
     var depthTextureId: Int = 0,
+    // The frame has no depth, but later ones get it, as Vulkan still builds what it needs for it
+    var isDepthPending: Boolean = false,
     // The depth camera (DEPTH_CAMERA_* layout), written by presentFrame(); read only while isDepthCameraValid.
     val depthCamera: FloatArray = FloatArray(DEPTH_CAMERA_SIZE),
     var isDepthCameraValid: Boolean = false,

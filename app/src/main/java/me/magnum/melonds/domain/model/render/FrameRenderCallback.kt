@@ -24,6 +24,7 @@ fun interface FrameRenderCallback {
         halfScaleAt1x: Int,
         topWingLines: Int,
         depthTextureId: Int,
+        isDepthPending: Boolean,
         isDepthCameraValid: Boolean,
         depthFocus: Float,
         frameSequence: Long,

@@ -670,6 +670,7 @@ void MelonInstance::setFrameOutputLayout(Frame* renderFrame, bool isRendererAcce
             renderFrame->halfScaleAt1x = outputLayout.HalfScale;
             renderFrame->topWingLines = hasMapWings ? WideMelon::NativeHeight : outputLayout.TopWingLines;
             renderFrame->hasDepth = outputLayout.HasDepth && renderFrame->depthTexture != 0;
+            renderFrame->isDepthPending = outputLayout.DepthPending;
             renderFrame->depthProjection = outputLayout.Camera.Proj;
             renderFrame->depthViewport = outputLayout.Camera.Viewport;
             renderFrame->depthCameraValid = renderFrame->hasDepth && outputLayout.Camera.Valid;
