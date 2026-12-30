@@ -310,6 +310,10 @@ The levels of the USA version go on into the wings, up to the level's own ends. 
 
 In the USA version, racers, items, trees and other objects show in the wings too, and above and below with the camera zoomed out. The game skips what is outside its own screen, so while the view is wider WideMelon changes that check in the game's memory. It is on whenever widescreen is. [more](docs/mods-details.md#mario-kart-ds)
 
+### Super Mario 64 DS
+
+In the USA version (Rev 1), trees, coins, enemies and other objects show in the wings too, and above and below with the camera zoomed out. It works like Mario Kart DS's and is on whenever widescreen is. Objects that wait while they are off screen start to move once they are in the wide view. [more](docs/mods-details.md#super-mario-64-ds)
+
 ## EXPAND for GBA games
 
 EXPAND shows more of a GBA game than its 240×160 screen: the map goes on past the edges, and a battle's background spreads to the sides, in the Pokemon games its boxes too. The code that draws the Pokemon games is PokeDaisy's (GPL-3.0). Credits are in [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md). The code for the Mega Man Battle Network games is our own.

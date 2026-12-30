@@ -231,7 +231,7 @@ bool MelonInstance::loadRom(std::string romPath, std::string sramPath)
     gameState.setCart(loadedCart ? loadedCart->GetROM() : nullptr, loadedCart ? loadedCart->GetROMLength() : 0);
     battleNetworkMap.setCart(loadedCart ? loadedCart->GetROM() : nullptr, loadedCart ? loadedCart->GetROMLength() : 0);
     kirbyMap.setCart(loadedCart ? loadedCart->GetROM() : nullptr, loadedCart ? loadedCart->GetROMLength() : 0);
-    marioKartCulling.setCart(loadedCart ? loadedCart->GetROM() : nullptr, loadedCart ? loadedCart->GetROMLength() : 0);
+    wideCulling.setCart(loadedCart ? loadedCart->GetROM() : nullptr, loadedCart ? loadedCart->GetROMLength() : 0);
 
     return true;
 }
@@ -418,7 +418,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
         glThread->SetSync(needsGlThreadSync(isDepthWanted));
     // Runs after updateRenderer() and before SetOutputNeed, because the output cap follows the shadow.
     applyShadow2DMode();
-    marioKartCulling.apply(nds);
+    wideCulling.apply(nds);
 
     if (rewindManager.HasPendingSettings()) [[unlikely]]
         applyRewindSettings();

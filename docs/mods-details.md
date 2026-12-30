@@ -250,7 +250,7 @@ for wing bugs, a per-line dump on the phone (output, held texture, 3D texture an
 
 ### Known limits
 
-edge pop-in in games that cull on the CPU or with PosTest (Mario Kart DS is fixed, see its section); ortho 3D HUDs and full-screen 3D quads stay 256 wide; 2D-only scenes get black wings; transparent 3D shows the backdrop in the wings only where the edge visibly does ("Wing planes"), otherwise the 3D clear color; BoxTest makes it visible to the game; loading a state made at another width gives a frame or two of squeezed geometry.
+edge pop-in in games that cull on the CPU or with PosTest (Mario Kart DS and Super Mario 64 DS are fixed, see their sections); ortho 3D HUDs and full-screen 3D quads stay 256 wide; 2D-only scenes get black wings; transparent 3D shows the backdrop in the wings only where the edge visibly does ("Wing planes"), otherwise the 3D clear color; BoxTest makes it visible to the game; loading a state made at another width gives a frame or two of squeezed geometry.
 
 ### Polygon RAM
 
@@ -329,12 +329,21 @@ PokeDaisy's auto zoom. For the carts PokeDaisy's field read knows (Platinum US r
 
 ### Mario Kart DS
 
-(USA, `AMCE`; `gamestate/MarioKartCulling.cpp`.) The track is drawn whole, but objects are checked against the camera's view first (`0x01FFD648` and `0x01FFD778`), so in the wings they were missing.
+(USA, `AMCE`; `gamestate/WideCulling.cpp`.) The track is drawn whole, but objects are checked against the camera's view first (`0x01FFD648` and `0x01FFD778`), so in the wings they were missing.
 
 - **The check:** the camera's update (`0x02077060`) passes its edges, near and far to `0x020D4A20`, which builds the four side planes from edge / near. Then it builds the projection from its own copy of the same values.
 - **The change:** four instructions at `0x02077214` pass a half of near (views up to 512x384) or a quarter (wider or higher), which checks a view two or four times as wide and high. The projection stays the same. It is written before a frame, once the game has unpacked its code (`0x02004000`, the word finished last) and only over code it knows, and the game's own code goes back when the view is 256x192.
 - **Savestates:** one made in the wide view holds the changed code. It is put right in the first frame after loading; in another emulator the game only draws more objects than needed.
 - **The race stays the same:** in two demo races and a played one, racers and items were at the same places with and without the change. Sparks and smoke use other random numbers.
+
+### Super Mario 64 DS
+
+(USA Rev 1, `ASME`; `gamestate/WideCulling.cpp`, as for Mario Kart DS, with the same rules for when it writes and for savestates.) The level is drawn whole, but each object is checked against the camera's view before it moves and is drawn (`0x0201503C`, called at `0x02011024`).
+
+- **The check:** the camera passes the aspect ratio (always 4:3), the angle, near (always `0x1000`) and far to `0x02015630` every frame, and `0x020154F0` builds the four side planes from them: the top edge is near * tan, the side edge is top * aspect. The projection doesn't use these planes.
+- **The change:** two instructions there, at `0x02015524` and `0x02015540`, load near and the aspect ratio of the wide view instead. That fits any width and height, rounded up by less than 2%.
+- **Objects in the wings are awake:** the same check lets some objects wait while they are off screen, so they start to move a little earlier than in 4:3. That also draws other random numbers, so dust and snow differ. In runs through three levels the player was at the same places with and without the change.
+- **Finding it again:** level id at `0x020988A4`, the level loader at `0x02029EA0` (level, entrance, star, flag).
 
 ### Gen 5 notes
 
