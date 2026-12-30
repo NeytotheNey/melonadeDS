@@ -32,6 +32,7 @@
 #include "MelonDS.h"
 #include "MelonDSAudio.h"
 #include "PlatformAndroid.h"
+#include "ThreadPlacement.h"
 #include "MelonInstance.h"
 #include "MelonLog.h"
 #include "MonotonicClock.h"
@@ -273,6 +274,11 @@ namespace Platform
 
         pthread_t pthread = ((AndroidThread*) thread)->ID;
         pthread_join(pthread, NULL);
+    }
+
+    void Thread_LowerPriority()
+    {
+        placeBuildThread();
     }
 
     void WriteNDSSave(const u8* savedata, u32 savelen, u32 writeoffset, u32 writelen, void* userdata)

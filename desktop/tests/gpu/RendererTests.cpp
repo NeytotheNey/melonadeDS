@@ -7,7 +7,7 @@
 #include <memory>
 #include <vector>
 
-#include "GPU3D_Vulkan.h"
+#include "GPU3D_Vulkan_Internal.h"
 #include "GpuTest.h"
 #include "PlatformOGL.h"
 
@@ -95,6 +95,42 @@ public:
             }
         }
         return true;
+    }
+
+    // The number of the render a Blit's depth is of, and its texture; 0 for no depth.
+    int Depth(GLint& texture)
+    {
+        DepthCamera camera;
+        glActiveTexture(GL_TEXTURE1);
+        if (!Renderer->SetupAccelDepth(camera))
+            return 0;
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
+        return (int)camera.Focus.Scene;
+    }
+
+    // The texture a Blit now reads, another one after each drawn render.
+    GLint Picture()
+    {
+        GLint texture = 0;
+        glActiveTexture(GL_TEXTURE1);
+        Renderer->SetupAccelFrame();
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
+        return texture;
+    }
+
+    // Asks for depth and renders the last scene again until a Blit gets it: the number of renders, 0 when it doesn't come.
+    int WaitForDepth(GLuint output)
+    {
+        Renderer->SetOutputDepthTexture(0, output);
+        GLint texture = 0;
+        for (int renders = 1; renders < 10; renders++)
+        {
+            Render(LastScene);
+            if (Depth(texture))
+                return renders;
+            Renderer->S->Pipelines.JoinDepth();
+        }
+        return 0;
     }
 
     std::unique_ptr<NDS> Nds;
@@ -265,8 +301,7 @@ TEST(VulkanRenderer, AdaptiveLeavesScenesOut)
     // depth, which the picture doesn't have yet, then new sun shadows
     GLuint depth = 0;
     glGenTextures(1, &depth);
-    renderer.SetOutputDepthTexture(0, depth);
-    console.Render(++scene);
+    CHECK(console.WaitForDepth(depth));
     CHECK(console.Shows(scene, 768, 576));
     CHECK_EQ(1, (int)gpu.Adaptive3DCount.Why[AdaptiveWhy_NeedsDepth]);
     SunShadows sun;
@@ -298,6 +333,182 @@ TEST(VulkanRenderer, AdaptiveLeavesScenesOut)
     CHECK(!renderer.HasFailed());
 }
 
+// The first depth: the picture goes on without it while a thread makes its pipelines.
+TEST(VulkanRenderer, DepthComesAfterItsPipelines)
+{
+    Console console;
+    CHECK(console.Create(2));
+    VulkanRenderer& renderer = *console.Renderer;
+    GPU& gpu = *console.Gpu;
+    // held at its 11th pipeline until allowed on
+    WatchedPipelines::Use(*renderer.S->Device, 10);
+    GLuint output = 0;
+    glGenTextures(1, &output);
+    GLint texture = 0;
+    int scene = 1;
+    console.Render(scene);
+
+    renderer.SetOutputDepthTexture(0, output);
+    for (int i = 0; i < 5; i++)
+    {
+        console.Render(++scene);
+        WatchedPipelines::WaitUntilBegun(11);
+        CHECK(console.Shows(scene, 512, 384) && !console.Depth(texture));
+        renderer.Blit(gpu);
+        console.Render(++scene, 0);
+        CHECK(console.Shows(scene, 512, 384) && !console.Depth(texture));
+    }
+    // adaptive 3D goes on leaving out every other scene
+    gpu.Adaptive3D = 2;
+    gpu.Adaptive3DCount = {};
+    for (int i = 0; i < 5; i++)
+    {
+        console.Render(++scene);
+        CHECK(console.Shows(scene - 1, 512, 384));
+        console.Render(++scene);
+        CHECK(console.Shows(scene, 512, 384));
+    }
+    CHECK_EQ(5, (int)gpu.Adaptive3DCount.Skipped);
+    CHECK_EQ(0, (int)gpu.Adaptive3DCount.Refused);
+    gpu.Adaptive3D = 1;
+    // a still scene isn't drawn again, also not for sun shadows, which need depth
+    const GLint still = console.Picture();
+    SunShadows sun;
+    sun.On = true;
+    renderer.SetSunShadows(sun);
+    for (int i = 0; i < 5; i++)
+    {
+        console.Render(scene);
+        CHECK(console.Picture() == still && !console.Depth(texture));
+        renderer.Blit(gpu);
+    }
+    // turned off halfway, the thread goes on to its end and the result waits
+    renderer.SetOutputDepthTexture(0, 0);
+    console.Render(scene);
+    WatchedPipelines::Allow(WatchedPipelines::All);
+    renderer.S->Pipelines.JoinDepth();
+    const int made = WatchedPipelines::Made;
+    CHECK(made > 50);
+    for (int i = 0; i < 5; i++)
+    {
+        console.Render(scene);
+        CHECK(console.Picture() == still && !console.Depth(texture));
+    }
+
+    // a frame that saves the cache, though not at line 0, and one that makes the images and draws the still scene
+    renderer.SetOutputDepthTexture(0, output);
+    for (int i = 0; i < 3; i++)
+        console.Render(scene, 0);
+    CHECK(console.Picture() == still && !console.Depth(texture));
+    CHECK_EQ(2, console.WaitForDepth(output));
+    CHECK(console.Shows(scene, 512, 384));
+    const GLint withDepth = console.Picture();
+    CHECK(withDepth != still);
+    for (int i = 0; i < 5; i++)
+    {
+        console.Render(scene);
+        CHECK(console.Picture() == withDepth);
+        CHECK_EQ(1, console.Depth(texture));
+    }
+    // later it comes at once
+    renderer.SetOutputDepthTexture(0, 0);
+    console.Render(scene);
+    CHECK(!console.Depth(texture));
+    CHECK_EQ(1, console.WaitForDepth(output));
+    CHECK_EQ(made, WatchedPipelines::Made);
+    renderer.SetOutputDepthTexture(0, 0);
+    glDeleteTextures(1, &output);
+    CHECK(!renderer.HasFailed());
+    CHECK_EQ(0, (int)glGetError());
+}
+
+// Another renderer, or a stop, while the thread works
+TEST(VulkanRenderer, GoesWhileItsDepthThreadWorks)
+{
+    for (const int at : {1, 30})
+    {
+        Console console;
+        CHECK(console.Create(2));
+        WatchedPipelines::Use(*console.Renderer->S->Device, at - 1, 0, 3);
+        GLuint output = 0;
+        glGenTextures(1, &output);
+        console.Renderer->SetOutputDepthTexture(0, output);
+        console.Render(1);
+        WatchedPipelines::WaitUntilBegun(at);
+        WatchedPipelines::Allow(WatchedPipelines::All);
+        console.Gpu->SetRenderer3D(nullptr);
+        CHECK(WatchedPipelines::Made >= at && WatchedPipelines::Made < 74);
+        // and the ones from before the count
+        CHECK(WatchedPipelines::Destroyed > WatchedPipelines::Made);
+        glDeleteTextures(1, &output);
+        CHECK_EQ(0, (int)glGetError());
+    }
+}
+
+TEST(VulkanRenderer, AFailureForDepthLeavesThePicture)
+{
+    for (const int failAt : {1, 30})
+    {
+        Console console;
+        CHECK(console.Create(2));
+        VulkanRenderer& renderer = *console.Renderer;
+        WatchedPipelines::Use(*renderer.S->Device, WatchedPipelines::All, failAt);
+        GLuint output = 0;
+        glGenTextures(1, &output);
+        console.Render(1);
+        const GLint still = console.Picture();
+        CHECK_EQ(0, console.WaitForDepth(output));
+        CHECK_EQ(failAt, WatchedPipelines::Begun);
+        CHECK(console.Picture() == still);
+        GLint texture = 0;
+        console.Render(2);
+        CHECK(console.Shows(2, 512, 384) && !console.Depth(texture));
+        // none comes any more
+        OutputLayout layout;
+        renderer.Blit(*console.Gpu);
+        renderer.TakeOutputLayout(0, layout);
+        CHECK(!layout.DepthPending);
+        renderer.SetOutputDepthTexture(0, 0);
+        glDeleteTextures(1, &output);
+        CHECK(!renderer.HasFailed());
+        CHECK_EQ(0, (int)glGetError());
+    }
+}
+
+// OutputLayout::DepthPending: a Blit without depth tells whether later ones get it.
+TEST(VulkanRenderer, ABlitTellsThatDepthComes)
+{
+    Console console;
+    CHECK(console.Create(2));
+    VulkanRenderer& renderer = *console.Renderer;
+    const GPU& gpu = *console.Gpu;
+    GLuint output = 0;
+    glGenTextures(1, &output);
+    const auto isPending = [&]() {
+        OutputLayout layout;
+        renderer.Blit(gpu);
+        renderer.TakeOutputLayout(0, layout);
+        return layout.DepthPending;
+    };
+    console.Render(1);
+    CHECK(isPending());
+    CHECK(console.WaitForDepth(output));
+    CHECK(!isPending());
+    // off and on again, with the picture from before kept for the Blit
+    renderer.SetOutputDepthTexture(0, 0);
+    console.Render(2);
+    CHECK(isPending());
+    renderer.SetOutputDepthTexture(0, output);
+    CHECK(renderer.KeepFrameForBlit(gpu));
+    console.Render(3);
+    CHECK(isPending());
+    CHECK(!isPending());
+    renderer.SetOutputDepthTexture(0, 0);
+    glDeleteTextures(1, &output);
+    CHECK(!renderer.HasFailed());
+    CHECK_EQ(0, (int)glGetError());
+}
+
 // The kept picture's depth and camera go with its color.
 TEST(VulkanRenderer, KeepsTheDepthWithThePicture)
 {
@@ -307,44 +518,39 @@ TEST(VulkanRenderer, KeepsTheDepthWithThePicture)
     const GPU& gpu = *console.Gpu;
     GLuint output = 0;
     glGenTextures(1, &output);
-    // the number of the render a Blit's depth is of, and its texture; 0 for no depth
-    const auto depthOf = [&renderer](GLint& texture) {
-        DepthCamera camera;
-        glActiveTexture(GL_TEXTURE1);
-        if (!renderer.SetupAccelDepth(camera))
-            return 0;
-        glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
-        return (int)camera.Focus.Scene;
-    };
     GLint texture = 0, keptTexture = 0;
     int scene = 0;
     console.Render(++scene);
-    CHECK_EQ(0, depthOf(texture));
+    // from here on depth comes with the render it is asked for
+    CHECK(console.WaitForDepth(output));
+    renderer.SetOutputDepthTexture(0, 0);
+    console.Render(++scene);
+    CHECK_EQ(0, console.Depth(texture));
 
     // turned on for this render, so the picture before it has none
     renderer.SetOutputDepthTexture(0, output);
     CHECK(renderer.KeepFrameForBlit(gpu));
     console.Render(++scene);
-    CHECK_EQ(0, depthOf(texture));
+    CHECK_EQ(0, console.Depth(texture));
     renderer.Blit(gpu);
-    const int first = depthOf(texture);
+    const int first = console.Depth(texture);
     CHECK(first > 0);
     for (int i = 1; i < 6; i++)
     {
         CHECK(renderer.KeepFrameForBlit(gpu));
         console.Render(++scene);
-        CHECK_EQ(first + i - 1, depthOf(keptTexture));
+        CHECK_EQ(first + i - 1, console.Depth(keptTexture));
         CHECK_EQ((int)texture, (int)keptTexture);
         CHECK(console.Shows(scene - 1, 512, 384));
         renderer.Blit(gpu);
-        CHECK_EQ(first + i, depthOf(texture));
+        CHECK_EQ(first + i, console.Depth(texture));
         CHECK(texture != keptTexture);
     }
     // turned off again, which frees the kept one's too
     renderer.SetOutputDepthTexture(0, 0);
     CHECK(renderer.KeepFrameForBlit(gpu));
     console.Render(++scene);
-    CHECK_EQ(0, depthOf(texture));
+    CHECK_EQ(0, console.Depth(texture));
     CHECK(console.Shows(scene - 1, 512, 384));
     renderer.Blit(gpu);
     glDeleteTextures(1, &output);

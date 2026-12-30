@@ -151,7 +151,7 @@ Reads in `0x04xxxxxx` (I/O) raise an error, because I/O reads change hardware st
 
 ### melon.screen
 
-The effects apply to the DS top screen, whichever way the screens are swapped. Each call keeps its effect until the script changes it, so it is safe to call every frame. The newest running script wins, and a stopping script's effects go away. Effects marked "OpenGL and Vulkan" read the 3D depth: they do nothing on Compute and Software, and start one frame late.
+The effects apply to the DS top screen, whichever way the screens are swapped. Each call keeps its effect until the script changes it, so it is safe to call every frame. The newest running script wins, and a stopping script's effects go away. Effects marked "OpenGL and Vulkan" read the 3D depth: they do nothing on Compute and Software, and start one frame late, or up to about a second late the first time on Vulkan.
 
 | Function | What it does |
 |---|---|

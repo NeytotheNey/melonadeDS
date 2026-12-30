@@ -10,6 +10,8 @@
 
 // Android's THREAD_PRIORITY_AUDIO: over the render and UI threads, which wake at the same vsync, and each frame makes the sound too
 static constexpr int FRAME_THREAD_NICE = -16;
+// A little below the default, as Android's THREAD_PRIORITY_BACKGROUND would make a build take much longer
+static constexpr int BUILD_THREAD_NICE = 4;
 // The kernel gives a device's fastest core 1024; small cores are 160 to 380, and a design without small cores starts at about 700
 static constexpr int SMALL_CORE_MAX_CAPACITY = 512;
 
@@ -46,4 +48,10 @@ void placeFrameThread(pid_t tid)
     // Fails with no core left, which keeps the thread where it was
     if (sched_setaffinity(tid, sizeof(cpus), &cpus) != 0)
         LOG_WARN(LOG_TAG_CORE, "couldn't keep the frame thread off the small cores: %s", strerror(errno));
+}
+
+void placeBuildThread()
+{
+    if (setpriority(PRIO_PROCESS, gettid(), BUILD_THREAD_NICE) != 0)
+        LOG_WARN(LOG_TAG_CORE, "couldn't lower a build thread's priority: %s", strerror(errno));
 }

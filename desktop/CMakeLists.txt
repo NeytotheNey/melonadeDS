@@ -1052,8 +1052,8 @@ if (ENABLE_VKRENDERER)
             target_link_libraries(${tool} PRIVATE -Wl,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,-Bdynamic)
         endif()
     endforeach()
-    # they call the renderers' own functions
-    set_source_files_properties(tests/gpu/ComputeTests.cpp tests/gpu/SunTests.cpp PROPERTIES COMPILE_OPTIONS -fno-access-control)
+    # it calls the renderers' own functions, and counts, holds and breaks some
+    target_compile_options(vktest PRIVATE -fno-access-control)
     # a hidden window for the tests that share images with OpenGL
     target_link_libraries(vktest PRIVATE SDL2::SDL2)
     if (WIN32)

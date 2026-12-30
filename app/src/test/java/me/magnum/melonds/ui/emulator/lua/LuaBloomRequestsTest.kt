@@ -148,6 +148,15 @@ class LuaBloomRequestsTest {
         assertFalse(off.copy(lights = true, vignette = 0.5f).hasLights)
     }
 
+    @Test
+    fun onlyAThreeDGlowWaitsForTheDepth() {
+        assertTrue(bloomA.isGlowHeld(isDepthPending = true))
+        assertTrue(bloomA.copy(lights = true).isGlowHeld(isDepthPending = true))
+        assertFalse(bloomA.copy(onlyThreeD = false, lights = true).isGlowHeld(isDepthPending = true))
+        // Without a renderer that will give one it glows everywhere
+        assertFalse(bloomA.isGlowHeld(isDepthPending = false))
+    }
+
     // Both the same-frame cache and the flow to the renderers tell changes apart by equality
     @Test
     fun everyValueCountsAsAChange() {

@@ -218,6 +218,7 @@ class FrameRenderCoordinator {
                 halfScaleAt1x: Int,
                 topWingLines: Int,
                 depthTextureId: Int,
+                isDepthPending: Boolean,
                 isDepthCameraValid: Boolean,
                 depthFocus: Float,
                 frameSequence: Long,
@@ -260,6 +261,7 @@ class FrameRenderCoordinator {
                     this.scaleAt1x = scaleAt1x
                     this.halfScaleAt1x = halfScaleAt1x
                     this.depthTextureId = depthTextureId
+                    this.isDepthPending = isDepthPending
                     // depthCamera itself was just filled by presentFrame()
                     this.isDepthCameraValid = isDepthCameraValid
                     this.depthFocus = depthFocus

@@ -86,7 +86,7 @@ private:
     }
 
     const int Scale;
-    const std::filesystem::path RoomsPath = std::filesystem::temp_directory_path() / "melonade-compute-rooms.bin";
+    const std::filesystem::path RoomsPath = TempFile("compute-rooms.bin");
 };
 
 }

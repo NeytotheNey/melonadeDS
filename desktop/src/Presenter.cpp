@@ -290,6 +290,7 @@ FrameView FrameView::Of(const Frame& frame)
     view.HalfScale = frame.halfScaleAt1x;
     view.Sequence = frame.sequence;
     view.DepthTexture = frame.hasDepth ? frame.depthTexture : 0;
+    view.DepthPending = frame.isDepthPending;
     view.DepthProjection = frame.depthProjection;
     view.DepthViewport = frame.depthViewport;
     view.DepthCameraValid = frame.depthCameraValid;

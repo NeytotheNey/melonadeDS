@@ -189,6 +189,18 @@ TEST(LuaBloomRequests, lightsOnlyCountWithAGlow)
     }).HasLights());
 }
 
+TEST(LuaBloomRequests, onlyAThreeDGlowWaitsForTheDepth)
+{
+    CHECK(BLOOM_A.IsGlowHeld(true));
+    CHECK(With(BLOOM_A, [](Bloom& b) { b.Lights = true; }).IsGlowHeld(true));
+    CHECK(!With(BLOOM_A, [](Bloom& b) {
+        b.OnlyThreeD = false;
+        b.Lights = true;
+    }).IsGlowHeld(true));
+    // without a renderer that will give one it glows everywhere
+    CHECK(!BLOOM_A.IsGlowHeld(false));
+}
+
 // both the same-frame cache and the flow to the renderers tell changes apart by equality
 TEST(LuaBloomRequests, everyValueCountsAsAChange)
 {
