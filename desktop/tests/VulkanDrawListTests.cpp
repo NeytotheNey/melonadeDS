@@ -121,12 +121,17 @@ static bool Same(const std::vector<std::string>& expected, const std::vector<std
         if (!Same(std::vector<std::string> __VA_ARGS__, DescribeAll(scene), "draw", __LINE__)) return; \
     } while (0)
 
-static std::set<u32> ListedKeys()
+static std::vector<VkPipelineKey> AllListedKeys()
 {
     std::vector<VkPipelineKey> keys(ListVkPipelineKeys(nullptr, 0));
     ListVkPipelineKeys(keys.data(), (u32)keys.size());
+    return keys;
+}
+
+static std::set<u32> ListedKeys()
+{
     std::set<u32> packed;
-    for (const VkPipelineKey& key : keys)
+    for (const VkPipelineKey& key : AllListedKeys())
         packed.insert(key.Packed());
     return packed;
 }
@@ -399,7 +404,7 @@ class GLPasses
 public:
     std::vector<std::string> Draws;
 
-    explicit GLPasses(const VkScene& scene) : Scene(scene), NumPolygons(scene.NumPolygons), Fog((scene.Config.DispCnt & FOG) != 0)
+    explicit GLPasses(const VkScene& scene) : Scene(scene), NumPolygons(scene.NumPolygons), Fog((scene.Config.DispCnt & FOG) != 0), Tag(scene.DepthTags ? 8 : 0)
     {
         S.Bottom = scene.Height;
         if (scene.ClearBitmap) ClearBitmap();
@@ -416,6 +421,8 @@ private:
     const VkScene& Scene;
     const u32 NumPolygons;
     const bool Fog;
+    // the tag's mask while depth is wanted
+    const u32 Tag;
     GLState S;
 
     void StencilFunc(u32 func, u32 ref, u32 mask) { S.StencilFunc = func; S.StencilRef = ref; S.StencilRead = mask; }
@@ -486,7 +493,7 @@ private:
     void Opaque(bool skirts)
     {
         S.Mode = VkRenderMode_Opaque;
-        ColorMask(0xF, Fog ? 7 : 3);
+        ColorMask(0xF, (Fog ? 7 : 3) | Tag);
         S.DepthMask = 1;
         for (u32 i = 0; i < NumPolygons; )
         {
@@ -504,7 +511,7 @@ private:
     {
         S.Mode = VkRenderMode_Opaque;
         S.Blend = 0;
-        ColorMask(0xF, Fog ? 7 : 3);
+        ColorMask(0xF, (Fog ? 7 : 3) | Tag);
         StencilFunc(7, polyid, 0xFF);
         StencilOp(0, 0, 2);
         S.StencilWrite = 0xFF;
@@ -547,7 +554,7 @@ private:
             }
             else
                 StencilFunc(2, 0xFF, 0xFE);
-            ColorMask(0xF, Fog && !(attr & NO_FOG) ? 4 : 0);
+            ColorMask(0xF, (Fog && !(attr & NO_FOG) ? 4 : 0) | (attr & WRITE ? Tag : 0));
             StencilOp(0, 0, 5);
             S.StencilWrite = 0xFF & ~(0x40 | polyid);
             S.DepthMask = (attr & WRITE) != 0;
@@ -643,7 +650,7 @@ private:
             else
                 StencilFunc(5, 0x40 | polyid, 0x7F);
             S.Blend = 1;
-            ColorMask(0xF, Fog && !(attr & NO_FOG) ? 4 : 0);
+            ColorMask(0xF, (Fog && !(attr & NO_FOG) ? 4 : 0) | (attr & WRITE ? Tag : 0));
             StencilOp(0, 0, 2);
             S.StencilWrite = 0x7F;
             S.DepthMask = (attr & WRITE) != 0;
@@ -659,6 +666,7 @@ static void FillRandom(TestScene& s, std::mt19937& random, u32 numPolygons)
     VkScene& scene = *s.Scene;
     scene.WBuffer = pick(2);
     scene.EdgeMark = pick(2);
+    scene.DepthTags = pick(2);
     scene.ClearBitmap = pick(4) == 0;
     scene.PosGrow = pick(2);
     scene.Push.PolyID = 1 + (s32)pick(2);
@@ -708,8 +716,12 @@ TEST(VulkanDrawList, randomScenesDrawLikeOpenGLWithListedKeys)
         for (u32 i = 0; i < list.NumDraws; i++)
             made.insert(list.Draws[i].Key.Packed());
     }
-    // both ways: none is missing, and none is listed that no scene needs
-    CHECK(made == listed);
+    // both ways: none is missing, and none is listed that no scene needs; frames with depth need the tagged twins too
+    std::set<u32> withTags = listed;
+    for (const VkPipelineKey& key : AllListedKeys())
+        withTags.insert(VkTagKey(key).Packed());
+    CHECK(withTags.size() > listed.size());
+    CHECK(made == withTags);
 }
 
 TEST(VulkanDrawList, theListedKeysStartWithTheLikelyOnes)

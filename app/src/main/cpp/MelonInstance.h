@@ -282,9 +282,9 @@ private:
     void pushFrame(Frame* renderFrame, bool isSleeping, int64_t presentDueTimeNs);
     // runFrame() step, last, after frame++: the player's screenshot and the rewind capture of the frame just pushed, when due.
     void captureFrame(bool isSleeping, bool isRendererAccelerated);
-    // Notes the view the OpenGL renderer resolved with the guard it was asked for, for getFrameGuard().
+    // Notes the view OpenGL or Vulkan resolved with the guard it was asked for, for getFrameGuard().
     void noteRenderView(const FrameGuard& guard);
-    // The guard band in a frame OpenGL draws at this size and shift (frameGuardFor).
+    // The guard band in a frame OpenGL or Vulkan draws at this size and shift (frameGuardFor).
     FrameGuard getFrameGuard(int width, int margin, int shiftX, int shiftY) const;
     // updateAdaptive3D() while the mode is on
     void runAdaptive3D(int64_t workNs, int64_t budgetNs, bool isSteady);
@@ -356,7 +356,7 @@ private:
     std::array<float, 16> sunCameraProjection {};
     std::array<float, 4> sunCameraViewport {};
     bool hasSunCamera = false;
-    // Ring of views the OpenGL renderer resolved with their guards, so older frames crop correctly; emulator thread only.
+    // Ring of views OpenGL or Vulkan resolved with their guards, so older frames crop correctly; emulator thread only.
     struct RenderViewNote
     {
         int width;

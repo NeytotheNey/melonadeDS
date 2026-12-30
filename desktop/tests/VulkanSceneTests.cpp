@@ -255,6 +255,25 @@ TEST(VulkanScene, vertexWords)
     CHECK(memcmp(&expected, &scene.Vertices[1], sizeof(expected)) == 0);
 }
 
+TEST(VulkanScene, depthTagsOnVertices)
+{
+    constexpr u32 all = kVkVtxAttrOtherCamera | kVkVtxAttrLight | kVkVtxAttrUi | kVkVtxAttrSunShadow;
+    MadeScene made;
+    // every attribute bit, none of which may look like a tag
+    made.Add({{0, 0}, {8, 0}, {8, 8}}, 0xFFFFFFFF).Camera = 2;
+    made.Add({{0, 0}, {8, 0}, {8, 8}}, OPAQUE_ATTR).Camera = 3;
+    const auto tags = [&](u32 vertex) { return made.Scene->Vertices[vertex].Attr & all; };
+    CHECK(!made.Build().DepthTags);
+    CHECK(tags(0) == 0 && tags(3) == 0);
+    // with depth but without a camera that positions can be rebuilt with
+    made.Input.DepthWanted = true;
+    CHECK(made.Build().DepthTags);
+    CHECK(tags(0) == 0 && tags(3) == 0);
+    made.Input.TagCamera = 2;
+    made.Build();
+    CHECK(tags(0) == 0 && tags(3) == kVkVtxAttrOtherCamera && tags(5) == kVkVtxAttrOtherCamera);
+}
+
 TEST(VulkanScene, polygonsAreFans)
 {
     MadeScene made;
