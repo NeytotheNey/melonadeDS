@@ -4,8 +4,10 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdlib>
+#include <filesystem>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
 
 #include "GPU3D_Vulkan_Pipelines.h"
@@ -31,6 +33,14 @@ inline bool TestHighPriority()
 
 // Whether the process's one GL context is current, in a hidden window on the GPU of MELONADE_VK_GPU; made by the first call, never destroyed.
 bool HasContext();
+
+int ProcessId();
+
+// A file in the temporary folder that no other run of the tests uses.
+inline std::filesystem::path TempFile(const std::string& name)
+{
+    return std::filesystem::temp_directory_path() / ("vktest-" + std::to_string(ProcessId()) + "-" + name);
+}
 
 // MELONADE_VK_GPU picks the GPU by its number, 0 without it; null, with the reason in the log, when there's none
 inline std::unique_ptr<melonDS::VulkanDevice> MakeTestDevice(melonDS::VulkanDepthRange range = TestDepthRange())

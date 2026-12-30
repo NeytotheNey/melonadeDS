@@ -619,7 +619,7 @@ TEST(Pipelines, Lines)
 
 TEST(Pipelines, KeepsItsCache)
 {
-    const std::string path = "vktest-pipelines.cache";
+    const std::string path = TempFile("pipelines.cache").string();
     std::remove(path.c_str());
     const double cold = StartWithCache(path);
     CHECK(cold >= 0);
@@ -760,7 +760,7 @@ TEST(Pipelines, DestroyStopsTheDepthThread)
 // Frames make late pipelines and save the cache while the thread works; the layer checks what Vulkan lets two threads do.
 TEST(Pipelines, FramesMakePipelinesBesideTheDepthThread)
 {
-    const std::string path = (std::filesystem::temp_directory_path() / "vktest-depth-thread.cache").string();
+    const std::string path = TempFile("depth-thread.cache").string();
     std::vector<VkPipelineKey> keys(ListVkPipelineKeys(nullptr, 0));
     ListVkPipelineKeys(keys.data(), (u32)keys.size());
     // held at its third, so that frames make all of its others first; then both at once
