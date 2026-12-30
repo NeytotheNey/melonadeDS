@@ -59,8 +59,10 @@ data class PresentFrameWrapper(
     var wideWindow: WideWindow? = null,
 ) {
     val isOneScreen get() = oneScreenHeight > 0
+    // The game's own rows of the top screen
+    private val nativeHeight get() = if (isOneScreen) oneScreenHeight else SCREEN_HEIGHT
     // The top screen's half of the frame in DS pixels (its own rows plus the margin on both sides), and the whole frame's
-    val topScreenHeight get() = (if (isOneScreen) oneScreenHeight else SCREEN_HEIGHT) + 2 * topScreenMargin
+    val topScreenHeight get() = nativeHeight + 2 * topScreenMargin
     val frameHeight get() = if (isOneScreen) topScreenHeight else topScreenHeight + SCREEN_GAP + SCREEN_HEIGHT
 
     // Made again only when the frame's shape changes, as the presenter reads it every frame; GL thread only
@@ -75,6 +77,11 @@ data class PresentFrameWrapper(
     // The top screen's width and margin rows as shown: the guard band left out
     val shownTopScreenWidth get() = topScreenGuard.shownWidth(topScreenWidth)
     val shownTopScreenMargin get() = topScreenGuard.shownMargin(topScreenMargin)
+    // What the screens show of the top half, in its columns and rows: the camera's window, or without one the game's own rows in all shown columns
+    val shownLeft get() = topScreenGuard.left + (wideWindow?.x ?: 0f)
+    val shownRight get() = shownLeft + (wideWindow?.width ?: shownTopScreenWidth.toFloat())
+    val shownTop get() = topScreenGuard.top + (wideWindow?.y ?: shownTopScreenMargin.toFloat())
+    val shownBottom get() = shownTop + (wideWindow?.height ?: nativeHeight.toFloat())
     // The frame's columns left of the native screens and the top screen half's rows above DS line 0, in DS pixels
     val nativeLeft get() = nativeGuard.nativeLeft(topScreenWidth)
     val nativeTop get() = nativeGuard.nativeTop(topScreenMargin)

@@ -3,6 +3,7 @@
 // before Test.h, whose TEST the JIT's emitter has a function of
 #include "NDS.h"
 
+#include <cstdlib>
 #include <memory>
 #include <vector>
 
@@ -602,6 +603,79 @@ TEST(VulkanRenderer, AMovedViewGetsTheBlitFirst)
     CHECK(console.Shows(5, 960, 576));
     CHECK(!renderer.HasFailed());
     CHECK_EQ(0, (int)glGetError());
+}
+
+// While the camera looks around the images have one size for all places of the view, also when polygons of another size are still drawn.
+TEST(VulkanRenderer, AViewThatMovesKeepsItsSize)
+{
+    Console console;
+    CHECK(console.Create(2));
+    VulkanRenderer& renderer = *console.Renderer;
+    GPU3D& gpu3d = console.Gpu->GPU3D;
+    CHECK(renderer.FitsWidestView());
+    int scene = 0;
+    // from the zoom step's view, then from a look at the zoom step before it, whose end neither view after it has in the middle of its way
+    for (const int drawnWidth : {342, 548})
+    {
+        gpu3d.RenderViewWidth = drawnWidth;
+        gpu3d.RenderViewMargin = drawnWidth == 342 ? 0 : 48;
+        gpu3d.RenderViewShiftX = drawnWidth == 342 ? 0 : 102;
+        gpu3d.RenderViewShiftY = 0;
+        renderer.SetViewWidth(590);
+        renderer.SetViewMargin(60);
+        for (int shift = -81; shift <= 81; shift += 27)
+        {
+            renderer.SetViewShift(shift, shift / 9);
+            console.Render(++scene);
+            CHECK_EQ(590, renderer.GetOutputWidth());
+            CHECK_EQ(60, renderer.GetOutputMargin());
+            // all of the drawn view is in it
+            const int room = (590 - drawnWidth) / 2;
+            CHECK(std::abs(renderer.GetOutputShiftX() - gpu3d.RenderViewShiftX) <= room);
+            CHECK(console.Shows(scene, 590 * 2, (192 + 2 * 60) * 2));
+        }
+        // the first polygons for it, then every place it moves to
+        gpu3d.RenderViewWidth = 590;
+        gpu3d.RenderViewMargin = 60;
+        for (int shift = -81; shift <= 81; shift += 27)
+        {
+            gpu3d.RenderViewShiftX = shift;
+            console.Render(++scene);
+            CHECK_EQ(590, renderer.GetOutputWidth());
+            CHECK_EQ(shift, renderer.GetOutputShiftX());
+            CHECK(console.Shows(scene, 590 * 2, (192 + 2 * 60) * 2));
+        }
+    }
+    CHECK(!renderer.HasFailed());
+    CHECK_EQ(0, (int)glGetError());
+}
+
+// Adaptive 3D draws the first polygons of another view, as the frontend shows that view's part of the picture from then on.
+TEST(VulkanRenderer, AdaptiveDrawsTheFirstFrameOfAView)
+{
+    for (int rendersBefore = 4; rendersBefore < 6; rendersBefore++)
+    {
+        Console console;
+        CHECK(console.Create(1));
+        VulkanRenderer& renderer = *console.Renderer;
+        GPU& gpu = *console.Gpu;
+        gpu.Adaptive3D = 2;
+        renderer.SetViewWidth(548);
+        gpu.GPU3D.RenderViewWidth = 342;
+        int scene = 0, leftOut = 0;
+        for (int i = 0; i < rendersBefore; i++)
+        {
+            console.Render(++scene);
+            leftOut += !console.Shows(scene, 548, 192);
+            renderer.Blit(gpu);
+        }
+        CHECK(leftOut > 0);
+        // the images are as big as the new view already
+        gpu.GPU3D.RenderViewWidth = 548;
+        console.Render(++scene);
+        CHECK(console.Shows(scene, 548, 192));
+        CHECK(!renderer.HasFailed());
+    }
 }
 
 TEST(VulkanRenderer, ARenderThatResizesGetsTheBlitFirst)

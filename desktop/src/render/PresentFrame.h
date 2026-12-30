@@ -70,6 +70,11 @@ struct FrameView
     // the top screen's shown width and margin rows
     int ShownTopWidth() const { return TopWidth - ShownGuard().left - ShownGuard().right; }
     int ShownTopMargin() const { return TopMargin - (ShownGuard().top + ShownGuard().bottom) / 2; }
+    // what the screens show of the top half, in its columns and rows: the camera's window, or without one the game's own rows in all shown columns
+    float ShownLeft() const { return ShownGuard().left + (Window ? Window->X : 0.f); }
+    float ShownRight() const { return ShownLeft() + (Window ? Window->Width : (float)ShownTopWidth()); }
+    float ShownTop() const { return ShownGuard().top + (Window ? Window->Y : (float)ShownTopMargin()); }
+    float ShownBottom() const { return ShownTop() + (Window ? Window->Height : (float)NativeScreen().Height); }
     // the width and margin rows a camera's window is of: the guard band left out
     int UnguardedWidth() const { return TopWidth - TopGuard.left - TopGuard.right; }
     int UnguardedMargin() const { return TopMargin - (TopGuard.top + TopGuard.bottom) / 2; }

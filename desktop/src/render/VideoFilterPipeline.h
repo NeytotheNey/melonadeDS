@@ -109,6 +109,8 @@ private:
     bool LastFrameBottomScreenWide = false;
     // the passes leave out what isn't shown, and without the camera's window the same frame shows another part
     MelonDSAndroid::FrameGuard LastFrameGuard;
+    // The vignette goes with the camera's window, which also moves over the same frame
+    std::optional<WideWindow> LastFrameWindow;
     std::optional<TiltShift> LastFrameTiltShift;
     std::optional<Bloom> LastFrameBloom;
     std::optional<DepthOfField> LastFrameDepthOfField;

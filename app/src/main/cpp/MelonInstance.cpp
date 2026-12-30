@@ -547,7 +547,7 @@ MelonInstance::FrameSize MelonInstance::getFrameSize()
     int topScreenWidth = 256;
     // The WideMelon camera's rows above and below the top screen's 192, in DS pixels (always 0 on Software)
     int topScreenMargin = 0;
-    // The sun's guard band in both of those (OpenGL and Vulkan only), and how far off center the camera's view is (OpenGL and Compute only)
+    // The sun's guard band in both of those (OpenGL and Vulkan only), and how far off center the camera's view is
     FrameCrop topScreenCrop {};
     if (currentRenderer == Renderer::OpenGl)
     {

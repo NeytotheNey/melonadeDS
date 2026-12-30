@@ -108,7 +108,7 @@ void MelonInstance::updateLookView()
 {
     const int width = WideMelon::SanitizeWidth(wideViewWidth);
     const int margin = WideMelon::SanitizeMargin(wideViewMargin, width);
-    // Only for OpenGL and Compute, and a view that didn't fit the GPU would lose its size
+    // Only for the GPU renderers, and a view that didn't fit the GPU would lose its size
     bool isAvailable = nds->GPU.WideY && width > WideMelon::NativeWidth;
     if (currentRenderer == Renderer::OpenGl)
     {
@@ -120,6 +120,13 @@ void MelonInstance::updateLookView()
         const SunGuardView biggest = LookView::biggest(width, margin);
         isAvailable = isAvailable && static_cast<ComputeRenderer&>(nds->GPU.GetRenderer3D()).FitsView(biggest.width, biggest.margin);
     }
+#ifdef VKRENDERER_ENABLED
+    else if (currentRenderer == Renderer::Vulkan)
+    {
+        // As OpenGL
+        isAvailable = isAvailable && static_cast<VulkanRenderer&>(nds->GPU.GetRenderer3D()).FitsWidestView();
+    }
+#endif
     else
     {
         isAvailable = false;
