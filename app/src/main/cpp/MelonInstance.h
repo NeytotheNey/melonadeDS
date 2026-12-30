@@ -67,7 +67,7 @@ public:
     void setWideView(int width, int margin) { requestedWideView.store(packWideView(width, margin), std::memory_order_relaxed); }
     /** Columns and rows past the wide view the camera wants for looking around, negative for fewer; from the next frame, any thread. */
     void setLookBand(const LookBand& band) { requestedLookBand.store(packLookBand(band), std::memory_order_relaxed); }
-    /** The LookLimits of the frames, which follow setLookBand() on OpenGL and Compute only: left, right and rows from the lowest byte up, then a 1; 0 for none; any thread. */
+    /** The LookLimits of the frames, which follow setLookBand() on all renderers but Software: left, right and rows from the lowest byte up, then a 1; 0 for none; any thread. */
     int getLookLimits() const { return lookLimits.load(std::memory_order_relaxed); }
     // Whether the frontend wants each frame's depth (Frame::depthTexture) whatever the scripts ask for (the desktop's --dof); any thread
     void setDepthWanted(bool wanted) { isFrontendDepthWanted.store(wanted, std::memory_order_relaxed); }

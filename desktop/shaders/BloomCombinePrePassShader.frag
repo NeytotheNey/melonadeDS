@@ -26,9 +26,9 @@ highp float decodeDepth(highp vec4 texel) {
     return min(value / 16777215.0, 0.99999994);
 }
 #endif
-// The vignette's strength (x) and where it starts (y), and the columns left (x) and right (y) of what's shown, which it leaves out
+// The vignette's strength (x) and where it starts (y), and the columns (xy) and rows (zw) of the top half that are shown, in DS pixels
 uniform vec2 vignette;
-uniform vec2 shownGuard;
+uniform vec4 shownScreen;
 // The sun shadows' guard band: the columns beside the top screen and the rows above and below it, filtered but not shown
 uniform vec4 topScreenGuard;
 uniform float bottomScreenWide;
@@ -65,10 +65,10 @@ void main() {
     vec2 glowUv = clamp(uv, vec2(rect.x, 0.0) + glowHalfTexel, vec2(rect.y, topScreenEnd) - glowHalfTexel);
     color += bloom.x * texture2D(glowTex, glowUv).bgr;
 #endif
-    // The vignette goes over the top screen as it's shown, without the guard band's columns (its rows are the 192 already)
+    // The vignette goes over the top screen as it's shown
     vec4 shown = rect;
     if (!(bottomScreenWide > 0.5 && topScreenWidth > 256.0)) {
-        shown.xy += vec2(shownGuard.x / topScreenWidth, -(shownGuard.y / topScreenWidth));
+        shown = shownScreen / dsPixels.xxyy;
     }
     vec2 offset = (uv - 0.5 * (shown.xz + shown.yw)) * dsPixels;
     vec2 halfSize = 0.5 * (shown.yw - shown.xz) * dsPixels;

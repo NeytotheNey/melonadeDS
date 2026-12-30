@@ -424,7 +424,7 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
   - The geometry being built now has the view it started with, which the targets take on once it is drawn.
   - When the mix doesn't fit WideMelon's widest or tallest view, the requested view is used as is.
 - Looking around (`MelonInstanceRender.cpp`, `LookAround.h`, `LookBandPlanner`; the whole way is in [mods-details.md](mods-details.md#looking-around)).
-  - OpenGL's and Compute's targets (`WideMelon::TargetFor`) are as big as the bigger of the asked view and the view of the drawn polygons, and at the asked view's place as far as they hold all of the drawn one. So a view that only moves keeps the targets, and they move with the first frame of its polygons, all of them filled. In targets that grew, the new columns stay empty until polygons built for them are drawn, a frame or two later. `getFrameCrop` notes each view with its guard band and crops the frame to the drawn one.
+  - The GPU renderers' targets (`WideMelon::TargetFor`) are as big as the bigger of the asked view and the view of the drawn polygons, and at the asked view's place as far as they hold all of the drawn one. So a view that only moves keeps the targets, and they move with the first frame of its polygons, all of them filled. In targets that grew, the new columns stay empty until polygons built for them are drawn, a frame or two later. `getFrameCrop` notes each view with its guard band and crops the frame to the drawn one.
   - `sunGuardStep` isn't used meanwhile: its larger-of-both would grow with each move, and the crop does its work.
   - Adaptive 3D and Compute's pacing never leave out the first frame of another view (`DrawnView`), or the crop would be of columns that weren't drawn.
   - A dual-screen 3D game draws each screen every other frame, so its crop is the overlap of the views of the last frames.
@@ -874,7 +874,7 @@ A render that is left out does none of this, and the next Blit reads the same im
 
 **Adaptive 3D** is OpenGL's (`KeepsCadence`, with the guards of `GPU3D_Adaptive.h`). A render that is left out leaves its texture memory changes in `SkippedDirty` for the next one, which the scan, the heap and the upload then see as its own; `TextureSets` hashes every frame and got them already. What has to force a draw goes into `drawWhy` in `NeedsDraw`, not only into `changed`.
 
-**The view shift** (`SetViewShift`) has a target rule of its own (`FrameTarget`), not OpenGL's and Compute's `WideMelon::TargetFor`. When only the shift changes, the target is the drawn polygons' view, as there: the new columns are empty until polygons built for them are drawn, and without them the images keep their size, so `ResizeTargets` makes nothing and waits for nothing while the shift moves. When the size changes too, the target covers both views and can be bigger than either. The WideMelon camera doesn't look around with Vulkan (`updateLookView`), so only the sun's guard band and `--wide-shift` shift its view.
+**The view shift** (`SetViewShift`) and the targets' size go by OpenGL's rule (`WideMelon::TargetFor`, see [WideMelon camera](#widemelon-camera)). While only the shift moves, the images keep their size, so `ResizeTargets` makes nothing and waits for nothing. That matters more here than in OpenGL, as `MakeTargets` waits for all frames.
 
 **The pipeline cache** is written when the pipelines built ahead are done, when the emulator pauses (Android can kill the app then) and in `Destroy`, each time only if pipelines were made since.
 

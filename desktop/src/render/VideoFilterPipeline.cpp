@@ -108,7 +108,7 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
         && height == LastFrameHeight && isBottomScreenWide == LastFrameBottomScreenWide && appliedTiltShift == LastFrameTiltShift
         && appliedBloom == LastFrameBloom && appliedDepthOfField == LastFrameDepthOfField && appliedShade == LastFrameShade
         && appliedSun == LastFrameSun && depthTexture == LastFrameDepthTexture && runsDeband == LastFrameRanDeband
-        && frame.ShownGuard() == LastFrameGuard;
+        && frame.ShownGuard() == LastFrameGuard && (!appliedBloom || !appliedBloom->HasVignette() || frame.Window == LastFrameWindow);
     if (isSameFrame)
     {
         Output.Set(LastOutputTextureId, LastOutputWidth, LastOutputHeight, LastOutputBottomTextureId);
@@ -184,6 +184,7 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     LastFrameHeight = height;
     LastFrameBottomScreenWide = isBottomScreenWide;
     LastFrameGuard = frame.ShownGuard();
+    LastFrameWindow = frame.Window;
     LastFrameTiltShift = appliedTiltShift;
     LastFrameBloom = appliedBloom;
     LastFrameDepthOfField = appliedDepthOfField;

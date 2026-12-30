@@ -129,7 +129,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--wide W` | WideMelon top screen width (256 = off), over the game's own widescreen setting for the run (every game booted in it). For a GBA game any other width turns [EXPAND](#expand) on, 256 off |
 | `--wide-margin M` | with `--wide` and the camera off, M more 3D rows above and below the top screen (camera stage 2, 0-128) |
 | `--wide-camera on\|off`, `--wide-camera-max W\|max`, `--wide-camera-zoom Z` | the [WideMelon camera](#widemelon-camera) for the run, never stored: on or off, its widest view (even 256-768, `max` 768) and the zoom it starts at (1-3). [more](README-details.md#--wide-camera) |
-| `--wide-look L,R,T,B` | OpenGL and Compute: a view with at least L, R, T and B more columns and rows at the left, right, top and bottom than the `--wide` view (-256 to 256, negative for fewer), as the camera asks for while it looks around. [more](README-details.md#--wide-look) |
+| `--wide-look L,R,T,B` | OpenGL, Compute and Vulkan: a view with at least L, R, T and B more columns and rows at the left, right, top and bottom than the `--wide` view (-256 to 256, negative for fewer), as the camera asks for while it looks around. [more](README-details.md#--wide-look) |
 | `--wide-shift X,Y` | debug, OpenGL, Compute and Vulkan: the native 256 x 192 moved X columns right and Y rows down inside the `--wide` / `--wide-margin` view (`SetViewShift`). Check the whole of it with `--screenshot` or `--depth-raw`. [more](README-details.md#--wide-shift) |
 | `--no-wide-battles` | with `--wide`, Gen 4 Pokemon battles stop at the edge (by default they're drawn wide on gl and compute, as in the app) |
 | `--no-wide-field` | with `--wide`, the Pokemon overworld's wings don't carry the screen's edge (by default they do on gl and compute, as in the app; docs/mods-details.md, "Field edge carry") |
@@ -492,7 +492,7 @@ The app's WideMelon camera (`src/camera/`), set up when a game boots from its wi
 | Wide camera zoom hotkey | steps out a quarter at a time to the widest view and back to 1x; the game's settings remember the step |
 | Mouse on the top screen | the left button drags, the wheel zooms; neither is remembered |
 
-With OpenGL and Compute it [looks around](../docs/mods-details.md#looking-around) at every zoom, 1x too, also where the widest view leaves no room to zoom out. With the other renderers it moves only inside the zoomed out view.
+It [looks around](../docs/mods-details.md#looking-around) at every zoom, 1x too, also where the widest view leaves no room to zoom out. At an internal resolution where the GPU can't draw a view that big, it moves only inside the zoomed out view.
 
 The camera eases in wall-clock time, so a short unthrottled run shows only part of a move. Only `--window-shot` shows the camera's window. [more](README-details.md#camera-input)
 

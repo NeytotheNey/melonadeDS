@@ -70,12 +70,12 @@ void BloomEffect::Render(PassChain& chain, BloomPasses* passes, PrePass* depthBr
         BindDepthTexture(GL_TEXTURE2, frame.DepthTexture);
     glViewport(0, 0, chain.InputWidth, chain.InputHeight);
     chain.BeginRegion(chain.Regions.Output);
-    // The vignette darkens towards the corners of the top screen as it's shown, so a guard band doesn't move it
+    // The vignette darkens towards the corners of the top screen as it's shown, so neither a guard band nor a camera that looks around moves it
     combine->RenderTo(target, chain.InputTexture, chain.InputWidth, chain.InputHeight, frame.TopWidth, chain.InputFrame, isBottomScreenWide,
         [&](const Shader& shader)
         {
             shader.SetBloom(bloom);
-            shader.SetShownGuard(frame.ShownGuard());
+            shader.SetShownScreen(frame);
         });
     chain.EndRegion();
     if (glowTexture)
