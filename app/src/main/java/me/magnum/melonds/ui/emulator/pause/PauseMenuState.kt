@@ -28,6 +28,9 @@ enum class SaveStateMode {
     LOAD,
 }
 
+/** A save over a used slot, or a load, that waits for the player to confirm it; [askedFrom] is the tag of the item that asked. */
+class SlotQuestion(val slot: SaveStateSlot, val mode: SaveStateMode, val askedFrom: String)
+
 /** The steps of the Multiplayer page on the Tools tab; a session shows in place of any of them. */
 enum class MultiplayerStep {
     START,
@@ -85,8 +88,8 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
     var pendingDelete by mutableStateOf<SaveStateSlot?>(null)
         private set
 
-    /** The used slot waiting for the player to confirm saving over it, if any. */
-    var pendingOverwrite by mutableStateOf<SaveStateSlot?>(null)
+    /** The save or load waiting for the player to confirm it, if any. */
+    var slotQuestion by mutableStateOf<SlotQuestion?>(null)
         private set
 
     /** Whether the reset waits for the player to confirm it. */
@@ -97,7 +100,7 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
     var multiplayerStep by mutableStateOf<MultiplayerStep?>(null)
         private set
 
-    private val isConfirming: Boolean get() = pendingDelete != null || pendingOverwrite != null || isResetPending
+    private val isConfirming: Boolean get() = pendingDelete != null || slotQuestion != null || isResetPending
 
     /** The slot being deleted off the main thread; the host runs the delete and reports back to [onSlotDeleted]. */
     var deleting by mutableStateOf<SaveStateSlot?>(null)
@@ -146,7 +149,7 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
         // Reopening the open tab without a focus tag changes nothing else, so its focus and any open confirm stay
         if (tab !in tabs || (tab == this.tab && focusTag == null)) return
         pendingDelete = null
-        pendingOverwrite = null
+        slotQuestion = null
         isResetPending = false
         multiplayerStep = null
         this.tab = tab
@@ -177,8 +180,8 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
             cancelDelete()
             return true
         }
-        if (pendingOverwrite != null) {
-            cancelOverwrite()
+        if (slotQuestion != null) {
+            cancelSlot()
             return true
         }
         if (isResetPending) {
@@ -268,11 +271,10 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
 
     private fun select(actions: PauseMenuActions) {
         val slot = pendingDelete
-        val overwrittenSlot = pendingOverwrite
         val isConfirmed = focus.focused == TAG_CONFIRM
         when {
             slot != null -> if (isConfirmed) confirmDelete(slot) else cancelDelete()
-            overwrittenSlot != null -> if (isConfirmed) confirmOverwrite(overwrittenSlot, actions) else cancelOverwrite()
+            slotQuestion != null -> if (isConfirmed) confirmSlot(actions) else cancelSlot()
             isResetPending -> if (isConfirmed) confirmReset(actions) else cancelReset()
             else -> focus.select(currentScreen)
         }
@@ -307,33 +309,36 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
         slotsLoaded = true
     }
 
-    /** Saves to [slot], which closes the menu; a used slot asks first, with the focus on Save as in the PC version. */
-    fun requestSave(slot: SaveStateSlot, actions: PauseMenuActions) {
-        if (tab != PauseMenuTab.STATES || isConfirming || isSlotBusy(slot)) return
-        if (!slot.exists) {
+    /** Saves to or loads [slot], which closes the menu; a used slot asks first, with the focus on Save or Load as in the PC version. */
+    fun useSlot(slot: SaveStateSlot, mode: SaveStateMode, askedFrom: String, actions: PauseMenuActions) {
+        if (isConfirming || isSlotBusy(slot)) return
+        if (slot.exists) {
+            slotQuestion = SlotQuestion(slot, mode, askedFrom)
+            focus.focused = TAG_CONFIRM
+        } else if (mode == SaveStateMode.SAVE) {
             actions.onSaveToSlot(slot)
-            return
         }
-        pendingOverwrite = slot
-        focus.focused = TAG_CONFIRM
     }
 
-    /** Saves over [slot] if it's still the one waiting for confirmation. */
-    fun confirmOverwrite(slot: SaveStateSlot, actions: PauseMenuActions) {
-        if (pendingOverwrite != slot) return
-        cancelOverwrite()
-        actions.onSaveToSlot(slot)
+    /** Does what [slotQuestion] asks, if it's still up. */
+    fun confirmSlot(actions: PauseMenuActions) {
+        val question = slotQuestion ?: return
+        cancelSlot()
+        when (question.mode) {
+            SaveStateMode.SAVE -> actions.onSaveToSlot(question.slot)
+            SaveStateMode.LOAD -> actions.onLoadFromSlot(question.slot)
+        }
     }
 
-    fun cancelOverwrite() {
-        val slot = pendingOverwrite ?: return
-        pendingOverwrite = null
-        focus.focused = slotTag(slot.slot)
+    fun cancelSlot() {
+        val question = slotQuestion ?: return
+        slotQuestion = null
+        focus.focused = question.askedFrom
     }
 
     /** Asks to confirm deleting [slot], a saved slot on the States tab, with the focus on Cancel. */
     fun requestDelete(slot: SaveStateSlot) {
-        if (tab != PauseMenuTab.STATES || !slot.exists || pendingDelete != null || deleting != null) return
+        if (tab != PauseMenuTab.STATES || !slot.exists || isConfirming || deleting != null) return
         pendingDelete = slot
         focus.focused = TAG_CONFIRM_CANCEL
     }

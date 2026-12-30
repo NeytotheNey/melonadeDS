@@ -17,6 +17,7 @@ namespace
 
 // how long a press can still be meant for what was on the screen before the dialog
 constexpr double KEY_SECONDS = 1;
+constexpr float QUESTION_PICTURE_HEIGHT = 210, QUESTION_PICTURE_GAP = 6;
 
 class PanelScreen : public Screen
 {
@@ -119,8 +120,11 @@ public:
     {
         float padding = app.Px(DIALOG_PADDING), width = std::min(ImGui::GetWindowSize().x - 2 * padding, app.Px(560)) - 2 * padding;
         float height = TextSize(app, app.Mono, MONO_14, Spec.Body.c_str(), width).y + app.Px(8);
-        Dialog dialog = DrawDialogBox(app, Spec.Title, 560, height, true);
+        float pictureHeight = Spec.DrawPicture ? app.Px(QUESTION_PICTURE_GAP + QUESTION_PICTURE_HEIGHT) : 0;
+        Dialog dialog = DrawDialogBox(app, Spec.Title, 560, height + pictureHeight, true);
         TextAt(app, app.Mono, MONO_14, ImVec2(dialog.Min.x + padding, dialog.Content.y), app.Terminal().Text, Spec.Body.c_str(), width);
+        if (Spec.DrawPicture)
+            DrawPictureBox(app, ImVec2(dialog.Min.x + padding, dialog.Content.y + height + app.Px(QUESTION_PICTURE_GAP)), dialog.Bottom, width);
         if (!OpenedAt)
             OpenedAt = app.Now();
         int pressed = DialogButtons(app, dialog, {{Spec.Yes, Spec.IsYesDefault, Spec.IsYesDanger}, {Spec.No, !Spec.IsYesDefault}});
@@ -135,6 +139,17 @@ public:
     }
 
 private:
+    // 4:3 as the slots' cards, and smaller in a low window, where the dialog ends sooner
+    void DrawPictureBox(App& app, ImVec2 pos, float bottom, float maxWidth)
+    {
+        float height = std::min(bottom - pos.y, maxWidth * 3 / 4);
+        if (height < app.Px(40))
+            return;
+        ImVec2 min = Snap(app, pos), max = Snap(app, ImVec2(pos.x + height * 4 / 3, pos.y + height));
+        FillAt(ImGui::GetWindowDrawList(), min, max, app.Terminal().PictureEmpty);
+        Spec.DrawPicture(app, min, max);
+    }
+
     bool IsTooEarly(App& app) const { return Spec.IsUnasked && (!OpenedAt || app.Now() - *OpenedAt < KEY_SECONDS); }
 
     QuestionSpec Spec;

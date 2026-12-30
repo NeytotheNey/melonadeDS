@@ -220,7 +220,10 @@ private fun PauseTabBody(
         val scroll = rememberScrollState()
         val rowHeight = if (layout.sideBySide) fitMenuRow(layout.rowHeight, maxHeight) else layout.rowHeight
         Column(Modifier.fillMaxWidth().steppedScrollEdges(scroll).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(TAB_GAP)) {
-            when (tab) {
+            val slotQuestion = state.slotQuestion
+            if (slotQuestion != null) {
+                SlotConfirm(state, slotQuestion, actions, screenshots, room, sides)
+            } else when (tab) {
                 PauseMenuTab.GAME -> GameTab(state, actions, screenshots, layout, room, sides)
                 PauseMenuTab.STATES -> StatesTab(state, actions, screenshots, room, sides)
                 PauseMenuTab.TOOLS -> ToolsTab(state, actions, rowHeight, sides)
