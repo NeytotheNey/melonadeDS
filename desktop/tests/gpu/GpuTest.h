@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <memory>
 
+#include "GPU3D_Vulkan_Pipelines.h"
 #include "Test.h"
 #include "VulkanDevice.h"
 
@@ -38,6 +39,15 @@ inline std::unique_ptr<melonDS::VulkanDevice> MakeTestDevice(melonDS::VulkanDept
     options.DepthRange = range;
     options.HighPriority = TestHighPriority();
     return melonDS::VulkanDevice::New(options);
+}
+
+// Every step of what frames with depth need: Ready or Failed, and how many steps it took.
+inline melonDS::VkDepthStep MakeDepthPipelines(melonDS::VulkanPipelines& pipelines, int& steps)
+{
+    melonDS::VkDepthStep step = melonDS::VkDepthStep::More;
+    for (steps = 0; step == melonDS::VkDepthStep::More; steps++)
+        step = pipelines.CreateDepth();
+    return step;
 }
 
 }

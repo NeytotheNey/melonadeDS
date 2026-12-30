@@ -491,8 +491,10 @@ TEST(Pipelines, MakesTheLikelyKeysAhead)
 
     // what only frames with depth need comes later
     CHECK(!pipelines.DepthResolvePass && !pipelines.SunPass);
-    CHECK(pipelines.CreateDepth() && !pipelines.NeedsCompile());
-    std::printf("pipelines: with those for depth %.1f ms\n", Seconds(start) * 1000);
+    CHECK(MakeDepthPipelines(pipelines, steps) == VkDepthStep::Ready && !pipelines.NeedsCompile());
+    // at least one with pipelines, the cache's and the one that has nothing left to do
+    CHECK(steps >= 3);
+    std::printf("pipelines: with those for depth %.1f ms, in %d steps\n", Seconds(start) * 1000, steps);
 
     // the final pass's three and the first of the draw list's are there, and the ones for depth, so none of this makes one
     std::vector<VkPipelineKey> keys(count - 3);
@@ -501,7 +503,7 @@ TEST(Pipelines, MakesTheLikelyKeysAhead)
         VkSunKey(VkRenderMode_Translucent)});
     device->Vk.vkCreateGraphicsPipelines = nullptr;
     device->Vk.vkCreateRenderPass = nullptr;
-    CHECK(pipelines.CreateDepth());
+    CHECK(pipelines.CreateDepth() == VkDepthStep::Ready);
     for (const VkPipelineKey key : keys)
         CHECK(pipelines.Get(key) && pipelines.Get(VkTagKey(key)));
     CHECK_EQ(0, (int)LayerErrors(*device));
@@ -708,7 +710,8 @@ TEST(Pipelines, FailsForDepthAlone)
             Break(device->Vk.vkCreateRenderPass, call, VK_ERROR_OUT_OF_DEVICE_MEMORY);
         else
             Break(device->Vk.vkCreateGraphicsPipelines, call - 2, VK_ERROR_OUT_OF_DEVICE_MEMORY);
-        CHECK(!pipelines.CreateDepth());
+        int steps;
+        CHECK(MakeDepthPipelines(pipelines, steps) == VkDepthStep::Failed);
         CHECK(device->HasFailed() && device->Forgive());
         CHECK(pipelines.Get(OpaqueKey()) && pipelines.Get(TransKey(VkStencil_Trans)) && pipelines.Get(VkEdgeKey()));
         CHECK(!device->HasFailed());
