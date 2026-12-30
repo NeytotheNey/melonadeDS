@@ -284,7 +284,7 @@ private:
     // runFrame() step on GL and Compute, after the shader compile: the frame's textures for compositor [outputBuffer], the sun and the texture lists.
     void setRendererInputs(Frame* renderFrame, int outputBuffer);
     // runFrame() step, after the frame ran: the software screens into the frame, or the layout compositor [outputBuffer] drew it with.
-    void setFrameOutputLayout(Frame* renderFrame, bool isRendererAccelerated, int outputBuffer);
+    void setFrameOutputLayout(Frame* renderFrame, bool isRendererAccelerated, int outputBuffer, bool hasMapWings);
     // runFrame() step, after the frame and Lua's endFrame(): queues the two steps around it as the frame's last OpenGL job; true while the DS sleeps.
     bool endFrame(bool isRendererAccelerated, int outputBuffer, int64_t presentDueTimeNs, std::chrono::steady_clock::time_point frameStart);
     // endFrame()'s job, after setFrameOutputLayout(): the drawings, then the frame queued or, in DS sleep, dropped.
@@ -414,7 +414,9 @@ private:
     std::array<SunGuardView, 2> lastDrawnViews {};
     int framesSinceScreenSwap = 0;
     bool wasScreenSwapped = false;
-    // How far the wings of a game with maps of its own (KirbyMap, BattleNetworkMap) go, none for other games and screens; emulator thread only
+    // Whether the game is one with maps of its own for the wings (KirbyMap, BattleNetworkMap) and the view is wide; emulator thread only
+    bool isWideMapGame = false;
+    // How far those wings go, none for other games and for screens without them; emulator thread only
     std::optional<LookLimits> wideMapLimits;
     // setDebugViewShift(), emulator thread only
     int debugViewShiftX = 0;

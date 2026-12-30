@@ -244,8 +244,9 @@ FrameCrop MelonInstance::getFrameCrop()
     const Renderer3D& renderer = nds->GPU.GetRenderer3D();
     const GPU3D& gpu3d = nds->GPU.GPU3D;
     const SunGuardView target { renderer.GetOutputWidth(), renderer.GetOutputMargin(), renderer.GetOutputShiftX(), renderer.GetOutputShiftY(), {} };
-    // Wings from a map of the game's own are drawn into all of the targets, and such a game may never have had polygons for this view
-    const SunGuardView drawn = wideMapLimits ? target
+    // Wings from a map of the game's own are drawn into all of the targets, and such a game may never have had polygons for this view,
+    // not even on a screen without a map
+    const SunGuardView drawn = isWideMapGame ? target
         : SunGuardView { gpu3d.RenderViewWidth, gpu3d.RenderViewMargin, gpu3d.RenderViewShiftX, gpu3d.RenderViewShiftY, {} };
     const SunGuardView asked { renderer.GetViewWidth(), renderer.GetViewMargin(), renderer.GetViewShiftX(), renderer.GetViewShiftY(), {} };
     const std::array<SunGuardView, 2> earlierViews = lastDrawnViews;
@@ -579,7 +580,7 @@ void MelonInstance::applyShadow2DMode()
     bool isWideBattle = gameState.updateWideBattle(wideViewWidth > 256 && debugOverrides.wideBattles != 0);
 #endif
     // Battle Network 5 and Kirby Super Star Ultra keep mode 3 for the whole game: it draws nothing on frames without a layer past the edge
-    bool isWideMapGame = canWideMapGame && wideViewWidth > 256;
+    isWideMapGame = canWideMapGame && wideViewWidth > 256;
     if (!isShadow2DOverridden)
     {
         // Mode 3 only around a battle with a wide top screen; gpu2dwide rides along and wins over the battle's modes.

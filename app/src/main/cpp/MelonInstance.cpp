@@ -641,7 +641,7 @@ void MelonInstance::setRendererInputs(Frame* renderFrame, int outputBuffer)
     nds->GPU.GetRenderer3D().SetFocusTextures(focus.data(), (u32) focus.size());
 }
 
-void MelonInstance::setFrameOutputLayout(Frame* renderFrame, bool isRendererAccelerated, int outputBuffer)
+void MelonInstance::setFrameOutputLayout(Frame* renderFrame, bool isRendererAccelerated, int outputBuffer, bool hasMapWings)
 {
     if (!isRendererAccelerated)
     {
@@ -666,7 +666,7 @@ void MelonInstance::setFrameOutputLayout(Frame* renderFrame, bool isRendererAcce
             renderFrame->pictureIds = outputLayout.PictureIds;
             renderFrame->scaleAt1x = outputLayout.Scale;
             renderFrame->halfScaleAt1x = outputLayout.HalfScale;
-            renderFrame->topWingLines = outputLayout.TopWingLines;
+            renderFrame->topWingLines = hasMapWings ? WideMelon::NativeHeight : outputLayout.TopWingLines;
             renderFrame->hasDepth = outputLayout.HasDepth && renderFrame->depthTexture != 0;
             renderFrame->depthProjection = outputLayout.Camera.Proj;
             renderFrame->depthViewport = outputLayout.Camera.Viewport;
@@ -689,9 +689,11 @@ bool MelonInstance::endFrame(bool isRendererAccelerated, int outputBuffer, int64
 {
     bool isSleeping = nds->CPUStop & CPUStop_Sleep;
     sleeping.store(isSleeping, std::memory_order_relaxed);
+    // Read here, as the next frame can start before the job below runs
+    const bool hasMapWings = wideMapLimits.has_value();
     if (!glThread) [[likely]]
     {
-        setFrameOutputLayout(renderFrame, isRendererAccelerated, outputBuffer);
+        setFrameOutputLayout(renderFrame, isRendererAccelerated, outputBuffer, hasMapWings);
         pushFrame(renderFrame, isSleeping, presentDueTimeNs);
         return isSleeping;
     }
@@ -699,9 +701,9 @@ bool MelonInstance::endFrame(bool isRendererAccelerated, int outputBuffer, int64
     // At most one frame waits to be pushed, so the presenter knows its due time
     glThread->WaitFor(GLThread::Reason_Frontend, glFrameEndTicket);
     frameQueue.announceFrame(presentDueTimeNs);
-    glFrameEndTicket = glThread->PostFrameEnd([this, isRendererAccelerated, outputBuffer, isSleeping, presentDueTimeNs, frameStart]()
+    glFrameEndTicket = glThread->PostFrameEnd([this, isRendererAccelerated, outputBuffer, hasMapWings, isSleeping, presentDueTimeNs, frameStart]()
     {
-        setFrameOutputLayout(renderFrame, isRendererAccelerated, outputBuffer);
+        setFrameOutputLayout(renderFrame, isRendererAccelerated, outputBuffer, hasMapWings);
         pushFrame(renderFrame, isSleeping, presentDueTimeNs);
         glFrameWorkNs.store(std::chrono::nanoseconds(std::chrono::steady_clock::now() - frameStart).count(), std::memory_order_relaxed);
     });
