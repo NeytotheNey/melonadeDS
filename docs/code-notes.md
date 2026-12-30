@@ -847,11 +847,12 @@ A render that is left out does none of this, and the next Blit reads the same im
 
 **A scene without draws** sets no viewport or scissor. On the OnePlus 7 Pro (Adreno 640, driver 512.502) the readback's `vkCmdDispatch` crashes in the driver when either was set and no graphics pipeline was bound since the command buffer began.
 
-**Faster draws with the same pixels.** Without these three, which OpenGL has too, Vulkan took 40 to 50% more GPU cycles than OpenGL in White 2 on a Pixel 8. `vkreplay` draws every scene with and without the first two and wants the same bits.
+**Faster draws with the same pixels.** OpenGL has all four too. Without the first three Vulkan took 40 to 50% more GPU cycles than OpenGL in White 2 on a Pixel 8. `vkreplay` draws every scene with and without all but the edges and wants the same bits.
 
 - No discard (`GLNoDiscard`, `VkPipelineKey::NoDiscard`): opaque, Z-buffered polygons that can't be see-through get a shader without `discard`, so the GPU can test the depth before it. `VkTextureScan` looks for see-through texels where the texture decides.
 - Texel heap (`GLTexCache`, any value but 0; its bits only count for OpenGL): `VkTexelHeap` has a `GLTexHeap` of its own decode textures into two images, GLTexHeap's records and a color plane of palette words, so a pixel needs one or two fetches. The images take 24 MB and their staging 3 MB. A vertex's `TexWord` says where a texture is, or that the shader has to decode it: changed too often, no budget left in this frame, or too large.
 - Edges: the vertex shader hands on a polygon's first four edges as flat varyings, as reading the storage buffer for each pixel is slow. The fragment shader reads the fifth and later ones itself.
+- Translucent draws (`GLTransSkip` bits 0 and 1): a translucent polygon with alpha 31 has an opaque and a translucent draw in both passes. The opaque one isn't repeated after the clear alpha 0 pass, and `VkScenePolygon::AlphaClass` leaves out the one that no texel can pass. `VkTextureScan` finds the class of the A3I5 and A5I3 textures.
 
 **Errors.** A function that can fail returns false or null after `VulkanDevice::Fail`, which logs the first failure and keeps it. After one, `RenderFrame` draws nothing, `BindForGL` binds the last picture without waiting, and the frontend sees `HasFailed`. Every CPU wait has a limit of a second and is tried twice (`kWaitTries`), as a PC that slept during it or a driver that is busy isn't a hung GPU. After a timeout, or a wait that failed for any reason but a lost device, the GPU may still use the objects, so `CanDestroy` is false and every `Destroy` leaves its Vulkan objects alone, a leak in place of a crash.
 
