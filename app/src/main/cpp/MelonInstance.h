@@ -66,7 +66,7 @@ public:
     void setWideView(int width, int margin) { requestedWideView.store(packWideView(width, margin), std::memory_order_relaxed); }
     // Whether the frontend wants each frame's depth (Frame::depthTexture) whatever the scripts ask for (the desktop's --dof); any thread
     void setDepthWanted(bool wanted) { isFrontendDepthWanted.store(wanted, std::memory_order_relaxed); }
-    // Sun shadows OpenGL draws while no script asks for its own (desktop --sun); emulator thread, between frames.
+    // Sun shadows OpenGL and Vulkan draw while no script asks for its own (desktop --sun); emulator thread, between frames.
     void setFrontendSun(const melonDS::SunShadows& sun) { frontendSun = sun; }
     // Sun guard band in DS pixels, and whether it goes on all four sides; emulator thread, between frames.
     void setFrontendSunGuard(int guard, bool allSides = false)
@@ -80,7 +80,7 @@ public:
         debugViewShiftX = x;
         debugViewShiftY = y;
     }
-    // Texture hashes OpenGL leaves out while no script hides any (desktop --hide-textures); emulator thread.
+    // Texture hashes OpenGL and Vulkan leave out while no script hides any (desktop --hide-textures); emulator thread.
     void setFrontendHiddenTextures(std::vector<u32> hashes) { frontendHiddenTextures = std::move(hashes); }
     // The texture hashes it flags as lights while no script lights any (the desktop's --light-textures); emulator thread, between frames
     void setFrontendLightTextures(std::vector<u32> hashes) { frontendLightTextures = std::move(hashes); }
@@ -386,7 +386,7 @@ private:
     // Top screen 3D width and margin as shown by the emulator thread; they follow setWideView() only.
     int wideViewWidth;
     int wideViewMargin;
-    // The view the GPU renderer is told to draw (updateRenderView): the shown one, widened by the sun's guard band on OpenGL
+    // The view the GPU renderer is told to draw (updateRenderView): the shown one, widened by the sun's guard band on OpenGL and Vulkan
     int renderViewWidth;
     int renderViewMargin;
     // The view's shift and the guard band in it, sunGuard as far as it fits; shift without the debug one.
