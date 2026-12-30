@@ -1,9 +1,14 @@
 package me.magnum.melonds.common.opengl
 
+import me.magnum.melonds.domain.model.Rect
+import me.magnum.melonds.domain.model.camera.WideWindow
+import me.magnum.melonds.domain.model.layout.getScreensDrawing
 import me.magnum.melonds.domain.model.render.FrameGuard
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /** Frames at 4x with a 342 wide view, so 1368 x 1544 texels without a guard band; regions are left, top, right, bottom. */
 class PassRegionsTest {
@@ -118,6 +123,76 @@ class PassRegionsTest {
 
         assertRegion(regions.output, 0, 0, 960, 640)
         assertEquals(0, regions.filterBottom.height)
+    }
+
+    @Test
+    fun theScreensQuadsStayInsideTheRegions() {
+        val guards = listOf(FrameGuard.NONE, FrameGuard.all(64), FrameGuard(64, 0, 64, 0), FrameGuard(0, 64, 0, 64), FrameGuard(32, 0, 0, 0), FrameGuard(0, 0, 0, 48))
+        var checked = 0
+        for (shownWidth in listOf(256, 342, 426, 512, 768)) for (shownMargin in listOf(0, 16, 48)) for (guard in guards) {
+            for ((offsetX, offsetY) in listOf(0 to 0, 60 to 24, -90 to -30, 248 to 96)) for (window in windows(shownWidth, shownMargin, offsetX, offsetY)) {
+                for (scale in 1..8) for (isSwapped in listOf(false, true)) for (isWideLayout in listOf(false, true)) {
+                    checkQuads(sweptFrame(shownWidth, shownMargin, guard, offsetX, offsetY, window, scale), isSwapped, isWideLayout)
+                    checked++
+                }
+            }
+        }
+        assertEquals(5 * 3 * 6 * 4 * 8 * 8 * 2 * 2, checked)
+    }
+
+    // No window, then the shown part whole and a smaller window in its corners and at a fraction of a column
+    private fun windows(width: Int, margin: Int, offsetX: Int, offsetY: Int): List<WideWindow?> {
+        val rows = 192 + 2 * margin
+        fun window(x: Float, y: Float, windowWidth: Float, windowHeight: Float) =
+            WideWindow(342, width, x, windowWidth, rows, y, windowHeight, frameOffsetX = offsetX, frameOffsetY = offsetY)
+        val smallWidth = width * 0.6f
+        val smallHeight = rows * 0.6f
+        val right = width - smallWidth
+        val bottom = rows - smallHeight
+        return listOf(
+            null, window(0f, 0f, width.toFloat(), rows.toFloat()), window(0f, 0f, smallWidth, smallHeight), window(right, 0f, smallWidth, smallHeight),
+            window(0f, bottom, smallWidth, smallHeight), window(right, bottom, smallWidth, smallHeight),
+            window(right * 0.37f, bottom * 0.37f, smallWidth, smallHeight), window(right / 2, bottom / 2, smallWidth, smallHeight),
+        )
+    }
+
+    // As FrameRenderCoordinator fills it
+    private fun sweptFrame(shownWidth: Int, shownMargin: Int, guard: FrameGuard, offsetX: Int, offsetY: Int, window: WideWindow?, scale: Int): PresentFrameWrapper {
+        val nativeGuard = guard.centering(offsetX, offsetY)
+        return PresentFrameWrapper(
+            isValidFrame = true, topScreenWidth = shownWidth + guard.left + guard.right, topScreenMargin = shownMargin + (guard.top + guard.bottom) / 2,
+            topScreenGuard = if (window != null) guard else nativeGuard, nativeGuard = nativeGuard, wideWindow = window,
+        ).apply {
+            textureWidth = topScreenWidth * scale
+            textureHeight = frameHeight * scale
+        }
+    }
+
+    // What DSRenderer.updateScreenCoordinates makes of the drawing, and the texel past it that a screen shader reads
+    private fun checkQuads(frame: PresentFrameWrapper, isSwapped: Boolean, isWideLayout: Boolean) {
+        val drawing = getScreensDrawing(
+            Rect(0, 0, 1280, 720), Rect(1280, 0, 640, 480), frame.topScreenWidth, isWideLayout, isSwapped, 1920f, frame.wideWindow, frame.topScreenMargin, frame.topScreenGuard,
+        )
+        update(frame, isBottomScreenWide = isSwapped)
+        val layout = frame.layout
+        val top = drawing.topScreen!!
+        val bottom = drawing.bottomScreen!!
+        val what = "$frame swapped $isSwapped wide $isWideLayout"
+        checkInside(what, regions.output, frame, top.leftU, top.rightU, layout.topScreenV(top.topRow), layout.topScreenV(top.bottomRow))
+        checkInside(what, regions.filterBottom, frame, bottom.leftU, bottom.rightU, layout.bottomScreenV(bottom.topRow), layout.bottomScreenV(bottom.bottomRow))
+    }
+
+    private fun checkInside(what: String, region: PassRegion, frame: PresentFrameWrapper, leftU: Float, rightU: Float, topV: Float, bottomV: Float) {
+        // Coordinates off the texture read its edge texel
+        fun first(coordinate: Float, size: Int) = (floor(coordinate * size).toInt() - 1).coerceIn(0, size - 1)
+        fun end(coordinate: Float, size: Int) = (ceil(coordinate * size).toInt() + 1).coerceIn(1, size)
+        val left = first(leftU, frame.textureWidth)
+        val right = end(rightU, frame.textureWidth)
+        val top = first(topV, frame.textureHeight)
+        val bottom = end(bottomV, frame.textureHeight)
+        if (left < region.left || right > region.right || top < region.top || bottom > region.bottom) {
+            throw AssertionError("$left, $top, $right, $bottom isn't inside ${region.left}, ${region.top}, ${region.right}, ${region.bottom}: $what")
+        }
     }
 
     private fun frame(guard: FrameGuard = FrameGuard.NONE, offsetX: Int = 0) = PresentFrameWrapper(

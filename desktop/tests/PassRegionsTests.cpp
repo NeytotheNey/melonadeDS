@@ -1,5 +1,9 @@
 // PassRegionsTest.kt, case for case: frames at 4x with a 342 wide view, 1368 x 1544 texels without a guard band
+#include <algorithm>
+#include <cmath>
+
 #include "Test.h"
+#include "render/FrameTextureLayout.h"
 #include "render/PassRegions.h"
 
 using namespace Frontend;
@@ -44,6 +48,59 @@ PassRegions Regions(const FrameView& frame, const Effects& effects = {})
     PassRegions regions;
     regions.Update(frame, frame.Width, frame.Height, effects.IsBottomScreenWide, effects.IsTopScreenWhole, effects.BlurRadius, effects.FilterPasses);
     return regions;
+}
+
+// no window, then the shown part whole and a smaller window in its corners and at a fraction of a column
+std::vector<std::optional<WideWindow>> Windows(int width, int margin, int offsetX, int offsetY)
+{
+    int rows = 192 + 2 * margin;
+    auto window = [&](float x, float y, float windowWidth, float windowHeight)
+    {
+        return WideWindow {.ShowWidth = 342, .FrameWidth = width, .X = x, .Width = windowWidth, .FrameHeight = rows, .Y = y, .Height = windowHeight,
+            .ShowHeight = 192, .Screen = {}, .FrameOffsetX = offsetX, .FrameOffsetY = offsetY};
+    };
+    float smallWidth = width * 0.6f, smallHeight = rows * 0.6f;
+    float right = width - smallWidth, bottom = rows - smallHeight;
+    return {std::nullopt, window(0, 0, (float)width, (float)rows), window(0, 0, smallWidth, smallHeight), window(right, 0, smallWidth, smallHeight),
+        window(0, bottom, smallWidth, smallHeight), window(right, bottom, smallWidth, smallHeight),
+        window(right * 0.37f, bottom * 0.37f, smallWidth, smallHeight), window(right / 2, bottom / 2, smallWidth, smallHeight)};
+}
+
+// the texels of a quad's coordinates and the one past them that a screen shader reads; coordinates off the texture read its edge texel
+PassRegion QuadTexels(const FrameView& frame, float leftU, float rightU, float topV, float bottomV)
+{
+    auto first = [](float coordinate, int size) { return std::clamp((int)std::floor(coordinate * size) - 1, 0, size - 1); };
+    auto end = [](float coordinate, int size) { return std::clamp((int)std::ceil(coordinate * size) + 1, 1, size); };
+    return {first(leftU, frame.Width), first(topV, frame.Height), end(rightU, frame.Width), end(bottomV, frame.Height)};
+}
+
+bool IsInside(const PassRegion& inner, const PassRegion& region)
+{
+    return inner.Left >= region.Left && inner.Top >= region.Top && inner.Right <= region.Right && inner.Bottom <= region.Bottom;
+}
+
+std::string ShowRegion(const PassRegion& region)
+{
+    return Tests::Show(IntRect {region.Left, region.Top, region.Right, region.Bottom});
+}
+
+// What ScreenRenderer::UpdateScreenCoordinates makes of an app layout's drawing against the regions; empty if both screens' quads are inside
+std::string CheckQuads(const FrameView& frame, bool isSwapped, bool isWideLayout)
+{
+    const IntRect topRect {0, 0, 1280, 720}, bottomRect {1280, 0, 640, 480};
+    ScreensDrawing drawing = GetScreensDrawing(&topRect, &bottomRect, frame.TopWidth, isWideLayout, isSwapped, 1920.f, frame.TopMargin, frame.ShownGuard(),
+        frame.Window ? &*frame.Window : nullptr);
+    PassRegions regions = Regions(frame, {.IsBottomScreenWide = isSwapped});
+    FrameTextureLayout layout(frame.TopMargin);
+    PassRegion top = QuadTexels(frame, drawing.Top->LeftU, drawing.Top->RightU, layout.TopScreenV(drawing.Top->TopRow), layout.TopScreenV(drawing.Top->BottomRow));
+    PassRegion bottom = QuadTexels(frame, drawing.Bottom->LeftU, drawing.Bottom->RightU, layout.BottomScreenV(drawing.Bottom->TopRow),
+        layout.BottomScreenV(drawing.Bottom->BottomRow));
+    if (IsInside(top, regions.Output) && IsInside(bottom, regions.FilterBottom))
+        return "";
+    return "top " + ShowRegion(top) + " in " + ShowRegion(regions.Output) + ", bottom " + ShowRegion(bottom) + " in " + ShowRegion(regions.FilterBottom)
+        + ", frame " + std::to_string(frame.TopWidth) + " margin " + std::to_string(frame.TopMargin) + " guard " + Tests::Show(frame.TopGuard) + " offset "
+        + std::to_string(frame.ViewOffsetX) + "," + std::to_string(frame.ViewOffsetY) + " window " + Tests::Show(frame.Window) + " scale "
+        + std::to_string(frame.Width / frame.TopWidth) + (isSwapped ? " swapped" : "") + (isWideLayout ? " wide" : "");
 }
 
 }
@@ -157,4 +214,34 @@ TEST(PassRegions, aOneScreenFrameIsDrawnWhole)
     PassRegions regions = Regions(frame);
     CHECK_REGION(0, 0, 960, 640, regions.Output);
     CHECK_EQ(0, regions.FilterBottom.Height());
+}
+
+TEST(PassRegions, theScreensQuadsStayInsideTheRegions)
+{
+    const FrameGuard guards[] = {{}, {64, 64, 64, 64}, {64, 0, 64, 0}, {0, 64, 0, 64}, {32, 0, 0, 0}, {0, 0, 0, 48}};
+    const std::pair<int, int> offsets[] = {{0, 0}, {60, 24}, {-90, -30}, {248, 96}};
+    int checked = 0;
+    for (int shownWidth : {256, 342, 426, 512, 768}) for (int shownMargin : {0, 16, 48}) for (const FrameGuard& guard : guards) for (auto [offsetX, offsetY] : offsets)
+    {
+        for (const std::optional<WideWindow>& window : Windows(shownWidth, shownMargin, offsetX, offsetY)) for (int scale = 1; scale <= 8; scale++)
+        {
+            FrameView frame;
+            frame.TopWidth = shownWidth + guard.left + guard.right;
+            frame.TopMargin = shownMargin + (guard.top + guard.bottom) / 2;
+            frame.TopGuard = guard;
+            frame.ViewOffsetX = offsetX;
+            frame.ViewOffsetY = offsetY;
+            frame.Window = window;
+            frame.Width = frame.TopWidth * scale;
+            frame.Height = frame.FrameHeight() * scale;
+            for (bool isSwapped : {false, true}) for (bool isWideLayout : {false, true})
+            {
+                std::string fault = CheckQuads(frame, isSwapped, isWideLayout);
+                if (!fault.empty())
+                    return Tests::Fail(__FILE__, __LINE__, fault);
+                checked++;
+            }
+        }
+    }
+    CHECK_EQ(5 * 3 * 6 * 4 * 8 * 8 * 2 * 2, checked);
 }
