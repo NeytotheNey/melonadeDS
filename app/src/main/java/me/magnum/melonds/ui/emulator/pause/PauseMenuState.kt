@@ -100,7 +100,8 @@ class PauseMenuState internal constructor(content: PauseMenuContent, style: Term
     var multiplayerStep by mutableStateOf<MultiplayerStep?>(null)
         private set
 
-    private val isConfirming: Boolean get() = pendingDelete != null || slotQuestion != null || isResetPending
+    /** Whether a question waits for an answer in place of the open tab. */
+    internal val isConfirming: Boolean get() = pendingDelete != null || slotQuestion != null || isResetPending
 
     /** The slot being deleted off the main thread; the host runs the delete and reports back to [onSlotDeleted]. */
     var deleting by mutableStateOf<SaveStateSlot?>(null)

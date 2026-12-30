@@ -276,8 +276,9 @@ internal fun SlotConfirm(
 @Composable
 private fun SlotPreview(slot: SaveStateSlot, screenshots: Map<Int, ImageBitmap>, room: TabRoom, modifier: Modifier) {
     val fontScale = LocalDensity.current.fontScale
-    val pictureHeight = room.height - monoHeight(2, 16f, fontScale) - BUTTON_HEIGHT - TAB_GAP * 2 - slotLabelHeight(1, fontScale)
-    val width = minOf(maxOf(pictureHeight * 4 / 3, MIN_PREVIEW_WIDTH), room.width)
+    val cardHeight = room.height - monoHeight(2, 16f, fontScale) - BUTTON_HEIGHT - TAB_GAP * 2
+    fun widthFor(labelLines: Int) = minOf(maxOf((cardHeight - slotLabelHeight(labelLines, fontScale)) * 4 / 3, MIN_PREVIEW_WIDTH), room.width)
+    val width = widthFor(1).takeIf { slotDateFits(it, full = true, fontScale) } ?: widthFor(2)
     TerminalSlotCard(slotName(slot), slotDate(slot, brief = false), screenshots[slot.slot], onClick = null, modifier.width(width))
 }
 
@@ -292,7 +293,7 @@ private fun ignoringDoubleTap(onConfirm: () -> Unit): () -> Unit {
 // Its buttons aren't registered for D-pad navigation: the state drives them while it waits for an answer
 @Composable
 private fun ConfirmButtons(state: PauseMenuState, question: String, confirm: String, onConfirm: () -> Unit, onCancel: () -> Unit, modifier: Modifier) {
-    TerminalText(question, modifier, TerminalTheme.typography.mono16, TerminalTheme.colors.ink, maxLines = 2)
+    TerminalText(question, modifier, TerminalTheme.typography.mono16, TerminalTheme.colors.ink, maxLines = 3)
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(BUTTON_GAP)) {
         val focused = state.focus.focused
         TerminalBoxButton(
