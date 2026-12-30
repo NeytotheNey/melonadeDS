@@ -818,6 +818,7 @@ The files, all in the core's `src/`:
 |---|---|
 | `GPU3D_Vulkan_Types.h` | what the parts hand each other: vertex, constants, pipeline key, stencil and blend tables, input, scene, draws |
 | `GPU3D_Vulkan_Scene`, `_Edges`, `_DrawList` | the DS's polygons to vertices and constants, outlines and skirts, and draws. No Vulkan, so the desktop's unit tests build them |
+| `GPU3D_Vulkan_Sun` | the sun shadows' polygons. No Vulkan either |
 | `GPU3D_Vulkan_TexScan`, `_TexelHeap` | what the textures let the draws leave out, kept from frame to frame. No Vulkan either |
 | `VulkanApi`, `VulkanDevice` | function table, GPU, queue, memory, and the failure record |
 | `VulkanShared`, `_Android`, `_Desktop` | the shared color image and the waits between the two APIs. `_Desktop` is for Windows and Linux, whose own parts are at its top |
@@ -833,7 +834,7 @@ The files, all in the core's `src/`:
 2. `VulkanFrames::Begin` waits for the render before the last, then `Upload` copies the scene. Frame i always draws into shared image i.
 3. `VulkanTextures::Upload` records the changed rows, `UploadHeap` what the texel heap decoded in step 1. The first upload has to have every dirty bit set.
 4. `VulkanSharedImage::RecordAcquire`: the color image is in `COLOR_ATTACHMENT_OPTIMAL` from here to step 7, with no content.
-5. `RecordVkScene`: the scene pass, then edge marking and fog. With either, or for tools that keep them, the scene pass is `SceneKeepPass`, else `ScenePass`, which drops attributes and depth. The render passes carry all external dependencies, also between two frames in flight, and `RecordVkScene` adds no barriers around them.
+5. `RecordVkScene`: the scene pass, then edge marking and fog, then the sun shadows. With any of these, or for tools that keep them, the scene pass is `SceneKeepPass`, else `ScenePass`, which drops attributes and depth. The render passes carry all external dependencies, also between two frames in flight, and `RecordVkScene` adds no barriers around them.
 6. `VulkanReadback::Record`, in every render, as display capture may ask after the image went to GL. A compute shader reads one texel of the color image for each native pixel. So `PrepareCaptureFrame` does nothing and `GetLine(0)` only waits.
 7. `RecordRelease`, then `BeforeSubmit`, `VulkanFrames::Submit` and `AfterSubmit`.
 
@@ -852,6 +853,8 @@ A render that is left out does none of this, and the next Blit reads the same im
 - No discard (`GLNoDiscard`, `VkPipelineKey::NoDiscard`): opaque, Z-buffered polygons that can't be see-through get a shader without `discard`, so the GPU can test the depth before it. `VkTextureScan` looks for see-through texels where the texture decides.
 - Texel heap (`GLTexCache`, any value but 0; its bits only count for OpenGL): `VkTexelHeap` has a `GLTexHeap` of its own decode textures into two images, GLTexHeap's records and a color plane of palette words, so a pixel needs one or two fetches. The images take 24 MB and their staging 3 MB. A vertex's `TexWord` says where a texture is, or that the shader has to decode it: changed too often, no budget left in this frame, or too large.
 - Edges: the vertex shader hands on a polygon's first four edges as flat varyings, as reading the storage buffer for each pixel is slow. The fragment shader reads the fifth and later ones itself.
+
+**Sun shadows** (`SetSunShadows`). `BuildVkSunShadows` copies the geometry of `GPU3D_OpenGL_Sun.cpp`: with depth wanted and a scene camera (`VkSceneInput::TagCamera`), each polygon of another camera gets a second one, flattened away from the sun, after all other vertices and indices. What doesn't fit is left out. `vktest VulkanSun` compares random scenes with OpenGL's function byte for byte. `SunPass` draws them after edge marking and fog, as those sample the attributes and depth. It loads what `SceneKeepPass` stored and leaves the same layouts. It only writes the attributes' alpha, where the larger value stays (`VK_BLEND_OP_MAX`), and tests the depth with a read-only layout. The attributes stay at color location 1 and location 0 is unused, so the scene's shaders fit. A shader finds a texture by its vertex's `TexWord`, so there is no split like OpenGL's into two programs.
 
 **Errors.** A function that can fail returns false or null after `VulkanDevice::Fail`, which logs the first failure and keeps it. After one, `RenderFrame` draws nothing, `BindForGL` binds the last picture without waiting, and the frontend sees `HasFailed`. Every CPU wait has a limit of a second and is tried twice (`kWaitTries`), as a PC that slept during it or a driver that is busy isn't a hung GPU. After a timeout, or a wait that failed for any reason but a lost device, the GPU may still use the objects, so `CanDestroy` is false and every `Destroy` leaves its Vulkan objects alone, a leak in place of a crash.
 
