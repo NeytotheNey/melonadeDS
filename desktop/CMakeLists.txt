@@ -1010,9 +1010,11 @@ if (ENABLE_VKRENDERER)
     add_executable(vktest EXCLUDE_FROM_ALL
         tests/Test.h
         tests/TestMain.cpp
+        tests/gpu/ConsoleStubs.cpp
         tests/gpu/DeviceTests.cpp
         tests/gpu/GpuTest.h
         tests/gpu/PipelinesTests.cpp
+        tests/gpu/RendererTests.cpp
         tests/gpu/SharedTests.cpp
         tests/gpu/TargetsTests.cpp
         tests/gpu/TexturesTests.cpp)

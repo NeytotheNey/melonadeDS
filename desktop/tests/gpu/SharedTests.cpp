@@ -496,12 +496,16 @@ bool MakeContext()
     return true;
 }
 
-// the process's one context, made by the first test and never destroyed
+}
+
 bool HasContext()
 {
     static const bool made = MakeContext();
     return made;
 }
+
+namespace
+{
 
 std::unique_ptr<VulkanDevice> MakeSharingDevice()
 {
@@ -934,6 +938,35 @@ TEST(VulkanShared, RightWhenOpenGLIsLate)
         // into the image the Blit still reads, which is looked at after
         CHECK(handoff.Render(frame & 1, frame + 100));
         CHECK(handoff.Shows(frame));
+    }
+    CHECK_EQ(0, (int)handoff.Device->ValidationErrors);
+}
+
+// The Blit after the next render reads the picture that render left alone (VulkanRenderer::KeepFrameForBlit), however late either side is.
+TEST(VulkanShared, KeptPictureIsWhole)
+{
+    Handoff handoff;
+    CHECK(handoff.Create() && handoff.Resize(1024, 768) && handoff.Render(1, 9));
+    const auto run = [&handoff](int first) {
+        for (int frame = first; frame < first + 20; frame++)
+        {
+            const int kept = (frame - 1) & 1;
+            if (!handoff.Render(kept ^ 1, frame) || !handoff.Blit(kept) || !handoff.Shows(frame - 1))
+                return false;
+        }
+        return true;
+    };
+    CHECK(run(10));
+    CHECK(handoff.MakeVulkanLate(25) && handoff.Render(1, 29) && run(30));
+    handoff.VulkanFills = 0;
+    CHECK(handoff.MakeGLLate(25) && handoff.Render(1, 49) && run(50));
+    // the render after the next one draws into the picture that a Blit still reads
+    for (int frame = 70; frame < 90; frame++)
+    {
+        const int kept = (frame - 1) & 1;
+        CHECK(handoff.Render(kept ^ 1, frame) && handoff.Blit(kept) && handoff.Render(kept, frame + 100));
+        CHECK(handoff.Shows(frame - 1));
+        CHECK(handoff.Render(kept ^ 1, frame));
     }
     CHECK_EQ(0, (int)handoff.Device->ValidationErrors);
 }

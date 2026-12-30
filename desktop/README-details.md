@@ -119,7 +119,7 @@ titles), which need only `rc_client.h`'s types. It's built from those sources al
 The core's Vulkan renderer is tested there up to its draw list, which has no Vulkan in it. What needs a GPU is in `tests/gpu/`, a program
 of its own that only builds by name: `cmake --build build-desktop --target vktest` (`build-desktop-linux` on Linux). `MELONADE_VK_GPU` picks the GPU by its number; on
 Linux `DRI_PRIME` has to move OpenGL to the same one. The tests also check for messages of the Vulkan validation layer when it's
-installed; with `VK_ADD_LAYER_PATH` set to its folder they know it's there. The
+installed; with `VK_ADD_LAYER_PATH` set to its folder they know it's there. `RendererTests` runs the whole renderer on a console without a game. The
 target `vkreplay` (`tools/vkreplay/`) draws a dumped 3D frame with Vulkan and compares it with OpenGL's images.
 
 ## Running

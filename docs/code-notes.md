@@ -839,6 +839,12 @@ The files, all in the core's `src/`:
 
 A render that is left out does none of this, and the next Blit reads the same image again. Each Blit calls `BindForGL` once or more (`SetupAccelFrame`) and `EndGLUse` once.
 
+**The Blit after the render** (`BlitAfterReadback`, `KeepFrameForBlit`) reads `Kept`, the picture from before the render. It takes no third image as in OpenGL: a submit always goes into the other image than the last one (`VulkanFrames::Submit` turns `Next`), so the replaced picture stays whole until the render after the next one, which waits for that Blit in `BeforeSubmit`. `Kept` only lives from line 215's render to the Blit in the same call:
+
+- A render that is left out or fails leaves `Shown` alone, so both are the same picture.
+- A redraw at line 0 and a savestate load come after the Blit. The redraw draws into the image that the Blit just read, so the desktop's CPU waits for the compositor there.
+- A new scale or view refuses it, and the Blit goes first. If the view still changes after that, by polygons that HalfCamera replays, `MakeTargets` drops `Kept` and the Blit shows the new render, as in OpenGL.
+
 **A size change**, a new scale too, waits for the next render at line 215, after the Blit, so the old picture is shown at its own size until then. Only a new renderer sizes its targets at once. It waits for all frames (`WaitAll`), frees everything of the old size but the picture on show, makes new shared images and targets, and clears the image a Blit would show (`RecordVkTransparent`), as a new renderer's first Blit comes before its first render. If that fails, the old picture and its size stay.
 
 **The pipeline cache** is written when the pipelines built ahead are done, when the emulator pauses (Android can kill the app then) and in `Destroy`, each time only if pipelines were made since.
