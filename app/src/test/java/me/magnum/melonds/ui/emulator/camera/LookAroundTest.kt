@@ -1,0 +1,305 @@
+package me.magnum.melonds.ui.emulator.camera
+
+import me.magnum.melonds.domain.model.Input
+import me.magnum.melonds.domain.model.camera.GameScene
+import me.magnum.melonds.domain.model.camera.LookBand
+import me.magnum.melonds.domain.model.camera.LookBandPlanner
+import me.magnum.melonds.domain.model.camera.WideCamera
+import me.magnum.melonds.domain.model.camera.WideCameraRequest
+import me.magnum.melonds.domain.model.camera.WideWindow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.abs
+import kotlin.math.ceil
+
+/** The camera of a DS game that looks around, whose core draws the asked band a few frames later. */
+class LookAroundTest {
+
+    // A top screen as the core draws it: the 342 wide view at a zoom step with a band, as lookView in SunGuard.cpp
+    private data class View(val width: Int, val margin: Int, val offsetX: Int, val offsetY: Int)
+
+    // Draws 60 frames a second and shows each [delay] of its frames after the camera asked for it
+    private class LateCore(private val startZoom: Float = 1f, delay: Int = 4, limits: Int = ALL_LIMITS, private val maxWidth: Int = 768) {
+        var scene = GameScene.FIELD
+        var limits = limits
+        var renderZoom = startZoom
+        var band = LookBand.NONE
+        val asked = mutableListOf<LookBand>()
+        val camera = WideCameraController(
+            onCameraChanged = { _, _, _ -> },
+            gameScene = { scene },
+            onRenderZoomNeeded = { _, zoom -> renderZoom = zoom },
+            lookLimits = { this.limits },
+            onLookBandNeeded = { band = it; asked += it },
+        )
+        var shown = view()
+        private val queue = ArrayDeque(List(delay) { shown })
+        private var now = 1L
+
+        init {
+            camera.setSettings(WideCameraSettings(SHOW_WIDTH, returnsToCenter = true, maxWidth = maxWidth), startZoom)
+        }
+
+        private fun view(): View {
+            val steppedWidth = ceil(SHOW_WIDTH * renderZoom - 0.01f).toInt()
+            val width = (steppedWidth + steppedWidth % 2).coerceAtMost(maxWidth)
+            val margin = ((96 * (width - SHOW_WIDTH) + SHOW_WIDTH - 1) / SHOW_WIDTH).coerceAtMost(128)
+            val left = ((width - 256) / 2 + band.left).coerceIn(0, 256)
+            var right = ((width - 256) / 2 + band.right).coerceIn(0, 256)
+            val top = (margin + band.top).coerceIn(0, 128)
+            var bottom = (margin + band.bottom).coerceIn(0, 128)
+            right += (left + right) % 2
+            bottom += (top + bottom) % 2
+            return View(256 + left + right, (top + bottom) / 2, (right - left) / 2, (bottom - top) / 2)
+        }
+
+        fun present(): WideWindow? {
+            shown = queue.removeFirst()
+            now += 16_666_667L
+            val window = camera.onFrame(now, shown.width, shown.margin, 192, frameOffsetX = shown.offsetX, frameOffsetY = shown.offsetY)
+            queue.addLast(view())
+            if (window != null) {
+                val case = "$window of $shown"
+                assertTrue(case, window.x >= 0f && window.x + window.width <= window.frameWidth + 0.01f)
+                assertTrue(case, window.y >= 0f && window.y + window.height <= window.frameHeight + 0.01f)
+                assertTrue(case, window.fits(shown.width))
+            } else {
+                // Drawn without a camera, which shows the frame's middle
+                assertEquals("no window of $shown", View(SHOW_WIDTH, 0, 0, 0), shown)
+            }
+            return window
+        }
+
+        fun present(seconds: Float): WideWindow? = (1..(seconds * 60).toInt()).map { present() }.last()
+    }
+
+    private fun assertAt(x: Float, y: Float, window: WideWindow?) {
+        assertEquals(x, window?.offset ?: 0f, 0.01f)
+        assertEquals(y, window?.offsetY ?: 0f, 0.01f)
+    }
+
+    @Test
+    fun theViewReachesTheEndOfTheMarginsAtEachZoom() {
+        listOf(1f, 1.25f, 1.5f, 2f).forEach { zoom ->
+            val core = LateCore(zoom)
+            core.present(2f)
+            val x = (376f - SHOW_WIDTH * zoom / 2f).coerceAtLeast(0f)
+            val y = (192f - 96f * zoom).coerceAtLeast(0f)
+            core.camera.onSticks(1f, -1f, false)
+            assertAt(x, -y, core.present(3f))
+            core.camera.onSticks(-1f, 1f, false)
+            val window = core.present(4f)!!
+            assertAt(-x, y, window)
+            assertEquals(zoom, window.zoom, 0.001f)
+            assertEquals(192f * zoom, window.height, 0.01f)
+        }
+        // 128 + 248 - 342 / 2 and 96 + 96 - 192 / 2
+        val core = LateCore()
+        core.present(2f)
+        core.camera.onSticks(1f, 1f, false)
+        assertAt(205f, 96f, core.present(3f))
+        assertEquals(View(504, 48, 124, 48), core.shown)
+    }
+
+    @Test
+    fun theWidestViewHasNoRoomToMove() {
+        val core = LateCore(768f / SHOW_WIDTH)
+        core.present(2f)
+        core.camera.onSticks(1f, 1f, false)
+        assertAt(0f, 0f, core.present(2f))
+        assertEquals(listOf(LookBand.NONE), core.asked)
+    }
+
+    @Test
+    fun atRestItAsksForNoBandOnceAndShowsTheWholeFrame() {
+        val core = LateCore()
+        assertNull(core.present(5f))
+        assertEquals(listOf(LookBand.NONE), core.asked)
+        assertEquals(View(SHOW_WIDTH, 0, 0, 0), core.shown)
+    }
+
+    @Test
+    fun aRendererThatCantLookAroundKeepsTheFrame() {
+        val core = LateCore(limits = 0)
+        core.present(2f)
+        core.camera.onSticks(1f, 1f, false)
+        assertNull(core.present(2f))
+        assertEquals(listOf(LookBand.NONE), core.asked)
+    }
+
+    @Test
+    fun aFullPanMovesEvenlyAndResizesInSteps() {
+        listOf(3, 4, 6).forEach { delay ->
+            val core = LateCore(delay = delay)
+            core.present(2f)
+            core.asked.clear()
+            core.camera.onSticks(1f, 0f, false)
+            // The first frames have no room yet, so the view waits for the first wider one
+            repeat(delay + 1) { core.present() }
+            var last = core.present()?.offset ?: 0f
+            assertTrue("$delay: $last", last in 1f..15f)
+            while (last < 180f) {
+                val offset = core.present()!!.offset
+                assertTrue("$delay: $last to $offset", offset - last > 0f && offset - last <= 2f * WideCamera.PAN_SPEED / 60f)
+                last = offset
+            }
+            core.present(0.4f)
+            assertTrue("${core.asked}", core.asked.size <= 7)
+            core.asked.forEach { assertTrue("$it", it.right % LookBandPlanner.STEP == 0 || it.right == 205) }
+        }
+    }
+
+    @Test
+    fun aRestingViewKeepsOnlyWhatItNeeds() {
+        val core = LateCore()
+        core.present(2f)
+        core.camera.onSticks(1f, 0f, false)
+        do {
+            val shown = core.present()?.offset ?: 0f
+        } while (shown < 40f)
+        core.camera.onSticks(0f, 0f, false)
+        val offset = core.present(2f)!!.offset
+
+        assertTrue("$offset", offset in 40f..80f)
+        assertTrue("${core.band}", core.band.right - offset in 0f..32f && -core.band.left - offset in -32f..0f)
+        assertEquals(0, core.band.top)
+    }
+
+    @Test
+    fun walkingBringsItBackAndTheBandGoesAfterAHold() {
+        val core = LateCore()
+        core.present(2f)
+        core.camera.onSticks(1f, 1f, false)
+        core.present(3f)
+        core.camera.onSticks(0f, 0f, false)
+        core.asked.clear()
+        core.camera.onKey(Input.LEFT, true)
+        var framesAtRest = 0
+        while (core.band != LookBand.NONE) {
+            val window = core.present()
+            if (window == null || (window.offset == 0f && window.offsetY == 0f)) framesAtRest++
+        }
+
+        assertTrue("$framesAtRest", framesAtRest <= LookBandPlanner.HOLD_FRAMES + 1)
+        assertNull(core.present(0.2f))
+        // To the whole way back at once with a step of room, then at most a step on the way and to nothing
+        assertEquals(LookBand(32, 205, 32, 96), core.asked.first())
+        assertTrue("${core.asked}", core.asked.size <= 4)
+    }
+
+    @Test
+    fun walkingWithTheStickFollowsItWithThePlayerInView() {
+        val core = LateCore()
+        core.present(2f)
+        core.camera.onKey(Input.RIGHT, true)
+        core.camera.onSticks(1f, 0f, false)
+        assertAt(SHOW_WIDTH / 2f - WideCamera.PLAYER_KEEP, 0f, core.present(2f))
+    }
+
+    @Test
+    fun aCloseUpSpringsBackToTheMiddle() {
+        listOf(GameScene.TEXT, GameScene.BATTLE, GameScene.MENU, GameScene.OFF).forEach { scene ->
+            val core = LateCore(1.5f)
+            core.present(2f)
+            core.camera.onSticks(-1f, 1f, false)
+            core.present(3f)
+            core.scene = scene
+            val window = core.present(2f)!!
+
+            assertAt(0f, 0f, window)
+            assertEquals(1f, window.zoom, 0.001f)
+            assertEquals(LookBand.NONE, core.band)
+        }
+    }
+
+    @Test
+    fun aHoldSwappedScreensAndTheCameraGoingOffLeaveTheBand() {
+        val stops = listOf<(LateCore) -> Unit>(
+            { it.camera.setScriptRequest(WideCameraRequest(holdNative = true)) },
+            { it.camera.setScreensSwapped(true) },
+            { it.camera.setSettings(null) },
+            { it.limits = 0 },
+        )
+        stops.forEachIndexed { index, stop ->
+            val core = LateCore()
+            core.present(2f)
+            core.camera.onSticks(1f, 1f, false)
+            core.present(3f)
+            stop(core)
+            if (index == 2) {
+                core.camera.onFrame(Long.MAX_VALUE, core.shown.width, core.shown.margin, 192, frameOffsetX = core.shown.offsetX, frameOffsetY = core.shown.offsetY)
+            } else {
+                core.present(1f)
+            }
+            assertEquals("$index", LookBand.NONE, core.band)
+        }
+    }
+
+    @Test
+    fun anotherSessionAsksAgain() {
+        val core = LateCore()
+        core.present(2f)
+        core.asked.clear()
+        core.camera.setState(WideCameraState(session = 1, WideCameraSettings(SHOW_WIDTH, returnsToCenter = true, maxWidth = 768), startZoom = 1f))
+        core.present(1f)
+        assertEquals(listOf(LookBand.NONE), core.asked)
+    }
+
+    @Test
+    fun aScriptsPanWorksAt1xAndIsClampedToTheMargins() {
+        val core = LateCore()
+        core.present(2f)
+        core.camera.setScriptRequest(WideCameraRequest(pan = 100f, panY = -20f))
+        assertAt(100f, -20f, core.present(1f))
+        core.camera.setScriptRequest(WideCameraRequest(pan = -1000f, panY = 1000f))
+        assertAt(-205f, 96f, core.present(1f))
+    }
+
+    @Test
+    fun aGameWhoseWingsEndHoldsTheViewThere() {
+        // Near a level's start: 20 columns at the left, 112 at the right, no rows
+        val core = LateCore(limits = 20 or (112 shl 8) or (1 shl 24))
+        core.present(2f)
+        core.camera.onSticks(1f, 1f, false)
+        assertAt(69f, 0f, core.present(2f))
+        core.camera.onSticks(-1f, 1f, false)
+        assertAt(0f, 0f, core.present(2f))
+    }
+
+    @Test
+    fun zoomingOutWhileLookingKeepsTheRowsFull() {
+        val core = LateCore()
+        core.present(2f)
+        core.camera.onSticks(1f, 0f, false)
+        core.present(2f)
+        core.camera.onSticks(0f, 0f, false)
+        core.camera.onZoomPress()
+        repeat(120) {
+            val window = core.present()!!
+            assertEquals(192f * window.zoom, window.height, 0.1f)
+        }
+        val window = core.present()!!
+        assertEquals(1.25f, window.zoom, 0.001f)
+        assertAt(376f - SHOW_WIDTH * 1.25f / 2f, 0f, window)
+    }
+
+    @Test
+    fun aDragFollowsTheFingerOnceTheBandIsThere() {
+        val core = LateCore()
+        core.present(2f)
+        core.camera.setTouching(true)
+        repeat(20) {
+            core.camera.onTouchMove(-3f / SHOW_WIDTH, 1f, -1f / 192f)
+            core.present()
+        }
+        val window = core.present(0.2f)!!
+        assertTrue("$window", abs(window.offset - 60f) < 0.1f && abs(window.offsetY - 20f) < 0.1f)
+    }
+
+    companion object {
+        private const val SHOW_WIDTH = 342
+        private const val ALL_LIMITS = 248 or (248 shl 8) or (96 shl 16) or (1 shl 24)
+    }
+}

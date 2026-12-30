@@ -26,6 +26,14 @@ data class FrameGuard(val left: Int = 0, val right: Int = 0, val top: Int = 0, v
     fun nativeLeft(frameWidth: Int) = left + (shownWidth(frameWidth) - SCREEN_WIDTH) / 2f
     fun nativeTop(frameMargin: Int) = top + shownMargin(frameMargin).toFloat()
 
+    /** This guard with the columns and rows that take the native screen to the middle, in a frame whose shown part has its middle [offsetX] right of and [offsetY] below it. */
+    fun centering(offsetX: Int, offsetY: Int) = FrameGuard(
+        left + maxOf(0, -2 * offsetX),
+        right + maxOf(0, 2 * offsetX),
+        top + maxOf(0, -2 * offsetY),
+        bottom + maxOf(0, 2 * offsetY),
+    )
+
     // The native screen's offset from the frame's middle in DS pixels, right and down, as the core's view shift has it.
     val shiftX get() = (left - right) / 2f
     val shiftY get() = (top - bottom) / 2f

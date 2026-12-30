@@ -54,6 +54,7 @@ struct Options
     std::optional<bool> WideCameraArg;
     std::optional<int> WideCameraMaxArg;
     std::optional<float> WideCameraZoomArg;
+    std::optional<MelonDSAndroid::LookBand> WideLook; // --wide-look: what the camera would ask for (MelonInstance::setLookBand)
     int WideShiftX = 0;        // --wide-shift: the OpenGL view shift (MelonInstance::setDebugViewShift)
     int WideShiftY = 0;
     bool Jit = true;

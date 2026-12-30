@@ -34,6 +34,8 @@ struct Overrides
     // dynres, over the "Dynamic resolution (Experimental)" setting (0 off included): the OpenGL scale lowered and raised between frames
     // (MelonInstance::updateDynamicRes), 1 auto, 2 flip; only while adaptive 3D is off
     int dynres = -1;
+    // widelook: 0 keeps the WideMelon camera inside the zoom step's view (MelonInstance::updateLookBand)
+    int wideLook = -1;
 #ifndef __ANDROID__
     // The desktop's --no-wide-battles: 0 keeps WideMelon's Gen 4 battles at the edge, as in other games (MelonInstance::applyShadow2DMode)
     int wideBattles = -1;

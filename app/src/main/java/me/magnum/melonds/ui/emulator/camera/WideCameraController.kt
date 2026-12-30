@@ -7,6 +7,9 @@ import me.magnum.melonds.domain.model.camera.GameScene
 import me.magnum.melonds.domain.model.camera.GbaExpandArea
 import me.magnum.melonds.domain.model.camera.GbaExpandAreaPlanner
 import me.magnum.melonds.domain.model.camera.GbaExpandView
+import me.magnum.melonds.domain.model.camera.LookBand
+import me.magnum.melonds.domain.model.camera.LookBandPlanner
+import me.magnum.melonds.domain.model.camera.LookLimits
 import me.magnum.melonds.domain.model.camera.WideCamera
 import me.magnum.melonds.domain.model.camera.WideCameraInput
 import me.magnum.melonds.domain.model.camera.WideCameraRequest
@@ -34,6 +37,8 @@ class WideCameraController(
     private val gameScene: () -> Int = { GameScene.UNKNOWN },
     private val onRenderZoomNeeded: (session: Int, zoom: Float) -> Unit = { _, _ -> },
     private val onGbaAreaNeeded: (GbaExpandArea) -> Unit = {},
+    private val lookLimits: () -> Int = { 0 },
+    private val onLookBandNeeded: (LookBand) -> Unit = {},
 ) {
 
     private val lock = Any()
@@ -62,6 +67,9 @@ class WideCameraController(
     // What the core draws for a GBA game's camera, and the layout's view it's worked out from
     private val areaPlanner = GbaExpandAreaPlanner()
     private var expandView = GbaExpandView()
+    // What the core draws for a DS game's camera past the zoom step's view
+    private val lookBandPlanner = LookBandPlanner()
+    private var lastPackedLimits = 0
     // Reused for every frame, so a moving camera allocates only its window
     private val input = WideCameraInput()
 
@@ -83,6 +91,7 @@ class WideCameraController(
         if (state.session != session) {
             session = state.session
             applySettings(null)
+            lookBandPlanner.reset()
         }
         startZoom = state.startZoom
         applySettings(state.settings)
@@ -193,8 +202,11 @@ class WideCameraController(
         var pickedSession = 0
         var neededRenderZoom: Float? = null
         var neededArea: GbaExpandArea? = null
+        var neededBand: LookBand? = null
         // Only asked while the camera is on, since asking keeps the native read running; outside the lock, as it goes into the native code
-        val scene = if (isEnabled) gameScene() else GameScene.UNKNOWN
+        val isCameraOn = isEnabled
+        val scene = if (isCameraOn) gameScene() else GameScene.UNKNOWN
+        val packedLimits = if (isCameraOn) lookLimits() else 0
         val window = synchronized(lock) {
             val currentSettings = settings
             val deltaSeconds = if (lastFrameNanos == 0L) 0f else (nowNanos - lastFrameNanos) / 1e9f
@@ -212,8 +224,14 @@ class WideCameraController(
             pinchScale = 1f
             if (currentSettings == null) {
                 zoomPresses = 0
+                neededBand = lookBandPlanner.release()
                 null
             } else {
+                // A new one only when they changed, as this runs every frame
+                if (packedLimits != lastPackedLimits) {
+                    lastPackedLimits = packedLimits
+                    camera.lookLimits = LookLimits.unpack(packedLimits)
+                }
                 camera.update(
                     currentSettings.showWidth,
                     shownWidth,
@@ -236,6 +254,8 @@ class WideCameraController(
                     neededRenderZoom = updateRenderZoom(currentSettings, shownWidth)
                     if (currentSettings.screen.isDrawnAroundCamera) {
                         neededArea = areaPlanner.update(expandView, renderZoom, camera.shownPan, camera.shownPanY)
+                    } else {
+                        neededBand = lookBandPlanner.update(camera, currentSettings.showWidth, renderZoom)
                     }
                 }
             }
@@ -243,6 +263,7 @@ class WideCameraController(
         pickedZoom?.let { onZoomPicked(pickedSession, it) }
         neededRenderZoom?.let { onRenderZoomNeeded(pickedSession, it) }
         neededArea?.let { onGbaAreaNeeded(it) }
+        neededBand?.let { onLookBandNeeded(it) }
 
         val x = window?.offset ?: 0f
         val zoom = window?.zoom ?: 1f

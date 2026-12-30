@@ -78,12 +78,12 @@ bool BattleNetworkMap::isBattle(const melonDS::NDS* nds)
     return true;
 }
 
-void BattleNetworkMap::apply(melonDS::NDS* nds)
+std::optional<LookLimits> BattleNetworkMap::apply(melonDS::NDS* nds)
 {
     using namespace melonDS::Shadow2D;
     // Engine B draws the top screen in all of these
     if (nds->GPU.ScreenSwap)
-        return;
+        return {};
 
     map.clear();
     mapSet.clear();
@@ -93,20 +93,26 @@ void BattleNetworkMap::apply(melonDS::NDS* nds)
         static constexpr u32 kModes = WideModes(Wide_Off, Wide_Draw, Wide_Draw, Wide_Draw, Wide_Draw);
         static constexpr u32 kExtents = ((u32) BattleNetworkRing::kWingPixels << 8) | ((u32) BattleNetworkRing::kWingPixels << 16) | (0xFFu << 24);
         nds->GPU.SetShadow2DWideMap(1, kModes, kExtents, kExtents, kRingStart, map, mapSet);
+        return LookLimits { BattleNetworkRing::kWingPixels, BattleNetworkRing::kWingPixels, 0 };
     }
-    else if (isBattle(nds))
+    // The rest goes on past the columns, but not past the rows
+    static constexpr LookLimits kNoRows = { .rows = 0 };
+    if (isBattle(nds))
     {
         // Only the backdrop, one screen wide and repeating, goes on; there are no more panels
         static constexpr u32 kModes = WideModes(Wide_Off, Wide_Draw, Wide_Off, Wide_Off, Wide_Draw) | Wide_TrimEdges;
         static constexpr u32 kExtents = 0xFFu << 8;
         nds->GPU.SetShadow2DWideMap(1, kModes, kExtents, kExtents, 0, map, mapSet);
+        return kNoRows;
     }
-    else if ((nds->GPU.GPU2D_B.DispCnt & 0x1F00) == 0)
+    if ((nds->GPU.GPU2D_B.DispCnt & 0x1F00) == 0)
     {
         // A plain color, as before a battle: no layer is on
         static constexpr u32 kModes = WideModes(Wide_Off, Wide_Off, Wide_Off, Wide_Off, Wide_Draw);
         nds->GPU.SetShadow2DWideMap(1, kModes, 0, 0, 0, map, mapSet);
+        return kNoRows;
     }
+    return {};
 }
 
 }

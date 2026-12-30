@@ -185,6 +185,10 @@ class FrameRenderCoordinator {
         private var lastOutputScaleNeed = -1
         // Whether any surface debanded last frame, as last passed to setOutputDeband(); null so the first frame passes its own
         private var lastOutputDeband: Boolean? = null
+        // The presented frame's guard band, and how far off center it was drawn for a DS game's camera
+        private var frameGuard = FrameGuard.NONE
+        private var frameOffCenterX = 0
+        private var frameOffCenterY = 0
         // Bitmask of shown DS screens last passed to MelonEmulator.setShownScreens(); -1 so the first frame sends its own
         private var lastShownScreens = -1
         // Each managed surface's output scale need now and as last logged, so a change logs a line without allocating every frame
@@ -234,11 +238,20 @@ class FrameRenderCoordinator {
                     this.topScreenWidth = topScreenWidth
                     this.topScreenMargin = topScreenMargin
                     this.oneScreenHeight = oneScreenHeight
-                    // A new one only when it changed, as this runs every frame
-                    val guard = this.topScreenGuard
-                    if (guard.left != topScreenGuardLeft || guard.right != topScreenGuardRight || guard.top != topScreenGuardTop ||
-                        guard.bottom != topScreenGuardBottom) {
-                        this.topScreenGuard = FrameGuard(topScreenGuardLeft, topScreenGuardRight, topScreenGuardTop, topScreenGuardBottom)
+                    // New ones only when they changed, as this runs every frame
+                    val guard = frameGuard
+                    val hasGuardChanged = guard.left != topScreenGuardLeft || guard.right != topScreenGuardRight || guard.top != topScreenGuardTop ||
+                        guard.bottom != topScreenGuardBottom
+                    if (hasGuardChanged) {
+                        frameGuard = FrameGuard(topScreenGuardLeft, topScreenGuardRight, topScreenGuardTop, topScreenGuardBottom)
+                    }
+                    // A GBA game has no second screen or effect that goes by its middle
+                    val offCenterX = if (oneScreenHeight > 0) 0 else viewOffsetX
+                    val offCenterY = if (oneScreenHeight > 0) 0 else viewOffsetY
+                    if (hasGuardChanged || offCenterX != frameOffCenterX || offCenterY != frameOffCenterY) {
+                        frameOffCenterX = offCenterX
+                        frameOffCenterY = offCenterY
+                        this.nativeGuard = frameGuard.centering(offCenterX, offCenterY)
                     }
                     this.overlayTextureId = overlayTextureId
                     this.overlayScreens = overlayScreens
@@ -255,10 +268,12 @@ class FrameRenderCoordinator {
                     this.bottomPictureId = bottomPictureId
                     // Moved once per presented frame, here, so every surface shows the same window
                     this.wideWindow = if (isValidFrame) {
-                        wideCameraController?.onFrame(renderStart, topScreenWidth, topScreenMargin, topWingLines, this.topScreenGuard, viewOffsetX, viewOffsetY)
+                        wideCameraController?.onFrame(renderStart, topScreenWidth, topScreenMargin, topWingLines, frameGuard, viewOffsetX, viewOffsetY)
                     } else {
                         null
                     }
+                    // Without a camera's window a frame drawn off center shows its centered part
+                    this.topScreenGuard = if (this.wideWindow != null) frameGuard else this.nativeGuard
                 }
 
                 // The emulator draws screens at 1x only while every surface can show them; the output cap uses the biggest scale shown

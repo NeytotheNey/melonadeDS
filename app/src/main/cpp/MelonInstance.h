@@ -64,6 +64,10 @@ public:
     void updateMotionData(float ax, float ay, float az, float rx, float ry, float rz);
     /** Sets the top screen's 3D width (even, 256..768) and margin (0..128) together before the next frame; any thread. */
     void setWideView(int width, int margin) { requestedWideView.store(packWideView(width, margin), std::memory_order_relaxed); }
+    /** Columns and rows past the wide view the camera wants for looking around, negative for fewer; from the next frame, any thread. */
+    void setLookBand(const LookBand& band) { requestedLookBand.store(packLookBand(band), std::memory_order_relaxed); }
+    /** The LookLimits of the frames, which follow setLookBand() on OpenGL only: left, right and rows from the lowest byte up, then a 1; 0 for none; any thread. */
+    int getLookLimits() const { return lookLimits.load(std::memory_order_relaxed); }
     // Whether the frontend wants each frame's depth (Frame::depthTexture) whatever the scripts ask for (the desktop's --dof); any thread
     void setDepthWanted(bool wanted) { isFrontendDepthWanted.store(wanted, std::memory_order_relaxed); }
     // Sun shadows OpenGL draws while no script asks for its own (desktop --sun); emulator thread, between frames.
@@ -252,9 +256,12 @@ private:
     bool loadStateWithBackup(Savestate* state);
     // Whether LuaEngine::runFrame() ran, which LuaEngine::endFrame() must then follow
     bool runLuaFrame();
-    // Before each frame and updateRenderer(): the sun guard band, then the render view from it; emulator thread.
+    // Before each frame and updateRenderer(): the camera's look band, the sun guard band, then the render view from both; emulator thread.
+    void updateLookBand();
     void updateSunGuard();
     void updateRenderView();
+    // The view the camera's window can be in: the zoom step's, moved and widened by lookBand
+    SunGuardView getShownView() const;
     // runFrame() step, after applyShadow2DMode(): the screens' output need and deband the renderer gets, once they held for a while.
     void updateOutputNeed();
     // getFrameSize() for the frame begin: the frame texture's width and height, and the top screen's layout in DS pixels.
@@ -265,6 +272,9 @@ private:
         int topScreenWidth;
         int topScreenMargin;
         FrameGuard topScreenGuard;
+        // Frame::viewOffsetX and Y
+        int viewOffsetX;
+        int viewOffsetY;
     };
     // runFrame() step, after updateOutputNeed(): gives the GPU renderer the output need, then the frame's size at its scale.
     FrameSize getFrameSize();
@@ -282,10 +292,12 @@ private:
     void pushFrame(Frame* renderFrame, bool isSleeping, int64_t presentDueTimeNs);
     // runFrame() step, last, after frame++: the player's screenshot and the rewind capture of the frame just pushed, when due.
     void captureFrame(bool isSleeping, bool isRendererAccelerated);
-    // Notes the view the OpenGL renderer resolved with the guard it was asked for, for getFrameGuard().
+    // Notes the view the OpenGL renderer resolved with the guard it was asked for, for getFrameCrop().
     void noteRenderView(const FrameGuard& guard);
-    // The guard band in a frame OpenGL draws at this size and shift (frameGuardFor).
-    FrameGuard getFrameGuard(int width, int margin, int shiftX, int shiftY) const;
+    // The guard noted with this view, null without one
+    const FrameGuard* findNotedGuard(int width, int margin, int shiftX, int shiftY) const;
+    // The guard band in the frame OpenGL is about to draw (frameGuardFor), or what a camera that looks around can't show (lookCrop).
+    FrameCrop getFrameCrop();
     // updateAdaptive3D() while the mode is on
     void runAdaptive3D(int64_t workNs, int64_t budgetNs, bool isSteady);
     // From updateRenderer(): the mode from the setting or the switch, and on a change the divisor, the auto mode and the log start over
@@ -393,12 +405,32 @@ private:
     int renderViewShiftX = 0;
     int renderViewShiftY = 0;
     FrameGuard renderViewGuard {};
+    // What the camera asked for (setLookBand), none while the view can't move off center; emulator thread only
+    LookBand lookBand {};
+    // From the first band until every frame is back in the middle (getFrameCrop); emulator thread only
+    bool isLookingAround = false;
+    // The views the last two frames' polygons were built for, and how long ago the engines' screens last swapped; emulator thread only
+    std::array<SunGuardView, 2> lastDrawnViews {};
+    int framesSinceScreenSwap = 0;
+    bool wasScreenSwapped = false;
+    // How far the wings of a game with maps of its own (KirbyMap, BattleNetworkMap) go, none for other games and screens; emulator thread only
+    std::optional<LookLimits> wideMapLimits;
     // setDebugViewShift(), emulator thread only
     int debugViewShiftX = 0;
     int debugViewShiftY = 0;
     // Packed into one value so a frame never gets the new width with the old margin; any thread.
     std::atomic<u32> requestedWideView;
     static u32 packWideView(int width, int margin) { return ((u32) width & 0xFFFF) | (((u32) margin & 0xFFFF) << 16); }
+    // One value too, 16 bits a side; any thread.
+    std::atomic<u64> requestedLookBand = 0;
+    static u64 packLookBand(const LookBand& band)
+    {
+        return (u64) (u16) band.left | ((u64) (u16) band.right << 16) | ((u64) (u16) band.top << 32) | ((u64) (u16) band.bottom << 48);
+    }
+    static LookBand unpackLookBand(u64 packed) { return { (s16) packed, (s16) (packed >> 16), (s16) (packed >> 32), (s16) (packed >> 48) }; }
+    // getLookLimits(), written by the emulator thread each frame
+    std::atomic_int lookLimits = 0;
+    static int packLookLimits(const LookLimits& limits) { return limits.left | (limits.right << 8) | (limits.rows << 16) | (1 << 24); }
     // GPU::OutputCap need and deband: a new value replaces the old one only after OUTPUT_NEED_STABLE_FRAMES frames.
     int outputScaleNeed = 0;
     int pendingOutputScaleNeed = 0;

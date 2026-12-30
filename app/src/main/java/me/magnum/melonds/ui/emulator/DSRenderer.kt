@@ -817,7 +817,7 @@ class DSRenderer(context: Context) : EmulatorRenderer {
         shader.setTopScreenWidth(frame.topScreenWidth)
         shader.setFrameLayout(frame.layout)
         shader.setBottomScreenWide(isBottomScreenWideInQuads)
-        shader.setTopScreenGuard(frame.topScreenGuard)
+        shader.setTopScreenGuard(frame.nativeGuard)
         shader.setHalvesAt1x(frame.halvesAt1x, frame.scaleAt1x, frame.halfScaleAt1x)
     }
 

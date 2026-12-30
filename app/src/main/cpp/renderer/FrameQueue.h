@@ -44,7 +44,7 @@ struct Frame {
     MelonDSAndroid::FrameGuard topScreenGuard{};
     // Rows of a one-screen frame's own screen, 0 for the DS's two stacked screens; one screen of topScreenWidth by these rows and both margins fills the texture.
     u32 oneScreenHeight = 0;
-    // How far a one-screen frame's middle is right of and below its own screen's, in game pixels: where EXPAND's camera was when it was drawn.
+    // How far the shown top screen's middle is right of and below the game's own screen's, in game pixels: where the camera was when it was drawn.
     int viewOffsetX = 0;
     int viewOffsetY = 0;
     // Lua drawings at 2x premultiplied in the frame texture's layout, created once a frame has drawings.
@@ -84,8 +84,8 @@ struct Frame {
     // Shown top screen width and margin rows without the guard band, and the columns and rows before native column 0 and line 0.
     int shownTopScreenWidth() const { return (int) topScreenWidth - topScreenGuard.left - topScreenGuard.right; }
     int shownTopScreenMargin() const { return (int) topScreenMargin - (topScreenGuard.top + topScreenGuard.bottom) / 2; }
-    int nativeLeft() const { return topScreenGuard.left + (shownTopScreenWidth() - 256) / 2; }
-    int nativeTop() const { return topScreenGuard.top + shownTopScreenMargin(); }
+    int nativeLeft() const { return topScreenGuard.left + (shownTopScreenWidth() - 256) / 2 - viewOffsetX; }
+    int nativeTop() const { return topScreenGuard.top + shownTopScreenMargin() - viewOffsetY; }
     bool isOneScreen() const { return oneScreenHeight != 0; }
     // A frame uploaded whole without the compositor: both halves drawn at full scale, no wings, no depth.
     void setFlat()

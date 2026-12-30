@@ -805,6 +805,8 @@ int main(int argc, char** argv)
             instance.setFrontendSun({true, opts.Sun->Direction, opts.Sun->Up});
         // with the guard band that goes with it, which the core only renders while that sun is on
         instance.setFrontendSunGuard(opts.SunGuard, opts.SunGuardOnAllSides);
+        if (opts.WideLook)
+            instance.setLookBand(*opts.WideLook);
         instance.setDebugViewShift(opts.WideShiftX, opts.WideShiftY);
         instance.setFrontendHiddenTextures(opts.HiddenTextures);
         instance.setFrontendLightTextures(opts.LightTextures);

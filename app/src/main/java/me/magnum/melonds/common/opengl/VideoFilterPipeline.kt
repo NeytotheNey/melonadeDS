@@ -215,7 +215,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         chain.inputWidth = width
         chain.inputHeight = height
         chain.inputLayout = frame.layout
-        chain.inputTopScreenGuard = frame.topScreenGuard
+        chain.inputTopScreenGuard = frame.nativeGuard
         chain.isStateSaved = false
         var isComplete = true
         if (runsDeband) {

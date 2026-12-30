@@ -322,6 +322,12 @@ object MelonEmulator {
     /** Sets the top screen's 3D view width and the WideMelon margin before the next frame (0 = normal width, no margin). */
     external fun setWideView(width: Int, margin: Int)
 
+    /** More columns and rows of the DS top screen's 3D on each side of the wide view (negative for fewer) from the next frame, for a camera that looks around; any thread. */
+    external fun setLookBand(left: Int, right: Int, top: Int, bottom: Int)
+
+    /** How far the running game's frames follow [setLookBand], as LookLimits.unpack takes it, 0 for a renderer whose frames don't; any thread. */
+    external fun getLookLimits(): Int
+
     /** EXPAND in the running GBA game from its next frame: [sideMargin] more columns at each side, [rowMargin] more rows above and below; plain frames for a game it doesn't know. */
     external fun setGbaWideView(enabled: Boolean, sideMargin: Int, rowMargin: Int, offsetX: Int, offsetY: Int)
 

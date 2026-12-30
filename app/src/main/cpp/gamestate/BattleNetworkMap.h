@@ -2,8 +2,10 @@
 #define BATTLENETWORKMAP_H
 
 #include <atomic>
+#include <optional>
 #include <vector>
 #include "types.h"
+#include "renderer/SunGuard.h"
 
 namespace melonDS { class NDS; }
 
@@ -18,8 +20,8 @@ public:
     void setCart(const melonDS::u8* rom, melonDS::u32 romLength);
     /** Whether the cart is the game; any thread. */
     bool isKnownCart() const { return isKnown.load(std::memory_order_relaxed); }
-    /** Before each frame, after GameState::applyWideBattle: the wings of this frame, or none when the screen isn't the map; emulator thread. */
-    void apply(melonDS::NDS* nds);
+    /** Before each frame, after GameState::applyWideBattle: the wings of this frame, or none when the screen isn't the map; emulator thread. Returns how far they go. */
+    std::optional<LookLimits> apply(melonDS::NDS* nds);
 
 private:
     // Finds the camera on the map from the scroll and what is on the screen, and fills [map] and [mapSet]; false if it isn't the map.

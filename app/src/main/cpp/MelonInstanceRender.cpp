@@ -69,9 +69,9 @@ void MelonInstance::updateSunGuard()
     if (guard > 0 && hasSunCamera && !isSunGuardOnAllSides)
     {
         SunShadows sun = luaEngine.sunShadows();
-        int shownWidth = WideMelon::SanitizeWidth(wideViewWidth);
-        int shownMargin = WideMelon::SanitizeMargin(wideViewMargin, shownWidth);
-        sides = pickSunGuardSides(sun.On ? sun.Direction : frontendSun.Direction, sunCameraProjection, sunCameraViewport, shownWidth, shownMargin);
+        SunGuardView shown = getShownView();
+        sides = pickSunGuardSides(sun.On ? sun.Direction : frontendSun.Direction, sunCameraProjection, sunCameraViewport, shown.width, shown.margin,
+                                  shown.shiftX, shown.shiftY);
     }
     const FrameGuard wanted { sides.left ? guard : 0, sides.right ? guard : 0, sides.top ? guard : 0, sides.bottom ? guard : 0 };
 
@@ -97,11 +97,39 @@ void MelonInstance::updateSunGuard()
     }
 }
 
+void MelonInstance::updateLookBand()
+{
+    // Only OpenGL draws a view off center, and one that didn't fit the GPU's textures would lose its width too
+    bool isAvailable = currentRenderer == Renderer::OpenGl && nds->GPU.WideY
+        && static_cast<GLRenderer&>(nds->GPU.GetRenderer3D()).FitsWidestView();
+#ifdef MELONADE_DEBUG_OVERRIDES
+    isAvailable = isAvailable && debugOverrides.wideLook != 0;
+#endif
+    lookLimits.store(isAvailable ? packLookLimits(wideMapLimits.value_or(LookLimits {})) : 0, std::memory_order_relaxed);
+    const LookBand band = isAvailable ? unpackLookBand(requestedLookBand.load(std::memory_order_relaxed)) : LookBand {};
+    if (band == lookBand)
+        return;
+    lookBand = band;
+    // Debug: a line for each change of the band
+    const SunGuardView shown = getShownView();
+    LOG_INFO(LOG_TAG_DEBUG, "WIDELOOK %d %d %d %d: view %d margin %d shift %d,%d (centered %d margin %d)", band.left, band.right, band.top, band.bottom,
+             shown.width, shown.margin, shown.shiftX, shown.shiftY, wideViewWidth, wideViewMargin);
+}
+
+SunGuardView MelonInstance::getShownView() const
+{
+    int width = WideMelon::SanitizeWidth(wideViewWidth);
+    int margin = WideMelon::SanitizeMargin(wideViewMargin, width);
+    return lookView(width, margin, width > WideMelon::NativeWidth ? lookBand : LookBand {});
+}
+
 void MelonInstance::updateRenderView()
 {
     int shownWidth = WideMelon::SanitizeWidth(wideViewWidth);
     int shownMargin = WideMelon::SanitizeMargin(wideViewMargin, shownWidth);
-    SunGuardView next = sunGuardView(shownWidth, shownMargin, sunGuard);
+    const SunGuardView centered { shownWidth, shownMargin, 0, 0, {} };
+    const SunGuardView shown = getShownView();
+    SunGuardView next = sunGuardView(shown.width, shown.margin, sunGuard, shown.shiftX, shown.shiftY);
     SunGuardView view = next;
     if (currentRenderer == Renderer::OpenGl && (next.guard != FrameGuard {} || renderViewGuard != FrameGuard {}))
     {
@@ -114,7 +142,7 @@ void MelonInstance::updateRenderView()
     }
     int width = wideViewWidth;
     int margin = wideViewMargin;
-    if (view.guard != FrameGuard {})
+    if (view != centered)
     {
         width = view.width;
         margin = view.margin;
@@ -183,21 +211,48 @@ void MelonInstance::noteRenderView(const FrameGuard& guard)
     renderViewNoteCount = std::min(renderViewNoteCount + 1, size);
 }
 
-FrameGuard MelonInstance::getFrameGuard(int width, int margin, int shiftX, int shiftY) const
+const FrameGuard* MelonInstance::findNotedGuard(int width, int margin, int shiftX, int shiftY) const
 {
-    // A view no note has (the renderer fell back to another) gets the least guard its shift needs
-    const FrameGuard* noted = nullptr;
     int size = (int) renderViewNotes.size();
     for (int i = 1; i <= renderViewNoteCount; i++)
     {
         const RenderViewNote& note = renderViewNotes[(renderViewNoteNext + size - i) % size];
         if (note.width == width && note.margin == margin && note.shiftX == shiftX && note.shiftY == shiftY)
-        {
-            noted = &note.guard;
-            break;
-        }
+            return &note.guard;
     }
-    return frameGuardFor(width, margin, shiftX, shiftY, noted);
+    return nullptr;
+}
+
+FrameCrop MelonInstance::getFrameCrop()
+{
+    const auto& glRenderer = static_cast<const GLRenderer&>(nds->GPU.GetRenderer3D());
+    const GPU3D& gpu3d = nds->GPU.GPU3D;
+    const SunGuardView target { glRenderer.GetOutputWidth(), glRenderer.GetOutputMargin(), glRenderer.GetOutputShiftX(), glRenderer.GetOutputShiftY(), {} };
+    const SunGuardView drawn { gpu3d.RenderViewWidth, gpu3d.RenderViewMargin, gpu3d.RenderViewShiftX, gpu3d.RenderViewShiftY, {} };
+    const SunGuardView asked { glRenderer.GetViewWidth(), glRenderer.GetViewMargin(), glRenderer.GetViewShiftX(), glRenderer.GetViewShiftY(), {} };
+    const std::array<SunGuardView, 2> earlierViews = lastDrawnViews;
+    lastDrawnViews = { drawn, earlierViews[0] };
+    framesSinceScreenSwap = nds->GPU.ScreenSwap != wasScreenSwapped ? 0 : std::min(framesSinceScreenSwap + 1, (int) earlierViews.size() + 1);
+    wasScreenSwapped = nds->GPU.ScreenSwap;
+
+    // Back in the middle this lasts until the frames are too
+    isLookingAround = lookBand != LookBand {} || (isLookingAround && (target != asked || drawn != asked || earlierViews[0] != asked || earlierViews[1] != asked));
+    if (!isLookingAround)
+    {
+        // A view no note has (the renderer fell back to another) gets the least guard its shift needs
+        const FrameGuard* noted = findNotedGuard(target.width, target.margin, target.shiftX, target.shiftY);
+        return { frameGuardFor(target.width, target.margin, target.shiftX, target.shiftY, noted) };
+    }
+    SunGuardView shown = drawn;
+    if (const FrameGuard* noted = findNotedGuard(drawn.width, drawn.margin, drawn.shiftX, drawn.shiftY))
+        shown.guard = *noted;
+    // With 3D on both screens in turn, the top one's wings can be from up to two frames ago (GLCompositor's wing hold)
+    if (framesSinceScreenSwap <= (int) earlierViews.size())
+    {
+        for (const SunGuardView& earlier : earlierViews)
+            shown = viewOverlap(shown, earlier);
+    }
+    return lookCrop(target, shown);
 }
 
 float MelonInstance::updateDepthFocus(const melonDS::DepthCamera& camera)
@@ -523,10 +578,9 @@ void MelonInstance::applyShadow2DMode()
     }
     // After the mode, which drops them while the shadow is off; nothing outside a battle
     gameState.applyWideBattle(nds);
-    if (isWideMapGame && battleNetworkMap.isKnownCart())
-        battleNetworkMap.apply(nds);
-    else if (isWideMapGame)
-        kirbyMap.apply(nds);
+    wideMapLimits.reset();
+    if (isWideMapGame)
+        wideMapLimits = battleNetworkMap.isKnownCart() ? battleNetworkMap.apply(nds) : kirbyMap.apply(nds);
 
     // Field edge carry changes only the 2D lines' control words and the wings, so the shadow and output cap stay.
 #ifdef __ANDROID__

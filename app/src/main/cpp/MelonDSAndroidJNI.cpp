@@ -654,6 +654,18 @@ Java_me_magnum_melonds_MelonEmulator_setWideView(JNIEnv* env, jobject thiz, jint
 }
 
 JNIEXPORT void JNICALL
+Java_me_magnum_melonds_MelonEmulator_setLookBand(JNIEnv* env, jobject thiz, jint left, jint right, jint top, jint bottom)
+{
+    MelonDSAndroid::setLookBand(left, right, top, bottom);
+}
+
+JNIEXPORT jint JNICALL
+Java_me_magnum_melonds_MelonEmulator_getLookLimits(JNIEnv* env, jobject thiz)
+{
+    return MelonDSAndroid::getLookLimits();
+}
+
+JNIEXPORT void JNICALL
 Java_me_magnum_melonds_MelonEmulator_setGbaWideView(JNIEnv* env, jobject thiz, jboolean enabled, jint sideMargin, jint rowMargin, jint offsetX, jint offsetY)
 {
     MelonDSAndroid::setGbaWideView(enabled, sideMargin, rowMargin, offsetX, offsetY);

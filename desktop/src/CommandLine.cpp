@@ -40,6 +40,8 @@ void Usage()
         "                              game's widescreen or EXPAND)\n"
         "  --wide-camera-max W|max     the camera's widest view for the run (even, 256-768; max is 768)\n"
         "  --wide-camera-zoom Z        the zoom the camera starts at for the run (1 = native), not stored\n"
+        "  --wide-look L,R,T,B         OpenGL: render L, R, T and B more columns and rows at the left, right, top and\n"
+        "                              bottom of the --wide view, as for a camera that looks around (-256 to 256)\n"
         "  --wide-shift X,Y            debug, OpenGL: shift the native 256x192 X columns right and Y rows down in the\n"
         "                              rendered view (within --wide and --wide-margin); the frame isn't cropped for it\n"
         "  --better-polygons           OpenGL: better polygon splitting\n"
@@ -470,6 +472,19 @@ bool ParseArgs(int argc, char** argv, Options& opts)
                 return false;
             }
             opts.WideCameraZoomArg = zoom;
+        }
+        else if (arg == "--wide-look")
+        {
+            std::string spec = next();
+            MelonDSAndroid::LookBand band;
+            if (sscanf(spec.c_str(), "%d,%d,%d,%d", &band.left, &band.right, &band.top, &band.bottom) != 4)
+            {
+                fprintf(stderr, "--wide-look needs L,R,T,B\n");
+                return false;
+            }
+            for (int* side : {&band.left, &band.right, &band.top, &band.bottom})
+                *side = std::clamp(*side, -256, 256);
+            opts.WideLook = band;
         }
         else if (arg == "--wide-shift")
         {

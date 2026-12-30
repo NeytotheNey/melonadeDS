@@ -2,6 +2,7 @@ package me.magnum.melonds.domain.model.camera
 
 import me.magnum.melonds.domain.model.GBA_SCREEN_HEIGHT
 import me.magnum.melonds.domain.model.GBA_SCREEN_WIDTH
+import me.magnum.melonds.domain.model.MAX_WIDE_VIEW_MARGIN
 import me.magnum.melonds.domain.model.SCREEN_HEIGHT
 import me.magnum.melonds.domain.model.SCREEN_WIDTH
 import kotlin.math.abs
@@ -41,7 +42,7 @@ data class WideWindow(
     // The rows shown at 1x: a DS top screen's, more in a GBA game's tall view
     val showHeight: Int = SCREEN_HEIGHT,
     val screen: CameraScreen = CameraScreen.DS,
-    // How far the frame's middle is right of and below the middle of the game's own screen, for CameraScreen.isDrawnAroundCamera
+    // How far the frame's middle is right of and below the middle of the game's own screen, for a frame drawn where the camera was
     val frameOffsetX: Int = 0,
     val frameOffsetY: Int = 0,
 ) {
@@ -64,7 +65,7 @@ data class WideWindow(
 
     /** Whether this is a window of a frame [shownFrameWidth] wide, not of one from before a width change. */
     fun fits(shownFrameWidth: Int): Boolean {
-        val isPartOfFrame = showWidth < shownFrameWidth || frameOffsetX != 0 || frameOffsetY != 0
+        val isPartOfFrame = showWidth < shownFrameWidth || showHeight < frameHeight || frameOffsetX != 0 || frameOffsetY != 0
         return frameWidth == shownFrameWidth && showWidth >= screen.minShowWidth && isPartOfFrame
     }
 
@@ -172,7 +173,10 @@ class WideCamera {
     private var tweenSeconds = 0f
     // Known games: the last known scene, used while the read gives UNKNOWN for a frame; reset() clears it.
     private var lastKnownScene = GameScene.UNKNOWN
-    // Where the core drew the frame being shown, for CameraScreen.isDrawnAroundCamera
+    // Where the walking spring takes the view, or a player's drift back to the middle, NaN for the target
+    private var springPan = Float.NaN
+    private var springPanY = Float.NaN
+    // Where the core drew the frame being shown
     private var frameOffsetX = 0
     private var frameOffsetY = 0
     // The last window handed out, handed out again while nothing moves
@@ -189,6 +193,9 @@ class WideCamera {
     // The rows shown at 1x and the screen the frame widens
     var showHeight = SCREEN_HEIGHT
     var screen = CameraScreen.DS
+
+    // How far the core draws a DS game off center when asked (LookBand), so the view can leave the zoom step's frame; null if it doesn't
+    var lookLimits: LookLimits? = null
 
     fun update(frame: WideCameraFrame, input: WideCameraInput, request: WideCameraRequest, deltaSeconds: Float): WideWindow? {
         return update(
@@ -250,7 +257,8 @@ class WideCamera {
             keptZoom = targetZoom
         }
         // At 1x the core renders the show width, which is drawn as without a camera
-        return if (frameWidth > showWidth) window else getWholeFrameWindow(frameWidth, frameMargin)
+        val isWindowed = frameWidth > showWidth || (!screen.isDrawnAroundCamera && (frameMargin > 0 || isFrameOffCenter))
+        return if (isWindowed) window else getWholeFrameWindow(frameWidth, frameMargin)
     }
 
     // update once the frame is at least the show width and there's room to zoom out
@@ -320,6 +328,8 @@ class WideCamera {
         val isStickIdle = abs(input.stickX) <= STICK_DEAD_ZONE && abs(input.stickY) <= STICK_DEAD_ZONE
         val isReturning = returnsToCenter && isStickIdle && !input.isTouching && input.isPlayerMoving
         val returnFactor = if (isReturning) exp(-dt / RETURN_SECONDS) else 1f
+        springPan = if (isReturning && request.pan == null) 0f else Float.NaN
+        springPanY = if (isReturning && request.panY == null) 0f else Float.NaN
         if (request.pan != null) {
             targetPan = request.pan
         } else {
@@ -336,20 +346,19 @@ class WideCamera {
             targetPanY -= input.dragFractionY * getWindowHeight(frameHeight, zoom, showHeight)
             targetPanY = returnToCenter(targetPanY, returnFactor)
         }
-        val maxTargetPan = getPanLimit(showWidth, frameWidth, targetZoom)
-        targetPan = targetPan.coerceIn(-maxTargetPan, maxTargetPan)
+        targetPan = targetPan.clampPan(showWidth, frameWidth, targetZoom)
         val maxTargetPanY = getPanLimitY(frameHeight, targetZoom)
         targetPanY = targetPanY.coerceIn(-maxTargetPanY, maxTargetPanY)
         pan = if (input.isTouching && request.pan == null) targetPan else approach(pan, targetPan, PAN_SECONDS, dt, PAN_SNAP)
         panY = if (input.isTouching && request.panY == null) targetPanY else approach(panY, targetPanY, PAN_SECONDS, dt, PAN_SNAP)
-        val maxPan = getPanLimit(showWidth, frameWidth, zoom)
-        pan = pan.coerceIn(-maxPan, maxPan)
+        pan = pan.clampPan(showWidth, frameWidth, zoom)
         val maxPanY = getPanLimitY(frameHeight, zoom)
         panY = panY.coerceIn(-maxPanY, maxPanY)
 
         val width = (showWidth * zoom).coerceAtMost(frameWidth.toFloat())
-        val x = placeInFrame(frameWidth, width, pan, frameOffsetX)
         val height = getWindowHeight(frameHeight, zoom, showHeight)
+        holdPanToFrame(frameWidth, width, frameHeight, height)
+        val x = placeInFrame(frameWidth, width, pan, frameOffsetX)
         val y = placeInFrame(frameHeight, height, panY, frameOffsetY)
         return getWindow(showWidth, frameWidth, x, width, frameHeight, y, height)
     }
@@ -456,27 +465,31 @@ class WideCamera {
             isWalking -> WALK_RETURN_SECONDS
             else -> 0f
         }
-        val maxPan = getPanLimit(showWidth, frameWidth, zoom)
         val maxPanY = getPanLimitY(frameHeight, zoom)
         // Pulled in, the middle wins over a script's pan, as with hold_native; walking, a script's pan wins over the springs
         if (springSeconds > 0f && (isClose || request.pan == null)) {
-            pan = spring(pan, springX, dt, springSeconds).coerceIn(-maxPan, maxPan)
+            pan = spring(pan, springX, dt, springSeconds).clampPan(showWidth, frameWidth, zoom)
             targetPan = pan
+            springPan = springX.clampPan(showWidth, frameWidth, zoom)
         } else {
+            springPan = Float.NaN
             targetPan = request.pan ?: (targetPan + getStickPan(input.stickX, dt) - input.dragFraction * showWidth * zoom)
-            targetPan = targetPan.coerceIn(-maxPan, maxPan)
+            targetPan = targetPan.clampPan(showWidth, frameWidth, zoom)
             pan = if (input.isTouching && request.pan == null) targetPan else approach(pan, targetPan, PAN_SECONDS, dt, PAN_SNAP)
         }
         if (springSeconds > 0f && (isClose || request.panY == null)) {
             panY = spring(panY, springY, dt, springSeconds).coerceIn(-maxPanY, maxPanY)
             targetPanY = panY
+            springPanY = springY.coerceIn(-maxPanY, maxPanY)
         } else {
+            springPanY = Float.NaN
             targetPanY = request.panY ?: (targetPanY + getStickPan(input.stickY, dt) - input.dragFractionY * height)
             targetPanY = targetPanY.coerceIn(-maxPanY, maxPanY)
             panY = if (input.isTouching && request.panY == null) targetPanY else approach(panY, targetPanY, PAN_SECONDS, dt, PAN_SNAP)
         }
-        pan = pan.coerceIn(-maxPan, maxPan)
+        pan = pan.clampPan(showWidth, frameWidth, zoom)
         panY = panY.coerceIn(-maxPanY, maxPanY)
+        holdPanToFrame(frameWidth, width, frameHeight, height)
 
         val x = placeInFrame(frameWidth, width, pan, frameOffsetX)
         val y = placeInFrame(frameHeight, height, panY, frameOffsetY)
@@ -499,6 +512,12 @@ class WideCamera {
     val shownPan: Float get() = pan
     val shownPanY: Float get() = panY
 
+    /** Where the pan is on its way to, for a frame that has to be asked for ahead. */
+    val headingPan: Float get() = if (springPan.isNaN()) targetPan else springPan
+    val headingPanY: Float get() = if (springPanY.isNaN()) targetPanY else springPanY
+
+    private val isFrameOffCenter get() = frameOffsetX != 0 || frameOffsetY != 0
+
     /** The zoom the last hotkey press picked, once, or null if none since the last call. */
     fun takePickedZoom(): Float? {
         return pickedZoom.also { pickedZoom = null }
@@ -509,26 +528,53 @@ class WideCamera {
         targetPan = 0f
         panY = 0f
         targetPanY = 0f
+        springPan = Float.NaN
+        springPanY = Float.NaN
     }
 
     // The widest zoom whose columns, and rows if the core draws them for the camera, the frame has
     private fun getFrameZoom(showWidth: Int, frameWidth: Int, frameHeight: Int): Float {
         val columnsZoom = frameWidth / showWidth.toFloat()
-        return if (screen.isDrawnAroundCamera) max(1f, minOf(columnsZoom, frameHeight / showHeight.toFloat())) else columnsZoom
+        // A DS frame drawn off center can have the columns of a wider zoom without its rows
+        val hasRowsForZoom = !isFrameOffCenter || frameHeight >= screen.height + 2 * MAX_WIDE_VIEW_MARGIN
+        return if (!screen.isDrawnAroundCamera && hasRowsForZoom) columnsZoom else max(1f, minOf(columnsZoom, frameHeight / showHeight.toFloat()))
     }
 
-    // How far the view may go off center: within the frame, or by a whole view where the core draws the frame around the camera
-    private fun getPanLimit(showWidth: Int, frameWidth: Int, zoom: Float): Float {
-        return if (screen.isDrawnAroundCamera) max(showWidth * zoom, screen.width.toFloat()) else getMaxPan(showWidth, frameWidth, zoom)
+    // How far the view may go off center: within the frame, up to the [look]'s end, or by a whole view where the core draws the frame around the camera
+    private fun getPanLimit(showWidth: Int, frameWidth: Int, zoom: Float, look: Int?): Float {
+        return when {
+            screen.isDrawnAroundCamera -> max(showWidth * zoom, screen.width.toFloat())
+            look != null -> max(0f, screen.width / 2f + look - showWidth * zoom / 2f)
+            else -> getMaxPan(showWidth, frameWidth, zoom)
+        }
     }
 
     private fun getPanLimitY(frameHeight: Int, zoom: Float): Float {
-        return if (screen.isDrawnAroundCamera) max(showHeight * zoom, screen.height.toFloat()) else getMaxPanY(frameHeight, zoom, showHeight)
+        val look = lookLimits?.rows
+        return when {
+            screen.isDrawnAroundCamera -> max(showHeight * zoom, screen.height.toFloat())
+            look != null -> max(0f, screen.height / 2f + look - showHeight * zoom / 2f)
+            else -> getMaxPanY(frameHeight, zoom, showHeight)
+        }
     }
 
-    // A frame no wider than the layout is drawn without a camera, but one drawn off center has to say where the game's screen is
+    private fun Float.clampPan(showWidth: Int, frameWidth: Int, zoom: Float): Float {
+        return coerceIn(-getPanLimit(showWidth, frameWidth, zoom, lookLimits?.left), getPanLimit(showWidth, frameWidth, zoom, lookLimits?.right))
+    }
+
+    // While the frame with the room for the pan is on its way it waits at this one's edge, so it eases on from there
+    private fun holdPanToFrame(frameWidth: Int, width: Float, frameHeight: Int, height: Float) {
+        if (lookLimits != null) {
+            val roomX = (frameWidth - width) / 2f
+            val roomY = (frameHeight - height) / 2f
+            pan = pan.coerceIn(frameOffsetX - roomX, frameOffsetX + roomX)
+            panY = panY.coerceIn(frameOffsetY - roomY, frameOffsetY + roomY)
+        }
+    }
+
+    // A frame no wider than the layout is drawn without a camera, but a GBA game's drawn off center has to say where its screen is
     private fun getWholeFrameWindow(frameWidth: Int, frameMargin: Int): WideWindow? {
-        if (frameOffsetX == 0 && frameOffsetY == 0) {
+        if (!screen.isDrawnAroundCamera || !isFrameOffCenter) {
             return null
         }
         val rows = screen.height + 2 * frameMargin.coerceAtLeast(0)

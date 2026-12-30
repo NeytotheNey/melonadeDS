@@ -285,6 +285,15 @@ FrameView FrameView::Of(const Frame& frame)
     view.ViewOffsetY = frame.viewOffsetY;
     // MelonInstance keeps it within the frame's width and margin already
     view.TopGuard = frame.topScreenGuard;
+    if (!frame.isOneScreen())
+    {
+        // The camera here doesn't look around in DS games, so a frame drawn off center (--wide-look) shows its centered part
+        view.TopGuard.left += std::max(-2 * frame.viewOffsetX, 0);
+        view.TopGuard.right += std::max(2 * frame.viewOffsetX, 0);
+        view.TopGuard.top += std::max(-2 * frame.viewOffsetY, 0);
+        view.TopGuard.bottom += std::max(2 * frame.viewOffsetY, 0);
+        view.ViewOffsetX = view.ViewOffsetY = 0;
+    }
     view.HalvesAt1x = frame.halvesAt1x;
     view.Scale = frame.scaleAt1x;
     view.HalfScale = frame.halfScaleAt1x;

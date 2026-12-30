@@ -348,6 +348,7 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
 | `topScreenWidth` | top screen width in DS pixels; more than `SCREEN_WIDTH` when widescreen widens the 3D view |
 | `topScreenMargin` | WideMelon camera rows above and below the top screen's `SCREEN_HEIGHT`, in DS pixels |
 | `topScreenGuardLeft/Right/Top/Bottom` | sun shadow guard band in DS pixels, included in `topScreenWidth` and `topScreenMargin`: drawn and filtered but not shown; 0 for none |
+| `viewOffsetX`, `viewOffsetY` | how far the shown frame's middle is right of and below the middle of the game's screen: an EXPAND frame, or a DS frame drawn while the WideMelon camera looks around; 0 for centered |
 | `overlayTextureId`, `overlayScreens` | this slot's Lua drawing texture at 2x (0 if the slot never had drawings), and `OVERLAY_SCREEN_TOP` / `OVERLAY_SCREEN_BOTTOM` bits for screens with drawings |
 | `halvesAt1x`, `scaleAt1x`, `halfScaleAt1x` | see "Comp1x" below |
 | `drawnHalves` | which screens the compositor drew this frame (`GPU::CompSkipHidden`), as `OVERLAY_SCREEN_TOP` / `OVERLAY_SCREEN_BOTTOM` bits |
@@ -422,6 +423,10 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
   - The drawn view is the one the polygons being drawn were built for. It lags new geometry by a frame or two (a 30 fps game builds every other frame), or much more in a scene it doesn't redraw.
   - The geometry being built now has the view it started with, which the targets take on once it is drawn.
   - When the mix doesn't fit WideMelon's widest or tallest view, the requested view is used as is.
+- Looking around (`MelonInstanceRender.cpp`, `LookBandPlanner`; the whole way is in [mods-details.md](mods-details.md#looking-around)).
+  - `FrameTarget` in the core is the union of the asked view and the view of the drawn polygons. Its new columns stay empty until polygons built for them are drawn, a frame or two later. `getFrameCrop` notes each view with its guard band and crops the frame to the drawn one.
+  - A dual-screen 3D game draws each screen every other frame, so its crop is the overlap of the views of the last frames.
+  - `GLCompositor` moves the held wings to a new view (`MoveHeldWings`) instead of dropping them, or each step of the band would blank the wings of such a game for a frame.
 - Sun march sides (`SunGuard.h`): each march step adds `P * (direction, 0)` to the clip position, so a pixel's screen x at NDC x `n` moves right exactly where `clipStepX - n * clipStepW > 0`. That is linear in `n`, so the shown screen's two edges settle each side, and a sign change between them needs both.
 
 ## Depth effects (Lua post effects)

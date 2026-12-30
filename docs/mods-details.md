@@ -160,10 +160,10 @@ Bloom, vignette and haze: each call sets only its own effect and keeps it until 
 
 ### melon.wide
 
-`melon.wide`, the WideMelon camera (see "Camera" under WideMelon). The window's x is its offset from the frame's center in DS pixels (positive is right), its y the same down the frame (positive is down, only ever non-zero with the camera's margin), and its zoom is its width over the layout's width (1 = native, more is zoomed out).
+`melon.wide`, the WideMelon camera (see "Camera" under WideMelon). The window's x is its offset from the frame's center in DS pixels (positive is right), its y the same down the frame (positive is down), and its zoom is its width over the layout's width (1 = native, more is zoomed out).
 - `camera()` → `x, zoom, y`, what's shown now (as of the last presented frame; `0, 1, 0` with the camera off). y comes last, so `local x, zoom = melon.wide.camera()` works.
 - `set_zoom(z)`: replaces the player's zoom, clamped to 1 up to the game's widest view; `set_zoom(nil)` hands it back, starting from where the script left it.
-- `pan(x[, y])`: replaces the player's pan, clamped to how far the window can go at its zoom; `pan(nil)` hands it back the same way. y is optional: left out or nil, the player keeps the vertical pan, so `pan(40)` sets only x and `pan(nil, 20)` only y.
+- `pan(x[, y])`: replaces the player's pan, clamped to how far the window can go at its zoom ("Looking around" under Camera: with OpenGL up to 205 columns and 96 rows at 1x in a 342 wide layout, with the other renderers nothing at 1x); `pan(nil)` hands it back the same way. y is optional: left out or nil, the player keeps the vertical pan, so `pan(40)` sets only x and `pan(nil, 20)` only y.
 - `hold_native(bool)`: while true, the window stays at 1x in the middle (menus, text, battles); the player's zoom comes back after.
 - `set_zoom` and `pan` take a number or nil (`pan`'s y may also be left out), `hold_native` a boolean; anything else, NaN or no argument is an error. Requests last until changed, cost an event only when they change, and go away when the script stops or reloads. Each of zoom, pan x and pan y comes from the running script that changed its requests most recently among those asking for one, and 1x is held while any script holds it (`ui/emulator/lua/LuaWideCameraRequests.kt`, unit-tested). They do nothing while the camera is off; the camera itself stays available in RetroAchievements hardcore, where Lua is off. A script reading the right stick for itself should call `pan(...)` too, or the stick also pans the camera. Example: `docs/examples/lua/wide_camera_test.lua`.
 
@@ -238,7 +238,7 @@ With wide view on, native columns 0 and 255 take their neighbor's window mask, w
 
 ### Dual-screen wing hold
 
-Games with 3D on both screens (Phantom Hourglass, Mario Kart DS) move unit A every frame, so each screen's wings would flash at 30 Hz. The GL compositor keeps a copy of the output's wing columns (`HeldWingsTex`, blitted after drawing while both halves have had 3D lately). When unit A's wings appear in the other half, a half that had its own in the last 2 frames reuses them, only on lines that had bit 18 in the copy and would be black now, for at most 2 frames in a row; a width or scale change drops the copy. The half unit A is in comes from bit 22, so a window blacking out all of unit A's wings doesn't stop the hold. Single-screen 3D games never copy or hold.
+Games with 3D on both screens (Phantom Hourglass, Mario Kart DS) move unit A every frame, so each screen's wings would flash at 30 Hz. The GL compositor keeps a copy of the output's wing columns (`HeldWingsTex`, blitted after drawing while both halves have had 3D lately). When unit A's wings appear in the other half, a half that had its own in the last 2 frames reuses them, only on lines that had bit 18 in the copy and would be black now, for at most 2 frames in a row. A scale change drops the copy. A new view (a zoom step, or the camera looking around) moves it: the columns and rows both views have stay. The half unit A is in comes from bit 22, so a window blacking out all of unit A's wings doesn't stop the hold. Single-screen 3D games never copy or hold.
 
 ### Adreno gotcha
 
@@ -273,6 +273,17 @@ The layout keeps its show width Wd; the core renders at Wr, which follows the zo
 ### The window
 
 `WideCameraController` moves `domain/model/camera/WideCamera` (unit-tested, no Android) once per presented frame on the render thread (`FrameRenderCoordinator`), so every surface shows the same `WideWindow` [x, x + w) of the Wr-wide top half. `getScreensDrawing` shapes the screen's rect for Wd, maps the window across it and letterboxes it top and bottom when w > Wd. When only the window moved, `DSRenderer` refills its quads into a reused buffer (`glBufferSubData` into storage made once) and rebuilds the shadows only if a drawn rect changed; the camera reuses its input and its window at rest, so a moving camera allocates its new window and the drawing's few small objects per frame. The bottom screen and touch are unchanged.
+
+### Looking around
+
+With the OpenGL renderer the view can leave the zoom step's frame, as in PokeDaisy: up to 248 columns past each side of the DS screen and 96 rows above and below it (`LookLimits` in `renderer/SunGuard.h`), so the pan goes to 128 + 248 - w/2 and 96 + 96 - h/2 for a window of w by h. The core renders a view off center, which holds the native 256x192 and the shown window: 504x288 with a 342 wide layout panned to a corner. The native pixels are the same place in the 3D as centered.
+
+- **The look band:** `LookBandPlanner` (`LookBand.kt`, unit-tested) turns the pan into columns and rows more (or fewer) than the zoom step's view has on each side. It goes in steps of 32 with a step of room ahead of a moving pan, grows at once, and shrinks once a smaller one was enough for 30 frames, because each change makes the core's textures again. In the middle there is no band, and the core renders what it does without looking around.
+- **The way to the core:** `WideCameraController.onLookBandNeeded` → `MelonEmulator.setLookBand` → `MelonInstance::updateLookBand` before a frame. `lookView` makes one view of the zoom step's view and the band, and the sun's guard band goes around that.
+- **The way back:** each `Frame` carries how far off center it was drawn (`viewOffsetX/Y`), and the camera places its window by that. A frame drawn before the band came holds the view at its edge, so columns that weren't rendered never show. The core crops a frame to the view its polygons were built for (`getFrameCrop`), as the targets grow a frame or more earlier.
+- **Without a camera window** (screens drawn elsewhere, effects, screenshots) the part centered on the DS screen counts as the frame (`FrameGuard.centering`).
+- **Limits:** `MelonInstance::getLookLimits` gives how far a game can look, so the pan stops where its wings end: Battle Network 5 and Kirby Super Star Ultra have fewer columns and no rows. It gives nothing on the other renderers, with `widelook` 0 or `widey` 0, and where the GPU's textures are too small for the widest view.
+- **Back to the middle:** pull-ins, swapped screens, `hold_native`, a session change and the camera going off, as with a zoomed out view.
 
 ### Controls
 
@@ -316,7 +327,7 @@ PokeDaisy's auto zoom. For the carts PokeDaisy's field read knows (Platinum US r
 - **Battle:** known by BG0-2's control registers and the solid tile with which BG0 covers the screen's outer 8 columns. BG1, the backdrop, repeats into the wings, and the covered columns are drawn like the wings (`Wide_TrimEdges`).
 - **No layer on:** the wings show the backdrop color, as before a battle.
 - **Characters:** the game draws them past the edges too (seen at X -62 and 312). A sprite's X has 9 bits, so one past an edge can be read as either side; the shadow draws it at the nearer edge.
-- **Limits:** the camera zoomed out shows black above, below and past the 112 pixels; affine and mosaic sprites are left out of the wings; GAME OVER, a 256 wide picture, keeps black wings.
+- **Limits:** the camera zoomed out shows black above, below and past the 112 pixels, so looking around ends there, in battles at the usual 248 columns; affine and mosaic sprites are left out of the wings; GAME OVER, a 256 wide picture, keeps black wings.
 
 ### Kirby Super Star Ultra
 
@@ -324,7 +335,7 @@ PokeDaisy's auto zoom. For the carts PokeDaisy's field read knows (Platinum US r
 
 - **The level:** described in main RAM at `0x0209F340`: its size in pixels (+4, u16 width and height), the background's size (+0x14), and pointers to the grid (+0x2C), the blocks (+0x34) and the background (+0x3C). The grid has a u16 for each 24x24 pixel block, whose top bit is a flag. A block is 3x3 tile entries. The background is a plain map of entries, which repeats (336 pixels wide in Spring Breeze's forest). The entries have no palette there, so they get the palette of the ring's.
 - **Layers:** BG1 is the level, BG2 the background, both 512x256 rings of 256-color tiles. At least 7 of 8 tiles on the screen have to match the level, or the wings stay black.
-- **Ends:** both layers end with the level, so past a level's start, and beside a room about as wide as the screen, the wings are black. Sprites are still drawn there.
+- **Ends:** both layers end with the level, so past a level's start, and beside a room about as wide as the screen, the wings are black. Sprites are still drawn there. Looking around ends with the level or after 112 columns, and doesn't go up or down.
 - **Limits:** the game places enemies near the native screen's right edge (sprites seen up to X 284), so they can appear inside the wing. BG0 and BG3, off in the levels seen, are left out of the wings.
 
 ### Mario Kart DS
@@ -332,7 +343,7 @@ PokeDaisy's auto zoom. For the carts PokeDaisy's field read knows (Platinum US r
 (USA, `AMCE`; `gamestate/WideCulling.cpp`.) The track is drawn whole, but objects are checked against the camera's view first (`0x01FFD648` and `0x01FFD778`), so in the wings they were missing.
 
 - **The check:** the camera's update (`0x02077060`) passes its edges, near and far to `0x020D4A20`, which builds the four side planes from edge / near. Then it builds the projection from its own copy of the same values.
-- **The change:** four instructions at `0x02077214` pass a half of near (views up to 512x384) or a quarter (wider or higher), which checks a view two or four times as wide and high. The projection stays the same. It is written before a frame, once the game has unpacked its code (`0x02004000`, the word finished last) and only over code it knows, and the game's own code goes back when the view is 256x192.
+- **The change:** four instructions at `0x02077214` pass a half of near (views up to 512x384) or a quarter (wider or higher), which checks a view two or four times as wide and high. A view off center counts as one twice its farther side. The projection stays the same. It is written before a frame, once the game has unpacked its code (`0x02004000`, the word finished last) and only over code it knows, and the game's own code goes back when the view is 256x192.
 - **Savestates:** one made in the wide view holds the changed code. It is put right in the first frame after loading; in another emulator the game only draws more objects than needed.
 - **The race stays the same:** in two demo races and a played one, racers and items were at the same places with and without the change. Sparks and smoke use other random numbers.
 
@@ -341,7 +352,7 @@ PokeDaisy's auto zoom. For the carts PokeDaisy's field read knows (Platinum US r
 (USA Rev 1, `ASME`; `gamestate/WideCulling.cpp`, as for Mario Kart DS, with the same rules for when it writes and for savestates.) The level is drawn whole, but each object is checked against the camera's view before it moves and is drawn (`0x0201503C`, called at `0x02011024`).
 
 - **The check:** the camera passes the aspect ratio (4:3, but 16:9 in the scene that command 5 of a cutscene letterboxes), the angle, near (always `0x1000`) and far to `0x02015630` every frame, and `0x020154F0` builds the four side planes from them: the top edge is near * tan, the side edge is top * aspect. The projection doesn't use these planes.
-- **The change:** one instruction there, at `0x02015524`, loads near scaled by width / 256 or height / 192, the higher one, rounded up by less than 2%. The scene's own aspect ratio stays.
+- **The change:** one instruction there, at `0x02015524`, loads near scaled by width / 256 or height / 192, the higher one, rounded up by less than 2%. A view off center counts as one twice its farther side, as the planes stay centered. The scene's own aspect ratio stays.
 - **Objects in the wings are awake:** the same check lets some objects wait while they are off screen, so they start to move a little earlier than in 4:3. That also draws other random numbers, so dust and snow differ. In runs through three levels the player was at the same places with and without the change.
 - **Finding it again:** level id at `0x020988A4`, the level loader at `0x02029EA0` (level, entrance, star, flag).
 

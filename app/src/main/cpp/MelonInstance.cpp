@@ -385,6 +385,7 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
     wideViewWidth = (int) (requestedView & 0xFFFF);
     wideViewMargin = (int) (requestedView >> 16);
     checkVulkanFailure();
+    updateLookBand();
     updateSunGuard();
     updateRenderView();
 
@@ -546,8 +547,8 @@ MelonInstance::FrameSize MelonInstance::getFrameSize()
     int topScreenWidth = 256;
     // The WideMelon camera's rows above and below the top screen's 192, in DS pixels (always 0 on Software)
     int topScreenMargin = 0;
-    // The sun's guard band in both of those (OpenGL only)
-    FrameGuard topScreenGuard {};
+    // The sun's guard band in both of those, and how far off center the camera's view is (OpenGL only)
+    FrameCrop topScreenCrop {};
     if (currentRenderer == Renderer::OpenGl)
     {
         auto& glRenderer = static_cast<GLRenderer &>(nds->GPU.GetRenderer3D());
@@ -560,7 +561,7 @@ MelonInstance::FrameSize MelonInstance::getFrameSize()
         // Lags like the width, along with the compositor's layout
         topScreenMargin = glRenderer.GetOutputMargin();
         // And so the guard band in them is the one that view was asked with
-        topScreenGuard = getFrameGuard(topScreenWidth, topScreenMargin, glRenderer.GetOutputShiftX(), glRenderer.GetOutputShiftY());
+        topScreenCrop = getFrameCrop();
         screenWidth = topScreenWidth * scale;
         frameHeight = (192 + 2 * topScreenMargin + 2 + 192) * scale;
     }
@@ -594,7 +595,7 @@ MelonInstance::FrameSize MelonInstance::getFrameSize()
         screenWidth = 256;
         frameHeight = 192 + 2 + 192;
     }
-    return FrameSize { screenWidth, frameHeight, topScreenWidth, topScreenMargin, topScreenGuard };
+    return FrameSize { screenWidth, frameHeight, topScreenWidth, topScreenMargin, topScreenCrop.guard, topScreenCrop.offsetX, topScreenCrop.offsetY };
 }
 
 bool MelonInstance::isFrameDepthWanted()
@@ -611,6 +612,8 @@ Frame* MelonInstance::beginFrame(const FrameSize& frameSize, bool isDepthWanted)
     renderFrame->topScreenWidth = frameSize.topScreenWidth;
     renderFrame->topScreenMargin = frameSize.topScreenMargin;
     renderFrame->topScreenGuard = frameSize.topScreenGuard;
+    renderFrame->viewOffsetX = frameSize.viewOffsetX;
+    renderFrame->viewOffsetY = frameSize.viewOffsetY;
     renderFrame->oneScreenHeight = 0;
     return renderFrame;
 }
