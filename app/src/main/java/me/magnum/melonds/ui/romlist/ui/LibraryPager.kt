@@ -80,7 +80,7 @@ internal class LibraryViewState(
 
 /** The open tab's games as pictures, or the tabs' lists or grids side by side, with their [letters] if there are any; from the controls, keys come in at the game that is shown large, and stop at the edges. */
 @Composable
-internal fun LibraryContent(state: LibraryScreenState, viewMode: RomListViewMode, pages: List<LibraryPage>, view: LibraryViewState, letters: LibraryLetters?, room: ContentRoom, modifier: Modifier) {
+internal fun LibraryContent(state: LibraryScreenState, viewMode: RomListViewMode, pages: List<LibraryPage>, view: LibraryViewState, letters: LibraryLetters?, isDirectionHeld: () -> Boolean, room: ContentRoom, modifier: Modifier) {
     val libraryFocus = LocalLibraryFocus.current
     val openPage = pages[state.tab.ordinal]
     val edges = Modifier
@@ -102,6 +102,9 @@ internal fun LibraryContent(state: LibraryScreenState, viewMode: RomListViewMode
             }
         }
         .focusGroup()
+    val popup = remember { LetterPopup() }
+    // With keys in use, a scroll only follows the selected game, whose letter shows then
+    val onFastScroll = { page: LibraryPage, scroller: GameScroller -> if (!state.usesKeys && page.tab == state.tab) popup.show(scroller) }
     Box(modifier) {
         // Keeps the places of the view that isn't shown
         val viewStates = rememberSaveableStateHolder()
@@ -109,21 +112,39 @@ internal fun LibraryContent(state: LibraryScreenState, viewMode: RomListViewMode
             when (viewMode) {
                 RomListViewMode.LIST -> Box(edges) {
                     LibraryLists(state, pages, view, room) { page, shownKey ->
-                        RomRows(page, shownKey, view.metadata, view.art, view.actions, room.padding, view.resultsKey)
+                        RomRows(page, shownKey, view.metadata, view.art, view.actions, room.padding, view.resultsKey, onFastScroll = { onFastScroll(page, it) })
                     }
                 }
                 RomListViewMode.TILES -> Box(edges) {
                     val gridRoom = ContentRoom(room.sizes, room.padding + PaddingValues(vertical = GRID_EDGE))
                     LibraryLists(state, pages, view, gridRoom) { page, shownKey ->
-                        GameGrid(page, shownKey, view.metadata, view.art, view.actions, room.sizes, gridRoom.padding, view.resultsKey)
+                        GameGrid(page, shownKey, view.metadata, view.art, view.actions, room.sizes, gridRoom.padding, view.resultsKey, onFastScroll = { onFastScroll(page, it) })
                     }
                 }
                 // D-pad goes by the bounds of the group, which must not reach under the controls as the picture does
-                RomListViewMode.GRID, RomListViewMode.MOSAIC -> LibraryPictures(state, openPage, view, room, edges)
+                RomListViewMode.GRID, RomListViewMode.MOSAIC -> LibraryPictures(state, openPage, view, room, onFastScroll = { onFastScroll(openPage, it) }, edges)
             }
         }
-        if (letters != null) LettersBeside(letters, viewMode, room)
+        if (letters != null) {
+            LettersBeside(letters, viewMode, room)
+            if (letters.all.size > 1) {
+                Box(Modifier.matchParentSize().padding(popupArea(viewMode, room)), contentAlignment = Alignment.Center) {
+                    // Another tab or view, or a panel, takes the popup away at once
+                    key(state.tab, viewMode, state.isCovered) {
+                        LetterPopupBox(popup, letters, selectedGame = { state.focus.selectedGame }, isDirectionHeld)
+                    }
+                }
+            }
+        }
     }
+}
+
+/** What is around the games, or around the cover of a picture. */
+@Composable
+private fun popupArea(viewMode: RomListViewMode, room: ContentRoom): PaddingValues {
+    if (viewMode != RomListViewMode.GRID) return room.padding
+    val end = room.padding.calculateEndPadding(LocalLayoutDirection.current) + room.sizes.margin
+    return PaddingValues(start = room.coverStart, top = room.padding.calculateTopPadding(), end = end, bottom = room.sizes.strip + gapUnderCover(room.sizes))
 }
 
 /** The [letters] in the end margin of a list or a grid, or between a picture's cover and the strip. */
@@ -151,7 +172,7 @@ private fun rememberShownKey(state: LibraryScreenState, page: LibraryPage): () -
 
 /** The shown game's picture over the strip, or over a message; [modifier] is for the part that takes the focus. */
 @Composable
-private fun LibraryPictures(state: LibraryScreenState, page: LibraryPage, view: LibraryViewState, room: ContentRoom, modifier: Modifier) {
+private fun LibraryPictures(state: LibraryScreenState, page: LibraryPage, view: LibraryViewState, room: ContentRoom, onFastScroll: (GameScroller) -> Unit, modifier: Modifier) {
     val libraryFocus = LocalLibraryFocus.current
     val hadFocus = remember(page.tab) { libraryFocus?.focusedGame != null }
     // Chips that go no longer tell of the focus they had
@@ -172,7 +193,7 @@ private fun LibraryPictures(state: LibraryScreenState, page: LibraryPage, view: 
                 val shownKey = rememberShownKey(state, page)
                 Column(Modifier.fillMaxSize()) {
                     ShownPicture(roms, page, shownKey, view, room, isCovered = { state.isCovered }, Modifier.weight(1f).fillMaxWidth())
-                    GameStrip(page, shownKey, view.metadata, view.art, view.actions, room.sizes, view.resultsKey, modifier, startInset = room.barStart)
+                    GameStrip(page, shownKey, view.metadata, view.art, view.actions, room.sizes, view.resultsKey, onFastScroll, modifier, startInset = room.barStart)
                 }
             }
         }

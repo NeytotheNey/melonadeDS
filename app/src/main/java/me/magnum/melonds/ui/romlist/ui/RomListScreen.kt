@@ -211,7 +211,7 @@ internal fun RomListScreen(
             },
         ) { modifier, room ->
             if (hasSearchDirectories) {
-                LibraryContent(state, shownView, pages, view, letters, room, modifier)
+                LibraryContent(state, shownView, pages, view, letters, keys::isDirectionHeld, room, modifier)
             } else {
                 NoSearchDirectoriesContent(modifier.padding(room.padding), onDirectorySelected)
             }
@@ -289,7 +289,7 @@ private fun rememberPages(roms: List<Rom>?, filter: RomLibraryFilter, metadata: 
 private fun rememberLetters(page: LibraryPage, metadata: RomMetadataSnapshot, order: SortingOrder, shownRom: State<Rom?>): LibraryLetters {
     return remember(page, metadata, order, shownRom) {
         fun titleOf(rom: Rom) = metadata.metadataFor(rom).displayTitle(rom)
-        LibraryLetters(titleLetters(page.roms.orEmpty().map(::titleOf), order), shown = { shownRom.value?.let { titleLetter(titleOf(it)) } })
+        LibraryLetters(titleLetters(page.roms.orEmpty().map(::titleOf), order), shown = { shownRom.value?.let { titleLetter(titleOf(it)) } }, at = { place -> page.roms?.getOrNull(place)?.let { titleLetter(titleOf(it)) } })
     }
 }
 

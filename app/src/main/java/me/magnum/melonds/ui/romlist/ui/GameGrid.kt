@@ -79,6 +79,7 @@ internal fun GameGrid(
     sizes: LibrarySizes,
     contentPadding: PaddingValues,
     resultsKey: Any?,
+    onFastScroll: (GameScroller) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val roms = page.roms.orEmpty()
@@ -99,6 +100,7 @@ internal fun GameGrid(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("library_grid")
+                .tellsFastScroll(scroller, onFastScroll)
                 // Compose looks for the next tile by its bounds, which finds the wrong column in a row that isn't there yet
                 .onKeyEvent { event -> libraryFocus != null && moveInGrid(event, page, columns, layoutDirection == LayoutDirection.Rtl, scroller, libraryFocus) },
             state = gridState,

@@ -23,8 +23,8 @@ private val SHADOW_BLUR = 3.dp
 // One shadow of such thin letters is too faint on a pale cover
 private const val SHADOW_PASSES = 4
 
-/** The letters of the open tab's games in their order, and that of the shown game. */
-internal class LibraryLetters(val all: List<Char>, val shown: () -> Char?)
+/** The letters of the open tab's games in their order, that of the shown game, and that of the game at a place. */
+internal class LibraryLetters(val all: List<Char>, val shown: () -> Char?, val at: (Int) -> Char?)
 
 /** The room for each of [count] letters along [length], or null where they don't all fit or there is nothing to tell apart. */
 internal fun letterStep(count: Int, length: Dp): Dp? {

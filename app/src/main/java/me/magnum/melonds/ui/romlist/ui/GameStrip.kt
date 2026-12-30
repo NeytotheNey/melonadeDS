@@ -86,6 +86,7 @@ internal fun GameStrip(
     actions: GameActions,
     sizes: LibrarySizes,
     resultsKey: Any?,
+    onFastScroll: (GameScroller) -> Unit,
     modifier: Modifier = Modifier,
     startInset: Dp = 0.dp,
 ) {
@@ -100,12 +101,13 @@ internal fun GameStrip(
         val chip = if (sizes.isWide) ((maxWidth - startInset - SELECTED_GROWTH) / roms.size.coerceAtLeast(1)).coerceIn(artSize + CHIP_ART_GAP, MAX_WIDE_CHIP) else TALL_CHIP
         val chipPx = with(LocalDensity.current) { chip.toPx() }
         // The neighbors stay in sight, so there is always one to tap
-        KeepSelectedInView(rememberGameScroller(listState), page, selectedKey, margin = chipPx.toInt())
+        val scroller = rememberGameScroller(listState)
+        KeepSelectedInView(scroller, page, selectedKey, margin = chipPx.toInt())
         val insetPx = with(LocalDensity.current) { startInset.toPx() }
         val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val bringIntoViewSpec = remember(chipPx, insetPx, isRtl) { PaddedListBringIntoViewSpec(chipPx + if (isRtl) 0f else insetPx, chipPx + if (isRtl) insetPx else 0f) }
         CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoViewSpec) {
-            LazyRow(Modifier.fillMaxSize().testTag("library_strip"), state = listState, contentPadding = PaddingValues(start = startInset)) {
+            LazyRow(Modifier.fillMaxSize().testTag("library_strip").tellsFastScroll(scroller, onFastScroll), state = listState, contentPadding = PaddingValues(start = startInset)) {
                 items(roms, key = { it.focusKey }) { rom ->
                     val key = rom.focusKey
                     val romMetadata = metadata.metadataFor(rom)
@@ -196,6 +198,7 @@ private fun PreviewStripOfManyGames() {
             actions = GameActions(onTap = { selected.value = it.focusKey }, onSettings = {}),
             sizes = librarySizes(1280.dp, 720.dp),
             resultsKey = null,
+            onFastScroll = {},
         )
     }
 }

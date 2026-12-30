@@ -79,6 +79,10 @@ class LibraryKeys(private val holdMs: () -> Int = ViewConfiguration::getLongPres
     /** Set just before the key press that ended touch mode comes here, and back right after it. */
     var touchEnd = TouchEnd.AS_USUAL
 
+    /** Whether a direction is held down and repeats, as it doesn't yet for one that is let go a bit late. */
+    var isDirectionHeld = false
+        private set
+
     private val carriedOverKeyFilter = CarriedOverKeyFilter()
 
     // Whether the confirm press going on is kept from Android, and whether it can still do something
@@ -92,9 +96,12 @@ class LibraryKeys(private val holdMs: () -> Int = ViewConfiguration::getLongPres
 
     /** Returns true for every event of the library's buttons, so Android doesn't turn them into other keys, but acts on new presses only. */
     fun handle(keyCode: Int, isDown: Boolean, repeatCount: Int, isCanceled: Boolean = false, eventTime: Long = 0): Boolean {
+        val isDirection = keyCode in DIRECTION_KEYS
+        // Another key ends the repeats, though the direction can still be down
+        if (isDown || isDirection) isDirectionHeld = isDown && isDirection && repeatCount > 1
         if (isDown && keyCode in touchEnd.usedUpKeys) return true
         if (isDown && isLibraryPress(keyCode, repeatCount)) {
-            onPress?.invoke(keyCode in DIRECTION_KEYS)
+            onPress?.invoke(isDirection)
         }
         if (keyCode == KeyEvent.KEYCODE_BUTTON_A) return handleConfirm(isDown, repeatCount, isCanceled, eventTime)
         val action = libraryKeyAction(keyCode) ?: return false
