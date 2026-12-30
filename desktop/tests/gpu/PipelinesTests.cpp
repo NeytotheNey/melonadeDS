@@ -489,23 +489,19 @@ TEST(Pipelines, MakesTheLikelyKeysAhead)
     pipelines.CompileStep(current, count);
     CHECK_EQ(count, current);
 
-    // a frame with depth adds the twins of those that write it, once
-    pipelines.WantDepthTags();
-    pipelines.WantDepthTags();
-    CHECK(pipelines.NeedsCompile());
-    const int untagged = count;
-    while (pipelines.NeedsCompile())
-        pipelines.CompileStep(current, count);
-    CHECK(count > untagged && count < 2 * untagged && current == count);
-    std::printf("pipelines: %d more for depth, %.1f ms in all\n", count - untagged, Seconds(start) * 1000);
-    count = untagged;
+    // what only frames with depth need comes later
+    CHECK(!pipelines.DepthResolvePass && !pipelines.SunPass);
+    CHECK(pipelines.CreateDepth() && !pipelines.NeedsCompile());
+    std::printf("pipelines: with those for depth %.1f ms\n", Seconds(start) * 1000);
 
-    // the final pass's three, the sun shadows' two and the first of the draw list's are there, so none of this makes one
-    std::vector<VkPipelineKey> keys(count - 5);
+    // the final pass's three and the first of the draw list's are there, and the ones for depth, so none of this makes one
+    std::vector<VkPipelineKey> keys(count - 3);
     CHECK(keys.size() > 100 && ListVkPipelineKeys(keys.data(), (u32)keys.size()) >= keys.size());
-    keys.insert(keys.end(), {VkEdgeKey(), VkFogKey(false), VkFogKey(true), VkSunKey(VkRenderMode_Opaque),
+    keys.insert(keys.end(), {VkEdgeKey(), VkFogKey(false), VkFogKey(true), VkDepthResolveKey(), VkSunKey(VkRenderMode_Opaque),
         VkSunKey(VkRenderMode_Translucent)});
     device->Vk.vkCreateGraphicsPipelines = nullptr;
+    device->Vk.vkCreateRenderPass = nullptr;
+    CHECK(pipelines.CreateDepth());
     for (const VkPipelineKey key : keys)
         CHECK(pipelines.Get(key) && pipelines.Get(VkTagKey(key)));
     CHECK_EQ(0, (int)LayerErrors(*device));
@@ -670,20 +666,19 @@ TEST(Pipelines, FailsCleanly)
         case 5: Break(vk.vkCreateRenderPass, 0, oom); break;
         case 6: Break(vk.vkCreateRenderPass, 1, oom); break;
         case 7: Break(vk.vkCreateRenderPass, 2, oom); break;
-        case 8: Break(vk.vkCreateRenderPass, 3, oom); break;
-        case 9: Break(vk.vkCreatePipelineCache, 0, oom); break;
-        case 10: Break(vk.vkCreateShaderModule, 0, oom); break;
-        case 11: Break(vk.vkCreateShaderModule, 1, oom); break;
+        case 8: Break(vk.vkCreatePipelineCache, 0, oom); break;
+        case 9: Break(vk.vkCreateShaderModule, 0, oom); break;
+        case 10: Break(vk.vkCreateShaderModule, 1, oom); break;
         default: Break(vk.vkCreateGraphicsPipelines, 0, oom); break;
         }
         VulkanPipelines pipelines;
-        if (pipelines.Create(*device, "") != (call > 9))
+        if (pipelines.Create(*device, "") != (call > 8))
             return false;
         const bool none = !pipelines.Get(OpaqueKey());
         // the frontend loops on it
         return none && device->HasFailed() && !pipelines.NeedsCompile() && !pipelines.Get(OpaqueKey()) && !LayerErrors(*device);
     };
-    for (int call = 0; call < 13; call++)
+    for (int call = 0; call < 12; call++)
         CHECK(failsAt(call));
 
     const auto device = MakeTestDevice();
@@ -697,6 +692,28 @@ TEST(Pipelines, FailsCleanly)
     CHECK(!pipelines.Get(unknown));
     CHECK(device->GetError() == VulkanError::Pipeline);
     CHECK_EQ(0, (int)LayerErrors(*device));
+}
+
+// Each pass and each kind of pipeline of frames with depth: a failure can be taken back, and frames without depth go on.
+TEST(Pipelines, FailsForDepthAlone)
+{
+    // two passes; then the resolve's pipeline, the sun shadows' two, the first tagged one and a later one
+    for (const int call : {0, 1, 2, 3, 4, 5, 40})
+    {
+        const auto device = MakeTestDevice();
+        CHECK(device);
+        VulkanPipelines pipelines;
+        CHECK(pipelines.Create(*device, "") && pipelines.Get(OpaqueKey()));
+        if (call < 2)
+            Break(device->Vk.vkCreateRenderPass, call, VK_ERROR_OUT_OF_DEVICE_MEMORY);
+        else
+            Break(device->Vk.vkCreateGraphicsPipelines, call - 2, VK_ERROR_OUT_OF_DEVICE_MEMORY);
+        CHECK(!pipelines.CreateDepth());
+        CHECK(device->HasFailed() && device->Forgive());
+        CHECK(pipelines.Get(OpaqueKey()) && pipelines.Get(TransKey(VkStencil_Trans)) && pipelines.Get(VkEdgeKey()));
+        CHECK(!device->HasFailed());
+        CHECK_EQ(0, (int)LayerErrors(*device));
+    }
 }
 
 TEST(Frames, TwoInFlight)

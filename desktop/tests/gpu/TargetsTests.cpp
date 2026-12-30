@@ -748,6 +748,8 @@ TEST(VulkanRecord, SunShadows)
 {
     Rig rig;
     CHECK(rig.Start(32, 16));
+    // the views are only the depth resolve's, which these scenes don't have
+    CHECK(rig.Pipelines.CreateDepth() && rig.Targets.AddDepthOut(rig.Pipelines, {rig.Colors[0].View, rig.Colors[1].View}));
     for (int i = 0; i < 8; i++)
     {
         const bool edge = i & 1, fog = i & 2, otherCamera = i & 4;
@@ -956,7 +958,7 @@ TEST(VulkanTargets, FailsAtEachStep)
     CHECK(FailsEachResize<&VulkanApi::vkAllocateMemory>(2));
     CHECK(FailsEachResize<&VulkanApi::vkBindImageMemory>(2));
     CHECK(FailsEachResize<&VulkanApi::vkCreateImageView>(3));
-    CHECK(FailsEachResize<&VulkanApi::vkCreateFramebuffer>(5));
+    CHECK(FailsEachResize<&VulkanApi::vkCreateFramebuffer>(4));
 }
 
 TEST(VulkanTargets, FailsWithoutASet)
@@ -1016,7 +1018,7 @@ TEST(VulkanRecord, DepthResolve)
     for (VulkanImage& out : outs)
         CHECK(device.CreateImage(out, width, height, kVkColorFormat, kColorUsage, VK_IMAGE_ASPECT_COLOR_BIT));
     CHECK(device.CreateBuffer(copy, width * height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, VulkanDevice::BufferKind::Readback));
-    CHECK(rig.Targets.AddDepthOut(rig.Pipelines, {outs[0].View, outs[1].View}));
+    CHECK(rig.Pipelines.CreateDepth() && rig.Targets.AddDepthOut(rig.Pipelines, {outs[0].View, outs[1].View}));
 
     const auto resolve = [&]() {
         const bool ok = rig.Submit([&](const VkFrame& frame) {
@@ -1083,10 +1085,10 @@ TEST(VulkanRecord, DepthResolve)
     CHECK(rig.Clean());
 
     rig.Targets.RemoveDepthOut();
-    CHECK(!rig.Targets.DepthOutFramebuffers[0] && rig.Targets.SceneFramebuffers[0]);
+    CHECK(!rig.Targets.DepthOutFramebuffers[0] && !rig.Targets.SunFramebuffer && rig.Targets.SceneFramebuffers[0]);
     // a failure here can be taken back, and the picture goes on
     {
-        Hook<&VulkanApi::vkCreateFramebuffer> hook(device.Vk, 1);
+        Hook<&VulkanApi::vkCreateFramebuffer> hook(device.Vk, 2);
         CHECK(!rig.Targets.AddDepthOut(rig.Pipelines, {outs[0].View, outs[1].View}));
     }
     CHECK(device.HasFailed() && device.Forgive() && !device.HasFailed());
