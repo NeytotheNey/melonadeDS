@@ -834,7 +834,7 @@ The files, all in the core's `src/`:
 3. `VulkanTextures::Upload` records the changed rows, `UploadHeap` what the texel heap decoded in step 1. The first upload has to have every dirty bit set.
 4. `VulkanSharedImage::RecordAcquire`: the color image is in `COLOR_ATTACHMENT_OPTIMAL` from here to step 7, with no content.
 5. `RecordVkScene`: the scene pass, then edge marking and fog. With either, or for tools that keep them, the scene pass is `SceneKeepPass`, else `ScenePass`, which drops attributes and depth. The render passes carry all external dependencies, also between two frames in flight, and `RecordVkScene` adds no barriers around them.
-6. `VulkanReadback::Record`, in every render, as display capture may ask after the image went to GL. A compute shader reads one texel of the color image for each native pixel. So `PrepareCaptureFrame` does nothing and `GetLine(0)` only waits.
+6. `VulkanReadback::Record`, in the 60 renders after one that a capture read. A compute shader reads one texel of the color image for each native pixel. So `PrepareCaptureFrame` does nothing and `GetLine(0)` only waits.
 7. `RecordRelease`, then `BeforeSubmit`, `VulkanFrames::Submit` and `AfterSubmit`.
 
 A render that is left out does none of this, and the next Blit reads the same image again. Each Blit calls `BindForGL` once or more (`SetupAccelFrame`) and `EndGLUse` once.
@@ -844,6 +844,8 @@ A render that is left out does none of this, and the next Blit reads the same im
 - A render that is left out or fails leaves `Shown` alone, so both are the same picture.
 - A redraw at line 0 and a savestate load come after the Blit. The redraw draws into the image that the Blit just read, so the desktop's CPU waits for the compositor there.
 - A new scale or view refuses it, and the Blit goes first. If the view still changes after that, by polygons that HalfCamera replays, `MakeTargets` drops `Kept` and the Blit shows the new render, as in OpenGL.
+
+**The first capture** after a while without one asks for a picture that has no readback, and the game may read it, so it can't be an old one. `GetLine(0)` then has OpenGL read the shown image (`VulkanReadback::ReadShown`), with the same blit as the OpenGL renderer's capture and between `BindForGL` and `EndGLUse` like any Blit. Vulkan can't do it: a render takes an image back from OpenGL without its content. To keep that, OpenGL would have to give the image back with a semaphore, and `glSignalSemaphoreEXT` blocks on AMD's Windows driver. It waits for the GPU once, about as `GetLine(0)` does anyway.
 
 **A size change**, a new scale too, waits for the next render at line 215, after the Blit, so the old picture is shown at its own size until then. Only a new renderer sizes its targets at once. It waits for all frames (`WaitAll`), frees everything of the old size but the picture on show, makes new shared images and targets, and clears the image a Blit would show (`RecordVkTransparent`), as a new renderer's first Blit comes before its first render. If that fails, the old picture and its size stay.
 

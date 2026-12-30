@@ -78,6 +78,24 @@ public:
         return true;
     }
 
+    // Whether display capture gets scene, all lines of it.
+    bool Captures(int scene)
+    {
+        const u32 want = ClearColor(scene);
+        for (int y = 0; y < 192; y++)
+        {
+            const u32* line = Renderer->GetLine(y);
+            for (int x = 0; x < 256; x++)
+            {
+                // 6 bits a color and 5 of alpha
+                if ((line[x] >> 1 & 0x1F) != (want & 0x1F) || (line[x] >> 9 & 0x1F) != (want >> 5 & 0x1F)
+                    || (line[x] >> 17 & 0x1F) != (want >> 10 & 0x1F) || line[x] >> 24 != 31)
+                    return false;
+            }
+        }
+        return true;
+    }
+
     std::unique_ptr<NDS> Nds;
     GPU* Gpu = nullptr;
     VulkanRenderer* Renderer = nullptr;
@@ -139,6 +157,50 @@ TEST(VulkanRenderer, KeepsThePictureForTheBlitAfterARender)
     CHECK(console.Shows(10, 512, 384));
     renderer.Blit(gpu);
 
+    CHECK(!renderer.HasFailed());
+    CHECK_EQ(0, (int)glGetError());
+}
+
+// The first capture after a while without one reads the picture late, the ones after it get theirs with the render.
+TEST(VulkanRenderer, CapturesGetTheLastRender)
+{
+    Console console;
+    CHECK(console.Create(3));
+    VulkanRenderer& renderer = *console.Renderer;
+    const GPU& gpu = *console.Gpu;
+    int scene = 1;
+    for (int round = 0; round < 3; round++)
+    {
+        // more than the renders that still get a readback
+        for (int i = 0; i < 70; i++)
+        {
+            console.Render(++scene);
+            renderer.Blit(gpu);
+        }
+        CHECK(console.Captures(scene));
+        // the same picture again, and a render that is left out
+        CHECK(console.Captures(scene));
+        console.Render(scene);
+        CHECK(console.Captures(scene));
+        for (int i = 0; i < 5; i++)
+        {
+            // a capture before each Blit, with the picture kept for it as BlitAfterReadback does
+            CHECK(renderer.KeepFrameForBlit(gpu));
+            console.Render(++scene);
+            CHECK(console.Shows(scene - 1, 768, 576));
+            renderer.Blit(gpu);
+            CHECK(console.Captures(scene));
+        }
+        // a redraw at line 0, right before the capture
+        console.Render(++scene, 0);
+        CHECK(console.Captures(scene));
+    }
+    // a new size, whose first render has no readback
+    for (int i = 0; i < 70; i++)
+        console.Render(++scene);
+    renderer.SetRenderSettings(2);
+    console.Render(++scene);
+    CHECK(console.Captures(scene));
     CHECK(!renderer.HasFailed());
     CHECK_EQ(0, (int)glGetError());
 }

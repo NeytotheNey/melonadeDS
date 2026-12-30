@@ -651,7 +651,10 @@ public:
             return false;
         Images[i]->RecordAcquire(cmd);
         RecordPattern(cmd, i, frame);
-        Readback.Record(Frames[i], Images[i]->Image, Images[i]->View, 0, 0, Height / 192, {Height / 192 / 2, Height / 192 / 2});
+        if (LateReadback)
+            Readback.Skip(0, 0, Height / 192);
+        else
+            Readback.Record(Frames[i], Images[i]->Image, Images[i]->View, 0, 0, Height / 192, {Height / 192 / 2, Height / 192 / 2});
         Images[i]->RecordRelease(cmd);
 
         const VkPipelineStageFlags stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -699,6 +702,8 @@ public:
     // Whether display capture gets the last render, which is in image i; before the next render, as that resets the fence.
     bool ReadsBack(int i)
     {
+        if (Readback.IsMissing())
+            Readback.ReadShown(*Images[i]);
         for (int y = 0; y < 192; y++)
         {
             const Color color = PatternAt(y, 192, LastRender);
@@ -758,6 +763,8 @@ public:
     std::unique_ptr<VulkanSharing> Sharing;
     std::unique_ptr<VulkanSharedImage> Images[2];
     int VulkanFills = 0, GLDraws = 0;
+    // renders have no readback of their own, so ReadsBack has OpenGL read the image
+    bool LateReadback = false;
 
 private:
     static double MsSince(Uint64 start)
@@ -939,6 +946,66 @@ TEST(VulkanShared, RightWhenOpenGLIsLate)
         CHECK(handoff.Render(frame & 1, frame + 100));
         CHECK(handoff.Shows(frame));
     }
+    CHECK_EQ(0, (int)handoff.Device->ValidationErrors);
+}
+
+// A capture that nobody expected (VulkanReadback::ReadShown), before and after the picture's Blit, and with either side late.
+TEST(VulkanShared, LateReadback)
+{
+    Handoff handoff;
+    CHECK(handoff.Create());
+    handoff.LateReadback = true;
+    int frame = 0;
+    for (int scale : {1, 2, 3, 4, 8, 16})
+    {
+        CHECK(handoff.Resize(256 * scale, 192 * scale));
+        for (int i = 0; i < 4; i++, frame++)
+        {
+            CHECK(handoff.Render(frame & 1, frame) && handoff.ReadsBack(frame & 1));
+            CHECK(handoff.Blit(frame & 1) && handoff.Shows(frame));
+            frame++;
+            CHECK(handoff.Render(frame & 1, frame) && handoff.Blit(frame & 1) && handoff.ReadsBack(frame & 1) && handoff.Shows(frame));
+        }
+    }
+    CHECK(handoff.Resize(1024, 768) && handoff.MakeVulkanLate(25));
+    for (int i = 0; i < 10; i++, frame++)
+        CHECK(handoff.Render(frame & 1, frame) && handoff.ReadsBack(frame & 1) && handoff.Blit(frame & 1) && handoff.Shows(frame));
+    handoff.VulkanFills = 0;
+    CHECK(handoff.MakeGLLate(25));
+    for (int i = 0; i < 10; i++, frame++)
+        CHECK(handoff.Render(frame & 1, frame) && handoff.Blit(frame & 1) && handoff.ReadsBack(frame & 1) && handoff.Shows(frame));
+
+    // the GL state it finds is there again after it
+    glActiveTexture(GL_TEXTURE1);
+    GLuint names[4];
+    glGenTextures(1, names);
+    glBindTexture(GL_TEXTURE_2D, names[0]);
+    glGenFramebuffers(2, names + 1);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, names[1]);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, names[2]);
+    glGenBuffers(1, names + 3);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, names[3]);
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(0, 0, 1, 1);
+    CHECK(handoff.Render(frame & 1, frame));
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, names[0]);
+    CHECK(handoff.ReadsBack(frame & 1));
+    constexpr GLenum bindings[] = {GL_TEXTURE_BINDING_2D, GL_READ_FRAMEBUFFER_BINDING, GL_DRAW_FRAMEBUFFER_BINDING, GL_PIXEL_PACK_BUFFER_BINDING};
+    for (int i = 0; i < 4; i++)
+    {
+        GLint bound = 0;
+        glGetIntegerv(bindings[i], &bound);
+        CHECK_EQ((int)names[i], (int)bound);
+    }
+    CHECK(glIsEnabled(GL_SCISSOR_TEST));
+    glDisable(GL_SCISSOR_TEST);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    glDeleteTextures(1, names);
+    glDeleteFramebuffers(2, names + 1);
+    glDeleteBuffers(1, names + 3);
+    CHECK_EQ(0, (int)glGetError());
     CHECK_EQ(0, (int)handoff.Device->ValidationErrors);
 }
 
