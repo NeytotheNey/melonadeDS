@@ -104,7 +104,7 @@ internal fun LibraryContent(state: LibraryScreenState, viewMode: RomListViewMode
         .focusGroup()
     val popup = remember { LetterPopup() }
     // With keys in use, a scroll only follows the selected game, whose letter shows then
-    val onFastScroll = { page: LibraryPage, scroller: GameScroller -> if (!state.usesKeys && page.tab == state.tab) popup.show(scroller) }
+    val onFastScroll = { page: LibraryPage, scroller: GameScroller -> if (!state.usesKeys && !state.isCovered && page.tab == state.tab) popup.show(scroller) }
     Box(modifier) {
         // Keeps the places of the view that isn't shown
         val viewStates = rememberSaveableStateHolder()
