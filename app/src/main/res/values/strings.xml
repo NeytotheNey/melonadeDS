@@ -396,6 +396,8 @@
     <string name="companion_mascot_summary">%s. Our mascot keeps you company beside a GBA game and changes places with it when you move it</string>
     <string name="rind">Rind</string>
     <string name="close_rind">Close Rind</string>
+    <string name="companion_description">Map with your place, HP and zenny</string>
+    <string name="close_companion">Close the map</string>
     <string name="cover_mascot">Rind on the cover screen</string>
     <string name="cover_mascot_summary">Our mascot keeps you company on the outer screen while you play on the inner one. Uses more battery</string>
     <string name="fast_forward_max_speed">Fast-forward max speed</string>

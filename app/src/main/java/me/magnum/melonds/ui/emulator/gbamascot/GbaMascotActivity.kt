@@ -2,11 +2,14 @@ package me.magnum.melonds.ui.emulator.gbamascot
 
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Color
 import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.activity.addCallback
@@ -17,10 +20,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.repositories.SettingsRepository
@@ -31,7 +32,7 @@ import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.ui.emulator.mascot.RindView
 import javax.inject.Inject
 
-/** Rind on the screen a GBA game leaves free, in a task of his own so that any other app can cover him; GbaMascotHost runs it. */
+/** Rind, or the companion of a game that has one, on the screen a GBA game leaves free, in a task of his own so that any other app can cover him; GbaMascotHost runs it. */
 @AndroidEntryPoint
 class GbaMascotActivity : AppCompatActivity() {
 
@@ -52,6 +53,9 @@ class GbaMascotActivity : AppCompatActivity() {
     }
 
     private var closeButton: MascotCloseButton? = null
+
+    // Rind or the game's companion, under the close button
+    private var content: View? = null
 
     /** Whether this is the app in use, which its window can't tell. */
     var isTopResumed = false
@@ -77,11 +81,12 @@ class GbaMascotActivity : AppCompatActivity() {
         // Back is for the game; closing him is what the button is for
         onBackPressedDispatcher.addCallback(this) { stage.checkFocus?.invoke() }
         window.setupGameSystemBars(showStatusBar = false)
-        val rindView = createRindView(game.isAnimated)
+        val newContent = createContent(game)
+        content = newContent
         val button = createCloseButton()
         closeButton = button
         setContentView(FrameLayout(this).apply {
-            addView(rindView)
+            addView(newContent)
             val size = (MascotCloseButton.SIZE_DP * resources.displayMetrics.density).toInt()
             addView(button, FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.END))
         })
@@ -89,7 +94,17 @@ class GbaMascotActivity : AppCompatActivity() {
             stage.game.first { it == null }
             finishAndRemoveTask()
         }
-        showMoods(rindView)
+        showGame()
+    }
+
+    private fun createContent(game: GbaMascotStage.Game): View = if (game.hasCompanion) createCompanionView() else createRindView(game.isAnimated)
+
+    private fun createCompanionView() = GbaCompanionView(this).apply {
+        contentDescription = getString(R.string.companion_description)
+        setOnClickListener {
+            toggleZoom()
+            closeButton?.show()
+        }
     }
 
     private fun createRindView(isAnimated: Boolean) = RindView(this, settingsRepository, isAnimated).apply {
@@ -98,18 +113,42 @@ class GbaMascotActivity : AppCompatActivity() {
     }
 
     private fun createCloseButton() = MascotCloseButton(this, settingsRepository).apply {
-        contentDescription = getString(R.string.close_rind)
         setOnClickListener { stage.game.value?.onClosed?.invoke() }
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private fun showMoods(rindView: RindView) {
+    private fun showGame() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // Another game when the emulator's activity is recreated
-                stage.game.flatMapLatest { it?.moods ?: emptyFlow() }.collect { rindView.setMood(it) }
+                stage.game.collectLatest { game ->
+                    if (game != null) {
+                        updateContent(game)
+                    }
+                }
             }
         }
+    }
+
+    private suspend fun updateContent(game: GbaMascotStage.Game) {
+        if (game.hasCompanion != content is GbaCompanionView) {
+            replaceContent(createContent(game))
+        }
+        closeButton?.apply {
+            contentDescription = getString(if (game.hasCompanion) R.string.close_companion else R.string.close_rind)
+            // Its light lines are made for Rind's black
+            setBackgroundColor(if (game.hasCompanion) Color.BLACK else Color.TRANSPARENT)
+        }
+        when (val view = content) {
+            is GbaCompanionView -> GbaCompanionSource.observe().collect { view.show(it) }
+            is RindView -> game.moods.collect { view.setMood(it) }
+        }
+    }
+
+    private fun replaceContent(newContent: View) {
+        val parent = content?.parent as? ViewGroup ?: return
+        parent.removeView(content)
+        parent.addView(newContent, 0)
+        content = newContent
     }
 
     /** Asks for the same rate as the game's window, since Android picks both panels' rates from what is drawn on either; also in fast-forward, when the game's asks for none. */

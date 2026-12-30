@@ -3,6 +3,7 @@ package me.magnum.melonds.ui.emulator.gbamascot
 import android.app.ActivityOptions
 import android.content.Intent
 import kotlinx.coroutines.flow.Flow
+import me.magnum.melonds.MelonEmulator
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.diagnostics.DebugSwitches
@@ -98,7 +99,7 @@ internal class GbaMascotHost(
     }
 
     private fun enterStage() {
-        game = GbaMascotStage.Game(moods, isAnimated = readMode() != MODE_STILL, ::onClosedByPlayer)
+        game = GbaMascotStage.Game(moods, isAnimated = readMode() != MODE_STILL, hasCompanion = hasCompanion(), ::onClosedByPlayer)
         stage.game.value = game
     }
 
@@ -111,6 +112,8 @@ internal class GbaMascotHost(
         }
         game = null
     }
+
+    private fun hasCompanion() = DebugSwitches.readInt("gbacompanion", 1) != 0 && MelonEmulator.hasGbaCompanion()
 
     // The setting alone in a release build, where the switch isn't read
     private fun readMode() = DebugSwitches.readInt("gbamascot", if (settingsRepository.isMascotCompanion()) MODE_ANIMATED else MODE_OFF)

@@ -334,6 +334,15 @@ object MelonEmulator {
     /** Whether EXPAND knows the GBA game whose whole ROM has [romCrc32]; needs no running game, any thread. */
     external fun isExpandKnown(romCrc32: Int): Boolean
 
+    /** Whether the running GBA game has a companion screen; any thread. */
+    external fun hasGbaCompanion(): Boolean
+
+    /** Writes the newest [status] of the running game's companion, in GbaCompanionSource's order, and has the emulator read the next one; false without a companion. */
+    external fun askGbaCompanion(status: IntArray): Boolean
+
+    /** Draws the companion's map [mapId] into [pixels] as 0xAARRGGBB, for a background thread; false when the game is on another map by now. */
+    external fun drawGbaCompanionMap(mapId: Int, pixels: IntArray): Boolean
+
     /** Sets the largest on-screen scale over every surface (0 when unknown) for the output cap; call only on change. */
     external fun setOutputScaleNeed(need: Int)
 

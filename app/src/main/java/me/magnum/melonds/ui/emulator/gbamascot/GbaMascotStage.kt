@@ -12,7 +12,8 @@ import javax.inject.Singleton
 @Singleton
 class GbaMascotStage @Inject constructor() {
 
-    internal class Game(val moods: Flow<RindMood>, val isAnimated: Boolean, val onClosed: () -> Unit)
+    /** With [hasCompanion] the game's own companion shows in his place. */
+    internal class Game(val moods: Flow<RindMood>, val isAnimated: Boolean, val hasCompanion: Boolean, val onClosed: () -> Unit)
 
     internal val game = MutableStateFlow<Game?>(null)
 
