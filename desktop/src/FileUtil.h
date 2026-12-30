@@ -12,6 +12,7 @@ namespace Frontend
 // [size] bytes of [data] to [file] through [file] + [tempSuffix] next to it, which replaces [file] in one step only once it is written
 // and closed without an error; false (the old file kept, the temp file gone) on any failure. Makes [file]'s folder when it isn't there.
 // [isDurable]: it's on the disk before it replaces [file], so a power cut can't leave an empty one; that can take a while.
+// On Windows it also waits up to 200 ms for another program that has [file] open.
 // [refusal]: set when the temp file can't be opened or can't take [file]'s place, with the system's error; not for a failed write or disk.
 bool WriteFileAtomically(const std::filesystem::path& file, const void* data, size_t size, const char* tempSuffix = ".tmp",
     bool isDurable = false, std::error_code* refusal = nullptr);

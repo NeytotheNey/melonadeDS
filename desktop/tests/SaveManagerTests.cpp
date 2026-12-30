@@ -398,6 +398,27 @@ TEST(SaveManager, aSaveThatIsOpenElsewhereIsWritten)
     CHECK(ReadAll(file) == Save(2));
     CHECK(FileCount(folder.Root) == 1);
 }
+
+TEST(SaveManager, aSaveThatIsOpenElsewhereForAMomentIsReplaced)
+{
+    TestFolder folder("open-briefly");
+    fs::path file = folder.Root / "a.sav", old = folder.Root / "old.sav";
+    WriteAll(file, Save(1));
+    // a second name of the old file, which a write in place would change too
+    CHECK(CreateHardLinkW(old.c_str(), file.c_str(), nullptr));
+    HANDLE reader = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    std::thread closer([&]
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        CloseHandle(reader);
+    });
+    bool wrote = WriteSave(file, Save(2));
+    closer.join();
+    CHECK(reader != INVALID_HANDLE_VALUE);
+    CHECK(wrote);
+    CHECK(ReadAll(file) == Save(2));
+    CHECK(ReadAll(old) == Save(1));
+}
 #else
 TEST(SaveManager, aFullDiskKeepsTheOldSaveUntilThereIsRoom)
 {
