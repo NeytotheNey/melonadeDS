@@ -137,7 +137,7 @@ void DumpCameraScene(FILE* file, u32 frame, const GPU3D::CameraLog& log)
     fprintf(file, "]}\n");
 }
 
-// --list-textures: one line per texture of the last OpenGL frame (see the code for fields).
+// --list-textures: one line per texture of the last OpenGL or Vulkan frame (see the code for fields).
 void ListTextures(FILE* file, u32 frame, const TextureList& list)
 {
     for (const TextureListEntry& e : list.Entries)
