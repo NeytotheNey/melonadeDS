@@ -34,14 +34,16 @@ internal fun RomRows(
     actions: GameActions,
     contentPadding: PaddingValues,
     resultsKey: Any?,
+    onFastScroll: (GameScroller) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val roms = page.roms.orEmpty()
     val listState = rememberLazyListState()
     val moves = rememberTerminalMotion().wipes
     KeepAtTop(resultsKey, roms, { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }) { listState.requestScrollToItem(0) }
-    KeepSelectedInView(rememberGameScroller(listState), page, selectedKey)
-    LazyColumn(modifier.fillMaxSize(), state = listState, contentPadding = contentPadding) {
+    val scroller = rememberGameScroller(listState)
+    KeepSelectedInView(scroller, page, selectedKey)
+    LazyColumn(modifier.fillMaxSize().tellsFastScroll(scroller, onFastScroll), state = listState, contentPadding = contentPadding) {
         items(roms, key = { it.focusKey }) { rom ->
             val key = rom.focusKey
             val romMetadata = metadata.metadataFor(rom)
@@ -73,6 +75,7 @@ private fun PreviewRomRows() {
             actions = GameActions({}, {}),
             contentPadding = PaddingValues(horizontal = 12.dp),
             resultsKey = null,
+            onFastScroll = {},
             modifier = Modifier.background(TerminalTheme.colors.ground),
         )
     }

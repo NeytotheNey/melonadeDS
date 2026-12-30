@@ -260,4 +260,28 @@ class LibraryKeysTest {
 
         assertEquals(emptyList<String>(), confirms)
     }
+
+    @Test
+    fun aDirectionIsHeldOnceItRepeatsAndNotWhenItIsTapped() {
+        repeat(5) {
+            keys.handle(KeyEvent.KEYCODE_DPAD_DOWN, isDown = true, repeatCount = 0)
+            assertFalse(keys.isDirectionHeld)
+            keys.handle(KeyEvent.KEYCODE_DPAD_DOWN, isDown = false, repeatCount = 0)
+        }
+        // Let go a bit late
+        keys.handle(KeyEvent.KEYCODE_DPAD_DOWN, isDown = true, repeatCount = 1)
+        assertFalse(keys.isDirectionHeld)
+
+        keys.handle(KeyEvent.KEYCODE_DPAD_DOWN, isDown = true, repeatCount = 2)
+        assertTrue(keys.isDirectionHeld)
+        keys.handle(KeyEvent.KEYCODE_DPAD_DOWN, isDown = false, repeatCount = 0)
+        assertFalse(keys.isDirectionHeld)
+    }
+
+    @Test
+    fun anotherKeyEndsAHeldDirection() {
+        keys.handle(KeyEvent.KEYCODE_DPAD_DOWN, isDown = true, repeatCount = 5)
+        keys.handle(KeyEvent.KEYCODE_BUTTON_R1, isDown = true, repeatCount = 0)
+        assertFalse(keys.isDirectionHeld)
+    }
 }
