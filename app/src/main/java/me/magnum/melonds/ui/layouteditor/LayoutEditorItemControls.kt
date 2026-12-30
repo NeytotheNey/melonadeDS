@@ -53,6 +53,8 @@ class LayoutEditorItemControls(
     private val getWideAspect: () -> WidescreenAspect?,
     // Sets the widescreen ratio of the variant shown (null for off), from the top screen's Wide menu
     private val onWideAspectPicked: (WidescreenAspect?) -> Unit,
+    // Sets LayoutConfiguration.areButtonsSwapped, for every variant of the layout
+    private val onButtonsSwapped: (Boolean) -> Unit,
 ) {
 
     private val context = binding.root.context
@@ -324,7 +326,7 @@ class LayoutEditorItemControls(
         binding.switchSwapButtons.setText(if (isGba) R.string.layout_editor_swap_ab else R.string.layout_editor_swap_ab_xy)
         binding.switchSwapButtons.setOnCheckedChangeListener { _, isChecked ->
             if (fillingControls) return@setOnCheckedChangeListener
-            editor.setSelectedViewSwapped(isChecked)
+            onButtonsSwapped(isChecked)
         }
 
         binding.buttonPanelCenterHorizontal.setOnClickListener { editor.centerSelectedViewHorizontally() }
@@ -394,7 +396,7 @@ class LayoutEditorItemControls(
         binding.layoutSpacingRow.textValue.text = context.getString(R.string.percent_value, spacing)
 
         binding.switchSwapButtons.isVisible = view.component == LayoutComponent.BUTTONS || view.component == LayoutComponent.BUTTONS_AB
-        binding.switchSwapButtons.isChecked = view.swapped
+        binding.switchSwapButtons.isChecked = editor.areButtonsSwapped
 
         // A GBA layout has one screen, so nothing to be above
         binding.switchAboveScreen.isVisible = isScreen && !isGba

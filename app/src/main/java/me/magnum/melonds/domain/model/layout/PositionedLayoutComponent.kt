@@ -9,8 +9,6 @@ data class PositionedLayoutComponent(
     val onTop: Boolean = false,
     /** D-pad, ABXY or A/B spacing from 0 to 1; [rect] grows so the buttons keep their size. */
     val spacing: Float = 0f,
-    /** ABXY or A/B only: A and B trade places, and so do X and Y. */
-    val swapped: Boolean = false,
 ) {
 
     fun isScreen(): Boolean {

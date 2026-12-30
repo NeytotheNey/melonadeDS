@@ -67,6 +67,8 @@ class LayoutEditorManagerView(
     interface LayoutEditorManagerListener {
         fun openBackgroundPicker(layoutTarget: LayoutTarget, selectedBackgroundId: UUID?)
         fun onStoreLayoutChanges()
+        // The user swapped the buttons or put them back, which both displays must show
+        fun onButtonsSwapped(areSwapped: Boolean)
         // The user may have finished a change, which is then one undo step
         fun onLayoutChanged()
         fun onUndo()
@@ -230,6 +232,10 @@ class LayoutEditorManagerView(
                     binding.viewLayoutEditor.reselectAfterNextLayout(null)
                 }
             },
+            onButtonsSwapped = {
+                listener?.onButtonsSwapped(it)
+                postLayoutChangedUnlessHeld()
+            },
         )
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, windowInsets ->
@@ -350,6 +356,11 @@ class LayoutEditorManagerView(
             isPropertiesDialogShown = showLayoutPropertiesDialog,
             isBackgroundPropertiesDialogShown = showBackgroundPropertiesDialog,
         )
+    }
+
+    fun setButtonsSwapped(areSwapped: Boolean) {
+        binding.viewLayoutEditor.areButtonsSwapped = areSwapped
+        itemControls.refresh()
     }
 
     fun updateBackground(background: RuntimeBackground) {

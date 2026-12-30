@@ -18,6 +18,14 @@ open class LayoutView(context: Context, attrs: AttributeSet?) : FrameLayout(cont
 
     var controllerStyle = ControllerStyle.CLASSIC
 
+    /** LayoutConfiguration.areButtonsSwapped of the layout shown. */
+    var areButtonsSwapped = false
+        set(value) {
+            if (value == field) return
+            field = value
+            views.values.forEach { viewBuilderFactory.getLayoutComponentViewBuilder(it.component).arrangeButtons(it.view, it.spacing, value) }
+        }
+
     /** Whether a swipe from the screen edge that starts on a control stays with the control, instead of being the back gesture. */
     var areControlsKeptFromBackGesture = true
         set(value) {
@@ -76,7 +84,7 @@ open class LayoutView(context: Context, attrs: AttributeSet?) : FrameLayout(cont
 
     protected fun addPositionedLayoutComponent(layoutComponent: PositionedLayoutComponent): LayoutComponentView {
         val viewBuilder = viewBuilderFactory.getLayoutComponentViewBuilder(layoutComponent.component)
-        val view = viewBuilder.build(context, controllerStyle, layoutComponent.spacing, layoutComponent.swapped)
+        val view = viewBuilder.build(context, controllerStyle, layoutComponent.spacing, areButtonsSwapped)
 
         val viewParams = LayoutParams(layoutComponent.rect.width, layoutComponent.rect.height).apply {
             leftMargin = layoutComponent.rect.x
@@ -88,7 +96,6 @@ open class LayoutView(context: Context, attrs: AttributeSet?) : FrameLayout(cont
             setHighlighted(false)
             onTop = layoutComponent.onTop
             spacing = layoutComponent.spacing
-            swapped = layoutComponent.swapped
         }
 
         if (layoutComponent.isScreen()) {

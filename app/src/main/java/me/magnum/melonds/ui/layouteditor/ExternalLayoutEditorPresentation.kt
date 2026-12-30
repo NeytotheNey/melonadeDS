@@ -86,8 +86,9 @@ class ExternalLayoutEditorPresentation(
         layoutEditorManager.handleBackNavigation()
     }
 
-    fun instantiateLayout(layout: UILayout, controllerStyle: ControllerStyle) {
+    fun instantiateLayout(layout: UILayout, controllerStyle: ControllerStyle, areButtonsSwapped: Boolean) {
         layoutEditorManager.layoutEditorView.controllerStyle = controllerStyle
+        layoutEditorManager.layoutEditorView.areButtonsSwapped = areButtonsSwapped
         layoutEditorManager.layoutEditorView.instantiateLayout(layout, LayoutTarget.SECONDARY_SCREEN)
     }
 

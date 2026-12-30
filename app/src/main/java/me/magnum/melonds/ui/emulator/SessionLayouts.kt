@@ -114,6 +114,7 @@ class SessionLayouts(
                         isHapticFeedbackEnabled = isHapticFeedbackEnabled,
                         layoutOrientation = layoutConfiguration.orientation,
                         layout = layout,
+                        areButtonsSwapped = layoutConfiguration.areButtonsSwapped,
                         isWideLayout = layoutConfiguration.isWide,
                     )
                 }

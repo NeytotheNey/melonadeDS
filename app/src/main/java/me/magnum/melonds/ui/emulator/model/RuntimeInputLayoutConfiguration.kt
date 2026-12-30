@@ -12,6 +12,7 @@ data class RuntimeInputLayoutConfiguration(
     val isHapticFeedbackEnabled: Boolean,
     val layoutOrientation: LayoutConfiguration.LayoutOrientation,
     val layout: UILayout,
+    val areButtonsSwapped: Boolean,
     // LayoutConfiguration.isWide, whose top screen fits the frame at its own aspect instead of widening it automatically
     val isWideLayout: Boolean = false,
 )

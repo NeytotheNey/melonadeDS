@@ -98,6 +98,8 @@ class LayoutEditorActivity : AppCompatActivity() {
 
     private var externalLayoutEditorPresentation: ExternalLayoutEditorPresentation? = null
     private var savedExternalEditorState: ScreenEditorState? = null
+    // As the user set it in the editor, or null once that is stored
+    private var changedButtonsSwapped: Boolean? = null
 
     private val mainScreenBackgroundPickerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == RESULT_OK) {
@@ -129,8 +131,18 @@ class LayoutEditorActivity : AppCompatActivity() {
             storeLayoutChanges()
         }
 
+        override fun onButtonsSwapped(areSwapped: Boolean) {
+            changedButtonsSwapped = areSwapped
+            layoutEditorManager.setButtonsSwapped(areSwapped)
+            externalLayoutEditorPresentation?.layoutEditorManager?.setButtonsSwapped(areSwapped)
+        }
+
         override fun onLayoutChanged() {
-            viewModel.recordLayoutChange(getChangedComponents(layoutEditorManager), getChangedComponents(externalLayoutEditorPresentation?.layoutEditorManager))
+            viewModel.recordLayoutChange(
+                getChangedComponents(layoutEditorManager),
+                getChangedComponents(externalLayoutEditorPresentation?.layoutEditorManager),
+                changedButtonsSwapped,
+            )
         }
 
         override fun onUndo() {
@@ -140,6 +152,7 @@ class LayoutEditorActivity : AppCompatActivity() {
                 // The layout is shown again a moment later, and the undone change must not be stored or recorded until then
                 layoutEditorManager.layoutEditorView.discardChanges()
                 externalLayoutEditorPresentation?.layoutEditorManager?.layoutEditorView?.discardChanges()
+                changedButtonsSwapped = null
             }
         }
 
@@ -236,8 +249,9 @@ class LayoutEditorActivity : AppCompatActivity() {
                     } else {
                         handler.removeCallbacksAndMessages(null)
                         handler.post {
+                            layoutEditorManager.layoutEditorView.areButtonsSwapped = currentLayout.areButtonsSwapped
                             layoutEditorManager.layoutEditorView.instantiateLayout(currentLayout.layout)
-                            externalLayoutEditorPresentation?.instantiateLayout(currentLayout.layout, style)
+                            externalLayoutEditorPresentation?.instantiateLayout(currentLayout.layout, style, currentLayout.areButtonsSwapped)
                             setLayoutOrientation(currentLayout.orientation)
                         }
                     }
@@ -382,7 +396,7 @@ class LayoutEditorActivity : AppCompatActivity() {
                 setOnShowListener {
                     val currentConfiguration = viewModel.currentLayout.value
                     if (currentConfiguration != null) {
-                        instantiateLayout(currentConfiguration.layout, layoutEditorManager.layoutEditorView.controllerStyle)
+                        instantiateLayout(currentConfiguration.layout, layoutEditorManager.layoutEditorView.controllerStyle, currentConfiguration.areButtonsSwapped)
                     }
                     // The collector gave the background while there was no presentation, and a StateFlow doesn't give it again
                     viewModel.secondaryScreenBackground.value?.let {
@@ -395,7 +409,12 @@ class LayoutEditorActivity : AppCompatActivity() {
     }
 
     private fun storeLayoutChanges() {
-        viewModel.saveLayoutToCurrentConfiguration(getChangedComponents(layoutEditorManager), getChangedComponents(externalLayoutEditorPresentation?.layoutEditorManager))
+        viewModel.saveLayoutToCurrentConfiguration(
+            getChangedComponents(layoutEditorManager),
+            getChangedComponents(externalLayoutEditorPresentation?.layoutEditorManager),
+            changedButtonsSwapped,
+        )
+        changedButtonsSwapped = null
     }
 
     /** Returns the components [manager]'s editor shows, or null if the user changed nothing in it. */

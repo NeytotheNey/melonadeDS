@@ -12,6 +12,8 @@ data class LayoutConfiguration(
     val opacity: Int,
     val layoutVariants: Map<UILayoutVariant, UILayout>,
     val system: RomSystem = RomSystem.DS,
+    // On the on-screen buttons of every variant, A and B trade places, and so do X and Y
+    val areButtonsSwapped: Boolean = false,
 ) {
 
     // True when any saved variant has a widescreen ratio

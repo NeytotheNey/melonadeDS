@@ -93,11 +93,14 @@ class LayoutConfigurationDtoTest {
 
     @Test
     fun swappedButtonsAreKeptThroughASave() {
-        val swapped = listOf(true, false, null)
-        val components = swapped.map { PositionedLayoutComponentDto(RectDto(0, 0, 100, 100), "BUTTONS", swapped = it) }
-        val config = load(configuration(listOf(LayoutConfigurationDto.LayoutEntryDto(variant(1000), layout(components))), wideAspect = null))
+        val config = load(configuration(emptyList(), wideAspect = null).copy(areButtonsSwapped = true))
 
-        assertEquals(listOf(true, false, false), config.layoutVariants.values.single().mainScreenLayout.components!!.map { it.swapped })
+        assertEquals(true, config.areButtonsSwapped)
         assertEquals(config, load(LayoutConfigurationDto.fromModel(config)))
+    }
+
+    @Test
+    fun layoutsSavedBeforeTheSwapAreNotSwapped() {
+        assertEquals(false, load(configuration(emptyList(), wideAspect = null)).areButtonsSwapped)
     }
 }
