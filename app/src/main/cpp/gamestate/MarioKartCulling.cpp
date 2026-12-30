@@ -13,6 +13,11 @@ using melonDS::u32;
 
 using Code = std::array<u32, 4>;
 
+// The game unpacks its code in place from the top down, and copies from what it already unpacked. This word is finished last,
+// so with it there no changed code gets copied.
+static constexpr u32 kLastUnpackedAddress = 0x02004000;
+static constexpr u32 kLastUnpackedWord = 0xE585001C;
+
 // Where the camera's update passes near and far to the function that builds the planes objects are checked against.
 // The projection reads its own copy afterwards, so the picture stays the same.
 static constexpr u32 kCodeAddress = 0x02077214;
@@ -31,13 +36,13 @@ void MarioKartCulling::setCart(const u8* rom, u32 romLength)
 
 void MarioKartCulling::apply(melonDS::NDS* nds) const
 {
-    if (!isKnown.load(std::memory_order_relaxed))
+    if (!isKnown.load(std::memory_order_relaxed) || nds->ARM9Read32(kLastUnpackedAddress) != kLastUnpackedWord)
         return;
 
     Code code;
     for (u32 i = 0; i < code.size(); i++)
         code[i] = nds->ARM9Read32(kCodeAddress + i * 4);
-    // Not loaded yet, or a ROM hack that changed it
+    // A ROM hack that changed it
     if (code != kGameCode && code != kDoubleViewCode && code != kQuadrupleViewCode)
         return;
 

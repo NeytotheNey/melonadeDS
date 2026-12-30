@@ -332,7 +332,7 @@ PokeDaisy's auto zoom. For the carts PokeDaisy's field read knows (Platinum US r
 (USA, `AMCE`; `gamestate/MarioKartCulling.cpp`.) The track is drawn whole, but objects are checked against the camera's view first (`0x01FFD648` and `0x01FFD778`), so in the wings they were missing.
 
 - **The check:** the camera's update (`0x02077060`) passes its edges, near and far to `0x020D4A20`, which builds the four side planes from edge / near. Then it builds the projection from its own copy of the same values.
-- **The change:** four instructions at `0x02077214` pass a half of near (views up to 512x384) or a quarter (wider or higher), which checks a view two or four times as wide and high. The projection stays the same. It is written before a frame, only over code it knows, and the game's own code goes back when the view is 256x192.
+- **The change:** four instructions at `0x02077214` pass a half of near (views up to 512x384) or a quarter (wider or higher), which checks a view two or four times as wide and high. The projection stays the same. It is written before a frame, once the game has unpacked its code (`0x02004000`, the word finished last) and only over code it knows, and the game's own code goes back when the view is 256x192.
 - **Savestates:** one made in the wide view holds the changed code. It is put right in the first frame after loading; in another emulator the game only draws more objects than needed.
 - **The race stays the same:** in two demo races and a played one, racers and items were at the same places with and without the change. Sparks and smoke use other random numbers.
 
