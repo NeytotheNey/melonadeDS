@@ -793,6 +793,7 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/VulkanEdgesTests.cpp
     tests/VulkanSceneTests.cpp
     tests/VulkanTexelsTests.cpp
+    tests/VulkanTexSetsTests.cpp
     tests/VulkanTypesTests.cpp
     "${CORE_LIB}/src/GPU3D_Vulkan_DrawList.cpp"
     "${CORE_LIB}/src/GPU3D_Vulkan_DrawList.h"
@@ -801,6 +802,8 @@ target_sources(melonade-desktop-tests PRIVATE
     "${CORE_LIB}/src/GPU3D_Vulkan_Scene.h"
     "${CORE_LIB}/src/GPU3D_Vulkan_TexScan.cpp"
     "${CORE_LIB}/src/GPU3D_Vulkan_TexScan.h"
+    "${CORE_LIB}/src/GPU3D_Vulkan_TexSets.cpp"
+    "${CORE_LIB}/src/GPU3D_Vulkan_TexSets.h"
     "${CORE_LIB}/src/GPU3D_Vulkan_TexelHeap.cpp"
     "${CORE_LIB}/src/GPU3D_Vulkan_TexelHeap.h"
     "${CORE_LIB}/src/GPU3D_OpenGLTexHeap.cpp"
