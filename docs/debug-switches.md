@@ -113,7 +113,7 @@ To check a shader change, dump both builds, diff the folders, then run `python t
 | Switch | Default | What it does |
 |---|---|---|
 | `widey` | 1 | `0`: no margin rows above and below the top screen, so a zoomed-out camera letterboxes. See `notes/plans/plan-widemelon.md`. |
-| `widelook` | 1 | `0`: the WideMelon camera looks around only inside the zoomed out view, as before ([mods-details.md](mods-details.md#looking-around)). OpenGL and Compute, read when a game starts. A `WIDELOOK` log line shows each change of the rendered view. |
+| `widelook` | 1 | `0`: the WideMelon camera looks around only inside the zoomed out view, as before ([mods-details.md](mods-details.md#looking-around)). OpenGL, Compute and Vulkan, read when a game starts. A `WIDELOOK` log line shows each change of the rendered view. |
 | `widepolys` | 1 | Wide views keep a polygon list twice the DS's size; the game sees the native counts. `0` is the old code exactly. A/B it with `widedrops=1`. Latched at the next polygon RAM swap. [more](debug-switches-details.md#widepolys) |
 | `widefield` | 0 | The field edge carry ([mods-details.md](mods-details.md#field-edge-carry)). `0` the game's gate, `1` the rule on every frame, `2` every line of both screens, `3` off. Add `4` for a readback check: `5` or `6` must show 0 mismatches. [more](debug-switches-details.md#widefield) |
 | `wideweather` | -1 | White 2's rain and snow in the wings ([mods-details.md](mods-details.md#weather-in-the-wings)). `-1` the game's gate, `0` off, `1` drops the weather check (a clear map then matches `0` byte for byte). [more](debug-switches-details.md#wideweather) |

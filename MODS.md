@@ -283,7 +283,7 @@ The camera lets the player zoom out to see more of the wide render. It only chan
 | One finger on the top screen | Looks around, when the top screen doesn't overlap the touch screen. |
 | Two fingers on the top screen | Zooms. |
 
-With the OpenGL and Compute renderers the view looks around at every zoom, 1x too, up to 248 columns past the sides of the DS screen and 96 rows above and below it. With the other renderers it moves only inside the zoomed out view. [more](docs/mods-details.md#looking-around)
+The view looks around at every zoom, 1x too, up to 248 columns past the sides of the DS screen and 96 rows above and below it. At an internal resolution where the GPU can't draw a view that big, it moves only inside the zoomed out view. [more](docs/mods-details.md#looking-around)
 
 The last zoom picked is kept per game. The view goes to 1x by itself when the frame has no wings, the screens are swapped, or a script holds native. [more](docs/mods-details.md#camera)
 
