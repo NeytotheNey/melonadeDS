@@ -18,7 +18,7 @@ import kotlin.math.ceil
 /** The camera of a DS game that looks around, whose core draws a view with the asked band a few frames later. */
 class LookAroundTest {
 
-    // A top screen as the core draws it: the wide view at a zoom step, or with a band one that has 32 more on each side of the window
+    // A top screen as the core draws it: the wide view at a zoom step, or with a band that one and 32 more on each side of the window
     private data class View(val width: Int, val margin: Int, val offsetX: Int, val offsetY: Int)
 
     // Draws 60 frames a second and shows each [delay] of its frames after the camera asked for it
@@ -33,6 +33,7 @@ class LookAroundTest {
         var sceneAsks = 0
         var limits = limits
         var renderZoom = startZoom
+        var wingLines = 192
         var band = LookBand.NONE
         val asked = mutableListOf<LookBand>()
         val camera = WideCameraController(
@@ -44,6 +45,7 @@ class LookAroundTest {
         )
         var shown = view()
         private val queue = ArrayDeque(List(delay) { shown })
+        var frameNanos = 16_666_667L
         private var now = 1L
 
         init {
@@ -78,13 +80,13 @@ class LookAroundTest {
                 return centered to centered
             }
             val most = maxOf(centered, limit)
-            return (centered + bandLow + 32).coerceIn(0, most) to (centered + bandHigh + 32).coerceIn(0, most)
+            return (centered + bandLow + 32).coerceIn(centered, most) to (centered + bandHigh + 32).coerceIn(centered, most)
         }
 
         fun present(): WideWindow? {
             shown = queue.removeFirst()
-            now += 16_666_667L
-            val window = camera.onFrame(now, shown.width, shown.margin, 192, frameOffsetX = shown.offsetX, frameOffsetY = shown.offsetY)
+            now += frameNanos
+            val window = camera.onFrame(now, shown.width, shown.margin, wingLines, frameOffsetX = shown.offsetX, frameOffsetY = shown.offsetY)
             queue.addLast(view())
             if (window != null) {
                 val case = "$window of $shown"
@@ -126,7 +128,7 @@ class LookAroundTest {
         core.present(2f)
         core.camera.onSticks(1f, 1f, false)
         assertAt(205f, 96f, core.present(3f))
-        assertEquals(View(504, 48, 124, 48), core.shown)
+        assertEquals(View(548, 48, 103, 48), core.shown)
     }
 
     @Test
@@ -198,20 +200,25 @@ class LookAroundTest {
 
     @Test
     fun walkingBringsItBackAndTheBandGoesAfterAHold() {
-        val core = LateCore()
-        core.present(2f)
-        core.camera.onSticks(1f, 1f, false)
-        core.present(3f)
-        core.camera.onSticks(0f, 0f, false)
-        core.camera.onKey(Input.LEFT, true)
-        var framesAtRest = 0
-        while (core.band != LookBand.NONE) {
-            val window = core.present()
-            if (window == null || (window.offset == 0f && window.offsetY == 0f)) framesAtRest++
-        }
+        // The hold is as long at any frame rate
+        listOf(60, 20).forEach { fps ->
+            val core = LateCore()
+            core.present(2f)
+            core.camera.onSticks(1f, 1f, false)
+            core.present(3f)
+            core.frameNanos = 1_000_000_000L / fps
+            core.camera.onSticks(0f, 0f, false)
+            core.camera.onKey(Input.LEFT, true)
+            var framesAtRest = 0
+            while (core.band != LookBand.NONE) {
+                val window = core.present()
+                if (window == null || (window.offset == 0f && window.offsetY == 0f)) framesAtRest++
+            }
 
-        assertTrue("$framesAtRest", framesAtRest in LookBandPlanner.HOLD_FRAMES..LookBandPlanner.HOLD_FRAMES + 2)
-        assertNull(core.present(0.2f))
+            val holdFrames = (LookBandPlanner.HOLD_SECONDS * fps).toInt()
+            assertTrue("$fps: $framesAtRest", framesAtRest in holdFrames..holdFrames + 2)
+            assertNull(core.present(0.2f))
+        }
     }
 
     @Test
@@ -271,6 +278,33 @@ class LookAroundTest {
                 core.present(3f)
             }
             assertEquals("$index", LookBand.NONE, core.band)
+        }
+    }
+
+    @Test
+    fun aStopAfterAFullLookIsInTheMiddleAtOnce() {
+        val stops = listOf<(LateCore) -> Unit>(
+            { it.camera.setScriptRequest(WideCameraRequest(holdNative = true)) },
+            { it.camera.setScreensSwapped(true) },
+            { it.wingLines = 0 },
+        )
+        for (stop in stops) {
+            for (zoom in listOf(1f, 1.25f, 1.5f)) {
+                for (stick in listOf(-1f, 1f)) {
+                    val core = LateCore(zoom)
+                    // A game the field read doesn't know, whose wing lines count
+                    core.scene = GameScene.UNKNOWN
+                    core.present(2f)
+                    core.camera.onSticks(stick, stick, false)
+                    core.present(3f)
+                    stop(core)
+                    repeat(180) {
+                        val window = core.present()
+                        assertAt(0f, 0f, window)
+                        assertEquals(SHOW_WIDTH.toFloat(), window?.width ?: SHOW_WIDTH.toFloat(), 0.01f)
+                    }
+                }
+            }
         }
     }
 

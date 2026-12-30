@@ -352,7 +352,7 @@ Events go from native code to Kotlin as `EmulatorEventType` with a little-endian
 | `overlayTextureId`, `overlayScreens` | this slot's Lua drawing texture at 2x (0 if the slot never had drawings), and `OVERLAY_SCREEN_TOP` / `OVERLAY_SCREEN_BOTTOM` bits for screens with drawings |
 | `halvesAt1x`, `scaleAt1x`, `halfScaleAt1x` | see "Comp1x" below |
 | `drawnHalves` | which screens the compositor drew this frame (`GPU::CompSkipHidden`), as `OVERLAY_SCREEN_TOP` / `OVERLAY_SCREEN_BOTTOM` bits |
-| `topWingLines` | top screen lines with 3D wings (held ones included), for the WideMelon camera |
+| `topWingLines` | top screen lines with 3D wings (held ones included), for the WideMelon camera; all 192 while a game's own map is in the wings (Battle Network 5, Kirby Super Star Ultra) |
 | `depthTextureId` | top half depth for depth of field: `GL_RGBA8`, frame width by the top half's rows, 0 when none. See "Depth texture". |
 | `isDepthCameraValid` | whether the array given to `MelonEmulator.presentFrame` holds a valid depth camera; its projection is there whenever `depthTextureId` is not 0 |
 | `depthFocus` | focus on the focus textures (`melon.gpu.focus_textures`) as a depth 0-1 like `depthTextureId`, or `NO_DEPTH_FOCUS` |
@@ -924,6 +924,7 @@ A render that is left out does none of this, and the next Blit reads the same im
   - Always: whether the scene was being built into the wide list, the native view's counts, strip state and X, and the wing budget's counts.
   - Only when a bank holds more than `GP3D` can (extra): the real counts, each bank's high-water marks, the polygons and vertices past `GP3D`'s in each bank, the vertex indices of every polygon up to there as they are here, the whole render list and the last strip polygon (which `GP3D` has capped or as each bank's first).
   - Version 3 also has the native view's Y and the margin the scene was built with after the X (camera stage 2). Version 2 loads without them, with Y taken as `GP3D`'s. The margin is only checked, since the width isn't stored either.
+  - The view shift isn't in it, as for the width: a state made while the WideMelon camera looked around shows its first 2 frames' 3D at the wrong place when it's loaded with the camera at rest. Accepted.
   - A load reads and checks everything before anything `GP3D` loaded changes, except the polygons and vertices past `GP3D`'s, which nothing points at until then. Any other version leaves `GP3D`'s state.
 - `WidePolys` (default on, latched with the view width at a polygon RAM swap): with the view wider than 256, the polygon and vertex RAM counts the game sees and `DISP3DCNT` bit 13 are the native view's, and the scene is kept in a list twice the DS's size, half for polygons only the wings show (`GPU3D::WideListOn`), so the wide view no longer drops polygons the DS would draw.
 - Output layout and Comp1x state in `GPU3D.h`: see "2D line format and compositor". The output's vertical margin is `TopMargin` (`Renderer3D::GetOutputMargin` when it was drawn).

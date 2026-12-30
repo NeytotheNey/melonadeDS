@@ -271,7 +271,7 @@ class WideCameraController(
                     if (currentSettings.screen.isDrawnAroundCamera) {
                         neededArea = areaPlanner.update(expandView, renderZoom, camera.shownPan, camera.shownPanY)
                     } else {
-                        neededBand = lookBandPlanner.update(camera)
+                        neededBand = lookBandPlanner.update(camera, deltaSeconds)
                     }
                 }
             }

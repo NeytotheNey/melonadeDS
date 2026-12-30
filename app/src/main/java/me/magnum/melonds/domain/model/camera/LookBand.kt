@@ -40,13 +40,13 @@ class LookBandPlanner {
         return ask()
     }
 
-    /** The band to ask for with [camera], null while the last one holds; once per presented frame. */
-    fun update(camera: WideCamera): LookBand? {
+    /** The band to ask for with [camera] [deltaSeconds] after the last frame, null while the last one holds; once per presented frame. */
+    fun update(camera: WideCamera, deltaSeconds: Float): LookBand? {
         if (camera.lookLimits == null) {
             return release()
         }
-        x.update(camera.shownPan, camera.headingPan)
-        y.update(camera.shownPanY, camera.headingPanY)
+        x.update(camera.shownPan, camera.headingPan, deltaSeconds)
+        y.update(camera.shownPanY, camera.headingPanY, deltaSeconds)
         return ask()
     }
 
@@ -61,21 +61,22 @@ class LookBandPlanner {
             private set
         var high = 0
             private set
-        private var framesInMiddle = 0
+        private var secondsInMiddle = 0f
 
         fun reset() {
             low = 0
             high = 0
         }
 
-        fun update(shownPan: Float, headingPan: Float) {
+        fun update(shownPan: Float, headingPan: Float, deltaSeconds: Float) {
             // The picture trails by a few frames, so a view on its way needs all from where it is to where it goes
             val heading = headingPan.coerceIn(shownPan - MAX_AHEAD, shownPan + MAX_AHEAD)
             val neededLow = ceil(-min(shownPan, heading)).toInt()
             val neededHigh = ceil(max(shownPan, heading)).toInt()
-            framesInMiddle = if (neededLow == 0 && neededHigh == 0) framesInMiddle + 1 else 0
+            val isInMiddle = neededLow == 0 && neededHigh == 0
+            secondsInMiddle = if (isInMiddle) secondsInMiddle + deltaSeconds else 0f
             // In the middle the last band stays for a while, as the core makes its textures again without one
-            if (framesInMiddle == 0 || framesInMiddle >= HOLD_FRAMES) {
+            if (!isInMiddle || secondsInMiddle >= HOLD_SECONDS) {
                 low = neededLow
                 high = neededHigh
             }
@@ -83,8 +84,8 @@ class LookBandPlanner {
     }
 
     companion object {
-        /** Frames an axis has to be in the middle for before its band goes. */
-        const val HOLD_FRAMES = 120
+        /** How long an axis has to be in the middle for before its band goes. */
+        const val HOLD_SECONDS = 2f
         // How far ahead of the shown pan a band goes, in DS pixels: within the room the core's view has besides the window
         private const val MAX_AHEAD = 48f
     }

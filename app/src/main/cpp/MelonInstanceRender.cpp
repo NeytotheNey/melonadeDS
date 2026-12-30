@@ -124,8 +124,7 @@ void MelonInstance::updateLookView()
     if (!isAvailable)
         lookView = {};
     const LookBand band = isAvailable ? unpackLookBand(requestedLookBand.load(std::memory_order_relaxed)) : LookBand {};
-    // Compute's buffers for a new size cost a few late frames, OpenGL's don't
-    const SunGuardView view = lookView.update(width, margin, band, limits, currentRenderer == Renderer::Compute);
+    const SunGuardView view = lookView.update(width, margin, band, limits);
     const bool wasLookViewShown = isLookViewShown;
     isLookViewShown = view != SunGuardView { width, margin, 0, 0, {} };
     // Debug: a line for each change of the view

@@ -6,8 +6,8 @@
 namespace MelonDSAndroid
 {
 
-// What the WideMelon camera needs past the zoom step's view while it looks around: columns and rows more per side, negative for fewer,
-// and none of an axis' two while it doesn't look along it.
+// What the WideMelon camera needs past the zoom step's view while it looks around: columns and rows more per side, negative for fewer
+// (LookView keeps the zoom step's own all the same), and none of an axis' two while it doesn't look along it.
 struct LookBand
 {
     int left = 0;
@@ -31,8 +31,8 @@ struct LookLimits
 class LookView
 {
 public:
-    /** The next frame's view around a centered one: that one itself without a band, never without the native screen or past WideMelon's limits; it has no guard. [isOneSize] gives both axes their room with the first band, for a renderer whose sizes cost more. */
-    SunGuardView update(int centeredWidth, int centeredMargin, const LookBand& band, const LookLimits& limits, bool isOneSize);
+    /** The next frame's view around a centered one: that one itself without a band, never without the native screen or past WideMelon's limits; it has no guard. */
+    SunGuardView update(int centeredWidth, int centeredMargin, const LookBand& band, const LookLimits& limits);
 
     /** The biggest view update() gives for a camera's bands around this one. */
     static SunGuardView biggest(int centeredWidth, int centeredMargin);

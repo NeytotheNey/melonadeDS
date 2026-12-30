@@ -315,7 +315,7 @@ The need is the largest `ceil(screen size / native size)` over the screens of ev
 
 ## computewarm
 
-Default 1. At the first frame after the targets are set up, writes every byte of the work buffers once on the GPU, so the driver commits their memory under the black screen and not at a game's first heavy render. A grow writes the grown buffers the same way. Every build queues it ahead of the render; debug builds also wait for it and log a `COMPWARM` line with its ms and bytes, and `COMPGROW`'s touch. `0` leaves it out.
+Default 1. At the first frame after the targets are set up, writes every byte of the new work buffers once on the GPU, so the driver commits their memory under the black screen and not at a game's first heavy render. A grow writes the grown buffers the same way. Every build queues it ahead of the render; debug builds also wait for it and log a `COMPWARM` line with its ms and bytes, and `COMPGROW`'s touch. `0` leaves it out.
 
 Whatever it is set to, debug builds log a `COMPSLOW` line (20 a run at most) for a 3D render over 30 ms, with its CPU time by phase and how many programs it was the first to dispatch (`GPU::ComputeWarm`).
 

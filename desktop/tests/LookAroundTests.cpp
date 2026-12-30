@@ -57,6 +57,7 @@ struct LateCore
     int ShowWidth;
     int MaxWidth;
     float RenderZoom;
+    int WingLines = 192;
     LookBand Band;
     std::vector<LookBand> Asked;
     WideCameraController Camera {{
@@ -68,6 +69,7 @@ struct LateCore
     LookView Look;
     View Shown {};
     std::deque<View> Queue;
+    int64_t FrameNanos = 16'666'667;
     int64_t Now = 1;
 
     WideCameraSettings Settings() const { return {.ShowWidth = ShowWidth, .MaxWidth = MaxWidth}; }
@@ -78,7 +80,7 @@ struct LateCore
         int width = std::min(steppedWidth + steppedWidth % 2, MaxWidth);
         int margin = std::min((96 * (width - ShowWidth) + ShowWidth - 1) / ShowWidth, 128);
         LookLimits limits = UnpackLookLimits(Limits).value_or(LookLimits {});
-        SunGuardView view = Look.update(width, margin, Limits ? Band : LookBand {}, limits, false);
+        SunGuardView view = Look.update(width, margin, Limits ? Band : LookBand {}, limits);
         return {view.width, view.margin, -view.shiftX, -view.shiftY};
     }
 
@@ -86,8 +88,8 @@ struct LateCore
     {
         Shown = Queue.front();
         Queue.pop_front();
-        Now += 16'666'667;
-        std::optional<WideWindow> window = Camera.OnFrame(Now, Shown.Width, Shown.Margin, 192, {}, Shown.OffsetX, Shown.OffsetY);
+        Now += FrameNanos;
+        std::optional<WideWindow> window = Camera.OnFrame(Now, Shown.Width, Shown.Margin, WingLines, {}, Shown.OffsetX, Shown.OffsetY);
         Queue.push_back(Draw());
         bool isWithin = window ? window->X >= 0.f && window->X + window->Width <= window->FrameWidth + 0.01f && window->Y >= 0.f
                 && window->Y + window->Height <= window->FrameHeight + 0.01f && window->Fits(Shown.Width)
@@ -137,7 +139,7 @@ TEST(LookAround, theViewReachesTheEndOfTheMarginsAtEachZoom)
     core.PresentFor(2.f);
     core.Camera.OnSticks(1.f, 1.f, false);
     CHECK_AT(205.f, 96.f, core.PresentFor(3.f));
-    CHECK((core.Shown == View {504, 48, 124, 48}));
+    CHECK((core.Shown == View {548, 48, 103, 48}));
 }
 
 TEST(LookAround, theWidestViewHasNoRoomToMove)
@@ -228,22 +230,28 @@ TEST(LookAround, theBandIsTheShownPanAndTheWayAheadOfIt)
 
 TEST(LookAround, walkingBringsItBackAndTheBandGoesAfterAHold)
 {
-    LateCore core;
-    core.PresentFor(2.f);
-    core.Camera.OnSticks(1.f, 1.f, false);
-    core.PresentFor(3.f);
-    core.Camera.OnSticks(0.f, 0.f, false);
-    core.Camera.OnKey(WideCameraDirection::Left, true);
-    int framesAtRest = 0;
-    while (core.Band != LookBand {})
+    // the hold is as long at any frame rate
+    for (int fps : {60, 20})
     {
-        std::optional<WideWindow> window = core.Present();
-        if (!window || (window->Offset() == 0.f && window->OffsetY() == 0.f))
-            framesAtRest++;
-    }
+        LateCore core;
+        core.PresentFor(2.f);
+        core.Camera.OnSticks(1.f, 1.f, false);
+        core.PresentFor(3.f);
+        core.FrameNanos = 1'000'000'000 / fps;
+        core.Camera.OnSticks(0.f, 0.f, false);
+        core.Camera.OnKey(WideCameraDirection::Left, true);
+        int framesAtRest = 0;
+        while (core.Band != LookBand {})
+        {
+            std::optional<WideWindow> window = core.Present();
+            if (!window || (window->Offset() == 0.f && window->OffsetY() == 0.f))
+                framesAtRest++;
+        }
 
-    CHECK(framesAtRest >= LookBandPlanner::HOLD_FRAMES && framesAtRest <= LookBandPlanner::HOLD_FRAMES + 2);
-    CHECK_NONE(core.PresentFor(0.2f));
+        const int holdFrames = (int)(LookBandPlanner::HOLD_SECONDS * fps);
+        CHECK(framesAtRest >= holdFrames && framesAtRest <= holdFrames + 2);
+        CHECK_NONE(core.PresentFor(0.2f));
+    }
 }
 
 TEST(LookAround, eachAxisHasItsOwnHold)
@@ -304,6 +312,37 @@ TEST(LookAround, aHoldSwappedScreensAndTheCameraGoingOffLeaveTheBand)
         else
             core.PresentFor(3.f);
         CHECK_EQ(LookBand {}, core.Band);
+    }
+}
+
+TEST(LookAround, aStopAfterAFullLookIsInTheMiddleAtOnce)
+{
+    const std::vector<std::function<void(LateCore&)>> stops {
+        [](LateCore& core) { core.Camera.SetScriptRequest({.HoldNative = true}); },
+        [](LateCore& core) { core.Camera.SetScreensSwapped(true); },
+        [](LateCore& core) { core.WingLines = 0; },
+    };
+    for (const std::function<void(LateCore&)>& stop : stops)
+    {
+        for (float zoom : {1.f, 1.25f, 1.5f})
+        {
+            for (float stick : {-1.f, 1.f})
+            {
+                LateCore core({.StartZoom = zoom});
+                // a game the field read doesn't know, whose wing lines count
+                core.Scene = GameScene::UNKNOWN;
+                core.PresentFor(2.f);
+                core.Camera.OnSticks(stick, stick, false);
+                core.PresentFor(3.f);
+                stop(core);
+                for (int i = 0; i < 180; i++)
+                {
+                    std::optional<WideWindow> window = core.Present();
+                    CHECK_AT(0.f, 0.f, window);
+                    CHECK_NEAR((float)SHOW_WIDTH, window ? window->Width : SHOW_WIDTH, 0.01f);
+                }
+            }
+        }
     }
 }
 
@@ -438,10 +477,10 @@ Sides SidesOf(const SunGuardView& view)
 TEST(LookView, withoutABandItsTheZoomStepsView)
 {
     LookView look;
-    CHECK((look.update(342, 0, {}, {}, false) == SunGuardView {342, 0, 0, 0, {}}));
-    CHECK((look.update(768, 128, {}, {}, false) == SunGuardView {768, 128, 0, 0, {}}));
-    look.update(342, 0, {-20, 20, -10, 10}, {}, false);
-    CHECK((look.update(342, 0, {}, {}, false) == SunGuardView {342, 0, 0, 0, {}}));
+    CHECK((look.update(342, 0, {}, {}) == SunGuardView {342, 0, 0, 0, {}}));
+    CHECK((look.update(768, 128, {}, {}) == SunGuardView {768, 128, 0, 0, {}}));
+    look.update(342, 0, {-20, 20, -10, 10}, {});
+    CHECK((look.update(342, 0, {}, {}) == SunGuardView {342, 0, 0, 0, {}}));
 }
 
 TEST(LookView, eachAxisHasOneSizeForEveryPanAndReachesBothLimits)
@@ -449,28 +488,25 @@ TEST(LookView, eachAxisHasOneSizeForEveryPanAndReachesBothLimits)
     LookView look;
     for (int pan = 0; pan <= 205; pan += 5)
     {
-        SunGuardView view = look.update(342, 0, {-pan, pan + 1, 0, 0}, {}, false);
-        CHECK_EQ(504, view.width);
+        SunGuardView view = look.update(342, 0, {-pan, pan + 1, 0, 0}, {});
+        CHECK_EQ(548, view.width);
         CHECK_EQ(0, view.margin);
     }
-    CHECK((SidesOf(look.update(342, 0, {-205, 205, 0, 0}, {}, false)) == Sides {0, 248, 0, 0}));
+    CHECK((SidesOf(look.update(342, 0, {-205, 205, 0, 0}, {})) == Sides {43, 249, 0, 0}));
     for (int pan = 0; pan <= 96; pan += 5)
-        CHECK_EQ(48, look.update(342, 0, {-205, 205, -pan, pan + 1}, {}, false).margin);
-    CHECK((SidesOf(look.update(342, 0, {-205, 205, -96, 96}, {}, false)) == Sides {0, 248, 0, 96}));
-    CHECK((SidesOf(look.update(342, 0, {205, -205, 96, -96}, {}, false)) == Sides {248, 0, 96, 0}));
-    CHECK((LookView::biggest(342, 0) == SunGuardView {504, 48, 0, 0, {}}));
+        CHECK_EQ(48, look.update(342, 0, {-205, 205, -pan, pan + 1}, {}).margin);
+    CHECK((SidesOf(look.update(342, 0, {-205, 205, -96, 96}, {})) == Sides {43, 249, 0, 96}));
+    CHECK((SidesOf(look.update(342, 0, {205, -205, 96, -96}, {})) == Sides {249, 43, 96, 0}));
+    CHECK((LookView::biggest(342, 0) == SunGuardView {548, 48, 0, 0, {}}));
 }
 
-TEST(LookView, oneSizeForBothAxesComesWithTheFirstBand)
+TEST(LookView, eachAxisGetsItsRoomWithItsOwnBand)
 {
     LookView look;
-    CHECK((look.update(342, 0, {}, {}, true) == SunGuardView {342, 0, 0, 0, {}}));
-    SunGuardView view = look.update(342, 0, {-10, 34, 0, 0}, {}, true);
-    CHECK(view.width == 504 && view.margin == 48 && view.shiftY == 0);
-    view = look.update(342, 0, {0, 0, -10, 34}, {}, true);
-    CHECK(view.width == 504 && view.margin == 48 && view.shiftY < 0);
-    // but no rows for a game that can't show them
-    CHECK_EQ(0, look.update(342, 0, {-10, 34, 0, 0}, {.rows = 0}, true).margin);
+    SunGuardView view = look.update(342, 0, {-10, 34, 0, 0}, {});
+    CHECK(view.width == 548 && view.margin == 0);
+    view = look.update(342, 0, {0, 0, -10, 34}, {});
+    CHECK(view.width == 342 && view.margin == 48 && view.shiftY < 0);
 }
 
 TEST(LookView, itAlwaysHoldsTheWindowAndMovesInFewSteps)
@@ -485,10 +521,10 @@ TEST(LookView, itAlwaysHoldsTheWindowAndMovesInFewSteps)
         {
             int pan = std::min(5 * step, std::max(248 - wing, 0));
             LookBand band {-pan, std::min(pan + 24, 248 - wing + 1), 0, 0};
-            SunGuardView view = look.update(width, 0, band, {}, false);
+            SunGuardView view = look.update(width, 0, band, {});
             Sides sides = SidesOf(view);
-            CHECK(sides.Left >= std::max(wing + band.left, 0) && sides.Right >= std::min(wing + band.right, 248));
-            CHECK(sides.Left >= 0 && sides.Left <= 256 && sides.Right <= 256);
+            CHECK(sides.Left >= wing && sides.Right >= std::min(wing + band.right, 248));
+            CHECK(sides.Left <= 256 && sides.Right <= 256);
             CHECK_EQ(LookView::biggest(width, 0).width, view.width);
             moves += step > 0 && view != last;
             last = view;
@@ -501,21 +537,30 @@ TEST(LookView, aGameWhoseWingsEndHasNoColumnsForMore)
 {
     LookView look;
     LookLimits limits {.left = 20, .right = 112, .rows = 0};
-    Sides sides = SidesOf(look.update(342, 0, {-60, 69, 0, 0}, limits, false));
-    CHECK(sides.Right >= 112 && sides.Left + sides.Right == 150);
+    Sides sides = SidesOf(look.update(342, 0, {-60, 69, 0, 0}, limits));
+    CHECK(sides.Right >= 112 && sides.Left + sides.Right == 156);
     // limits that change on the way keep the size
-    CHECK_EQ(256 + 150, look.update(342, 0, {-60, 69, 0, 0}, {.left = 0, .right = 90, .rows = 0}, false).width);
+    CHECK_EQ(256 + 156, look.update(342, 0, {-60, 69, 0, 0}, {.left = 0, .right = 90, .rows = 0}).width);
+}
+
+TEST(LookView, everyZoomStepFitsTheWidestView)
+{
+    for (int width = 256; width <= 768; width += 2)
+    {
+        SunGuardView view = LookView::biggest(width, (width - 256) / 4);
+        CHECK(view.width >= width && view.width <= 768 && view.margin <= 128);
+    }
 }
 
 TEST(LookView, anotherZoomStepHasItsOwnSize)
 {
     LookView look;
-    CHECK_EQ(504, look.update(342, 0, {-20, 20, 0, 0}, {}, false).width);
-    CHECK_EQ(576, look.update(512, 48, {-20, 20, 0, 0}, {}, false).width);
-    CHECK_EQ(504, look.update(342, 0, {-20, 20, 0, 0}, {}, false).width);
+    CHECK_EQ(548, look.update(342, 0, {-20, 20, 0, 0}, {}).width);
+    CHECK_EQ(632, look.update(512, 48, {-20, 20, 0, 0}, {}).width);
+    CHECK_EQ(548, look.update(342, 0, {-20, 20, 0, 0}, {}).width);
     // no side past half of the widest view
-    CHECK((look.update(768, 128, {-20, 20, -20, 20}, {}, false) == SunGuardView {768, 128, 0, 0, {}}));
-    CHECK((SidesOf(look.update(512, 48, {256, 256, 128, 128}, {}, false)) == Sides {248, 248, 96, 96}));
+    CHECK((look.update(768, 128, {-20, 20, -20, 20}, {}) == SunGuardView {768, 128, 0, 0, {}}));
+    CHECK((SidesOf(look.update(512, 48, {256, 256, 128, 128}, {})) == Sides {248, 248, 96, 96}));
 }
 
 // FrameGuardTest.kt, whose centering is FrameView::NativeGuard here

@@ -19,10 +19,10 @@ constexpr int ROOM_AHEAD = 16;
 
 }
 
-// The window's most columns past one side, or the window with room on both sides if that's more: the native screen is in every view
+// The most columns past one side with the zoom step's on the other, or the zoom step's with room on both sides if that's more
 int LookView::sizeFor(int side, int limit, int maxSide)
 {
-    const int size = std::max(limit, 2 * (side + ROOM));
+    const int size = std::max(limit + side, 2 * (side + ROOM));
     return std::min(size + (size & 1), 2 * maxSide);
 }
 
@@ -37,8 +37,9 @@ void LookView::Axis::update(bool isLooking, int side, int bandLow, int bandHigh,
 
     const int mostLow = std::clamp(limitLow, side, maxSide);
     const int mostHigh = std::clamp(limitHigh, side, maxSide);
-    const int needLow = std::clamp(side + bandLow, 0, mostLow);
-    const int needHigh = std::clamp(side + bandHigh, 0, mostHigh);
+    // Never less than the zoom step's, as anything can put the window back in the middle at once
+    const int needLow = std::clamp(side + bandLow, side, mostLow);
+    const int needHigh = std::clamp(side + bandHigh, side, mostHigh);
     const int wantedSize = std::max(sizeFor(side, std::max(mostLow, mostHigh), maxSide), needLow + needHigh + ((needLow + needHigh) & 1));
     // Another zoom step has a size of its own; else limits that change, as a game's wings end, don't make it smaller
     const bool isNewSize = size == 0 || side != centeredSide || wantedSize > size;
@@ -57,21 +58,18 @@ void LookView::Axis::update(bool isLooking, int side, int bandLow, int bandHigh,
         return;
 
     // A camera on its way gets all the room there is ahead, less some behind it in case it turns back
-    const int behindLow = std::clamp(side + bandLow + ROOM_BEHIND, 0, mostLow);
-    const int behindHigh = std::clamp(side + bandHigh + ROOM_BEHIND, 0, mostHigh);
+    const int behindLow = std::clamp(side + bandLow + ROOM_BEHIND, side, mostLow);
+    const int behindHigh = std::clamp(side + bandHigh + ROOM_BEHIND, side, mostHigh);
     const int middle = (size + needLow - needHigh) / 2;
     const int placed = isMovingLow ? size - behindHigh : isMovingHigh ? behindLow : middle;
     low = std::clamp(placed, std::max(needLow, size - maxSide), std::min(size - needHigh, maxSide));
 }
 
-SunGuardView LookView::update(int centeredWidth, int centeredMargin, const LookBand& band, const LookLimits& limits, bool isOneSize)
+SunGuardView LookView::update(int centeredWidth, int centeredMargin, const LookBand& band, const LookLimits& limits)
 {
     const int wing = (centeredWidth - WideMelon::NativeWidth) / 2;
-    const bool isLookingX = band.left != 0 || band.right != 0;
-    const bool isLookingY = band.top != 0 || band.bottom != 0;
-    // Along with the other axis only where the camera has a way to go
-    x.update(isLookingX || (isOneSize && isLookingY && std::max(limits.left, limits.right) > wing), wing, band.left, band.right, limits.left, limits.right, MAX_WING);
-    y.update(isLookingY || (isOneSize && isLookingX && limits.rows > centeredMargin), centeredMargin, band.top, band.bottom, limits.rows, limits.rows, WideMelon::MaxMargin);
+    x.update(band.left != 0 || band.right != 0, wing, band.left, band.right, limits.left, limits.right, MAX_WING);
+    y.update(band.top != 0 || band.bottom != 0, centeredMargin, band.top, band.bottom, limits.rows, limits.rows, WideMelon::MaxMargin);
     SunGuardView view { centeredWidth, centeredMargin, 0, 0, {} };
     if (x.size > 0)
     {

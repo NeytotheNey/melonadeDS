@@ -212,7 +212,7 @@ std::optional<WideWindow> WideCameraController::OnFrame(int64_t nowNanos, int fr
             if (currentSettings.Screen.IsDrawnAroundCamera)
                 neededArea = AreaPlanner.Update({currentSettings.ShowWidth, currentSettings.ShowHeight}, RenderZoom, Camera.ShownPan(), Camera.ShownPanY());
             else
-                neededBand = BandPlanner.Update(Camera);
+                neededBand = BandPlanner.Update(Camera, deltaSeconds);
         }
     }
     if (pickedZoom && Callbacks.OnZoomPicked)

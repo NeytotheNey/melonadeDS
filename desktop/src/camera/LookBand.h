@@ -17,15 +17,15 @@ std::optional<MelonDSAndroid::LookLimits> UnpackLookLimits(int packed);
 class LookBandPlanner
 {
 public:
-    // frames an axis has to be in the middle for before its band goes
-    static constexpr int HOLD_FRAMES = 120;
+    // how long an axis has to be in the middle for before its band goes
+    static constexpr float HOLD_SECONDS = 2.f;
 
     // for a new session: the next frame's band is asked for in any case
     void Reset() { Asked.reset(); }
     // no band at once, for a camera that is off or can't look around: what to ask for, or none while that holds
     std::optional<MelonDSAndroid::LookBand> Release();
-    // the band to ask for with [camera], none while the last one holds; once per presented frame
-    std::optional<MelonDSAndroid::LookBand> Update(const WideCamera& camera);
+    // the band to ask for with [camera] [deltaSeconds] after the last frame, none while the last one holds; once per presented frame
+    std::optional<MelonDSAndroid::LookBand> Update(const WideCamera& camera, float deltaSeconds);
 
 private:
     // the columns (or rows) needed toward the left (or top) and the other side
@@ -33,9 +33,9 @@ private:
     {
         int Low = 0;
         int High = 0;
-        int FramesInMiddle = 0;
+        float SecondsInMiddle = 0.f;
 
-        void Update(float shownPan, float headingPan);
+        void Update(float shownPan, float headingPan, float deltaSeconds);
     };
     std::optional<MelonDSAndroid::LookBand> Ask();
 

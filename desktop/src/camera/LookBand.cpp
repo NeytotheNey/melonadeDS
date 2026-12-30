@@ -28,12 +28,12 @@ std::optional<LookBand> LookBandPlanner::Release()
     return Ask();
 }
 
-std::optional<LookBand> LookBandPlanner::Update(const WideCamera& camera)
+std::optional<LookBand> LookBandPlanner::Update(const WideCamera& camera, float deltaSeconds)
 {
     if (!camera.Look)
         return Release();
-    X.Update(camera.ShownPan(), camera.HeadingPan());
-    Y.Update(camera.ShownPanY(), camera.HeadingPanY());
+    X.Update(camera.ShownPan(), camera.HeadingPan(), deltaSeconds);
+    Y.Update(camera.ShownPanY(), camera.HeadingPanY(), deltaSeconds);
     return Ask();
 }
 
@@ -46,14 +46,15 @@ std::optional<LookBand> LookBandPlanner::Ask()
     return Asked;
 }
 
-void LookBandPlanner::Axis::Update(float shownPan, float headingPan)
+void LookBandPlanner::Axis::Update(float shownPan, float headingPan, float deltaSeconds)
 {
     // the picture trails by a few frames, so a view on its way needs all from where it is to where it goes
     float heading = std::clamp(headingPan, shownPan - MAX_AHEAD, shownPan + MAX_AHEAD);
     int neededLow = (int)std::ceil(-std::min(shownPan, heading)), neededHigh = (int)std::ceil(std::max(shownPan, heading));
-    FramesInMiddle = neededLow == 0 && neededHigh == 0 ? FramesInMiddle + 1 : 0;
+    bool isInMiddle = neededLow == 0 && neededHigh == 0;
+    SecondsInMiddle = isInMiddle ? SecondsInMiddle + deltaSeconds : 0.f;
     // in the middle the last band stays for a while, as the core makes its textures again without one
-    if (FramesInMiddle == 0 || FramesInMiddle >= HOLD_FRAMES)
+    if (!isInMiddle || SecondsInMiddle >= HOLD_SECONDS)
     {
         Low = neededLow;
         High = neededHigh;
