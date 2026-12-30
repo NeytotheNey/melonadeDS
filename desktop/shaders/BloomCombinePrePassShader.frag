@@ -26,8 +26,9 @@ highp float decodeDepth(highp vec4 texel) {
     return min(value / 16777215.0, 0.99999994);
 }
 #endif
-// The vignette's strength (x) and where it starts (y)
+// The vignette's strength (x) and where it starts (y), and the columns left (x) and right (y) of what's shown, which it leaves out
 uniform vec2 vignette;
+uniform vec2 shownGuard;
 // The sun shadows' guard band: the columns beside the top screen and the rows above and below it, filtered but not shown
 uniform vec4 topScreenGuard;
 uniform float bottomScreenWide;
@@ -67,7 +68,7 @@ void main() {
     // The vignette goes over the top screen as it's shown, without the guard band's columns (its rows are the 192 already)
     vec4 shown = rect;
     if (!(bottomScreenWide > 0.5 && topScreenWidth > 256.0)) {
-        shown.xy += vec2(topScreenGuard.x / topScreenWidth, -(topScreenGuard.y / topScreenWidth));
+        shown.xy += vec2(shownGuard.x / topScreenWidth, -(shownGuard.y / topScreenWidth));
     }
     vec2 offset = (uv - 0.5 * (shown.xz + shown.yw)) * dsPixels;
     vec2 halfSize = 0.5 * (shown.yw - shown.xz) * dsPixels;

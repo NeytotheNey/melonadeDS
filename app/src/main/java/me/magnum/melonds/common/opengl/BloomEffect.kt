@@ -71,6 +71,7 @@ internal class BloomEffect(private val gpuMemory: KotlinGpuMemory) {
         // The vignette darkens towards the corners of the top screen as it's shown, so a guard band doesn't move it
         combine.renderTo(target, chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
             it.setBloom(bloom)
+            it.setShownGuard(frame.topScreenGuard)
         }
         if (glowTexture != 0) {
             unbindTexture(GLES30.GL_TEXTURE1)

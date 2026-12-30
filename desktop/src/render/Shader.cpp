@@ -113,6 +113,7 @@ Shader::Shader(GLuint program, GLenum textureFiltering)
     UniformTiltShiftBoost = glGetUniformLocation(Program, "tiltShiftBoost");
     UniformBloom = glGetUniformLocation(Program, "bloom");
     UniformVignette = glGetUniformLocation(Program, "vignette");
+    UniformShownGuard = glGetUniformLocation(Program, "shownGuard");
     UniformHaze = glGetUniformLocation(Program, "haze");
     UniformHazeColor = glGetUniformLocation(Program, "hazeColor");
     UniformBloomLights = glGetUniformLocation(Program, "bloomLights");
@@ -196,6 +197,12 @@ void Shader::SetTopScreenGuard(const MelonDSAndroid::FrameGuard& guard) const
 {
     if (UniformTopScreenGuard >= 0)
         glUniform4f(UniformTopScreenGuard, (float)guard.left, (float)guard.right, (float)guard.top, (float)guard.bottom);
+}
+
+void Shader::SetShownGuard(const MelonDSAndroid::FrameGuard& guard) const
+{
+    if (UniformShownGuard >= 0)
+        glUniform2f(UniformShownGuard, (float)guard.left, (float)guard.right);
 }
 
 void Shader::SetBottomScreenWide(bool isBottomScreenWide) const
