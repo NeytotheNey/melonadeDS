@@ -238,6 +238,8 @@ bool GbaCore::loadRom(const std::string& romPath, const std::string& savePath)
     core = newCore;
     core->checksum(core, &romCrc32, mCHECKSUM_CRC32);
     wideView.attach(core, romCrc32);
+    if (BattleNetworkCompanion::isKnown(romCrc32))
+        companion = std::make_shared<BattleNetworkCompanion>(romCrc32);
     saveFile = save;
     saveWriter = std::make_unique<SaveManager>(savePath);
 
@@ -285,6 +287,8 @@ u32 GbaCore::runFrame(int64_t presentDueTimeNs)
 
     core->setKeys(core, keys);
     core->runFrame(core);
+    if (companion) [[unlikely]]
+        companion->update(wideView.getVideoMemory());
     resampleAudio();
     updateAchievements();
     // on_frame_end() also draws; endFrame() must follow every Lua frame, so a stopped script's drawings go away

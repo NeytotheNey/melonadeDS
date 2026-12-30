@@ -18,6 +18,7 @@
 #include "MelonDSAndroidCameraHandler.h"
 #include "RetroAchievementsMapper.h"
 #include "EmulatorThread.h"
+#include "BattleNetworkCompanion.h"
 #include "GbaWideView.h"
 #include "PerfJNI.h"
 #include "debug/DebugLog.h"
@@ -675,6 +676,44 @@ JNIEXPORT jboolean JNICALL
 Java_me_magnum_melonds_MelonEmulator_isExpandKnown(JNIEnv* env, jobject thiz, jint romCrc32)
 {
     return MelonDSAndroid::GbaWideView::isKnown((u32) romCrc32);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_me_magnum_melonds_MelonEmulator_hasGbaCompanion(JNIEnv* env, jobject thiz)
+{
+    return MelonDSAndroid::getGbaCompanion() != nullptr;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_me_magnum_melonds_MelonEmulator_askGbaCompanion(JNIEnv* env, jobject thiz, jintArray status)
+{
+    auto companion = MelonDSAndroid::getGbaCompanion();
+    if (!companion)
+        return JNI_FALSE;
+
+    auto latest = companion->ask();
+    // The order of GbaCompanionSource.kt
+    const jint values[] = { latest.mapId, latest.mapWidth, latest.mapHeight, latest.placeX, latest.placeY, latest.hp, latest.maxHp, (jint) latest.zenny };
+    if (env->GetArrayLength(status) != (jsize) std::size(values))
+        return JNI_FALSE;
+    env->SetIntArrayRegion(status, 0, std::size(values), values);
+    return JNI_TRUE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_me_magnum_melonds_MelonEmulator_drawGbaCompanionMap(JNIEnv* env, jobject thiz, jint mapId, jintArray pixels)
+{
+    auto companion = MelonDSAndroid::getGbaCompanion();
+    if (!companion)
+        return JNI_FALSE;
+
+    // Not a critical array, as the drawing takes long enough to hold up a garbage collection
+    jint* target = env->GetIntArrayElements(pixels, nullptr);
+    if (!target)
+        return JNI_FALSE;
+    bool isDrawn = companion->drawMap(mapId, reinterpret_cast<u32*>(target), (size_t) env->GetArrayLength(pixels));
+    env->ReleaseIntArrayElements(pixels, target, isDrawn ? 0 : JNI_ABORT);
+    return isDrawn;
 }
 
 JNIEXPORT void JNICALL

@@ -1,5 +1,6 @@
 // The app's BattleNetworkWide: the Mega Man Battle Network games' scene past the 240x160 screen, on a made-up map
 #include "Test.h"
+#include "BattleNetworkCompanion.h"
 #include "BattleNetworkWide.h"
 
 #include <cstring>
@@ -431,6 +432,114 @@ TEST(BattleNetworkWide, onlyTheKnownRomsAreKnown)
     for (GameMap game : { FIRST_GAME, SECOND_GAME, THIRD_GAME, FOURTH_GAME })
         CHECK(BattleNetworkWide::isKnown(game.romCrc32));
     CHECK(!BattleNetworkWide::isKnown(0x1D347970));
+}
+
+static BattleNetworkCompanion::Status updateCompanion(BattleNetworkCompanion& companion, const Moment& moment)
+{
+    companion.ask();
+    companion.update({ moment.io.data(), moment.palette.data(), moment.vram.data(), moment.oam.data(), moment.ram.data() });
+    return companion.ask();
+}
+
+// The pixels of the companion's map that aren't the moment's, or -1 if it isn't drawn
+static int countWrongMapPixels(const BattleNetworkCompanion& companion, int mapId, const Moment& moment)
+{
+    const int width = moment.width * 8;
+    std::vector<u32> pixels((size_t) width * moment.height * 8);
+    if (!companion.drawMap(mapId, pixels.data(), pixels.size()))
+        return -1;
+    int wrong = 0;
+    for (int i = 0; i < (int) pixels.size(); i++)
+    {
+        const u32 color = (u32) moment.mapColor(i % width, i / width);
+        wrong += pixels[i] != (0xFF000000 | (color & 0xFF) << 16 | (color & 0xFF00) | color >> 16);
+    }
+    return wrong;
+}
+
+TEST(BattleNetworkCompanion, itDrawsTheWholeMapAndFollowsThePlace)
+{
+    Moment moment(140, 94);
+    moment.show(296, 456);
+    BattleNetworkCompanion companion(moment.game.romCrc32);
+    auto status = updateCompanion(companion, moment);
+    CHECK_EQ(1, status.mapId);
+    CHECK_EQ(140 * 8, status.mapWidth);
+    CHECK_EQ(94 * 8, status.mapHeight);
+    CHECK_EQ(0, countWrongMapPixels(companion, 1, moment));
+    CHECK_EQ(-1, countWrongMapPixels(companion, 2, moment));
+
+    moment.show(300, 460);
+    status = updateCompanion(companion, moment);
+    CHECK_EQ(1, status.mapId);
+    CHECK_EQ(300, status.placeX);
+    CHECK_EQ(460, status.placeY);
+}
+
+TEST(BattleNetworkCompanion, itLeavesOutABackdropWithAScrollOfItsOwn)
+{
+    Moment moment(140, 94);
+    moment.show(296, 456);
+    // As on the net: the backdrop's 32x32 tiles are the map's first ones in BG1
+    for (int row = 0; row < 32; row++)
+        for (int column = 0; column < 32; column++)
+        {
+            moment.setMap(1, column, row, 5);
+            moment.shown(1, column, row) = 5;
+        }
+    moment.io[10] = 7;
+    BattleNetworkCompanion companion(moment.game.romCrc32);
+    CHECK_EQ(1, updateCompanion(companion, moment).mapId);
+    CHECK_EQ(0, countWrongMapPixels(companion, 1, moment));
+}
+
+TEST(BattleNetworkCompanion, aFadeKeepsTheMapAndTheNextMomentTakesItsColors)
+{
+    Moment moment(62, 44);
+    moment.show(100, 60);
+    BattleNetworkCompanion companion(moment.game.romCrc32);
+    updateCompanion(companion, moment);
+    const Moment before = moment;
+    moment.io[0x50 / 2] = 0xFF;
+    moment.io[0x54 / 2] = 8;
+    moment.palette[1] ^= 0x7FFF;
+    CHECK_EQ(1, updateCompanion(companion, moment).mapId);
+    CHECK_EQ(0, countWrongMapPixels(companion, 1, before));
+    moment.io[0x54 / 2] = 0;
+    CHECK_EQ(2, updateCompanion(companion, moment).mapId);
+    CHECK_EQ(0, countWrongMapPixels(companion, 2, moment));
+}
+
+TEST(BattleNetworkCompanion, aBattleHasItsOwnHp)
+{
+    Moment moment(62, 44);
+    moment.show(100, 60);
+    const u16 lasting[2] = { 100, 80 }, battle[2] = { 35, 100 };
+    const u32 zenny = 70000;
+    std::memcpy(&moment.ram[0x22C], lasting, sizeof(lasting));
+    std::memcpy(&moment.ram[0x66D0], battle, sizeof(battle));
+    std::memcpy(&moment.ram[0x284], &zenny, sizeof(zenny));
+    BattleNetworkCompanion companion(moment.game.romCrc32);
+    auto status = updateCompanion(companion, moment);
+    CHECK_EQ(80, status.hp);
+    CHECK_EQ(100, status.maxHp);
+    CHECK_EQ(70000, (int) status.zenny);
+
+    moment.showPanels(9);
+    status = updateCompanion(companion, moment);
+    CHECK_EQ(35, status.hp);
+    CHECK_EQ(1, status.mapId);
+    CHECK_EQ(100, status.placeX);
+}
+
+TEST(BattleNetworkCompanion, itReadsNothingUntilAsked)
+{
+    Moment moment(62, 44);
+    moment.show(100, 60);
+    BattleNetworkCompanion companion(moment.game.romCrc32);
+    companion.update({ moment.io.data(), moment.palette.data(), moment.vram.data(), moment.oam.data(), moment.ram.data() });
+    CHECK_EQ(0, companion.ask().mapId);
+    CHECK_EQ(-1, countWrongMapPixels(companion, 0, moment));
 }
 
 }

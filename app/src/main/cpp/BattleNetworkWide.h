@@ -43,6 +43,21 @@ public:
     /** The scene's row [y] from [firstX] to before [endX], black (with the screen's fade) if it isn't known. The layer of the text boxes and menus, BG0, is left out. */
     void drawRow(int y, int firstX, int endX, melonDS::u32* target) const;
 
+    // The map, while the scene is Field or Text
+    /** The map's size in pixels. */
+    int getMapWidth() const { return mapWidth * 8; }
+    int getMapHeight() const { return mapHeight * 8; }
+    /** The map's pixel at the screen's top left corner. */
+    int getPlaceX() const { return placeX; }
+    int getPlaceY() const { return placeY; }
+    /** Whether BG1 is the map's floor, not a backdrop that repeats behind it. */
+    bool isFloorShown() const { return layers[1].source == Source::Map; }
+    /** Where the map is in main RAM, and its bytes there with the header. */
+    melonDS::u32 getMapAddress() const { return game.mapAddress; }
+    melonDS::u32 getMapSize() const { return getEntriesOffset() + game.lastMapLayer * getLayerSize(); }
+    /** The whole map without backdrop and sprites, getMapWidth() by getMapHeight() pixels. */
+    void drawMap(melonDS::u32* pixels) const;
+
 private:
     static constexpr int LAYERS = 4;
 
@@ -84,6 +99,8 @@ private:
     static const Game* findGame(melonDS::u32 romCrc32);
     bool isLayerOn(int layer) const { return readIo(0) >> 8 >> layer & 1; }
     bool isUsualSetup() const;
+    melonDS::u32 getEntriesOffset() const { return 4 + game.lastMapLayer * 4; }
+    melonDS::u32 getLayerSize() const { return mapWidth * mapHeight * 2; }
     bool readMap();
     bool haveSameScroll(int layer, int otherLayer) const;
     // Sets placeX and placeY to where the screen is on the map, by its layers from [first] on; false if it is nowhere
