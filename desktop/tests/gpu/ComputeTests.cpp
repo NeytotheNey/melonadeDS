@@ -137,21 +137,29 @@ TEST(ComputeWorkBuffers, AGrowIsRemembered)
     CHECK_EQ(tiles, renderer.RememberedWorkTiles);
 }
 
-// Storage that the GPU had no memory for doesn't count as there in the smaller view after it.
+// Storage that the GPU had no memory for doesn't count as there: not in the smaller view after it, and not when it's tried again.
 TEST(ComputeWorkBuffers, AFailedAllocationIsMadeAgain)
 {
-    WorkBuffers buffers(2);
-    CHECK(buffers.Create());
-    CHECK(buffers.HaveStorage());
-    const PFNGLBUFFERDATAPROC bufferData = pcgl_glBufferData;
-    pcgl_glBufferData = [](GLenum, GLsizeiptr, const void*, GLenum) {};
-    CHECK(buffers.Resize(kLookView));
-    pcgl_glBufferData = bufferData;
-    CHECK(!buffers.Renderer->ComputeWorkAlloc);
+    for (bool isSameView : {false, true})
+    {
+        WorkBuffers buffers(2);
+        CHECK(buffers.Create());
+        CHECK(buffers.HaveStorage());
+        const PFNGLBUFFERDATAPROC bufferData = pcgl_glBufferData;
+        pcgl_glBufferData = [](GLenum, GLsizeiptr, const void*, GLenum) {};
+        CHECK(buffers.Resize(kLookView));
+        pcgl_glBufferData = bufferData;
+        CHECK(!buffers.Renderer->ComputeWorkAlloc);
+        CHECK(!buffers.HaveStorage());
 
-    CHECK(buffers.Resize(kSmallView));
-    CHECK(buffers.Renderer->ComputeWorkAlloc);
-    CHECK(buffers.HaveStorage());
+        // the retry of a later render, or the end of the look
+        if (isSameView)
+            buffers.Renderer->AllocComputeWork();
+        else
+            CHECK(buffers.Resize(kSmallView));
+        CHECK(buffers.Renderer->ComputeWorkAlloc);
+        CHECK(buffers.HaveStorage());
+    }
 }
 
 }
