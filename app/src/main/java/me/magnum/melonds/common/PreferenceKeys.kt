@@ -78,6 +78,9 @@ object PreferenceKeys {
     const val TERMINAL_CRESTS = "terminal_crests"
     const val DUAL_SCREEN_LAYOUT = "second_screen_splash"
     const val GBA_GAME_SCREEN = "gba_game_screen"
+
+    // pref_companion.xml
+    const val GAME_PANELS = "game_panels"
     const val COMPANION_APP = "companion_app"
     const val COVER_MASCOT = "cover_mascot"
 

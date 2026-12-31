@@ -348,6 +348,15 @@ namespace MelonDSAndroid
         static_cast<GbaCore*>(core.get())->setWideView(enabled, sideMargin, rowMargin, offsetX, offsetY);
     }
 
+    std::shared_ptr<GbaCompanion> getGbaCompanion()
+    {
+        std::lock_guard lock(presentationMutex);
+        if (!core || instance)
+            return nullptr;
+
+        return static_cast<GbaCore*>(core.get())->getCompanion();
+    }
+
     void setLuaScripts(std::vector<LuaScriptSource> scripts, std::shared_ptr<const LuaFolderContent> folderContent, bool areStateLoadsAllowed)
     {
         if (core)

@@ -25,6 +25,7 @@ A fork of the [melonDS Android port](https://github.com/rafaelvcaetano/melonDS-a
 *  GBA screen colors, like the GBA games on Switch Online
 *  GBA games on either screen of a dual-screen handheld
 *  Rind, the mascot, keeps you company on a foldable's cover screen, or beside a GBA game on a dual-screen handheld (off by default)
+*  Game panels on a dual-screen handheld: a live map and chip folder beside Mega Man Battle Network 1 and 2 (off by default)
 *  Marathon-inspired UI
 *  Dark, light and manila themes
 *  Game covers and details

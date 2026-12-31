@@ -19,6 +19,7 @@
 #include "RetroAchievementsMapper.h"
 #include "EmulatorThread.h"
 #include "GbaWideView.h"
+#include "companion/GbaCompanion.h"
 #include "PerfJNI.h"
 #include "debug/DebugLog.h"
 #include "PlatformAndroid.h"
@@ -675,6 +676,52 @@ JNIEXPORT jboolean JNICALL
 Java_me_magnum_melonds_MelonEmulator_isExpandKnown(JNIEnv* env, jobject thiz, jint romCrc32)
 {
     return MelonDSAndroid::GbaWideView::isKnown((u32) romCrc32);
+}
+
+JNIEXPORT jint JNICALL
+Java_me_magnum_melonds_MelonEmulator_getGbaCompanionId(JNIEnv* env, jobject thiz)
+{
+    auto companion = MelonDSAndroid::getGbaCompanion();
+    return companion ? companion->getId() : 0;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_me_magnum_melonds_MelonEmulator_askGbaCompanion(JNIEnv* env, jobject thiz, jintArray values)
+{
+    auto companion = MelonDSAndroid::getGbaCompanion();
+    if (!companion)
+        return JNI_FALSE;
+
+    const std::vector<s32> newest = companion->ask();
+    if (env->GetArrayLength(values) != (jsize) newest.size())
+        return JNI_FALSE;
+    env->SetIntArrayRegion(values, 0, newest.size(), newest.data());
+    return JNI_TRUE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_me_magnum_melonds_MelonEmulator_drawGbaCompanionPicture(JNIEnv* env, jobject thiz, jint kind, jint id, jintArray pixels)
+{
+    auto companion = MelonDSAndroid::getGbaCompanion();
+    if (!companion)
+        return JNI_FALSE;
+
+    // Not a critical array, as the drawing can take long enough to hold up a garbage collection
+    jint* target = env->GetIntArrayElements(pixels, nullptr);
+    if (!target)
+        return JNI_FALSE;
+    bool isDrawn = companion->drawPicture(kind, id, reinterpret_cast<u32*>(target), (size_t) env->GetArrayLength(pixels));
+    env->ReleaseIntArrayElements(pixels, target, isDrawn ? 0 : JNI_ABORT);
+    return isDrawn;
+}
+
+JNIEXPORT jstring JNICALL
+Java_me_magnum_melonds_MelonEmulator_getGbaCompanionText(JNIEnv* env, jobject thiz, jint kind, jint id)
+{
+    auto companion = MelonDSAndroid::getGbaCompanion();
+    const std::optional<std::string> text = companion ? companion->getText(kind, id) : std::nullopt;
+    // Null also when out of memory, which Kotlin gets as an exception
+    return text ? env->NewStringUTF(text->c_str()) : nullptr;
 }
 
 JNIEXPORT void JNICALL

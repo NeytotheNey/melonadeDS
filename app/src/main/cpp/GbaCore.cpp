@@ -22,6 +22,7 @@
 #include <mgba-util/vfs.h>
 
 #include "GbaStateFile.h"
+#include "GbaVideoMemory.h"
 #include "MelonLog.h"
 #include "Platform.h"
 #include "debug/DebugLog.h"
@@ -238,6 +239,9 @@ bool GbaCore::loadRom(const std::string& romPath, const std::string& savePath)
     core = newCore;
     core->checksum(core, &romCrc32, mCHECKSUM_CRC32);
     wideView.attach(core, romCrc32);
+    size_t romSize = 0;
+    const void* gameRom = core->getMemoryBlock(core, GBA_REGION_ROM0, &romSize);
+    companion = GbaCompanion::create(romCrc32, static_cast<const u8*>(gameRom), gameRom ? romSize : 0);
     saveFile = save;
     saveWriter = std::make_unique<SaveManager>(savePath);
 
@@ -285,6 +289,8 @@ u32 GbaCore::runFrame(int64_t presentDueTimeNs)
 
     core->setKeys(core, keys);
     core->runFrame(core);
+    if (companion) [[unlikely]]
+        companion->update(wideView.getVideoMemory());
     resampleAudio();
     updateAchievements();
     // on_frame_end() also draws; endFrame() must follow every Lua frame, so a stopped script's drawings go away

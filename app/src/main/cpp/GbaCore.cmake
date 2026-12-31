@@ -12,6 +12,10 @@ function(add_gba_core target)
             "${GBA_CORE_DIR}/GbaMemoryPeek.cpp"
             "${GBA_CORE_DIR}/GbaStateFile.cpp"
             "${GBA_CORE_DIR}/GbaWideView.cpp"
+            "${GBA_CORE_DIR}/companion/BattleNetworkChips.cpp"
+            "${GBA_CORE_DIR}/companion/BattleNetworkCompanion.cpp"
+            "${GBA_CORE_DIR}/companion/BattleNetworkMenuArt.cpp"
+            "${GBA_CORE_DIR}/companion/GbaCompanion.cpp"
             "${GBA_CORE_DIR}/gbawide/NoGameBoy.c"
             "${GBA_CORE_DIR}/gbawide/pk_wide.c")
 

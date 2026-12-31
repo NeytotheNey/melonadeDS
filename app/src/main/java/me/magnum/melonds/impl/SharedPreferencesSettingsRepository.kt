@@ -320,6 +320,10 @@ class SharedPreferencesSettingsRepository(
         return enumValueOfIgnoreCaseOrNull<GbaGameScreen>(preferences.getString(PreferenceKeys.GBA_GAME_SCREEN, "top")) ?: GbaGameScreen.TOP
     }
 
+    override fun areGamePanelsEnabled(): Boolean {
+        return preferences.getBoolean(PreferenceKeys.GAME_PANELS, false)
+    }
+
     override fun getCompanionApp(): String? {
         return preferences.getString(PreferenceKeys.COMPANION_APP, "")?.takeUnless { it.isEmpty() || it == CompanionApps.MASCOT }
     }

@@ -15,6 +15,7 @@
 #include "GbaWideView.h"
 #include "RewindManager.h"
 #include "SaveManager.h"
+#include "companion/GbaCompanion.h"
 #include "renderer/FrameQueue.h"
 #include "retroachievements/RetroAchievementsManager.h"
 #include "scripting/LuaEngine.h"
@@ -87,6 +88,8 @@ public:
     void copyScreen(melonDS::u32* pixels, bool withDrawings);
     /** The GameState::Scene for the camera, GameState::Unknown while EXPAND is off; any thread. */
     int getWideScene() const { return wideView.getScene(); }
+    /** The game's companion, or null for a game without one; any thread after loadRom(). */
+    std::shared_ptr<GbaCompanion> getCompanion() const { return companion; }
     void setupAchievements(
         std::list<RetroAchievements::RAAchievement> achievements,
         std::list<RetroAchievements::RALeaderboard> leaderboards,
@@ -194,6 +197,8 @@ private:
     FrameQueue frameQueue;
     // Its request and scene from any thread; the rest on the emulator thread, or any thread while it is parked
     GbaWideView wideView;
+    // Set by loadRom() before the core is shared, then read only; it has its own lock
+    std::shared_ptr<GbaCompanion> companion;
 
     // Pressed GBA keys, bit 0 A to bit 9 L as on the DS; any thread writes, the emulator thread applies them before a frame
     std::atomic<melonDS::u32> pressedKeys = 0;

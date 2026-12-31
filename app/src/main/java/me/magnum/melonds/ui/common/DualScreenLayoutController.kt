@@ -446,6 +446,9 @@ class DualScreenLayoutController @Inject constructor(
     /** The display of the GBA game in task [taskId] that keeps the other screen free, or null when there is none. */
     fun getGbaGameDisplayIdInTask(taskId: Int) = createdActivities.lastOrNull { it is EmulatorActivity && !it.isFinishing && it.taskId == taskId && it.keepsOtherScreenFree }?.currentDisplayId
 
+    /** Whether a screen of ours other than the game's is visible on display [displayId], such as Settings in a library beside a GBA game. */
+    fun hasScreenBesideGame(displayId: Int) = startedActivities.any { (it.isMenu() || it is LayoutEditorActivity) && !it.isFinishing && it.currentDisplayId == displayId }
+
     /** The task of a library that is created, not finishing and on display [displayId], or null when there is none. */
     fun getLibraryTaskIdOnDisplay(displayId: Int) = createdActivities.lastOrNull { it is RomListActivity && !it.isFinishing && it.currentDisplayId == displayId }?.taskId
 

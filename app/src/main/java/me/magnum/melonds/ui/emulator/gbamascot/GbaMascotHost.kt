@@ -8,20 +8,27 @@ import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.diagnostics.DebugSwitches
 import me.magnum.melonds.impl.layout.BuiltInPanels
 import me.magnum.melonds.impl.layout.GbaScreenPlacement
+import me.magnum.melonds.impl.layout.GbaScreenPlacement.FreeScreenContent
+import me.magnum.melonds.ui.common.DualScreenLayoutController
 import me.magnum.melonds.ui.emulator.EmulatorActivity
 import me.magnum.melonds.ui.emulator.EmulatorViewModel
+import me.magnum.melonds.ui.emulator.companion.CompanionGames
 import me.magnum.melonds.ui.emulator.mascot.RindMood
 import me.magnum.melonds.ui.emulator.model.EmulatorState
 
-/** The game session and display the mascot was last opened for. */
-class GbaMascotPlace(val session: EmulatorState.RunningRom, val displayId: Int)
+/** The game session and display the mascot's activity was last opened for, and what it shows there: him or the game's panel. */
+class GbaMascotPlace(val session: EmulatorState.RunningRom, val displayId: Int, val content: FreeScreenContent)
 
-/** Opens and closes the mascot on the built-in screen that the GBA game of [activity] leaves free. */
+/** What the player closed in the game session, him, the game's panel or both. */
+class GbaMascotClosing(val session: EmulatorState.RunningRom, val contents: Set<FreeScreenContent>)
+
+/** Opens and closes the mascot, or the game's own panel in his place, on the built-in screen that the GBA game of [activity] leaves free. */
 internal class GbaMascotHost(
     private val activity: EmulatorActivity,
     private val viewModel: EmulatorViewModel,
     private val settingsRepository: SettingsRepository,
     private val builtInPanels: BuiltInPanels,
+    private val dualScreenLayoutController: DualScreenLayoutController,
     private val stage: GbaMascotStage,
     private val moods: Flow<RindMood>,
 ) {
@@ -29,31 +36,47 @@ internal class GbaMascotHost(
 
     init {
         // A recreated activity finds him already there
-        if (viewModel.mascotPlace != null && stage.game.value != null) {
-            enterStage()
-        }
+        viewModel.mascotPlace?.takeIf { stage.game.value != null }?.let(::enterStage)
     }
 
-    /** Whether he takes the companion's place, also in a session whose player closed him. */
-    fun isChosen() = readMode() != MODE_OFF
+    /** What belongs beside the game of [session], also when its player closed it. */
+    fun chooseContent(session: EmulatorState.RunningRom): FreeScreenContent {
+        return GbaScreenPlacement.freeScreenContent(
+            hasGamePanel = CompanionGames.find(session.gbaCompanionId) != null,
+            areGamePanelsOn = areGamePanelsOn(),
+            isMascotChosen = readMode() != MODE_OFF,
+            companionApp = settingsRepository.getCompanionApp(),
+        )
+    }
 
-    /** Puts him beside the game of [session] on [gameDisplayId], or closes him when he has no place there; true when he was started. */
+    /** Puts him or the game's panel beside the game of [session] on [gameDisplayId], or closes him when he has no place there; true when he was started. */
     fun update(session: EmulatorState.RunningRom, gameDisplayId: Int): Boolean {
-        val isClosedByPlayer = session === viewModel.mascotClosedSession
-        val displayId = GbaScreenPlacement.mascotDisplayId(isChosen(), isClosedByPlayer, gameDisplayId, builtInPanels.getBottomPanelId())
+        val content = chooseContent(session)
+        val displayId = GbaScreenPlacement.mascotDisplayId(content, getClosedContents(session), gameDisplayId, builtInPanels.getBottomPanelId())
         if (displayId == null) {
             close()
             return false
         }
-        val shownDisplayId = viewModel.mascotPlace?.takeIf { it.session === session }?.displayId
-        return GbaScreenPlacement.opensMascot(shownDisplayId, displayId, builtInPanels.isOn(displayId)) && open(session, displayId)
+        val shown = viewModel.mascotPlace?.takeIf { it.session === session }
+        val opens = GbaScreenPlacement.opensMascot(
+            shownDisplayId = shown?.displayId,
+            shownContent = shown?.content,
+            displayId = displayId,
+            content = content,
+            isPanelOn = builtInPanels.isOn(displayId),
+            hasOurScreen = dualScreenLayoutController.hasScreenBesideGame(displayId),
+        )
+        return opens && open(GbaMascotPlace(session, displayId, content))
     }
 
-    private fun open(session: EmulatorState.RunningRom, displayId: Int): Boolean {
-        DebugLog.info(TAG, "opens on display $displayId, mode ${readMode()}")
+    private fun getClosedContents(session: EmulatorState.RunningRom) = viewModel.mascotClosing?.takeIf { it.session === session }?.contents.orEmpty()
+
+    private fun open(place: GbaMascotPlace): Boolean {
+        val displayId = place.displayId
+        DebugLog.info(TAG, "opens on display $displayId, ${place.content}, mode ${readMode()}")
         // Also after a failed start, so the next display event doesn't try again
-        viewModel.mascotPlace = GbaMascotPlace(session, displayId)
-        enterStage()
+        viewModel.mascotPlace = place
+        enterStage(place)
         // The flag, as Android ignores an animation from ActivityOptions when a whole task opens
         val intent = Intent(activity, GbaMascotActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
         return runCatching { activity.startActivity(intent, ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()) }
@@ -74,7 +97,7 @@ internal class GbaMascotHost(
     }
 
     private fun onClosedByPlayer() {
-        viewModel.mascotClosedSession = viewModel.mascotPlace?.session
+        viewModel.mascotPlace?.let { viewModel.mascotClosing = GbaMascotClosing(it.session, getClosedContents(it.session) + it.content) }
         close()
     }
 
@@ -97,8 +120,9 @@ internal class GbaMascotHost(
         }
     }
 
-    private fun enterStage() {
-        game = GbaMascotStage.Game(moods, isAnimated = readMode() != MODE_STILL, ::onClosedByPlayer)
+    private fun enterStage(place: GbaMascotPlace) {
+        val companion = if (place.content == FreeScreenContent.GAME_PANEL) CompanionGames.find(place.session.gbaCompanionId) else null
+        game = GbaMascotStage.Game(moods, isAnimated = readMode() != MODE_STILL, companion, ::onClosedByPlayer)
         stage.game.value = game
     }
 
@@ -112,7 +136,9 @@ internal class GbaMascotHost(
         game = null
     }
 
-    // The setting alone in a release build, where the switch isn't read
+    // The settings alone in a release build, where the switches aren't read
+    private fun areGamePanelsOn() = DebugSwitches.readInt("gbacompanion", if (settingsRepository.areGamePanelsEnabled()) 1 else 0) != 0
+
     private fun readMode() = DebugSwitches.readInt("gbamascot", if (settingsRepository.isMascotCompanion()) MODE_ANIMATED else MODE_OFF)
 
     private companion object {

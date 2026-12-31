@@ -28,7 +28,7 @@ class LaunchArgsTest {
 
     @Test
     fun aGameThatAFolderChangeMovedIsStillTheRunningOne() {
-        val running = EmulatorState.RunningRom(rom("old/a.nds"))
+        val running = EmulatorState.RunningRom(rom("old/a.nds"), gbaCompanionId = 0)
 
         assertTrue(LaunchArgs.RomObject(rom("new/a.nds")).matches(running))
         assertTrue(LaunchArgs.RomUri(FakeUri("new/a.nds")).matches(running))
@@ -36,7 +36,7 @@ class LaunchArgsTest {
 
     @Test
     fun anotherGameIsNotTheRunningOne() {
-        val running = EmulatorState.RunningRom(rom("old/a.nds"))
+        val running = EmulatorState.RunningRom(rom("old/a.nds"), gbaCompanionId = 0)
 
         assertFalse(LaunchArgs.RomObject(rom("new/b.nds")).matches(running))
         assertFalse(LaunchArgs.RomUri(FakeUri("new/b.nds")).matches(running))

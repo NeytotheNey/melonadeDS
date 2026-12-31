@@ -91,6 +91,14 @@ class SharedPreferencesSettingsRepositoryTest {
     }
 
     @Test
+    fun gamePanelsAreOffUnlessSwitchedOn() {
+        assertEquals(false, repository(FakeSharedPreferences(emptyMap())).areGamePanelsEnabled())
+        // Rind as the companion, who showed them before they had a switch, does not switch them on
+        assertEquals(false, repository(FakeSharedPreferences(mapOf(PreferenceKeys.COMPANION_APP to CompanionApps.MASCOT))).areGamePanelsEnabled())
+        assertEquals(true, repository(FakeSharedPreferences(mapOf(PreferenceKeys.GAME_PANELS to true))).areGamePanelsEnabled())
+    }
+
+    @Test
     fun rindAsTheCompanionIsNeverAPackage() {
         val withRind = repository(FakeSharedPreferences(mapOf(PreferenceKeys.COMPANION_APP to CompanionApps.MASCOT)))
         assertEquals(true, withRind.isMascotCompanion())

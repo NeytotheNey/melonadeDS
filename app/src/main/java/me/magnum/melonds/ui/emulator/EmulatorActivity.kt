@@ -529,7 +529,7 @@ class EmulatorActivity : AppCompatActivity() {
         overlays = EmulatorOverlays(viewModel, activeOverlays, ::returnToSession)
         stopQuestion = StopQuestion(this, viewModel, activeOverlays, pauseMenuHost::coverPauseMenu, ::returnToSession, { gbaScreenMover.scheduleFreeScreenReport() }, ::switchToNewGame)
         val rindMoods = createRindMoodFlow()
-        val mascotHost = GbaMascotHost(this, viewModel, settingsRepository, builtInPanels, gbaMascotStage, rindMoods)
+        val mascotHost = GbaMascotHost(this, viewModel, settingsRepository, builtInPanels, dualScreenLayoutController, gbaMascotStage, rindMoods)
         gbaMascotHost = mascotHost
         gbaScreenMover = GbaScreenMover(this, handler, viewModel, settingsRepository, builtInPanels, companionApps, dualScreenLayoutController, stopQuestion, mascotHost, gbaMascotStage) { isActivityStarted }
         binding.layoutCompose.setContent {

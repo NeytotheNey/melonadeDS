@@ -36,6 +36,8 @@ static constexpr int RING_TILES = 32;
 
 // The map in main RAM: width and height in tiles (u8 each), u16, the offsets of the layers' entries (u32 each, from here), then the entries
 static constexpr u32 RAM_SIZE = 0x40000;
+// The width is one byte of tiles
+static constexpr int MAX_MAP_WIDTH = 0xFF * 8;
 
 // A battle's panels on BG2's 32x32 tiles; the first game has two more rows above them
 static constexpr int PANEL_COLUMNS = 30;
@@ -160,11 +162,11 @@ bool BattleNetworkWide::isUsualSetup() const
 bool BattleNetworkWide::readMap()
 {
     const u8* map = memory.ram + game.mapAddress;
-    const u32 entriesOffset = 4 + game.lastMapLayer * 4;
     mapWidth = map[0];
     mapHeight = map[1];
-    const u32 layerSize = mapWidth * mapHeight * 2;
-    if (layerSize == 0 || game.mapAddress + entriesOffset + game.lastMapLayer * layerSize > RAM_SIZE)
+    const u32 entriesOffset = getEntriesOffset();
+    const u32 layerSize = getLayerSize();
+    if (layerSize == 0 || game.mapAddress + getMapSize() > RAM_SIZE)
         return false;
     for (int i = 1; i <= game.lastMapLayer; i++)
     {
@@ -447,6 +449,25 @@ void BattleNetworkWide::drawRow(int y, int firstX, int endX, u32* target) const
             else
                 target[x] = (blend >> SPRITE_LAYER & 1 ? fadedColors : colors)[pixel.color];
             targetLayers[x] = SPRITE_LAYER;
+        }
+    }
+}
+
+void BattleNetworkWide::drawMap(u32* pixels) const
+{
+    const int width = getMapWidth();
+    std::array<u8, MAX_MAP_WIDTH> targetLayers;
+    for (int row = 0; row < getMapHeight(); row++)
+    {
+        u32* target = pixels + (size_t) row * width;
+        std::fill_n(target, width, colors[0]);
+        for (int priority = 3; priority >= 0; priority--)
+        {
+            for (int i = LAYERS - 1; i > 0; i--)
+            {
+                if (layers[i].priority == priority && layers[i].source == Source::Map)
+                    drawLayer(i, row - placeY, -placeX, width - placeX, target, targetLayers.data());
+            }
         }
     }
 }

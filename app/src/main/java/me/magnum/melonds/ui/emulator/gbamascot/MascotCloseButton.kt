@@ -46,6 +46,11 @@ internal class MascotCloseButton(context: Context, private val settingsRepositor
         postDelayed(fade, (shownTime ?: SHOWN_MS).toLong())
     }
 
+    fun hide() {
+        removeCallbacks(fade)
+        isInvisible = true
+    }
+
     override fun getAccessibilityClassName(): CharSequence = Button::class.java.name
 
     override fun drawableStateChanged() {

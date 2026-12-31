@@ -70,6 +70,7 @@ import me.magnum.melonds.impl.retroachievements.RomMetadataSyncScheduler
 import me.magnum.melonds.impl.roms.GbaExpandGames
 import me.magnum.melonds.impl.roms.MovedRomUris
 import me.magnum.melonds.ui.emulator.component.RetroAchievementsSubmissionHandler
+import me.magnum.melonds.ui.emulator.gbamascot.GbaMascotClosing
 import me.magnum.melonds.ui.emulator.gbamascot.GbaMascotPlace
 import me.magnum.melonds.ui.emulator.pause.FirmwarePauseMenuOption
 import me.magnum.melonds.ui.emulator.lua.LuaSessionRequests
@@ -214,11 +215,11 @@ class EmulatorViewModel @Inject constructor(
     /** The GBA session whose screen was checked against the setting, kept here so that a recreated activity does not undo the player's own move. */
     var screenCheckedSession: EmulatorState.RunningRom? = null
 
-    /** Where the mascot idles beside a GBA game, or null when he is not open; kept here like the checked session. */
+    /** Where the mascot or the game's panel shows beside a GBA game, or null when neither is open; kept here like the checked session. */
     var mascotPlace: GbaMascotPlace? = null
 
-    /** The GBA session whose player closed the mascot, so he stays away until the next one. */
-    var mascotClosedSession: EmulatorState.RunningRom? = null
+    /** What the player closed beside a GBA game, which stays away until the next session, or null for nothing. */
+    var mascotClosing: GbaMascotClosing? = null
 
     val luaTiltShift = luaSessionRequests.tiltShift
     val luaBloom = luaSessionRequests.bloom
@@ -442,7 +443,7 @@ class EmulatorViewModel @Inject constructor(
                 if (!result.isGbaLoadSuccessful) {
                     _toastEvent.tryEmit(ToastEvent.GbaLoadFailed)
                 }
-                _emulatorState.value = EmulatorState.RunningRom(rom)
+                _emulatorState.value = EmulatorState.RunningRom(rom, result.gbaCompanionId)
                 romsRepository.setRomLastPlayed(rom, Date())
                 startSavingPlayTime()
                 updatePerformanceLoggingSession(_emulatorState.value)

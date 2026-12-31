@@ -12,6 +12,8 @@ struct GBAVideoRenderer;
 namespace MelonDSAndroid
 {
 
+struct GbaVideoMemory;
+
 /**
  * EXPAND: a known GBA game's scene past the 240x160 screen. PokeDaisy's code draws the Pokemon games (gbawide/README.md); one core at a time uses it, as that
  * code has global state. BattleNetworkWide draws the Mega Man Battle Network games.
@@ -45,6 +47,8 @@ public:
     void jump(const melonDS::u32* frame);
     void reset();
     void turnOff();
+    /** The attached core's memory, which stays where it is for the core's life. */
+    GbaVideoMemory getVideoMemory() const;
 
     int getSideMargin() const { return sideMargin; }
     int getRowMargin() const { return rowMargin; }
