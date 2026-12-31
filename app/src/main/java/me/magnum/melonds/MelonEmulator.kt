@@ -334,17 +334,17 @@ object MelonEmulator {
     /** Whether EXPAND knows the GBA game whose whole ROM has [romCrc32]; needs no running game, any thread. */
     external fun isExpandKnown(romCrc32: Int): Boolean
 
-    /** Whether the running GBA game has a companion screen; any thread. */
-    external fun hasGbaCompanion(): Boolean
+    /** The ID of the running GBA game's companion screen, 0 for none; any thread. */
+    external fun getGbaCompanionId(): Int
 
-    /** Writes the newest [status] of the running game's companion, in GbaCompanionSource's order, and has the emulator read the next one; false without a companion. */
-    external fun askGbaCompanion(status: IntArray): Boolean
+    /** Writes the newest [values] of the running game's companion and has the emulator read the next ones; false without a companion or for another number of values. */
+    external fun askGbaCompanion(values: IntArray): Boolean
 
-    /** Draws the companion's map [mapId] into [pixels] as 0xAARRGGBB, for a background thread; false when the game is on another map by now. */
-    external fun drawGbaCompanionMap(mapId: Int, pixels: IntArray): Boolean
+    /** Draws the companion's picture [id] of this [kind] into [pixels] as 0xAARRGGBB, for a background thread; false if it has none or [pixels] is not its size. */
+    external fun drawGbaCompanionPicture(kind: Int, id: Int, pixels: IntArray): Boolean
 
-    /** Draws the companion's chip [id] into [icon] (16x16) and [picture] (64x56) as 0xAARRGGBB and returns its name, description and damage (empty for none); null for no such chip. */
-    external fun loadGbaCompanionChip(id: Int, icon: IntArray, picture: IntArray): Array<String>?
+    /** The companion's text [id] of this [kind], or null if it has none; for a background thread. */
+    external fun getGbaCompanionText(kind: Int, id: Int): String?
 
     /** Sets the largest on-screen scale over every surface (0 when unknown) for the output cap; call only on change. */
     external fun setOutputScaleNeed(need: Int)

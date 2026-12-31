@@ -348,7 +348,7 @@ namespace MelonDSAndroid
         static_cast<GbaCore*>(core.get())->setWideView(enabled, sideMargin, rowMargin, offsetX, offsetY);
     }
 
-    std::shared_ptr<BattleNetworkCompanion> getGbaCompanion()
+    std::shared_ptr<GbaCompanion> getGbaCompanion()
     {
         std::lock_guard lock(presentationMutex);
         if (!core || instance)

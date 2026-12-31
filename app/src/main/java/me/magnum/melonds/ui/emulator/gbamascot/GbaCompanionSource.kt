@@ -25,7 +25,7 @@ internal data class GbaCompanionFrame(
 internal object GbaCompanionSource {
     private const val ASK_INTERVAL_MS = 100L
 
-    // The order of askGbaCompanion() in MelonDSAndroidJNI.cpp
+    // The order of BattleNetworkCompanion.h, as the pictures and texts below
     private const val MAP_ID = 0
     private const val MAP_WIDTH = 1
     private const val MAP_HEIGHT = 2
@@ -38,6 +38,14 @@ internal object GbaCompanionSource {
     private const val IS_IN_BATTLE = 9
     private const val FOLDER = 10
     private const val STATUS_SIZE = FOLDER + GbaCompanionFolder.SIZE
+
+    private const val PICTURE_MAP = 0
+    private const val PICTURE_CHIP_ICON = 1
+    private const val PICTURE_CHIP = 2
+
+    private const val TEXT_NAME = 0
+    private const val TEXT_DESCRIPTION = 1
+    private const val TEXT_DAMAGE = 2
 
     /** Each change while it is collected, which is also what makes the emulator read the game; off the main thread, as the emulator's lock and the map's drawing take time. */
     fun observe(): Flow<GbaCompanionFrame> = flow {
@@ -78,7 +86,7 @@ internal object GbaCompanionSource {
         val width = status[MAP_WIDTH]
         val height = status[MAP_HEIGHT]
         val pixels = IntArray(width * height)
-        if (!MelonEmulator.drawGbaCompanionMap(status[MAP_ID], pixels)) {
+        if (!MelonEmulator.drawGbaCompanionPicture(PICTURE_MAP, status[MAP_ID], pixels)) {
             return null
         }
         return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
@@ -86,15 +94,17 @@ internal object GbaCompanionSource {
 
     /** Null for an ID that is no chip's, or when the game has ended. */
     private fun loadChip(id: Int): GbaCompanionChip? {
-        val icon = IntArray(GbaCompanionLayout.ICON_SIZE * GbaCompanionLayout.ICON_SIZE)
-        val picture = IntArray(GbaCompanionLayout.PICTURE_WIDTH * GbaCompanionLayout.PICTURE_HEIGHT)
-        val (name, description, damage) = MelonEmulator.loadGbaCompanionChip(id, icon, picture) ?: return null
         return GbaCompanionChip(
-            name,
-            description,
-            damage,
-            Bitmap.createBitmap(icon, GbaCompanionLayout.ICON_SIZE, GbaCompanionLayout.ICON_SIZE, Bitmap.Config.ARGB_8888),
-            Bitmap.createBitmap(picture, GbaCompanionLayout.PICTURE_WIDTH, GbaCompanionLayout.PICTURE_HEIGHT, Bitmap.Config.ARGB_8888),
+            MelonEmulator.getGbaCompanionText(TEXT_NAME, id) ?: return null,
+            MelonEmulator.getGbaCompanionText(TEXT_DESCRIPTION, id) ?: return null,
+            MelonEmulator.getGbaCompanionText(TEXT_DAMAGE, id) ?: return null,
+            loadPicture(PICTURE_CHIP_ICON, id, GbaCompanionLayout.ICON_SIZE, GbaCompanionLayout.ICON_SIZE) ?: return null,
+            loadPicture(PICTURE_CHIP, id, GbaCompanionLayout.PICTURE_WIDTH, GbaCompanionLayout.PICTURE_HEIGHT) ?: return null,
         )
+    }
+
+    private fun loadPicture(kind: Int, id: Int, width: Int, height: Int): Bitmap? {
+        val pixels = IntArray(width * height)
+        return if (MelonEmulator.drawGbaCompanionPicture(kind, id, pixels)) Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888) else null
     }
 }

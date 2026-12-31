@@ -9,18 +9,14 @@ using melonDS::u8;
 using melonDS::u16;
 using melonDS::u32;
 
-// In the ROM; the table's pointers are addresses in the GBA's memory
+// The table's pointers are addresses in the GBA's memory
 static constexpr u32 ROM_ADDRESS = 0x08000000;
-static constexpr u32 CHIP_TABLE = 0x7D70;
+// An entry of the table
 static constexpr u32 CHIP_SIZE = 28;
 static constexpr u32 CHIP_DAMAGE = 12;
 static constexpr u32 CHIP_ICON = 16;
 static constexpr u32 CHIP_PICTURE = 20;
 static constexpr u32 CHIP_PICTURE_COLORS = 24;
-static constexpr u32 ICON_COLORS = 0x638614;
-// Each starts with 256 u16, from here to the text of each ID
-static constexpr u32 NAMES = 0x69D57C;
-static constexpr u32 DESCRIPTIONS = 0x69E310;
 
 // The longest description has less than 50 bytes
 static constexpr u32 MAX_TEXT_BYTES = 64;
@@ -109,16 +105,16 @@ static std::string readText(const Rom& rom, u32 table, int id)
     return text;
 }
 
-BattleNetworkChips::BattleNetworkChips(const u8* rom, size_t size) : chips(CHIPS)
+BattleNetworkChips::BattleNetworkChips(const Addresses& addresses, const u8* rom, size_t size) : chips(CHIPS)
 {
     const Rom source = { rom, size };
-    source.read(ICON_COLORS, iconColors);
+    source.read(addresses.iconColors, iconColors);
     for (int id = 0; id < CHIPS; id++)
     {
-        const u32 entry = CHIP_TABLE + id * CHIP_SIZE;
+        const u32 entry = addresses.table + id * CHIP_SIZE;
         Chip& chip = chips[id];
-        chip.name = readText(source, NAMES, id);
-        chip.description = readText(source, DESCRIPTIONS, id);
+        chip.name = readText(source, addresses.names, id);
+        chip.description = readText(source, addresses.descriptions, id);
         chip.damage = source.get<u16>(entry + CHIP_DAMAGE, 0);
         source.read(source.follow(entry + CHIP_ICON), chip.icon);
         source.read(source.follow(entry + CHIP_PICTURE), chip.picture);
@@ -145,14 +141,22 @@ static void drawTiles(const u8* tiles, const std::array<u16, 16>& colors, int wi
     }
 }
 
-void BattleNetworkChips::drawIcon(const Chip& chip, u32* pixels) const
+bool BattleNetworkChips::drawIcon(int id, u32* pixels, size_t size) const
 {
-    drawTiles(chip.icon.data(), iconColors, ICON_WIDTH, ICON_HEIGHT, pixels);
+    const Chip* chip = getChip(id);
+    if (!chip || size != ICON_WIDTH * ICON_HEIGHT)
+        return false;
+    drawTiles(chip->icon.data(), iconColors, ICON_WIDTH, ICON_HEIGHT, pixels);
+    return true;
 }
 
-void BattleNetworkChips::drawPicture(const Chip& chip, u32* pixels)
+bool BattleNetworkChips::drawPicture(int id, u32* pixels, size_t size) const
 {
-    drawTiles(chip.picture.data(), chip.pictureColors, PICTURE_WIDTH, PICTURE_HEIGHT, pixels);
+    const Chip* chip = getChip(id);
+    if (!chip || size != PICTURE_WIDTH * PICTURE_HEIGHT)
+        return false;
+    drawTiles(chip->picture.data(), chip->pictureColors, PICTURE_WIDTH, PICTURE_HEIGHT, pixels);
+    return true;
 }
 
 }

@@ -1,17 +1,19 @@
 // The app's BattleNetworkWide: the Mega Man Battle Network games' scene past the 240x160 screen, on a made-up map
 #include "Test.h"
-#include "BattleNetworkChips.h"
-#include "BattleNetworkCompanion.h"
 #include "BattleNetworkWide.h"
+#include "companion/BattleNetworkChips.h"
+#include "companion/BattleNetworkCompanion.h"
 
 #include <algorithm>
 #include <cstring>
+#include <memory>
 #include <utility>
 
 namespace Tests
 {
 
 using namespace MelonDSAndroid;
+using melonDS::s32;
 using melonDS::u8;
 using melonDS::u16;
 using melonDS::u32;
@@ -437,19 +439,29 @@ TEST(BattleNetworkWide, onlyTheKnownRomsAreKnown)
     CHECK(!BattleNetworkWide::isKnown(0x1D347970));
 }
 
-static BattleNetworkCompanion::Status updateCompanion(BattleNetworkCompanion& companion, const Moment& moment)
+static std::unique_ptr<GbaCompanion> makeCompanion(const Moment& moment)
+{
+    return GbaCompanion::create(moment.game.romCrc32, nullptr, 0);
+}
+
+static std::vector<s32> updateCompanion(GbaCompanion& companion, const Moment& moment)
 {
     companion.ask();
     companion.update({ moment.io.data(), moment.palette.data(), moment.vram.data(), moment.oam.data(), moment.ram.data() });
     return companion.ask();
 }
 
+static s32 updateValue(GbaCompanion& companion, const Moment& moment, BattleNetworkCompanion::Value value)
+{
+    return updateCompanion(companion, moment)[value];
+}
+
 // The pixels of the companion's map that aren't the moment's, or -1 if it isn't drawn
-static int countWrongMapPixels(const BattleNetworkCompanion& companion, int mapId, const Moment& moment)
+static int countWrongMapPixels(const GbaCompanion& companion, int mapId, const Moment& moment)
 {
     const int width = moment.width * 8;
     std::vector<u32> pixels((size_t) width * moment.height * 8);
-    if (!companion.drawMap(mapId, pixels.data(), pixels.size()))
+    if (!companion.drawPicture(BattleNetworkCompanion::MAP, mapId, pixels.data(), pixels.size()))
         return -1;
     int wrong = 0;
     for (int i = 0; i < (int) pixels.size(); i++)
@@ -464,19 +476,19 @@ TEST(BattleNetworkCompanion, itDrawsTheWholeMapAndFollowsThePlace)
 {
     Moment moment(140, 94);
     moment.show(296, 456);
-    BattleNetworkCompanion companion(moment.game.romCrc32, nullptr, 0);
-    auto status = updateCompanion(companion, moment);
-    CHECK_EQ(1, status.mapId);
-    CHECK_EQ(140 * 8, status.mapWidth);
-    CHECK_EQ(94 * 8, status.mapHeight);
-    CHECK_EQ(0, countWrongMapPixels(companion, 1, moment));
-    CHECK_EQ(-1, countWrongMapPixels(companion, 2, moment));
+    const auto companion = makeCompanion(moment);
+    auto status = updateCompanion(*companion, moment);
+    CHECK_EQ(1, status[BattleNetworkCompanion::MAP_ID]);
+    CHECK_EQ(140 * 8, status[BattleNetworkCompanion::MAP_WIDTH]);
+    CHECK_EQ(94 * 8, status[BattleNetworkCompanion::MAP_HEIGHT]);
+    CHECK_EQ(0, countWrongMapPixels(*companion, 1, moment));
+    CHECK_EQ(-1, countWrongMapPixels(*companion, 2, moment));
 
     moment.show(300, 460);
-    status = updateCompanion(companion, moment);
-    CHECK_EQ(1, status.mapId);
-    CHECK_EQ(300, status.placeX);
-    CHECK_EQ(460, status.placeY);
+    status = updateCompanion(*companion, moment);
+    CHECK_EQ(1, status[BattleNetworkCompanion::MAP_ID]);
+    CHECK_EQ(300, status[BattleNetworkCompanion::PLACE_X]);
+    CHECK_EQ(460, status[BattleNetworkCompanion::PLACE_Y]);
 }
 
 TEST(BattleNetworkCompanion, itLeavesOutABackdropWithAScrollOfItsOwn)
@@ -491,26 +503,26 @@ TEST(BattleNetworkCompanion, itLeavesOutABackdropWithAScrollOfItsOwn)
             moment.shown(1, column, row) = 5;
         }
     moment.io[10] = 7;
-    BattleNetworkCompanion companion(moment.game.romCrc32, nullptr, 0);
-    CHECK_EQ(1, updateCompanion(companion, moment).mapId);
-    CHECK_EQ(0, countWrongMapPixels(companion, 1, moment));
+    const auto companion = makeCompanion(moment);
+    CHECK_EQ(1, updateValue(*companion, moment, BattleNetworkCompanion::MAP_ID));
+    CHECK_EQ(0, countWrongMapPixels(*companion, 1, moment));
 }
 
 TEST(BattleNetworkCompanion, aFadeKeepsTheMapAndTheNextMomentTakesItsColors)
 {
     Moment moment(62, 44);
     moment.show(100, 60);
-    BattleNetworkCompanion companion(moment.game.romCrc32, nullptr, 0);
-    updateCompanion(companion, moment);
+    const auto companion = makeCompanion(moment);
+    updateCompanion(*companion, moment);
     const Moment before = moment;
     moment.io[0x50 / 2] = 0xFF;
     moment.io[0x54 / 2] = 8;
     moment.palette[1] ^= 0x7FFF;
-    CHECK_EQ(1, updateCompanion(companion, moment).mapId);
-    CHECK_EQ(0, countWrongMapPixels(companion, 1, before));
+    CHECK_EQ(1, updateValue(*companion, moment, BattleNetworkCompanion::MAP_ID));
+    CHECK_EQ(0, countWrongMapPixels(*companion, 1, before));
     moment.io[0x54 / 2] = 0;
-    CHECK_EQ(2, updateCompanion(companion, moment).mapId);
-    CHECK_EQ(0, countWrongMapPixels(companion, 2, moment));
+    CHECK_EQ(2, updateValue(*companion, moment, BattleNetworkCompanion::MAP_ID));
+    CHECK_EQ(0, countWrongMapPixels(*companion, 2, moment));
 }
 
 TEST(BattleNetworkCompanion, aBattleHasItsOwnHp)
@@ -522,17 +534,17 @@ TEST(BattleNetworkCompanion, aBattleHasItsOwnHp)
     std::memcpy(&moment.ram[0x22C], lasting, sizeof(lasting));
     std::memcpy(&moment.ram[0x66D0], battle, sizeof(battle));
     std::memcpy(&moment.ram[0x284], &zenny, sizeof(zenny));
-    BattleNetworkCompanion companion(moment.game.romCrc32, nullptr, 0);
-    auto status = updateCompanion(companion, moment);
-    CHECK_EQ(80, status.hp);
-    CHECK_EQ(100, status.maxHp);
-    CHECK_EQ(70000, (int) status.zenny);
+    const auto companion = makeCompanion(moment);
+    auto status = updateCompanion(*companion, moment);
+    CHECK_EQ(80, status[BattleNetworkCompanion::HP]);
+    CHECK_EQ(100, status[BattleNetworkCompanion::MAX_HP]);
+    CHECK_EQ(70000, status[BattleNetworkCompanion::ZENNY]);
 
     moment.showPanels(9);
-    status = updateCompanion(companion, moment);
-    CHECK_EQ(35, status.hp);
-    CHECK_EQ(1, status.mapId);
-    CHECK_EQ(100, status.placeX);
+    status = updateCompanion(*companion, moment);
+    CHECK_EQ(35, status[BattleNetworkCompanion::HP]);
+    CHECK_EQ(1, status[BattleNetworkCompanion::MAP_ID]);
+    CHECK_EQ(100, status[BattleNetworkCompanion::PLACE_X]);
 }
 
 TEST(BattleNetworkCompanion, theFolderIsKnownOutsideABattleToo)
@@ -543,13 +555,13 @@ TEST(BattleNetworkCompanion, theFolderIsKnownOutsideABattleToo)
     std::memcpy(&moment.ram[0x1C0], folder, sizeof(folder));
     moment.ram[0x1C0 + 58] = 82;
     moment.ram[0x1C0 + 59] = 5;
-    BattleNetworkCompanion companion(moment.game.romCrc32, nullptr, 0);
-    auto status = updateCompanion(companion, moment);
-    CHECK_EQ(14, status.folder[0].id);
-    CHECK_EQ(13, status.folder[0].code);
-    CHECK_EQ(0, status.folder[1].id);
-    CHECK_EQ(82, status.folder[29].id);
-    CHECK_EQ(5, status.folder[29].code);
+    const auto companion = makeCompanion(moment);
+    auto status = updateCompanion(*companion, moment);
+    CHECK_EQ(14, status[BattleNetworkCompanion::FOLDER] & 0xFF);
+    CHECK_EQ(13, status[BattleNetworkCompanion::FOLDER] >> 8);
+    CHECK_EQ(0, status[BattleNetworkCompanion::FOLDER + 1] & 0xFF);
+    CHECK_EQ(82, status[BattleNetworkCompanion::FOLDER + 29] & 0xFF);
+    CHECK_EQ(5, status[BattleNetworkCompanion::FOLDER + 29] >> 8);
 }
 
 // A battle's list of the folder slots from the last to the first, but without [used]
@@ -568,12 +580,12 @@ TEST(BattleNetworkCompanion, usedChipsAreTheOnesABattlesListMisses)
     Moment moment(62, 44);
     moment.showPanels(7);
     dealFolder(moment, { 0, 13, 29 });
-    BattleNetworkCompanion companion(moment.game.romCrc32, nullptr, 0);
-    CHECK_EQ(1 << 0 | 1 << 13 | 1 << 29, (int) updateCompanion(companion, moment).usedSlots);
+    const auto companion = makeCompanion(moment);
+    CHECK_EQ(1 << 0 | 1 << 13 | 1 << 29, updateValue(*companion, moment, BattleNetworkCompanion::USED_SLOTS));
     dealFolder(moment, {});
-    CHECK_EQ(0, (int) updateCompanion(companion, moment).usedSlots);
+    CHECK_EQ(0, updateValue(*companion, moment, BattleNetworkCompanion::USED_SLOTS));
     std::fill_n(moment.ram.begin() + 0x4910, 30, 0xFF);
-    CHECK_EQ((1 << 30) - 1, (int) updateCompanion(companion, moment).usedSlots);
+    CHECK_EQ((1 << 30) - 1, updateValue(*companion, moment, BattleNetworkCompanion::USED_SLOTS));
 }
 
 TEST(BattleNetworkCompanion, theLastBattlesListDoesNotShowOutsideABattleOrInTheFadeToTheNextOne)
@@ -581,12 +593,12 @@ TEST(BattleNetworkCompanion, theLastBattlesListDoesNotShowOutsideABattleOrInTheF
     Moment moment(62, 44);
     moment.show(100, 60);
     dealFolder(moment, { 3, 4 });
-    BattleNetworkCompanion companion(moment.game.romCrc32, nullptr, 0);
-    CHECK_EQ(0, (int) updateCompanion(companion, moment).usedSlots);
+    const auto companion = makeCompanion(moment);
+    CHECK_EQ(0, updateValue(*companion, moment, BattleNetworkCompanion::USED_SLOTS));
     moment.showPanels(7);
     moment.io[0x50 / 2] = 0xFF;
     moment.io[0x54 / 2] = 8;
-    CHECK_EQ(0, (int) updateCompanion(companion, moment).usedSlots);
+    CHECK_EQ(0, updateValue(*companion, moment, BattleNetworkCompanion::USED_SLOTS));
 }
 
 TEST(BattleNetworkCompanion, usedChipsStayThroughAFadeInTheBattleAndEndWithIt)
@@ -594,56 +606,59 @@ TEST(BattleNetworkCompanion, usedChipsStayThroughAFadeInTheBattleAndEndWithIt)
     Moment moment(62, 44);
     moment.showPanels(7);
     dealFolder(moment, { 3 });
-    BattleNetworkCompanion companion(moment.game.romCrc32, nullptr, 0);
-    CHECK_EQ(1 << 3, (int) updateCompanion(companion, moment).usedSlots);
+    const auto companion = makeCompanion(moment);
+    CHECK_EQ(1 << 3, updateValue(*companion, moment, BattleNetworkCompanion::USED_SLOTS));
     moment.io[0x50 / 2] = 0xFF;
     moment.io[0x54 / 2] = 8;
-    CHECK_EQ(1 << 3, (int) updateCompanion(companion, moment).usedSlots);
+    CHECK_EQ(1 << 3, updateValue(*companion, moment, BattleNetworkCompanion::USED_SLOTS));
     moment.io[0x54 / 2] = 0;
     moment.show(100, 60);
-    CHECK_EQ(0, (int) updateCompanion(companion, moment).usedSlots);
+    CHECK_EQ(0, updateValue(*companion, moment, BattleNetworkCompanion::USED_SLOTS));
 }
 
 TEST(BattleNetworkCompanion, aBattleLastsUntilTheFieldShows)
 {
     Moment moment(62, 44);
     moment.show(100, 60);
-    BattleNetworkCompanion companion(moment.game.romCrc32, nullptr, 0);
+    const auto companion = makeCompanion(moment);
     const u16 brightness = moment.io[0x54 / 2];
     auto fade = [&](bool isOn)
     {
         moment.io[0x50 / 2] = 0xFF;
         moment.io[0x54 / 2] = isOn ? 8 : brightness;
     };
-    CHECK(!updateCompanion(companion, moment).isInBattle);
+    CHECK(!updateValue(*companion, moment, BattleNetworkCompanion::IS_IN_BATTLE));
     fade(true);
-    CHECK(!updateCompanion(companion, moment).isInBattle);
+    CHECK(!updateValue(*companion, moment, BattleNetworkCompanion::IS_IN_BATTLE));
     moment.showPanels(7);
-    CHECK(!updateCompanion(companion, moment).isInBattle);
+    CHECK(!updateValue(*companion, moment, BattleNetworkCompanion::IS_IN_BATTLE));
     fade(false);
-    CHECK(updateCompanion(companion, moment).isInBattle);
+    CHECK(updateValue(*companion, moment, BattleNetworkCompanion::IS_IN_BATTLE));
     // A fade and another screen after it, as in a game over
     fade(true);
-    CHECK(updateCompanion(companion, moment).isInBattle);
+    CHECK(updateValue(*companion, moment, BattleNetworkCompanion::IS_IN_BATTLE));
     fade(false);
     const u16 display = std::exchange(moment.io[0], (u16) 0x1F41);
-    CHECK(updateCompanion(companion, moment).isInBattle);
+    CHECK(updateValue(*companion, moment, BattleNetworkCompanion::IS_IN_BATTLE));
     moment.io[0] = display;
     moment.show(100, 60);
-    CHECK(!updateCompanion(companion, moment).isInBattle);
+    CHECK(!updateValue(*companion, moment, BattleNetworkCompanion::IS_IN_BATTLE));
 }
 
 TEST(BattleNetworkCompanion, aListThatIsNoShuffledFolderUsesNoChips)
 {
     Moment moment(62, 44);
     moment.showPanels(7);
-    BattleNetworkCompanion companion(moment.game.romCrc32, nullptr, 0);
+    const auto companion = makeCompanion(moment);
     // All of it slot 0
-    CHECK_EQ(0, (int) updateCompanion(companion, moment).usedSlots);
+    CHECK_EQ(0, updateValue(*companion, moment, BattleNetworkCompanion::USED_SLOTS));
     dealFolder(moment, { 3 });
     moment.ram[0x4910] = 30;
-    CHECK_EQ(0, (int) updateCompanion(companion, moment).usedSlots);
+    CHECK_EQ(0, updateValue(*companion, moment, BattleNetworkCompanion::USED_SLOTS));
 }
+
+// The first game's
+static constexpr BattleNetworkChips::Addresses CHIP_ADDRESSES = { 0x7D70, 0x638614, 0x69D57C, 0x69E310 };
 
 // A ROM with one made-up chip, id 7: "Ab-9" with damage 260, an icon all of color 3 and a picture whose second tile starts with colors 1 and 2
 static std::vector<u8> makeChipRom()
@@ -668,7 +683,7 @@ static std::vector<u8> makeChipRom()
 TEST(BattleNetworkChips, aChipsTextsAndPicturesAreDecoded)
 {
     std::vector<u8> rom = makeChipRom();
-    const BattleNetworkChips chips(rom.data(), rom.size());
+    const BattleNetworkChips chips(CHIP_ADDRESSES, rom.data(), rom.size());
     // The chips don't need it any more
     std::fill(rom.begin(), rom.end(), 0xFF);
     const BattleNetworkChips::Chip& chip = *chips.getChip(7);
@@ -678,9 +693,9 @@ TEST(BattleNetworkChips, aChipsTextsAndPicturesAreDecoded)
     CHECK_EQ(260, chip.damage);
 
     std::vector<u32> icon(16 * 16), picture(64 * 56);
-    chips.drawIcon(chip, icon.data());
+    CHECK(chips.drawIcon(7, icon.data(), icon.size()));
     CHECK(icon == std::vector<u32>(16 * 16, 0xFF0000FF));
-    BattleNetworkChips::drawPicture(chip, picture.data());
+    CHECK(chips.drawPicture(7, picture.data(), picture.size()));
     CHECK_EQ((int) 0xFFFF0000, (int) picture[8]);
     CHECK_EQ((int) 0xFF00FF00, (int) picture[9]);
     CHECK_EQ((int) 0xFF000000, (int) picture[10]);
@@ -695,7 +710,7 @@ TEST(BattleNetworkChips, whatIsOutsideTheRomIsLeftEmpty)
     std::memcpy(&rom[0x7D70 + 7 * 28 + 16], &icon, sizeof(icon));
     std::fill(rom.end() - 64 * 56, rom.end(), 0x11);
     std::fill_n(rom.begin() + 0x69D57C + 0x200, 0x400, 95);
-    const BattleNetworkChips chips(rom.data(), rom.size());
+    const BattleNetworkChips chips(CHIP_ADDRESSES, rom.data(), rom.size());
     CHECK(chips.getChip(7)->picture == decltype(BattleNetworkChips::Chip::picture) {});
     CHECK(chips.getChip(7)->icon == decltype(BattleNetworkChips::Chip::icon) {});
     CHECK_EQ(64, (int) chips.getChip(7)->name.size());
@@ -703,17 +718,57 @@ TEST(BattleNetworkChips, whatIsOutsideTheRomIsLeftEmpty)
     CHECK(chips.getChip(-1) == nullptr);
     CHECK(chips.getChip(240) == nullptr);
     for (size_t size : { (size_t) 0, (size_t) 0x7D70 + 200, (size_t) 0x69D57C + 0x202 })
-        CHECK(BattleNetworkChips(rom.data(), size).getChip(239) != nullptr);
+        CHECK(BattleNetworkChips(CHIP_ADDRESSES, rom.data(), size).getChip(239) != nullptr);
+}
+
+TEST(GbaCompanion, onlyAKnownGameHasOne)
+{
+    const auto companion = GbaCompanion::create(FIRST_GAME.romCrc32, nullptr, 0);
+    CHECK(companion != nullptr);
+    CHECK_EQ(1, companion->getId());
+    CHECK_EQ(BattleNetworkCompanion::VALUE_COUNT, (int) companion->ask().size());
+    CHECK(GbaCompanion::create(SECOND_GAME.romCrc32, nullptr, 0) == nullptr);
+}
+
+TEST(BattleNetworkCompanion, itHasOnlyItsOwnPicturesAndTexts)
+{
+    const std::vector<u8> rom = makeChipRom();
+    const auto companion = GbaCompanion::create(FIRST_GAME.romCrc32, rom.data(), rom.size());
+    using Companion = BattleNetworkCompanion;
+    CHECK(companion->getText(Companion::CHIP_NAME, 7) == "Ab-9");
+    CHECK(companion->getText(Companion::CHIP_DESCRIPTION, 7) == "0 =\n!");
+    CHECK(companion->getText(Companion::CHIP_DAMAGE, 7) == "260");
+    CHECK(companion->getText(Companion::CHIP_DAMAGE, 8) == "");
+    std::vector<u32> pixels(64 * 56);
+    CHECK(companion->drawPicture(Companion::CHIP_ICON, 7, pixels.data(), 16 * 16));
+    CHECK_EQ((int) 0xFF0000FF, (int) pixels[0]);
+    CHECK(companion->drawPicture(Companion::CHIP_PICTURE, 7, pixels.data(), pixels.size()));
+    CHECK_EQ((int) 0xFFFF0000, (int) pixels[8]);
+
+    for (int id : { -1, 240 })
+    {
+        CHECK(!companion->getText(Companion::CHIP_NAME, id));
+        CHECK(!companion->drawPicture(Companion::CHIP_ICON, id, pixels.data(), 16 * 16));
+        CHECK(!companion->drawPicture(Companion::CHIP_PICTURE, id, pixels.data(), pixels.size()));
+    }
+    CHECK(!companion->drawPicture(Companion::CHIP_ICON, 7, pixels.data(), 16 * 16 - 1));
+    CHECK(!companion->drawPicture(Companion::CHIP_PICTURE, 7, pixels.data(), 16 * 16));
+    for (int kind : { -1, 3 })
+    {
+        CHECK(!companion->getText(kind, 7));
+        CHECK(!companion->drawPicture(kind, 7, pixels.data(), pixels.size()));
+    }
 }
 
 TEST(BattleNetworkCompanion, itReadsNothingUntilAsked)
 {
     Moment moment(62, 44);
     moment.show(100, 60);
-    BattleNetworkCompanion companion(moment.game.romCrc32, nullptr, 0);
-    companion.update({ moment.io.data(), moment.palette.data(), moment.vram.data(), moment.oam.data(), moment.ram.data() });
-    CHECK_EQ(0, companion.ask().mapId);
-    CHECK_EQ(-1, countWrongMapPixels(companion, 0, moment));
+    const auto companion = makeCompanion(moment);
+    companion->update({ moment.io.data(), moment.palette.data(), moment.vram.data(), moment.oam.data(), moment.ram.data() });
+    const auto values = companion->ask();
+    CHECK_EQ(0, values[BattleNetworkCompanion::MAP_ID]);
+    CHECK_EQ(-1, countWrongMapPixels(*companion, 0, moment));
 }
 
 }

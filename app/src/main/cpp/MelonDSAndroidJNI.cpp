@@ -2,7 +2,6 @@
 #include <EGL/eglext.h>
 #include <jni.h>
 #include <algorithm>
-#include <array>
 #include <atomic>
 #include <string>
 #include <unistd.h>
@@ -19,8 +18,8 @@
 #include "MelonDSAndroidCameraHandler.h"
 #include "RetroAchievementsMapper.h"
 #include "EmulatorThread.h"
-#include "BattleNetworkCompanion.h"
 #include "GbaWideView.h"
+#include "companion/GbaCompanion.h"
 #include "PerfJNI.h"
 #include "debug/DebugLog.h"
 #include "PlatformAndroid.h"
@@ -679,74 +678,50 @@ Java_me_magnum_melonds_MelonEmulator_isExpandKnown(JNIEnv* env, jobject thiz, ji
     return MelonDSAndroid::GbaWideView::isKnown((u32) romCrc32);
 }
 
-JNIEXPORT jboolean JNICALL
-Java_me_magnum_melonds_MelonEmulator_hasGbaCompanion(JNIEnv* env, jobject thiz)
+JNIEXPORT jint JNICALL
+Java_me_magnum_melonds_MelonEmulator_getGbaCompanionId(JNIEnv* env, jobject thiz)
 {
-    return MelonDSAndroid::getGbaCompanion() != nullptr;
+    auto companion = MelonDSAndroid::getGbaCompanion();
+    return companion ? companion->getId() : 0;
 }
 
 JNIEXPORT jboolean JNICALL
-Java_me_magnum_melonds_MelonEmulator_askGbaCompanion(JNIEnv* env, jobject thiz, jintArray status)
+Java_me_magnum_melonds_MelonEmulator_askGbaCompanion(JNIEnv* env, jobject thiz, jintArray values)
 {
     auto companion = MelonDSAndroid::getGbaCompanion();
     if (!companion)
         return JNI_FALSE;
 
-    auto latest = companion->ask();
-    // The order of GbaCompanionSource.kt, whose last values are the folder's chips, each with its code from bit 8 on
-    const jint values[] = { latest.mapId, latest.mapWidth, latest.mapHeight, latest.placeX, latest.placeY, latest.hp, latest.maxHp, (jint) latest.zenny, (jint) latest.usedSlots, latest.isInBattle };
-    std::array<jint, MelonDSAndroid::BattleNetworkCompanion::FOLDER_CHIPS> folder;
-    std::transform(latest.folder.begin(), latest.folder.end(), folder.begin(), [](auto chip) { return chip.id | chip.code << 8; });
-    if (env->GetArrayLength(status) != (jsize) (std::size(values) + folder.size()))
+    const std::vector<s32> newest = companion->ask();
+    if (env->GetArrayLength(values) != (jsize) newest.size())
         return JNI_FALSE;
-    env->SetIntArrayRegion(status, 0, std::size(values), values);
-    env->SetIntArrayRegion(status, std::size(values), folder.size(), folder.data());
+    env->SetIntArrayRegion(values, 0, newest.size(), newest.data());
     return JNI_TRUE;
 }
 
-JNIEXPORT jobjectArray JNICALL
-Java_me_magnum_melonds_MelonEmulator_loadGbaCompanionChip(JNIEnv* env, jobject thiz, jint id, jintArray icon, jintArray picture)
-{
-    using MelonDSAndroid::BattleNetworkChips;
-    auto companion = MelonDSAndroid::getGbaCompanion();
-    const BattleNetworkChips::Chip* chip = companion ? companion->getChips().getChip(id) : nullptr;
-    std::array<u32, BattleNetworkChips::ICON_WIDTH * BattleNetworkChips::ICON_HEIGHT> iconPixels;
-    std::array<u32, BattleNetworkChips::PICTURE_WIDTH * BattleNetworkChips::PICTURE_HEIGHT> picturePixels;
-    if (!chip || env->GetArrayLength(icon) != (jsize) iconPixels.size() || env->GetArrayLength(picture) != (jsize) picturePixels.size())
-        return nullptr;
-
-    companion->getChips().drawIcon(*chip, iconPixels.data());
-    BattleNetworkChips::drawPicture(*chip, picturePixels.data());
-    env->SetIntArrayRegion(icon, 0, iconPixels.size(), reinterpret_cast<const jint*>(iconPixels.data()));
-    env->SetIntArrayRegion(picture, 0, picturePixels.size(), reinterpret_cast<const jint*>(picturePixels.data()));
-    const std::string texts[] = { chip->name, chip->description, chip->damage ? std::to_string(chip->damage) : "" };
-    jclass stringClass = env->FindClass("java/lang/String");
-    jobjectArray result = stringClass ? env->NewObjectArray(std::size(texts), stringClass, nullptr) : nullptr;
-    for (jsize i = 0; result && i < (jsize) std::size(texts); i++)
-    {
-        jstring text = env->NewStringUTF(texts[i].c_str());
-        // Out of memory, which Kotlin gets as an exception
-        if (!text)
-            return nullptr;
-        env->SetObjectArrayElement(result, i, text);
-    }
-    return result;
-}
-
 JNIEXPORT jboolean JNICALL
-Java_me_magnum_melonds_MelonEmulator_drawGbaCompanionMap(JNIEnv* env, jobject thiz, jint mapId, jintArray pixels)
+Java_me_magnum_melonds_MelonEmulator_drawGbaCompanionPicture(JNIEnv* env, jobject thiz, jint kind, jint id, jintArray pixels)
 {
     auto companion = MelonDSAndroid::getGbaCompanion();
     if (!companion)
         return JNI_FALSE;
 
-    // Not a critical array, as the drawing takes long enough to hold up a garbage collection
+    // Not a critical array, as the drawing can take long enough to hold up a garbage collection
     jint* target = env->GetIntArrayElements(pixels, nullptr);
     if (!target)
         return JNI_FALSE;
-    bool isDrawn = companion->drawMap(mapId, reinterpret_cast<u32*>(target), (size_t) env->GetArrayLength(pixels));
+    bool isDrawn = companion->drawPicture(kind, id, reinterpret_cast<u32*>(target), (size_t) env->GetArrayLength(pixels));
     env->ReleaseIntArrayElements(pixels, target, isDrawn ? 0 : JNI_ABORT);
     return isDrawn;
+}
+
+JNIEXPORT jstring JNICALL
+Java_me_magnum_melonds_MelonEmulator_getGbaCompanionText(JNIEnv* env, jobject thiz, jint kind, jint id)
+{
+    auto companion = MelonDSAndroid::getGbaCompanion();
+    const std::optional<std::string> text = companion ? companion->getText(kind, id) : std::nullopt;
+    // Null also when out of memory, which Kotlin gets as an exception
+    return text ? env->NewStringUTF(text->c_str()) : nullptr;
 }
 
 JNIEXPORT void JNICALL

@@ -113,7 +113,7 @@ internal class GbaMascotHost(
         game = null
     }
 
-    private fun hasCompanion() = DebugSwitches.readInt("gbacompanion", 1) != 0 && MelonEmulator.hasGbaCompanion()
+    private fun hasCompanion() = DebugSwitches.readInt("gbacompanion", 1) != 0 && MelonEmulator.getGbaCompanionId() != 0
 
     // The setting alone in a release build, where the switch isn't read
     private fun readMode() = DebugSwitches.readInt("gbamascot", if (settingsRepository.isMascotCompanion()) MODE_ANIMATED else MODE_OFF)

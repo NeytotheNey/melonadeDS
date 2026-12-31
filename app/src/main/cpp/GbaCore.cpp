@@ -22,6 +22,7 @@
 #include <mgba-util/vfs.h>
 
 #include "GbaStateFile.h"
+#include "GbaVideoMemory.h"
 #include "MelonLog.h"
 #include "Platform.h"
 #include "debug/DebugLog.h"
@@ -238,12 +239,9 @@ bool GbaCore::loadRom(const std::string& romPath, const std::string& savePath)
     core = newCore;
     core->checksum(core, &romCrc32, mCHECKSUM_CRC32);
     wideView.attach(core, romCrc32);
-    if (BattleNetworkCompanion::isKnown(romCrc32))
-    {
-        size_t romSize = 0;
-        const void* gameRom = core->getMemoryBlock(core, GBA_REGION_ROM0, &romSize);
-        companion = std::make_shared<BattleNetworkCompanion>(romCrc32, static_cast<const u8*>(gameRom), gameRom ? romSize : 0);
-    }
+    size_t romSize = 0;
+    const void* gameRom = core->getMemoryBlock(core, GBA_REGION_ROM0, &romSize);
+    companion = GbaCompanion::create(romCrc32, static_cast<const u8*>(gameRom), gameRom ? romSize : 0);
     saveFile = save;
     saveWriter = std::make_unique<SaveManager>(savePath);
 

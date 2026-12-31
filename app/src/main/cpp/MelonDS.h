@@ -26,7 +26,7 @@
 using namespace melonDS;
 
 namespace MelonDSAndroid {
-    class BattleNetworkCompanion;
+    class GbaCompanion;
 
     typedef enum {
         ROM,
@@ -70,7 +70,7 @@ namespace MelonDSAndroid {
     /** EXPAND of the running GBA game (GbaCore::setWideView); any thread. */
     extern void setGbaWideView(bool enabled, int sideMargin, int rowMargin, int offsetX, int offsetY);
     /** The running GBA game's companion, which outlives its core for the holder; null without one; any thread. */
-    extern std::shared_ptr<BattleNetworkCompanion> getGbaCompanion();
+    extern std::shared_ptr<GbaCompanion> getGbaCompanion();
     /** Gives the instance the game's Lua scripts, modules and images; [areStateLoadsAllowed] is false in hardcore. */
     extern void setLuaScripts(std::vector<LuaScriptSource> scripts, std::shared_ptr<const LuaFolderContent> folderContent, bool areStateLoadsAllowed);
     /** Switches a Lua script off until the player switches it on; any thread. */
