@@ -97,8 +97,8 @@ class GbaScreenPlacementTest {
 
     @Test
     fun theMascotBelongsOnTheBuiltInPanelBesideTheGame() {
-        fun displayId(content: FreeScreenContent = FreeScreenContent.MASCOT, isClosedByPlayer: Boolean = false, gameDisplayId: Int = 0, bottomPanelId: Int? = 2): Int? {
-            return GbaScreenPlacement.mascotDisplayId(content, isClosedByPlayer, gameDisplayId, bottomPanelId)
+        fun displayId(content: FreeScreenContent = FreeScreenContent.MASCOT, gameDisplayId: Int = 0, bottomPanelId: Int? = 2): Int? {
+            return GbaScreenPlacement.mascotDisplayId(content, closedContents = emptySet(), gameDisplayId, bottomPanelId)
         }
 
         assertEquals(2, displayId(gameDisplayId = 0))
@@ -106,10 +106,6 @@ class GbaScreenPlacementTest {
         assertEquals(2, displayId(FreeScreenContent.GAME_PANEL))
         assertNull(displayId(FreeScreenContent.APP))
         assertNull(displayId(FreeScreenContent.NOTHING))
-        assertNull(displayId(isClosedByPlayer = true))
-        assertNull(displayId(FreeScreenContent.GAME_PANEL, isClosedByPlayer = true))
-        // A move does not bring back one the player closed
-        assertNull(displayId(isClosedByPlayer = true, gameDisplayId = 2))
         // One screen, or an external monitor beside it
         assertNull(displayId(bottomPanelId = null))
         // The game itself is on a monitor
@@ -117,9 +113,27 @@ class GbaScreenPlacementTest {
     }
 
     @Test
-    fun theMascotStartsOnceForEachPlaceAndNotOnAPanelThatIsOff() {
-        fun opens(shownDisplayId: Int?, shownContent: FreeScreenContent?, displayId: Int = 2, content: FreeScreenContent = FreeScreenContent.MASCOT, isPanelOn: Boolean = true): Boolean {
-            return GbaScreenPlacement.opensMascot(shownDisplayId, shownContent, displayId, content, isPanelOn)
+    fun onlyWhatThePlayerClosedStaysAway() {
+        fun displayId(content: FreeScreenContent, vararg closedContents: FreeScreenContent, gameDisplayId: Int = 0): Int? {
+            return GbaScreenPlacement.mascotDisplayId(content, closedContents.toSet(), gameDisplayId, bottomPanelId = 2)
+        }
+
+        assertNull(displayId(FreeScreenContent.MASCOT, FreeScreenContent.MASCOT))
+        assertNull(displayId(FreeScreenContent.GAME_PANEL, FreeScreenContent.GAME_PANEL))
+        // A move does not bring it back
+        assertNull(displayId(FreeScreenContent.MASCOT, FreeScreenContent.MASCOT, gameDisplayId = 2))
+        // The settings put the other one there since
+        assertEquals(2, displayId(FreeScreenContent.GAME_PANEL, FreeScreenContent.MASCOT))
+        assertEquals(2, displayId(FreeScreenContent.MASCOT, FreeScreenContent.GAME_PANEL))
+        // The player closed that one too
+        assertNull(displayId(FreeScreenContent.MASCOT, FreeScreenContent.MASCOT, FreeScreenContent.GAME_PANEL))
+        assertNull(displayId(FreeScreenContent.GAME_PANEL, FreeScreenContent.MASCOT, FreeScreenContent.GAME_PANEL))
+    }
+
+    @Test
+    fun theMascotStartsOnceForEachPlaceAndNotOnAPanelThatIsOffOrHasAScreenOfOurs() {
+        fun opens(shownDisplayId: Int?, shownContent: FreeScreenContent?, displayId: Int = 2, content: FreeScreenContent = FreeScreenContent.MASCOT, isPanelOn: Boolean = true, hasOurScreen: Boolean = false): Boolean {
+            return GbaScreenPlacement.opensMascot(shownDisplayId, shownContent, displayId, content, isPanelOn, hasOurScreen)
         }
 
         assertTrue(opens(shownDisplayId = null, shownContent = null))
@@ -133,6 +147,9 @@ class GbaScreenPlacementTest {
         assertTrue(opens(shownDisplayId = 2, FreeScreenContent.MASCOT, content = FreeScreenContent.GAME_PANEL))
         assertTrue(opens(shownDisplayId = 2, FreeScreenContent.GAME_PANEL, content = FreeScreenContent.MASCOT))
         assertFalse(opens(shownDisplayId = 2, FreeScreenContent.GAME_PANEL, content = FreeScreenContent.MASCOT, isPanelOn = false))
+        // In Settings beside the game, where the player may still be
+        assertFalse(opens(shownDisplayId = 2, FreeScreenContent.MASCOT, content = FreeScreenContent.GAME_PANEL, hasOurScreen = true))
+        assertFalse(opens(shownDisplayId = null, shownContent = null, content = FreeScreenContent.GAME_PANEL, hasOurScreen = true))
     }
 
     @Test

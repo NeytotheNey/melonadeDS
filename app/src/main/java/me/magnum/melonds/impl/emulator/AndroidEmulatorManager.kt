@@ -229,7 +229,7 @@ class AndroidEmulatorManager(
                     LaunchStepLog.mark("emulation started")
                     playTimeTracker.start(rom)
 
-                    RomLaunchResult.LaunchSuccessful(loadResult != MelonEmulator.LoadResult.SUCCESS_GBA_FAILED)
+                    RomLaunchResult.LaunchSuccessful(loadResult != MelonEmulator.LoadResult.SUCCESS_GBA_FAILED, gbaCompanionId = 0)
                 }
             }
         }

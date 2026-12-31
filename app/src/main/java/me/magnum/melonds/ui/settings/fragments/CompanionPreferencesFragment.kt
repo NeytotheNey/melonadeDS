@@ -5,7 +5,6 @@ import android.view.View
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.ListPreference
 import androidx.preference.Preference
-import androidx.preference.PreferenceGroup
 import androidx.preference.SwitchPreference
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
@@ -23,10 +22,6 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class CompanionPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTitleProvider {
 
-    private companion object {
-        const val KEY_IS_COMPANION_APP_FOCUSED = "is_companion_app_focused"
-    }
-
     @Inject lateinit var builtInPanels: BuiltInPanels
     @Inject lateinit var companionApps: CompanionApps
     @Inject lateinit var coverScreenSupport: CoverScreenSupport
@@ -38,11 +33,8 @@ class CompanionPreferencesFragment : BasePreferenceFragment(), PreferenceFragmen
 
         val hasTwoPanels = builtInPanels.getBottomPanelId() != null
         findPreference<SwitchPreference>(PreferenceKeys.GAME_PANELS)!!.isVisible = hasTwoPanels
-        // Off until its list is loaded, as its panel needs one
-        findPreference<ListPreference>(PreferenceKeys.COMPANION_APP)!!.apply {
-            isVisible = hasTwoPanels
-            isEnabled = false
-        }
+        // Without its list it shows an ellipsis and does nothing, but keeps the focus
+        findPreference<ListPreference>(PreferenceKeys.COMPANION_APP)!!.isVisible = hasTwoPanels
         findPreference<SwitchPreference>(PreferenceKeys.COVER_MASCOT)!!.isVisible = coverScreenSupport.isKnown
     }
 
@@ -50,11 +42,8 @@ class CompanionPreferencesFragment : BasePreferenceFragment(), PreferenceFragmen
         super.onViewCreated(view, savedInstanceState)
         val companionAppPreference = findPreference<ListPreference>(PreferenceKeys.COMPANION_APP)!!
         if (companionAppPreference.isVisible) {
-            val wasFocused = savedInstanceState?.getBoolean(KEY_IS_COMPANION_APP_FOCUSED) == true
             viewLifecycleOwner.lifecycleScope.launch {
                 showCompanionApps(companionAppPreference, withContext(Dispatchers.IO) { companionApps.getChoices() })
-                // It refused the focus that SettingsActivity gave back while it was off
-                if (wasFocused) focusRow(companionAppPreference)
             }
         }
         viewLifecycleOwner.lifecycleScope.launch {
@@ -62,13 +51,6 @@ class CompanionPreferencesFragment : BasePreferenceFragment(), PreferenceFragmen
                 findPreference<SwitchPreference>(PreferenceKeys.COVER_MASCOT)!!.isVisible = true
             }
         }
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        val focusedPosition = focusedPosition() ?: return
-        val rows = listView.adapter as? PreferenceGroup.PreferencePositionCallback
-        outState.putBoolean(KEY_IS_COMPANION_APP_FOCUSED, rows?.getPreferenceAdapterPosition(PreferenceKeys.COMPANION_APP) == focusedPosition)
     }
 
     override fun getValueIcons(preference: ListPreference): List<Any?>? {
@@ -86,7 +68,6 @@ class CompanionPreferencesFragment : BasePreferenceFragment(), PreferenceFragmen
         preference.summaryProvider = Preference.SummaryProvider<ListPreference> {
             getString(if (it.value == CompanionApps.MASCOT) R.string.companion_mascot_summary else R.string.companion_app_summary, it.entry)
         }
-        preference.isEnabled = true
         settingsActivity.onValuesLoaded(preference, this)
     }
 }

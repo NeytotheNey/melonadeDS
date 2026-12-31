@@ -187,6 +187,8 @@ internal class GbaScreenMover(
         if (isTopResumedActivity && activity.keepsOtherScreenFree) {
             handler.removeCallbacks(repairLostFocus)
             handler.postDelayed(repairLostFocus, MOVE_SETTLE_MS)
+            // Settings in a library beside the game never paused it, so this is the return that applies what the player changed there
+            scheduleFreeScreenReport()
         }
     }
 

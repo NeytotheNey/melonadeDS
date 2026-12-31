@@ -80,15 +80,15 @@ object GbaScreenPlacement {
         return !isMoving && isResumed && !isStopQuestionPending
     }
 
-    /** The built-in panel beside a GBA game where the mascot's activity belongs with this [content], or null when it has none; an external monitor never is one. */
-    fun mascotDisplayId(content: FreeScreenContent, isClosedByPlayer: Boolean, gameDisplayId: Int, bottomPanelId: Int?): Int? {
+    /** The built-in panel beside a GBA game where the mascot's activity belongs with this [content], or null when it has none or the player closed that in this session; an external monitor never is one. */
+    fun mascotDisplayId(content: FreeScreenContent, closedContents: Set<FreeScreenContent>, gameDisplayId: Int, bottomPanelId: Int?): Int? {
         val isInActivity = content == FreeScreenContent.GAME_PANEL || content == FreeScreenContent.MASCOT
-        return otherPanelId(gameDisplayId, bottomPanelId).takeIf { isInActivity && !isClosedByPlayer }
+        return otherPanelId(gameDisplayId, bottomPanelId).takeIf { isInActivity && content !in closedContents }
     }
 
-    /** Whether the mascot's activity starts on [displayId] with this [content]; what this session opened last stays as it is, since another app may cover it. */
-    fun opensMascot(shownDisplayId: Int?, shownContent: FreeScreenContent?, displayId: Int, content: FreeScreenContent, isPanelOn: Boolean): Boolean {
-        return isPanelOn && (shownDisplayId != displayId || shownContent != content)
+    /** Whether the mascot's activity starts on [displayId] with this [content]: not again for what this session opened last, since another app may cover it, and never over a screen of ours. */
+    fun opensMascot(shownDisplayId: Int?, shownContent: FreeScreenContent?, displayId: Int, content: FreeScreenContent, isPanelOn: Boolean, hasOurScreen: Boolean): Boolean {
+        return isPanelOn && !hasOurScreen && (shownDisplayId != displayId || shownContent != content)
     }
 
     /** Whether the game takes the keys back from the mascot: he is the app in use, or he just closed and what was under him is; any other app in front is the player's choice. */

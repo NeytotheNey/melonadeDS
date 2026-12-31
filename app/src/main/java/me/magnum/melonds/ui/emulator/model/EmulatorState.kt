@@ -11,7 +11,7 @@ sealed class EmulatorState {
     data class ValidatingFirmware(val consoleType: ConsoleType) : EmulatorState()
     data object LoadingFirmware : EmulatorState()
     /** [gbaCompanionId] is kept here, as the core already belongs to no game or the next one while this session ends. */
-    data class RunningRom(val rom: Rom, val gbaCompanionId: Int = 0) : EmulatorState()
+    data class RunningRom(val rom: Rom, val gbaCompanionId: Int) : EmulatorState()
     data class RunningFirmware(val console: ConsoleType) : EmulatorState()
     data object RomLoadError : EmulatorState()
     // The game's save folder can't be read right, which Android does for a few minutes when it hides a folder

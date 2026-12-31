@@ -12,5 +12,5 @@ sealed class RomLaunchResult {
     data object LaunchFailedRomFolderAccessLost : RomLaunchResult()
     data class LaunchFailed(val reason: MelonEmulator.LoadResult) : RomLaunchResult()
     /** [gbaCompanionId] is the native ID of a GBA game's own companion panel, 0 for none. */
-    data class LaunchSuccessful(val isGbaLoadSuccessful: Boolean, val gbaCompanionId: Int = 0) : RomLaunchResult()
+    data class LaunchSuccessful(val isGbaLoadSuccessful: Boolean, val gbaCompanionId: Int) : RomLaunchResult()
 }
