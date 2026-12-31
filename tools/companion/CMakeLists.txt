@@ -4,6 +4,10 @@ cmake_minimum_required(VERSION 3.16)
 
 project(companion-tools LANGUAGES C CXX)
 
+if (MSVC)
+    message(FATAL_ERROR "The companion tools need GCC. On Windows put MinGW's bin folder on the PATH and configure a new build folder with -G Ninja.")
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 

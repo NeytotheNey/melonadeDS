@@ -40,6 +40,7 @@ A STEP is one of these; they run in the order given:
 
 A key counts once a game has seen it for a few frames, so "a:4 none:60" is a press and
 a second to wait. The ROM, the state and the save are only read.
+The exit code is 0, 1 if the game crashed, where the run ends, and 2 for wrong input.
 
 Example:
   companion-play --state game.ml1 game.gba out none:1:now start:4 none:60:menu
@@ -182,7 +183,8 @@ static void write(const Options& options, const Step& step, const Game& game, in
     printf("frame %d: %s\n", frame, step.name.c_str());
 }
 
-static void play(const Options& options)
+/** Whether the game got to the end without a crash. */
+static bool play(const Options& options)
 {
     Game game(options.romPath, options.savePath);
     if (!options.statePath.empty())
@@ -208,7 +210,11 @@ static void play(const Options& options)
                 write(options, step, game, frame);
             break;
         }
+        // After the pictures of the step, which can show what happened
+        if (game.hasCrashed())
+            return false;
     }
+    return true;
 }
 
 int main(int argc, char** argv)
@@ -221,12 +227,11 @@ int main(int argc, char** argv)
     }
     try
     {
-        play(parseOptions(args));
-        return 0;
+        return play(parseOptions(args)) ? 0 : 1;
     }
     catch (const std::exception& error)
     {
         fprintf(stderr, "companion-play: %s\n", error.what());
-        return 1;
+        return 2;
     }
 }

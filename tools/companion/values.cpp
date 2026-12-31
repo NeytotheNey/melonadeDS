@@ -30,6 +30,7 @@ static constexpr char USAGE[] = R"(Prints the numbers that a game's companion re
 
 What a number, a kind and an ID mean is in the game's own native class. --picture and
 --text can be there more than once and come after the last state.
+The exit code is 0, 1 if the companion has no such picture or text, and 2 for wrong input.
 
 Example, with the map as picture kind 0 and its ID, width and height as values 0 to 2:
   companion-values game.gba game.ml1 --picture 0 1 1600 896 map.png
@@ -37,6 +38,12 @@ Example, with the map as picture kind 0 and its ID, width and height as values 0
 
 static constexpr u32 MAX_NUMBER = 0x7FFFFFFF;
 static constexpr u32 MAX_PICTURE_SIDE = 8192;
+
+/** What the companion doesn't have, for the exit code. */
+struct NotFound : std::runtime_error
+{
+    using std::runtime_error::runtime_error;
+};
 
 struct Picture
 {
@@ -125,7 +132,7 @@ static void writePicture(const GbaCompanion& companion, const Picture& picture)
 {
     std::vector<u32> pixels((size_t) picture.width * picture.height);
     if (pixels.empty() || !companion.drawPicture(picture.kind, picture.id, pixels.data(), pixels.size()))
-        throw std::runtime_error("the companion has no picture of kind " + std::to_string(picture.kind) + " with the ID " + std::to_string(picture.id) + " and "
+        throw NotFound("the companion has no picture of kind " + std::to_string(picture.kind) + " with the ID " + std::to_string(picture.id) + " and "
             + std::to_string(picture.width) + "x" + std::to_string(picture.height) + " pixels");
     // From blue in the low byte to red there; a clear pixel gets its color without the clearness
     std::transform(pixels.begin(), pixels.end(), pixels.begin(), [](u32 pixel) { return (pixel & 0xFF) << 16 | (pixel & 0xFF00) | (pixel >> 16 & 0xFF); });
@@ -136,7 +143,7 @@ static void printText(const GbaCompanion& companion, const Text& text)
 {
     const auto found = companion.getText(text.kind, text.id);
     if (!found)
-        throw std::runtime_error("the companion has no text of kind " + std::to_string(text.kind) + " with the ID " + std::to_string(text.id));
+        throw NotFound("the companion has no text of kind " + std::to_string(text.kind) + " with the ID " + std::to_string(text.id));
     printf("%s\n", found->c_str());
 }
 
@@ -189,6 +196,6 @@ int main(int argc, char** argv)
     catch (const std::exception& error)
     {
         fprintf(stderr, "companion-values: %s\n", error.what());
-        return 1;
+        return dynamic_cast<const NotFound*>(&error) ? 1 : 2;
     }
 }

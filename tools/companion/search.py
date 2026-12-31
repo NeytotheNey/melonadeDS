@@ -3,6 +3,7 @@
 
   search.py find FILE=TEST [FILE=TEST ...] [--bits 8|16|32] [--max N]
   search.py list FILE NUMBER NUMBER [NUMBER ...] [--bits 8|16] [--max N]
+  search.py word FILE LETTERS [--max N]
 
 find: the addresses that pass the test in every file. A TEST is
   a number     the value is this, decimal or from 0x on hexadecimal
@@ -10,14 +11,20 @@ find: the addresses that pass the test in every file. A TEST is
   changed, same, up, down
                against the file before; up and down take the values as unsigned
 Example, for HP seen as 100, then less, then 60:
-  search.py find a.mem=100 b.mem=down c.mem=60 --bits 16
+  search.py find a.mem=100 b.mem=down c.mem=60
 
 list: the places with these numbers in this order. They can be apart, as in a list of items
 that also have other fields: it tries all distances up to 32 bytes and prints the one it found.
 Example, for items with the IDs 1, 1, 5 and 9:
-  search.py list a.mem 1 1 5 9 --bits 16
+  search.py list a.mem 1 1 5 9
 
-Values are little endian. The 16 and 32 bit ones are only looked for at even addresses and at
+word: the places of a word in letters of the game's own, one byte each, whose numbers go up from
+A to Z or from a to z. Take the part of a word that is all small or all capital letters, with 4
+or more of them and best with equal ones. It also prints which number the first letter of the
+alphabet has there. Example, for Cannon:
+  search.py word game.gba annon
+
+Values are little endian, of 16 bits if --bits is not given. The 16 and 32 bit ones are only looked for at even addresses and at
 multiples of 4, the only places where the GBA reads them whole.
 The exit code is 0 if something was found, 1 if nothing was and 2 for wrong input.
 """
@@ -36,6 +43,8 @@ ROM_MAX_SIZE = 0x2000000
 ROM_MARK = (0xB2, 0x96)
 FORMATS = {8: "B", 16: "H", 32: "I"}
 LONGEST_STEP = 32
+MAX_PLACES = 100000
+SHORTEST_WORD = 4
 COMPARISONS = {
     "any": lambda old, new: True,
     "changed": lambda old, new: new != old,
@@ -160,6 +169,8 @@ def find_list(data, numbers, bits):
             offset = found - rarest * step
             if offset >= 0 and offset % width == 0 and all(data[offset + i * step:offset + i * step + width] == number for i, number in enumerate(wanted)):
                 places.append((offset, step))
+        if len(places) > MAX_PLACES:
+            fail(f"more than {MAX_PLACES} places have these numbers; take more of them, or ones that are not all the same")
         found = data.find(wanted[rarest], found + 1)
     return sorted(places)
 
@@ -176,6 +187,27 @@ def search_list(args):
     return len(lines)
 
 
+def search_word(args):
+    word = args.letters
+    if len(word) < SHORTEST_WORD or not word.isascii() or not word.isalpha() or not (word.islower() or word.isupper()):
+        fail(f"{word!r} is not at least {SHORTEST_WORD} letters from a to z or from A to Z")
+    first_letter = "a" if word.islower() else "A"
+    numbers = [ord(letter) - ord(first_letter) for letter in word]
+    places = []
+    for name, address, data in read_regions(args.file):
+        for first in range(256 - max(numbers)):
+            wanted = bytes(first + number for number in numbers)
+            offset = data.find(wanted)
+            while offset >= 0:
+                places.append((address + offset, name, first))
+                if len(places) > MAX_PLACES:
+                    fail(f"more than {MAX_PLACES} places look like {word!r}; take a longer word with other letters")
+                offset = data.find(wanted, offset + 1)
+    print(f"{args.file}: {len(places)} found")
+    print_results([f"0x{address:08X}  {name:12}  {first_letter} is {first}" for address, name, first in sorted(places)], args.max)
+    return len(places)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -186,9 +218,13 @@ def main():
     list_parser = commands.add_parser("list", help="numbers that follow each other")
     list_parser.add_argument("file", metavar="FILE")
     list_parser.add_argument("numbers", nargs="+", metavar="NUMBER")
-    list_parser.add_argument("--bits", type=int, choices=(8, 16), default=8, help="of each number, 8 if not given")
+    list_parser.add_argument("--bits", type=int, choices=(8, 16), default=16, help="of each number, 16 if not given")
     list_parser.set_defaults(run=search_list)
-    for command in (find_parser, list_parser):
+    word_parser = commands.add_parser("word", help="a word in the game's own letters")
+    word_parser.add_argument("file", metavar="FILE")
+    word_parser.add_argument("letters", metavar="LETTERS")
+    word_parser.set_defaults(run=search_word)
+    for command in (find_parser, list_parser, word_parser):
         command.add_argument("--max", type=int, default=40, metavar="N", help="how many addresses to print, 40 if not given")
     args = parser.parse_args()
     if args.max < 0:

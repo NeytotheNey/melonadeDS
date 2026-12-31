@@ -26,7 +26,9 @@ public:
     /** The app's state file of this moment, with the battery save. */
     std::vector<melonDS::u8> saveState() const;
     void reset();
+    /** Up to so many frames, as it ends when the game crashes. */
     void run(melonDS::u32 keys, int frames);
+    bool hasCrashed() const;
     /** Writes the low [bytes] of [value] as the game would; the whole of them must be in main or internal RAM. */
     void poke(melonDS::u32 address, melonDS::u32 value, int bytes);
 

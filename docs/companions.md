@@ -28,16 +28,23 @@ What they do together while a game runs is in [code-notes.md](code-notes.md), un
 | `companion-values` | Prints what the game's companion reads, with the app's own native classes |
 | `search.py` | Searches the memory files of `companion-play`, or a ROM |
 
-They need the submodules `app/src/main/cpp/mgba` and `melonDS-android-lib`, CMake, GCC and Python 3:
+They need the submodules `app/src/main/cpp/mgba` and `melonDS-android-lib`, CMake, GCC and Python 3.
+
+On Windows, GCC comes from MSYS2 (MinGW), and you also need Ninja. Put MinGW's `bin` folder first on the `PATH`, then run this in PowerShell or Git Bash:
+
+```
+cmake -G Ninja -S tools/companion -B build-companion
+cmake --build build-companion
+```
+
+On Linux:
 
 ```
 cmake -S tools/companion -B build-companion
 cmake --build build-companion
 ```
 
-On Windows use GCC from MSYS2 (MinGW), have it on the `PATH`, and add `-G Ninja` or `-G "MinGW Makefiles"` to the first command if CMake would pick another compiler.
-
-Work on copies of your ROM and states, in a folder outside the repo. The tools only read them. The app's states of a GBA game are the files that end in `.gba.ml0`, `.gba.ml1` and so on, by default beside the ROM.
+Work on copies of your ROM and states, in a folder outside the repo. The tools only read them. On Windows give the copies names in plain letters, as `companion-play` and `companion-values` can't open a path such as `Pokémon.gba`. The app's states of a GBA game are the files that end in `.gba.ml0`, `.gba.ml1` and so on, by default beside the ROM.
 
 ## 2. Find the values
 
@@ -53,7 +60,7 @@ This is the real search for zenny, HP and the folder of Battle Network 2 (USA). 
 build-companion/companion-play --state game.ml2 game.gba out none:1:field start:4 none:60:menu
 ```
 
-This runs one frame and writes the moment `field`, holds Start for 4 frames, waits 60 frames, and writes the moment `menu`. Each name gives three files in `out/`: `.png` is the screen, `.mem` is the memory, and `.state` is the state, to go on from there.
+This runs one frame and writes the moment `field`, holds Start for 4 frames, waits 60 frames, and writes the moment `menu`. Each name gives three files in `out/`: `.png` is the screen, `.mem` is the memory, and `.state` is the state, to go on from there. The `.mem` file has the main and the internal RAM only, not the colors and tiles on the screen.
 
 Always look at the picture. You don't know in advance how long a game takes, so go in short steps: play a bit, look, and continue from the last `.state` with `--state out/menu.state`. The same start with the same keys always gives the same result. Without `--state` the game boots, and `--save game.sav` gives it a battery save.
 
@@ -81,6 +88,8 @@ build-companion/companion-play --state out/field2.state game.gba out poke32:0x02
 
 In `poke1.png` the menu says 4321 zenny. In `poke2.png` it still says 150. So `0x02000E34` is the zenny.
 
+Don't look right after the poke only. Wait a second or two in the game and look again. A copy that is only for the display changes the screen too, but the game soon puts the real number back. And after a poke of the real one, the number on the screen can take a moment to count towards it.
+
 ### HP: one number in two places
 
 ```
@@ -95,7 +104,7 @@ But that isn't the HP in a battle. There the search needs moments of the battle:
 python tools/companion/search.py find out/hit0.mem=100 out/hit1.mem=90 out/hit2.mem=70
 ```
 
-It leaves `0x02008A94` and `0x0200EFA6`. A poke in the battle changes the number on the screen only for the first. So this game has HP in two places, and the companion has to know whether there is a battle. Expect this for anything that a battle changes.
+It leaves `0x02008A94` and `0x0200EFA6`. After a poke of the second one the battle still shows 90 HP, and the address itself is back at 90 half a second later: it is the number on the display, which follows the first. After a poke of the first one the display goes to the new number and stays there. So this game has HP in two places, and the companion has to know whether there is a battle. Expect this for anything that a battle changes.
 
 ### A value you can't see
 
@@ -107,12 +116,30 @@ python tools/companion/search.py find out/menu.mem=any out/hit0.mem=changed out/
 
 It leaves 4 of 147456 values, and two of them are the ones from above. It takes more moments than a known number, as a lot of the memory changes all the time.
 
+A value that is 0 in all your moments can't be found like this, as most of the memory is 0. Play until it changes. Or look near a value you already have, above all in a series, where the distances often stay nearly the same: the zenny are 0x58 bytes after the HP in the first Battle Network and 0x54 bytes after it in the second.
+
+### Which scene
+
+The companion has to know whether the game shows the field, a battle or a menu. For the games that it knows, `BattleNetworkWide` already tells the scene, by how the picture is set up. In another game look for a byte that has one number for each scene. Take two moments of each scene, as different as you can, and put the same scenes next to each other. Here `room` and `roommenu` are the field and the menu in another place, from another state:
+
+```
+python tools/companion/search.py find out/field.mem=any out/room.mem=same out/menu.mem=changed out/roommenu.mem=same out/hit0.mem=changed out/won.mem=same --bits 8
+```
+
+It leaves 825, as pictures and tiles in the RAM also change with the scene. The first one looks like what you want, with small numbers and a different one for each scene:
+
+```
+0x02000DC0  main RAM      8 8 24 24 12 12
+```
+
+That is only a candidate. Compare it with all your other moments: the title screen, a text, a fade, the results of a battle, the start after a reset. Take the byte that is right in all of them. This one is, but it turns to 12 a little before the battle shows, so look at the moments of a change too. If you have only the field and battles, `field=any battle1=changed battle2=same field2=changed` works too, but it leaves far more.
+
 ### The folder: a known list
 
 You don't know a chip's ID yet, but you can read the codes on the screen. The folder starts with the codes A A A B B J J J. Letters are often numbers from A = 0 on:
 
 ```
-python tools/companion/search.py list out/menu.mem 0 0 0 1 1 9 9 9 --bits 16
+python tools/companion/search.py list out/menu.mem 0 0 0 1 1 9 9 9
 ```
 
 ```
@@ -122,19 +149,33 @@ out/menu.mem: 1 found
 
 One place, with a code every 4 bytes. So a slot has 4 bytes and the code is its second half. The first half, from `0x02000AB0` on, is the chip's ID. A poke of 25 to the first code makes it a Z in the game's folder menu.
 
-If nothing is found, try the other size (`--bits 8`), start at 1 instead of 0, or take a list with other numbers in it.
+If nothing is found, try single bytes (`--bits 8`), start at 1 instead of 0, or take a list with other numbers in it.
 
 ### Names and pictures: in the ROM
 
 `search.py` also takes a ROM, which the game sees from `0x08000000` on. The first chips do 40, 60, 80 and 30 damage:
 
 ```
-python tools/companion/search.py list game.gba 40 60 80 30 --bits 16
+python tools/companion/search.py list game.gba 40 60 80 30
 ```
 
 This finds one place, `0x0800E47C`, with a number every 32 bytes. So there is a table with 32 bytes for each chip. With only 40, 60 and 80 there are eight places, so take enough numbers.
 
 The rest of an entry you find by looking at its bytes. Numbers from `0x08000000` to `0x09FFFFFF` are pointers, here to the icon, the picture and its colors. Pictures are mostly tiles of 8x8 pixels with 4 bits a pixel, and colors are 16 bits each, with red in the lowest 5. Many games also compress their art, and then you need the code to unpack it. `BattleNetworkChips` and `BattleNetworkMenuArt` show how to read tables, texts, tiles and tile maps, and `BattleNetworkRom.h` how to do it without leaving the ROM.
+
+The names are not in such an entry. They are in a table of texts, in an alphabet of the game's own. You don't know its numbers, but the letters mostly follow each other, so the pattern of a word is enough: in "annon" the n comes twice, and the o is one after it. `word` looks for such a pattern, in small or in capital letters. For Cannon:
+
+```
+python tools/companion/search.py word game.gba annon
+```
+
+This finds 71 places. In all but one a is 11, so that is the alphabet. Three of them, from `0x0872877A` on, are 9 bytes apart: Cannon, HiCannon and M-Cannon, the first chips in the order of their IDs. In a hex editor you see the texts one after the other, each with the same byte at its end, here `E7`. The capital letters and the signs you get from names that you know.
+
+Before the texts is a table of 16-bit numbers, one for each ID, with the distance from the start of the table to the text. The first text comes right after the table, so the table's first number is also its size. Here the table is at `0x08728570`. Its first number is 0x200, and its second one, for ID 1, is 0x209, which leads to Cannon at `0x08728779`. To check that you have the start, look for a pointer to it, which the game's code needs:
+
+```
+python tools/companion/search.py find game.gba=0x08728570 --bits 32
+```
 
 The desktop version of mGBA is a good help here. It shows a running game's tiles, maps, colors and memory.
 
@@ -144,7 +185,7 @@ One right value in one state is not proof. An address counts when
 
 - you saw it change with the game, or you changed it and saw that on the screen,
 - it was right in several states, best from different places in the game,
-- it was right as a battle starts, in it, after it, and after a reset and a new start from the save (`reset` is a step of `companion-play` too),
+- it was right as a battle starts, in it, after it, and after a reset and a new start from the save (for that use `--save` without `--state`, as a state brings its own save, which replaces yours),
 - you know when it is wrong. Many values are stale in some scenes: the last battle's HP stays in memory after it.
 
 A cheat list on the web is a start, not proof. Many are for another version of the game, and they often have the address for only one of two places. An address also belongs to one version of a game: the European ROM can have everything somewhere else.
@@ -201,9 +242,11 @@ The JNI, `GbaCore` and the activity don't change.
 
 ## Another game of a series
 
-If the series is already there, look first at how much is the same. Battle Network 2 is mostly one more row in `BattleNetworkCompanion::GAMES`, with other addresses and another alphabet, and one more object in `BattleNetworkGame.kt`. Give it its own ID, as each game picks its own look.
+If the series is already there, look first at how much is the same. Battle Network 2 is mostly one more row in `BattleNetworkCompanion::GAMES`, with other addresses and another alphabet, and one more object in `BattleNetworkGame.kt`. Give it its own ID, as each game picks its own look. Of the single lines above it still needs the ones in `CompanionGames.kt` and `debug-switches.md`, and it needs its own tests and code notes. The native class and its files are there already.
 
-Find and prove every address again, and expect rules to be different too: in the second game chips given up for ADD count as used, and there are up to three folders. The map comes from `BattleNetworkWide`, which knows four games. If your game is not one of them, start there.
+Find and prove every address again, and expect rules to be different too: in the second game chips given up for ADD count as used, and there are up to three folders. Don't check the folder only in the first battles: the lessons early in the story can use one from the ROM instead of the player's.
+
+The map comes from `app/src/main/cpp/BattleNetworkWide.cpp`. Its `GAMES` has the CRC32 of each ROM whose map it knows. If yours is not there, start with that.
 
 ## Before the pull request
 

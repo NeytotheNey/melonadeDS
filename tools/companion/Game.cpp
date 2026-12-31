@@ -34,19 +34,24 @@ static constexpr size_t MAX_SAVE_SIZE = GBA_SIZE_FLASH1M + 16;
 // Far more than a state with a save and achievements
 static constexpr size_t MAX_STATE_SIZE = 16 << 20;
 
-// Only that the game crashed, which mGBA repeats for each step after it
-static void logMessage(struct mLogger*, int, enum mLogLevel level, const char* format, va_list args)
+struct CrashLogger : mLogger
 {
-    static bool isLogged = false;
-    if (level != mLOG_FATAL || isLogged)
+    bool hasCrashed;
+};
+
+// Only that the game crashed, which mGBA repeats for each step after it
+static void logMessage(struct mLogger* logger, int, enum mLogLevel level, const char* format, va_list args)
+{
+    bool& hasCrashed = static_cast<CrashLogger*>(logger)->hasCrashed;
+    if (level != mLOG_FATAL || hasCrashed)
         return;
-    isLogged = true;
+    hasCrashed = true;
     fputs("the game crashed: ", stderr);
     vfprintf(stderr, format, args);
     fputc('\n', stderr);
 }
 
-static struct mLogger logger = { logMessage, nullptr };
+static CrashLogger crashLogger = { { logMessage, nullptr }, false };
 
 static std::vector<u8> readRom(const std::string& path)
 {
@@ -61,7 +66,7 @@ Game::Game(const std::string& romPath, const std::string& savePath) : rom(readRo
     const std::vector<u8> save = savePath.empty() ? std::vector<u8>() : readFile(savePath, MAX_SAVE_SIZE);
 
     static_assert(sizeof(mColor) == sizeof(u32));
-    mLogSetDefaultLogger(&logger);
+    mLogSetDefaultLogger(&crashLogger);
     core = GBACoreCreate();
     if (!core || !core->init(core))
         throw std::runtime_error("mGBA did not start");
@@ -135,8 +140,13 @@ void Game::reset()
 void Game::run(u32 keys, int frames)
 {
     core->setKeys(core, keys);
-    for (int i = 0; i < frames; i++)
+    for (int i = 0; i < frames && !hasCrashed(); i++)
         core->runFrame(core);
+}
+
+bool Game::hasCrashed() const
+{
+    return crashLogger.hasCrashed;
 }
 
 void Game::poke(u32 address, u32 value, int bytes)
