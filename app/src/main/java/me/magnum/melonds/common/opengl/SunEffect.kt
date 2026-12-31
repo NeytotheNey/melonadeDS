@@ -13,6 +13,8 @@ private const val TAG = "VideoFilterPipeline"
 
 /** A script's sun shadows, one of [VideoFilterPipeline]'s effects; GL thread only. */
 internal class SunEffect(programs: EffectPrograms, gpuMemory: KotlinGpuMemory) {
+    /** What to draw with, picked before [getPasses] and [render]. */
+    val choice = LitChoice(programs, ProgramSet.SUN, ProgramSet.SUN_LIGHTS)
     // The camera the shadows are marched with is filled for each new frame
     private val sunPasses = EffectPasses(programs, ProgramSet.SUN, { SunPasses(it, gpuMemory) }, SunPasses::deleteTargets)
     private var hasLoggedSunTarget = false
@@ -23,13 +25,11 @@ internal class SunEffect(programs: EffectPrograms, gpuMemory: KotlinGpuMemory) {
     /** The passes, null while their programs are built and if that failed. */
     fun getPasses(): SunPasses? = sunPasses.get()
 
-    /** The same for the apply pass that leaves the lights lit. */
-    fun getLightsApplyPass(): PrePass? = sunLightsApplyPass.get()
-
-    /** Shadows the current input by [sun] through [passes], leaving [lights] lit with [lightsApply]; a failed target or camera leaves it out. */
-    fun render(chain: PassChain, passes: SunPasses, sun: Sun, frame: PresentFrameWrapper, isBottomScreenWide: Boolean, lights: Bloom?, lightsApply: PrePass?) {
+    /** Shadows the current input by [sun] through [passes], leaving the lights of [bloom] lit if [choice] says so; a failed target or camera leaves it out. */
+    fun render(chain: PassChain, passes: SunPasses, sun: Sun, frame: PresentFrameWrapper, isBottomScreenWide: Boolean, bloom: Bloom?) {
         chain.beginPasses()
         // Without its own apply pass, the lights are shadowed like the rest
+        val lightsApply = if (choice.leavesLights) sunLightsApplyPass.get() else null
         val apply = lightsApply ?: passes.apply
         val target = chain.nextTarget()
         // The depth texture's size at the internal scale, as for the shading
@@ -77,8 +77,8 @@ internal class SunEffect(programs: EffectPrograms, gpuMemory: KotlinGpuMemory) {
         GLES30.glViewport(0, 0, chain.inputWidth, chain.inputHeight)
         chain.beginRegion(regions.color)
         apply.renderTo(target, chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
-            if (lightsApply != null && lights != null) {
-                it.setBloom(lights)
+            if (lightsApply != null && bloom != null) {
+                it.setBloom(bloom)
             }
             it.setSun(sun, sunCamera.projection, sunCamera.inverse, sunCamera.viewport)
         }

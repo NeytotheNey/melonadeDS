@@ -235,6 +235,91 @@ class EffectChoiceTest {
         assertNothingDrawn()
     }
 
+    private val shade = LitChoice(programs, ProgramSet.SHADE, ProgramSet.SHADE_LIGHTS)
+    private val glowWithLights = glow.copy(lights = true)
+
+    private fun assertShade(isShown: Boolean, leavesLights: Boolean) {
+        assertEquals(isShown, shade.isShown)
+        assertEquals(leavesLights, shade.leavesLights)
+    }
+
+    private fun pickWithShade(bloom: Bloom?, isDepthPending: Boolean = false) {
+        pick(bloom, isDepthPending = isDepthPending)
+        shade.pick(isWanted = true, hasLights = choice.hasLights)
+    }
+
+    @Test
+    fun aShadeThatStartsWithLightsWaitsForBothSets() {
+        pickWithShade(glowWithLights)
+        assertTrue(programs.states.keys.containsAll(listOf(ProgramSet.SHADE, ProgramSet.SHADE_LIGHTS)))
+        programs.finish(ProgramSet.SHADE)
+        pickWithShade(glowWithLights)
+        assertShade(isShown = false, leavesLights = false)
+        // The glow's own programs are still built
+        programs.finish(ProgramSet.SHADE_LIGHTS)
+        pickWithShade(glowWithLights)
+        assertFalse(choice.hasGlow)
+        assertShade(isShown = true, leavesLights = true)
+        programs.finishAsked()
+        pickWithShade(glowWithLights)
+        assertTrue(choice.hasGlow)
+        assertShade(isShown = true, leavesLights = true)
+    }
+
+    @Test
+    fun aShadeThatShowsStaysOnWhileItsLightsSetIsBuilt() {
+        programs.finish(ProgramSet.SHADE)
+        pickWithShade(glow)
+        assertShade(isShown = true, leavesLights = false)
+        assertFalse(ProgramSet.SHADE_LIGHTS in programs.states)
+        repeat(2) {
+            pickWithShade(glowWithLights)
+            assertShade(isShown = true, leavesLights = false)
+        }
+        programs.finish(ProgramSet.SHADE_LIGHTS)
+        pickWithShade(glowWithLights)
+        assertShade(isShown = true, leavesLights = true)
+        pickWithShade(null)
+        assertShade(isShown = true, leavesLights = false)
+    }
+
+    @Test
+    fun aShadeThatStoppedWaitsAgain() {
+        programs.finish(ProgramSet.SHADE)
+        pickWithShade(null)
+        shade.pick(isWanted = false, hasLights = false)
+        assertShade(isShown = false, leavesLights = false)
+        pickWithShade(glowWithLights)
+        assertShade(isShown = false, leavesLights = false)
+    }
+
+    @Test
+    fun failedSetsLeaveThePlainShadeOrNone() {
+        programs.finish(ProgramSet.SHADE)
+        programs.fail(ProgramSet.SHADE_LIGHTS)
+        pickWithShade(glowWithLights)
+        assertShade(isShown = true, leavesLights = false)
+        programs.fail(ProgramSet.SHADE)
+        pickWithShade(glowWithLights)
+        assertShade(isShown = false, leavesLights = false)
+    }
+
+    @Test
+    fun aGlowThatNeverComesLeavesNoLightsLit() {
+        programs.finish(ProgramSet.SHADE, ProgramSet.SHADE_LIGHTS)
+        pickWithShade(glowWithLights, isDepthPending = true)
+        assertShade(isShown = true, leavesLights = false)
+        programs.fail(ProgramSet.COMBINE_GLOW)
+        pickWithShade(glowWithLights)
+        assertShade(isShown = true, leavesLights = false)
+        programs.states.remove(ProgramSet.COMBINE_GLOW)
+        programs.fail(ProgramSet.BLOOM)
+        pickWithShade(glowWithLights)
+        assertShade(isShown = true, leavesLights = false)
+        pick(glowWithLights, hasDepth = false)
+        assertFalse(choice.hasLights)
+    }
+
     private val blur = TiltShift(top = 1f, bottom = 1f, center = 0.5f, width = 0.2f, radius = 2f, saturation = 1.2f)
     private val colorOnly = blur.copy(radius = 0f)
 

@@ -168,18 +168,16 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         val hasDepth = frame.depthTextureId != 0
         val bloomChoice = bloomEffect.choice
         bloomChoice.pick(bloom, hasDepth, frame.isDepthPending)
-        // While the glow takes the lights, the shading and the sun shadows leave the ones that are on lit
-        val lights = if (bloom != null && bloomChoice.hasGlow && bloom.hasLights && hasDepth) bloom else null
         val depthOfFieldPasses = if (depthOfField != null && !depthOfField.isOff && hasDepth) depthOfFieldEffect.getPasses() else null
         if (depthOfFieldPasses == null) {
             // The focus it held is from before the depth of field stopped, so turning it back on starts fresh
             depthOfFieldEffect.markFocusStale()
         }
-        val shadePasses = if (shade != null && !shade.isOff && hasDepth) shadeEffect.getPasses() else null
-        val shadeLightsApply = if (shadePasses != null && lights != null) shadeEffect.getLightsApplyPass() else null
+        shadeEffect.choice.pick(shade != null && !shade.isOff && hasDepth, bloomChoice.hasLights)
+        val shadePasses = if (shadeEffect.choice.isShown) shadeEffect.getPasses() else null
         // Without a camera (Compute, Software, W-buffered or orthographic scenes) there's nothing to march with
-        val sunPasses = if (sun != null && !sun.isOff && hasDepth && frame.isDepthCameraValid) sunEffect.getPasses() else null
-        val sunLightsApply = if (sunPasses != null && lights != null) sunEffect.getLightsApplyPass() else null
+        sunEffect.choice.pick(sun != null && !sun.isOff && hasDepth && frame.isDepthCameraValid, bloomChoice.hasLights)
+        val sunPasses = if (sunEffect.choice.isShown) sunEffect.getPasses() else null
         if (effectPrograms.isPending) {
             output.isComplete = false
         }
@@ -263,10 +261,10 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         chain.bottomTexture = chain.inputTexture
 
         if (isComplete && shadePasses != null && appliedShade != null) {
-            shadeEffect.render(chain, shadePasses, appliedShade, frame, isBottomScreenWide, lights, shadeLightsApply)
+            shadeEffect.render(chain, shadePasses, appliedShade, frame, isBottomScreenWide, bloom)
         }
         if (isComplete && sunPasses != null && appliedSun != null) {
-            sunEffect.render(chain, sunPasses, appliedSun, frame, isBottomScreenWide, lights, sunLightsApply)
+            sunEffect.render(chain, sunPasses, appliedSun, frame, isBottomScreenWide, bloom)
         }
         if (isComplete && depthOfFieldPasses != null && appliedDepthOfField != null) {
             isComplete = depthOfFieldEffect.render(chain, depthOfFieldPasses, appliedDepthOfField, frame, isBottomScreenWide)

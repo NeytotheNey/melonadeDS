@@ -10,6 +10,8 @@ private const val TAG = "VideoFilterPipeline"
 
 /** A script's shading, one of [VideoFilterPipeline]'s effects; GL thread only. */
 internal class ShadeEffect(programs: EffectPrograms, gpuMemory: KotlinGpuMemory) {
+    /** What to draw with, picked before [getPasses] and [render]. */
+    val choice = LitChoice(programs, ProgramSet.SHADE, ProgramSet.SHADE_LIGHTS)
     // A target that can't be made is only logged once
     private val shadePasses = EffectPasses(programs, ProgramSet.SHADE, { ShadePasses(it, gpuMemory) }, ShadePasses::deleteTargets)
     private var hasLoggedShadeTarget = false
@@ -19,13 +21,11 @@ internal class ShadeEffect(programs: EffectPrograms, gpuMemory: KotlinGpuMemory)
     /** The passes, null while their programs are built and if that failed. */
     fun getPasses(): ShadePasses? = shadePasses.get()
 
-    /** The same for the apply pass that leaves the lights lit. */
-    fun getLightsApplyPass(): PrePass? = shadeLightsApplyPass.get()
-
-    /** Shades the current input by [shade] through [passes], leaving [lights] lit with [lightsApply]; a failed target leaves the shading out. */
-    fun render(chain: PassChain, passes: ShadePasses, shade: Shade, frame: PresentFrameWrapper, isBottomScreenWide: Boolean, lights: Bloom?, lightsApply: PrePass?) {
+    /** Shades the current input by [shade] through [passes], leaving the lights of [bloom] lit if [choice] says so; a failed target leaves the shading out. */
+    fun render(chain: PassChain, passes: ShadePasses, shade: Shade, frame: PresentFrameWrapper, isBottomScreenWide: Boolean, bloom: Bloom?) {
         chain.beginPasses()
         // Without its own apply pass, the lights are shaded like the rest
+        val lightsApply = if (choice.leavesLights) shadeLightsApplyPass.get() else null
         val apply = lightsApply ?: passes.apply
         val target = chain.nextTarget()
         // The depth texture over the internal scale is the top half in DS pixels, wings and margin included.
@@ -62,8 +62,8 @@ internal class ShadeEffect(programs: EffectPrograms, gpuMemory: KotlinGpuMemory)
         GLES30.glViewport(0, 0, chain.inputWidth, chain.inputHeight)
         chain.beginRegion(chain.regions.color)
         apply.renderTo(target, chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
-            if (lightsApply != null && lights != null) {
-                it.setBloom(lights)
+            if (lightsApply != null && bloom != null) {
+                it.setBloom(bloom)
             }
             it.setShade(shade)
         }

@@ -47,6 +47,25 @@ internal fun pickTiltShiftPasses(tiltShift: TiltShift?, programs: ProgramStates)
     }
 }
 
+/** The passes of the shading ([SHADE][ProgramSet.SHADE]) or the sun shadows, whose [lightsSet] leaves the bloom's lights lit; GL thread only. */
+internal class LitChoice(private val programs: ProgramStates, private val set: ProgramSet, private val lightsSet: ProgramSet) {
+    /** Whether the frame has the effect. */
+    var isShown = false
+        private set
+
+    /** Whether [lightsSet] draws it. */
+    var leavesLights = false
+        private set
+
+    /** Picks for the frame about to be drawn; an effect that starts waits for [lightsSet], or its lights would be dark first and then jump to lit. */
+    fun pick(isWanted: Boolean, hasLights: Boolean) {
+        val state = if (isWanted) programs.ask(set) else BuildState.FAILED
+        val lightsState = if (state != BuildState.FAILED && hasLights) programs.ask(lightsSet) else BuildState.FAILED
+        isShown = state == BuildState.READY && (isShown || lightsState != BuildState.PENDING)
+        leavesLights = isShown && lightsState == BuildState.READY
+    }
+}
+
 /** The variants that draw a script's glow, haze and vignette: while one is built, what already shows stays on through an older one; GL thread only. */
 internal class BloomChoice(private val programs: ProgramStates) {
     /** The bright pass's variant, for a frame with [hasGlow]. */
@@ -61,6 +80,10 @@ internal class BloomChoice(private val programs: ProgramStates) {
     var hasHaze = false
         private set
 
+    /** Whether the glow has lights, which the shading and the sun shadows leave lit; also while its programs are still built, so the lights don't jump when it starts. */
+    var hasLights = false
+        private set
+
     // The last bright variant that drew the glow the script asked for, so none while an only-3D glow had no depth yet
     private var shownBright = NO_BRIGHT
 
@@ -71,6 +94,7 @@ internal class BloomChoice(private val programs: ProgramStates) {
             combine = NO_COMBINE
             hasGlow = false
             hasHaze = false
+            hasLights = false
             shownBright = NO_BRIGHT
             return
         }
@@ -79,13 +103,15 @@ internal class BloomChoice(private val programs: ProgramStates) {
         val newBright = if (hasGlowPrograms) pickBright(bloom, hasDepth) else NO_BRIGHT
         val wantsGlow = hasGlowPrograms && !bloom.isGlowHeld(isDepthPending)
         val wantsHaze = bloom.hasHaze && hasDepth
-        val newCombine = pickCombine(wantsGlow, wantsHaze, bloom.hasVignette)
+        val wanted = wantedCombine(wantsGlow, wantsHaze)
+        val newCombine = pickCombine(wanted, bloom.hasVignette)
 
         val canGlow = wantsGlow && newBright != NO_BRIGHT && programs.isReady(ProgramSet.BLOOM)
         hasGlow = canGlow && newCombine != NO_COMBINE && (newCombine and COMBINE_GLOW) != 0
         hasHaze = wantsHaze && newCombine != NO_COMBINE && (newCombine and COMBINE_HAZE) != 0
         combine = if (hasGlow || hasHaze || bloom.hasVignette) newCombine else NO_COMBINE
         bright = if (hasGlow) newBright else 0
+        hasLights = bloom.hasLights && hasDepth && (wanted and COMBINE_GLOW) != 0
         if (!hasGlow) {
             shownBright = NO_BRIGHT
         } else if (hasDepth || !bloom.onlyThreeD) {
@@ -116,8 +142,8 @@ internal class BloomChoice(private val programs: ProgramStates) {
         }
     }
 
-    /** The combine variant to use now, dropping the glow then the haze if a variant doesn't build. */
-    private fun pickCombine(wantsGlow: Boolean, wantsHaze: Boolean, hasVignette: Boolean): Int {
+    /** The combine variant for what's wanted, dropping the glow then the haze if a variant doesn't build. */
+    private fun wantedCombine(wantsGlow: Boolean, wantsHaze: Boolean): Int {
         var wanted = (if (wantsGlow) COMBINE_GLOW else 0) or (if (wantsHaze) COMBINE_HAZE else 0)
         if ((wanted and COMBINE_GLOW) != 0 && programs.ask(COMBINE_SETS[wanted]) == BuildState.FAILED) {
             wanted = wanted and COMBINE_GLOW.inv()
@@ -125,6 +151,11 @@ internal class BloomChoice(private val programs: ProgramStates) {
         if ((wanted and COMBINE_HAZE) != 0 && programs.ask(COMBINE_SETS[wanted]) == BuildState.FAILED) {
             wanted = wanted and COMBINE_HAZE.inv()
         }
+        return wanted
+    }
+
+    /** The combine variant to use now. */
+    private fun pickCombine(wanted: Int, hasVignette: Boolean): Int {
         if (wanted == 0 && !hasVignette) {
             return NO_COMBINE
         }
