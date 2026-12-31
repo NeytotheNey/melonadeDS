@@ -1,13 +1,15 @@
-// VulkanRenderer's calls in the orders the core makes them, on a console without a game, whose scenes are only a clear color
+// VulkanRenderer's calls in the orders the core makes them, on a console without a game, whose scenes are a clear color and at most one polygon
 
 // before Test.h, whose TEST the JIT's emitter has a function of
 #include "NDS.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <vector>
 
+#include "GPU3D_Soft.h"
 #include "GPU3D_Vulkan_Internal.h"
 #include "GpuTest.h"
 #include "PlatformOGL.h"
@@ -895,6 +897,68 @@ TEST(VulkanRenderer, AFailedRenderLeavesTheKeptPicture)
     CHECK(renderer.KeepFrameForBlit(gpu));
     console.Render(4);
     CHECK(console.Shows(2, 512, 384));
+}
+
+// The DS and the software renderer fill the pixel; a GPU's line there is empty or in the next row or column.
+TEST(VulkanRenderer, ALineOnOnePixelFillsIt)
+{
+    Console console;
+    CHECK(console.Create(1));
+    VulkanRenderer& renderer = *console.Renderer;
+    GPU3D& gpu3d = console.Gpu->GPU3D;
+    constexpr int x = 100, y = 60;
+    Vertex vertex {};
+    vertex.FinalPosition[0] = x;
+    vertex.FinalPosition[1] = y;
+    vertex.HiresPosition[0] = x * 16;
+    vertex.HiresPosition[1] = y * 16;
+    std::fill_n(vertex.FinalColor, 3, 0x1FF);
+    Polygon polygon {};
+    polygon.NumVertices = 3;
+    std::fill_n(polygon.Vertices, 3, &vertex);
+    std::fill_n(polygon.FinalZ, 3, 0x1000);
+    std::fill_n(polygon.FinalW, 3, 0x1000);
+    polygon.Type = 1;
+    polygon.YTop = polygon.YBottom = y;
+    polygon.XTop = polygon.XBottom = x;
+    gpu3d.RenderPolygonRAM[0] = &polygon;
+    gpu3d.RenderNumPolygons = 1;
+    gpu3d.RenderClearAttr2 = 0x7FFF;
+
+    SoftRenderer soft;
+    int scene = 0;
+    for (const u32 alpha : {31u, 16u})
+    {
+        polygon.Attr = alpha << 16;
+        polygon.Translucent = alpha < 31;
+        renderer.SetRenderSettings(1);
+        console.Render(++scene);
+        soft.RenderFrame(*console.Gpu);
+        const u32 clear = renderer.GetLine(0)[0];
+        for (int row = 0; row < 192; row++)
+        {
+            const u32* vulkanLine = renderer.GetLine(row);
+            const u32* softLine = soft.GetLine(row);
+            for (int column = 0; column < 256; column++)
+            {
+                const bool filled = row == y && column == x;
+                CHECK((vulkanLine[column] != clear) == filled && (softLine[column] != softLine[0]) == filled);
+            }
+        }
+
+        renderer.SetRenderSettings(4);
+        console.Render(++scene);
+        int width = 0, height = 0;
+        const std::vector<u8> pixels = console.ReadPicture(width, height);
+        CHECK(width == 1024 && height == 768);
+        for (int i = 0; i < width * height; i++)
+        {
+            const bool filled = i / width / 4 == y && i % width / 4 == x;
+            CHECK((memcmp(&pixels[i * 4], pixels.data(), 4) != 0) == filled);
+        }
+    }
+    CHECK(!renderer.HasFailed());
+    CHECK_EQ(0, (int)glGetError());
 }
 
 }
