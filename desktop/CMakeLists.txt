@@ -274,6 +274,7 @@ add_executable(melonade-desktop
     src/Presenter.h
     src/PresenterPlace.cpp
     src/render/Backgrounds.cpp
+    src/render/BackgroundBuild.h
     src/render/Backgrounds.h
     src/render/BloomEffect.cpp
     src/render/BloomEffect.h
@@ -282,6 +283,12 @@ add_executable(melonade-desktop
     src/render/Comp1xExpander.h
     src/render/DepthOfFieldEffect.cpp
     src/render/DepthOfFieldEffect.h
+    src/render/EffectBuildThread.cpp
+    src/render/EffectBuildThread.h
+    src/render/EffectChoice.cpp
+    src/render/EffectChoice.h
+    src/render/EffectPrograms.cpp
+    src/render/EffectPrograms.h
     src/render/FrameTextureLayout.h
     src/render/PassChain.cpp
     src/render/PassChain.h
@@ -304,7 +311,6 @@ add_executable(melonade-desktop
     src/render/SunEffect.h
     src/render/SvgBackground.cpp
     src/render/SvgBackground.h
-    src/render/TiltShiftEffect.cpp
     src/render/TiltShiftEffect.h
     "${CMAKE_BINARY_DIR}/generated/shader_files.inc"
     src/Resources.h
@@ -652,11 +658,20 @@ target_sources(melonade-desktop-tests PRIVATE ${LUA_SCRIPT_SOURCES}
     tests/RomConfigTests.cpp
     src/RomConfig.cpp
     src/RomConfig.h)
-# where the presenter puts the screens (Presenter::Place), a frame's texture coordinates and the effects' regions, with the GL headers only
+# where the presenter puts the screens (Presenter::Place), a frame's texture coordinates, the effects' regions and what they're drawn with
+# while their programs are built, with the GL headers only
 target_sources(melonade-desktop-tests PRIVATE
+    tests/BackgroundBuildTests.cpp
+    tests/EffectChoiceTests.cpp
+    tests/EffectProgramsTests.cpp
     tests/OneScreenTests.cpp
     tests/PassRegionsTests.cpp
     src/PresenterPlace.cpp
+    src/render/BackgroundBuild.h
+    src/render/EffectChoice.cpp
+    src/render/EffectChoice.h
+    src/render/EffectPrograms.cpp
+    src/render/EffectPrograms.h
     src/render/FrameTextureLayout.h
     src/render/PassRegions.cpp
     src/render/PassRegions.h)

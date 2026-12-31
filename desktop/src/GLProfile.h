@@ -38,9 +38,11 @@ struct GLContexts
     void* Ui = nullptr;  // the UI thread's, which presents, on the main window; left current
     void* Emu = nullptr; // the emulator thread's, which shares with it, on a hidden window of its own
     SDL_Window* EmuWindow = nullptr;
+    void* EffectBuild = nullptr; // EffectBuildThread's, the same way; null if it can't be made
+    SDL_Window* EffectBuildWindow = nullptr;
 };
 
-// Makes both contexts, or neither, with SDL's error saying why.
+// Makes the UI's and the emulator thread's contexts, or none, with SDL's error saying why.
 bool MakeGLContexts(SDL_Window* window, GLContexts& contexts);
 
 }

@@ -1,8 +1,7 @@
 // Port of DepthOfFieldEffect.kt: a script's depth of field, one of VideoFilterPipeline's effects; UI thread, GL current.
 #pragma once
 
-#include <memory>
-
+#include "render/EffectPrograms.h"
 #include "render/PassChain.h"
 
 namespace Frontend
@@ -11,25 +10,30 @@ namespace Frontend
 class DepthOfFieldEffect
 {
 public:
-    // the focus pass's two 1 x 1 targets, read and written in turns each frame, then the blur's two directions
-    struct DepthOfFieldPasses;
+    // the blur's two passes, and the focus pass with two 1 x 1 targets: each frame's focus is drawn into one from the last frame's in the other
+    struct DepthOfFieldPasses
+    {
+        explicit DepthOfFieldPasses(const ProgramList& programs) : Horizontal(programs[0]), Vertical(programs[1]), Focus(programs[2]) {}
 
-    DepthOfFieldEffect();
-    ~DepthOfFieldEffect();
-    DepthOfFieldEffect(const DepthOfFieldEffect&) = delete;
-    DepthOfFieldEffect& operator=(const DepthOfFieldEffect&) = delete;
+        EffectPass Horizontal, Vertical, Focus;
+        PassTarget FocusTargets[2];
+        // the focus target written next, and the focus passes run, as every other one ages a hold
+        int NextFocus = 0;
+        unsigned FocusFrameCount = 0;
+        // Whether the focus targets restart as no focus: when new, and after frames without depth of field.
+        bool NeedsFocusClear = true;
+    };
 
-    // the passes, built on the first ask; null if they can't be built
-    DepthOfFieldPasses* GetPasses();
+    explicit DepthOfFieldEffect(EffectPrograms& programs) : Passes(programs, ProgramSet::DepthOfField) {}
+
+    // the passes, null while their programs are built and if that failed
+    DepthOfFieldPasses* GetPasses() { return Passes.Get(); }
     // the next frame with a depth of field picks its focus afresh
     void MarkFocusStale();
     bool Render(PassChain& chain, DepthOfFieldPasses& passes, const DepthOfField& depthOfField, const FrameView& frame, bool isBottomScreenWide);
 
 private:
-    std::unique_ptr<DepthOfFieldPasses> BuildDepthOfFieldPasses();
-
-    // built the first time a script asks for a depth of field
-    BuiltOnce<DepthOfFieldPasses> DepthOfFieldPassesBuilt;
+    EffectPasses<DepthOfFieldPasses> Passes;
 };
 
 }

@@ -29,6 +29,29 @@ bool Compiles(const char* source)
     return compiled == GL_TRUE;
 }
 
+// A context that shares with [ui], which is current on [window] and stays so, for another thread: on a hidden window of its own; null with SDL's error.
+SDL_GLContext MakeSharedContext(SDL_Window* window, SDL_GLContext ui, const char* title, SDL_Window*& sharedWindow)
+{
+    SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
+    sharedWindow = MakeHiddenWindow(title);
+    SDL_GLContext context = sharedWindow ? SDL_GL_CreateContext(sharedWindow) : nullptr;
+    SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 0);
+    if (context)
+    {
+        // SDL made the new context current here
+        SDL_GL_MakeCurrent(sharedWindow, nullptr);
+        SDL_GL_MakeCurrent(window, ui);
+        return context;
+    }
+    const std::string error = SDL_GetError();
+    if (sharedWindow)
+        SDL_DestroyWindow(sharedWindow);
+    sharedWindow = nullptr;
+    SDL_GL_MakeCurrent(window, ui);
+    SDL_SetError("%s", error.c_str());
+    return nullptr;
+}
+
 // what the current desktop context lacks for the app's shaders, or null
 const char* FindMissing()
 {
@@ -81,23 +104,19 @@ bool MakeGLContexts(SDL_Window* window, GLContexts& contexts)
     if (!contexts.Ui)
         return false;
     SDL_GL_MakeCurrent(window, contexts.Ui);
-    SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
-    contexts.EmuWindow = MakeHiddenWindow("melonadeDS emulator");
-    contexts.Emu = contexts.EmuWindow ? SDL_GL_CreateContext(contexts.EmuWindow) : nullptr;
-    SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 0);
+    contexts.Emu = MakeSharedContext(window, contexts.Ui, "melonadeDS emulator", contexts.EmuWindow);
     if (!contexts.Emu)
     {
         const std::string error = SDL_GetError();
-        if (contexts.EmuWindow)
-            SDL_DestroyWindow(contexts.EmuWindow);
         SDL_GL_DeleteContext(contexts.Ui);
         contexts = {};
         SDL_SetError("the emulator's: %s", error.c_str());
         return false;
     }
-    // SDL made the new context current here; it's the emulator thread's
-    SDL_GL_MakeCurrent(contexts.EmuWindow, nullptr);
-    SDL_GL_MakeCurrent(window, contexts.Ui);
+    // here and not at the first effect, as a shared context needs the other one current on the thread that makes it
+    contexts.EffectBuild = MakeSharedContext(window, contexts.Ui, "melonadeDS effects", contexts.EffectBuildWindow);
+    if (!contexts.EffectBuild)
+        fprintf(stderr, "GL: no context to build the Lua effects' programs in (%s), so the UI thread builds them\n", SDL_GetError());
     return true;
 }
 

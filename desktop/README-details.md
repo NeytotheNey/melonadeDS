@@ -9,10 +9,11 @@ same core and the same OpenGL, Compute and Vulkan renderers as the Android app (
 SDL2 window, and the app's own native code around them: `MelonInstance` with its saves, savestates,
 frame queue, game state reads and the rest of `melonade-shared` (`app/src/main/cpp/SharedNative.cmake`).
 
-Like the app it runs on two threads, each with its own GL context (shared through SDL): the
+Like the app it runs on two main threads, each with its own GL context (shared through SDL): the
 emulator thread (`src/EmulatorThread.cpp`, a port of the app's `emulate()`) runs the frames and
 hands them over through the app's `FrameQueue`, and the UI thread presents them, both on the main window's monitor's vsyncs
-with [frame pacing](README.md#frame-pacing) on (`src/VsyncSource.cpp` waits for them on a thread of its own). The desktop's
+with [frame pacing](README.md#frame-pacing) on (`src/VsyncSource.cpp` waits for them on a thread of its own). A third context is for
+the thread that builds the Lua effects' programs (`src/render/EffectBuildThread.cpp`). The desktop's
 side of the shared code is `src/DesktopPlatform.cpp` (the core's Platform layer, with
 `src/PlatformBase.cpp`, which `tools/jitverify` shares, and the app's `PlatformCommon.cpp`), `src/DesktopEventMessenger.cpp` and
 `src/DesktopLog.cpp`.

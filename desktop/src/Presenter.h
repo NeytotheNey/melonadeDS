@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "PlatformOGL.h"
+#include "render/EffectPrograms.h"
 #include "render/PresentFrame.h"
 #include "render/ScreenRenderer.h"
 #include "types.h"
@@ -19,9 +20,14 @@ enum class Layout { Vertical, Horizontal, TopOnly, BottomOnly, Count };
 enum class Fit { Aspect, Integer, Stretch, Count };
 
 
+class EffectBuildThread;
+
 class Presenter
 {
 public:
+    // [effectBuilds] builds the Lua effects' programs
+    explicit Presenter(EffectBuildThread& effectBuilds);
+
     // the windows that draw (the main one, and the second one when detached)
     static constexpr int SURFACE_COUNT = 2;
 
@@ -68,8 +74,10 @@ public:
 
     // Clears the window to black and draws [frame] through [surface]'s ScreenRenderer.
     ScreenRects Draw(const FrameView& frame, int windowW, int windowH, const SurfaceScreens& screens, const SurfaceBackground& background,
-        int surface = 0, bool waitForBackground = false);
+        int surface = 0, bool isWindowShot = false);
 
+    // whether the last draw of one of the first [surfaces] windows left out an effect whose programs are still built
+    bool IsEffectPending(int surfaces) const;
     // Asks the first [surfaces] windows whether 1x draws as is, how big screens show and whether debanded.
     bool CanDrawHalvesAt1x(int surfaces) const;
     int OutputScaleNeed(int surfaces) const;
@@ -92,6 +100,7 @@ private:
     std::optional<DepthOfField> CurrentDepthOfField;
     std::optional<Shade> CurrentShade;
     std::optional<Sun> CurrentSun;
+    EffectPrograms Programs;
     ScreenRenderer Surfaces[SURFACE_COUNT];
 
     GLuint CursorProgram = 0;
