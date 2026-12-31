@@ -456,6 +456,9 @@ u32 MelonInstance::runFrame(int64_t presentDueTimeNs)
         if (glThread)
             glThread->SetSync(true);
         hasLuaFrameRun = runLuaFrame();
+        // From a script's first frame on, and after a change of the renderer; what the script asked for is drawn from the next frame on
+        if (luaEngine.isAnyScriptRunning())
+            prepareDepthEffects();
     }
 
     // GPU::Comp1x: the compositor only draws a screen at 1x when every surface can show it (the render thread's last word on it)
@@ -605,6 +608,18 @@ bool MelonInstance::isFrameDepthWanted()
     // Depth effects need the top half's depth, which only OpenGL and Vulkan provide; script requests lag one frame.
     bool canGiveDepth = currentRenderer == Renderer::OpenGl || currentRenderer == Renderer::Vulkan;
     return canGiveDepth && (isFrontendDepthWanted.load(std::memory_order_relaxed) || luaEngine.wantsDepth());
+}
+
+void MelonInstance::prepareDepthEffects()
+{
+    runGl(GLThread::Reason_Target, [this]()
+    {
+        auto start = std::chrono::steady_clock::now();
+        if (!nds->GPU.GetRenderer3D().PrepareDepthEffects()) [[likely]]
+            return;
+        double buildMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        LOG_INFO(LOG_TAG_DEBUG, "EFFECTBUILD: the core's depth effect programs, %.1f ms", buildMs);
+    });
 }
 
 Frame* MelonInstance::beginFrame(const FrameSize& frameSize, bool isDepthWanted)

@@ -3,7 +3,6 @@ package me.magnum.melonds.common.opengl
 import android.opengl.GLES30
 import android.opengl.Matrix
 import android.util.Log
-import me.magnum.melonds.common.opengl.shaders.SunShaders
 import me.magnum.melonds.domain.model.render.Bloom
 import me.magnum.melonds.domain.model.render.DEPTH_CAMERA_PROJECTION
 import me.magnum.melonds.domain.model.render.DEPTH_CAMERA_VIEWPORT
@@ -13,22 +12,24 @@ import me.magnum.melonds.domain.model.render.Sun
 private const val TAG = "VideoFilterPipeline"
 
 /** A script's sun shadows, one of [VideoFilterPipeline]'s effects; GL thread only. */
-internal class SunEffect(private val gpuMemory: KotlinGpuMemory) {
-    // Built the first time a script asks for sun shadows, and the camera they're marched with, filled for each new frame
-    private val sunPasses = BuiltOnce(::buildSunPasses, SunPasses::delete)
+internal class SunEffect(programs: EffectPrograms, gpuMemory: KotlinGpuMemory) {
+    /** What to draw with, picked before [getPasses] and [render]. */
+    val choice = LitChoice(programs, ProgramSet.SUN, ProgramSet.SUN_LIGHTS)
+    // The camera the shadows are marched with is filled for each new frame
+    private val sunPasses = EffectPasses(programs, ProgramSet.SUN, { SunPasses(it, gpuMemory) }, SunPasses::deleteTargets)
     private var hasLoggedSunTarget = false
     private val sunCamera = SunCamera()
     // Its apply pass that leaves the lights that are on lit, for bloom's lights
-    private val sunLightsApplyPass = BuiltOnce(::buildSunLightsApplyPass, PrePass::delete)
+    private val sunLightsApplyPass = EffectPasses(programs, ProgramSet.SUN_LIGHTS, { PrePass(it.single(), 1, false, gpuMemory) })
 
-    /** The passes, built on the first ask; null if they can't be built. */
+    /** The passes, null while their programs are built and if that failed. */
     fun getPasses(): SunPasses? = sunPasses.get()
 
-    /** Shadows the current input by [sun] through [passes]; a failed target or camera leaves it out. */
-    fun render(chain: PassChain, passes: SunPasses, sun: Sun, frame: PresentFrameWrapper, isBottomScreenWide: Boolean, lights: Bloom?) {
+    /** Shadows the current input by [sun] through [passes], leaving the lights of [bloom] lit if [choice] says so; a failed target or camera leaves it out. */
+    fun render(chain: PassChain, passes: SunPasses, sun: Sun, frame: PresentFrameWrapper, isBottomScreenWide: Boolean, bloom: Bloom?) {
         chain.beginPasses()
         // Without its own apply pass, the lights are shadowed like the rest
-        val lightsApply = if (lights != null) sunLightsApplyPass.get() else null
+        val lightsApply = if (choice.leavesLights) sunLightsApplyPass.get() else null
         val apply = lightsApply ?: passes.apply
         val target = chain.nextTarget()
         // The depth texture's size at the internal scale, as for the shading
@@ -76,8 +77,8 @@ internal class SunEffect(private val gpuMemory: KotlinGpuMemory) {
         GLES30.glViewport(0, 0, chain.inputWidth, chain.inputHeight)
         chain.beginRegion(regions.color)
         apply.renderTo(target, chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
-            if (lightsApply != null && lights != null) {
-                it.setBloom(lights)
+            if (lightsApply != null && bloom != null) {
+                it.setBloom(bloom)
             }
             it.setSun(sun, sunCamera.projection, sunCamera.inverse, sunCamera.viewport)
         }
@@ -89,46 +90,19 @@ internal class SunEffect(private val gpuMemory: KotlinGpuMemory) {
 
     fun delete() {
         sunPasses.delete()
-        sunLightsApplyPass.delete()
-    }
-
-    private fun buildSunPasses(): SunPasses? {
-        val march = ShaderFactory.createShaderProgramOrNull(SunShaders.SunMarchPrePassShader)
-        val horizontal = ShaderFactory.createShaderProgramOrNull(SunShaders.SunBlurHorizontalPrePassShader)
-        val vertical = ShaderFactory.createShaderProgramOrNull(SunShaders.SunBlurVerticalPrePassShader)
-        val apply = ShaderFactory.createShaderProgramOrNull(SunShaders.SunApplyPrePassShader)
-        if (march != null && horizontal != null && vertical != null && apply != null) {
-            return SunPasses(
-                PrePass(march, 1, false, gpuMemory), PrePass(horizontal, 1, false, gpuMemory), PrePass(vertical, 1, false, gpuMemory),
-                PrePass(apply, 1, false, gpuMemory),
-            )
-        }
-        // The frame is drawn without shadows rather than not at all
-        Log.e(TAG, "Sun shadow shaders failed to build, so the shadows are left out")
-        march?.delete()
-        horizontal?.delete()
-        vertical?.delete()
-        apply?.delete()
-        return null
-    }
-
-    private fun buildSunLightsApplyPass(): PrePass? {
-        val shader = ShaderFactory.createShaderProgramOrNull(SunShaders.SunApplyPrePassShader, extraDefines = listOf(LIGHTS_DEFINE))
-        if (shader == null) {
-            // The lights are shadowed like the rest rather than the shadows being left out
-            Log.e(TAG, "Sun shadow shader for lights failed to build, so the lights are shadowed too")
-            return null
-        }
-        return PrePass(shader, 1, false, gpuMemory)
     }
 
     // The sun shadows' march and two softening passes at DS resolution, then the apply pass at the input's
-    class SunPasses(val march: PrePass, val horizontal: PrePass, val vertical: PrePass, val apply: PrePass) {
-        fun delete() {
-            march.delete()
-            horizontal.delete()
-            vertical.delete()
-            apply.delete()
+    class SunPasses(programs: List<Shader>, gpuMemory: KotlinGpuMemory) {
+        val march = PrePass(programs[0], 1, false, gpuMemory)
+        val horizontal = PrePass(programs[1], 1, false, gpuMemory)
+        val vertical = PrePass(programs[2], 1, false, gpuMemory)
+        val apply = PrePass(programs[3], 1, false, gpuMemory)
+
+        fun deleteTargets() {
+            march.deleteTarget()
+            horizontal.deleteTarget()
+            vertical.deleteTarget()
         }
     }
 

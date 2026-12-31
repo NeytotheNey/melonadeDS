@@ -150,13 +150,13 @@ internal class PrePass(private val shader: Shader, val scale: Int, val nativeRes
         return shader
     }
 
-    /** Fills its own target with opaque black for a pass that reads its own last output; call after [prepareTarget]. */
-    fun clear() {
-        target.clear()
-    }
-
     fun delete() {
         shader.delete()
+        deleteTarget()
+    }
+
+    /** For a pass whose shader is one of [EffectPrograms]'. */
+    fun deleteTarget() {
         target.delete()
     }
 }

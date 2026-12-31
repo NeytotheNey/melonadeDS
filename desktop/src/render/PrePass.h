@@ -43,7 +43,7 @@ private:
 class PrePass
 {
 public:
-    PrePass(std::unique_ptr<Shader> shader, int scale, bool nativeResolutionOnly)
+    PrePass(std::shared_ptr<Shader> shader, int scale, bool nativeResolutionOnly)
         : Scale(scale), NativeResolutionOnly(nativeResolutionOnly), Program(std::move(shader)) {}
     PrePass(const PrePass&) = delete;
     PrePass& operator=(const PrePass&) = delete;
@@ -79,11 +79,9 @@ public:
     const Shader& BeginRender(const PassTarget& target, GLuint inputTexture, int inputWidth, int inputHeight, int topScreenWidth, const PassFrame& frame,
         bool isBottomScreenWide);
 
-    // its own target filled with one color; call after PrepareTarget
-    void Clear(float red, float green, float blue, float alpha) { Target.Clear(red, green, blue, alpha); }
-
 private:
-    std::unique_ptr<Shader> Program;
+    // shared by the pipelines when it's one of EffectPrograms'
+    std::shared_ptr<Shader> Program;
 };
 
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.opengl.EGL14
 import android.opengl.EGLContext
 import android.opengl.GLES30
+import me.magnum.melonds.common.opengl.EffectPrograms
 import me.magnum.melonds.common.opengl.FilterOutput
 import me.magnum.melonds.common.opengl.PrePassInputs
 import me.magnum.melonds.common.opengl.Shader
@@ -80,6 +81,9 @@ class DSRenderer(context: Context) : EmulatorRenderer {
     @Volatile
     private var sharedPrePassOutput: SharedPrePassOutput? = null
     private val prePassInputs = PrePassInputs()
+    // Set on the main thread before the first frame
+    @Volatile
+    private lateinit var effectPrograms: EffectPrograms
     // Runs after each change to what this renderer draws (FrameRenderCoordinator.requestRedraw), on the changing thread
     @Volatile
     private var redrawListener: Runnable? = null
@@ -207,6 +211,10 @@ class DSRenderer(context: Context) : EmulatorRenderer {
 
     override fun setSharedPrePassOutput(shared: SharedPrePassOutput) {
         sharedPrePassOutput = shared
+    }
+
+    override fun setEffectPrograms(programs: EffectPrograms) {
+        effectPrograms = programs
     }
 
     fun updateScreenAreas(
@@ -483,7 +491,7 @@ class DSRenderer(context: Context) : EmulatorRenderer {
         // Delete previous shader
         screenFilter?.delete()
 
-        screenFilter = VideoFilterPipeline(VideoFilterShaderProvider.getFilter(filtering, deband), screenColors)
+        screenFilter = VideoFilterPipeline(VideoFilterShaderProvider.getFilter(filtering, deband), screenColors, effectPrograms)
         screenFilterFiltering = filtering
         screenFilterScreenColors = screenColors
         screenFilterDeband = deband
@@ -582,7 +590,7 @@ class DSRenderer(context: Context) : EmulatorRenderer {
             frontTimer.end()
         }
         skipScreenCheck?.onDraw(width.toInt(), height.toInt(), areScreensUnchanged)
-        // A pass that couldn't draw is tried again on the next present, so a frame drawn without it isn't one to repeat
+        // A pass that couldn't draw is tried again on the next present, so a frame drawn without it isn't one to repeat, even while paused
         if (screenTexture?.isComplete == false) {
             forgetDraw()
         } else {

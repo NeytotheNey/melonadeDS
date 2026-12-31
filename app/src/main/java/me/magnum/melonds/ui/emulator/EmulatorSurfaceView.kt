@@ -7,6 +7,7 @@ import android.util.Log
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import me.magnum.melonds.common.opengl.EffectPrograms
 import me.magnum.melonds.common.opengl.SharedPrePassOutput
 import me.magnum.melonds.domain.model.EMULATOR_TARGET_FPS
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
@@ -57,6 +58,11 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
     /** Gives the renderer the pre-pass output that the surfaces of one present share; call after [setRenderer]. */
     fun setSharedPrePassOutput(shared: SharedPrePassOutput) {
         renderer?.setSharedPrePassOutput(shared)
+    }
+
+    /** Gives the renderer the Lua effects' programs, before its first frame; call after [setRenderer]. */
+    fun setEffectPrograms(programs: EffectPrograms) {
+        renderer?.setEffectPrograms(programs)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

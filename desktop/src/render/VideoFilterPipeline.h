@@ -8,6 +8,7 @@
 #include "render/BloomEffect.h"
 #include "render/Comp1xExpander.h"
 #include "render/DepthOfFieldEffect.h"
+#include "render/EffectPrograms.h"
 #include "render/PassChain.h"
 #include "render/PrePass.h"
 #include "render/PresentFrame.h"
@@ -28,6 +29,8 @@ struct FilterOutput
     // the same size and layout with the bottom screen, which no Lua effect changes; TextureId itself without them
     GLuint BottomTextureId = 0;
     int Width = 0, Height = 0;
+    // an effect's programs are still built, so the frame is shown without it and drawn again on the next present
+    bool IsEffectPending = false;
 
     void Set(GLuint textureId, int width, int height) { Set(textureId, width, height, textureId); }
     void Set(GLuint textureId, int width, int height, GLuint bottomTextureId)
@@ -42,7 +45,8 @@ struct FilterOutput
 class VideoFilterPipeline
 {
 public:
-    VideoFilterPipeline(const VideoFilter& filter, ScreenColors screenColors);
+    // [effectPrograms] outlive the filter
+    VideoFilterPipeline(const VideoFilter& filter, ScreenColors screenColors, EffectPrograms& effectPrograms);
     ~VideoFilterPipeline();
     VideoFilterPipeline(const VideoFilterPipeline&) = delete;
     VideoFilterPipeline& operator=(const VideoFilterPipeline&) = delete;
@@ -86,15 +90,12 @@ private:
     bool IsNoFilter = false;
     Comp1xExpander Comp1x;
 
-    // built the first time a script asks for a tilt-shift
+    // the scripts' effects, whose programs are only built once one asks for them
+    EffectPrograms& Programs;
     TiltShiftEffect TiltShiftPart;
-    // the same for a script's glow, haze and vignette
     BloomEffect BloomPart;
-    // the same for a script's depth of field
     DepthOfFieldEffect DepthOfFieldPart;
-    // the same for a script's shading
     ShadeEffect ShadePart;
-    // the same for a script's sun shadows
     SunEffect SunPart;
 
     FilterOutput Output;
@@ -118,6 +119,8 @@ private:
     std::optional<Sun> LastFrameSun;
     GLuint LastFrameDepthTexture = 0;
     bool LastFrameRanDeband = false;
+    // EffectPrograms::FinishedBuilds then, as a program that got ready since can change what the same frame is drawn with
+    int LastFrameFinishedBuilds = 0;
     GLuint LastOutputTextureId = 0, LastOutputBottomTextureId = 0;
     int LastOutputWidth = 0, LastOutputHeight = 0;
 };

@@ -509,6 +509,20 @@ TEST(VulkanRenderer, ABlitTellsThatDepthComes)
     CHECK_EQ(0, (int)glGetError());
 }
 
+// The compositor's programs for depth effects, built ahead once, change nothing in the picture or the state a Blit needs.
+TEST(VulkanRenderer, PreparesDepthEffectsOnce)
+{
+    Console console;
+    CHECK(console.Create(2));
+    console.Render(1);
+    CHECK(console.Renderer->PrepareDepthEffects());
+    CHECK(!console.Renderer->PrepareDepthEffects());
+    CHECK(console.Shows(1, 512, 384));
+    console.Renderer->Blit(*console.Gpu);
+    CHECK(!console.Renderer->HasFailed());
+    CHECK_EQ(0, (int)glGetError());
+}
+
 // The kept picture's depth and camera go with its color.
 TEST(VulkanRenderer, KeepsTheDepthWithThePicture)
 {
