@@ -29,7 +29,7 @@ public:
         // 0 while HP, zenny and the folder are not known
         MAX_HP,
         ZENNY,
-        // A bit for each folder slot whose chip was sent in the current battle
+        // A bit for each folder slot whose chip was sent, or in the second game given up for ADD, in the current battle
         USED_SLOTS,
         // From a battle's first moment until the field shows again, so also in a fade, a menu or a game over after it
         IS_IN_BATTLE,
@@ -59,7 +59,7 @@ private:
         melonDS::u32 romCrc32;
         // In main RAM
         melonDS::u32 zenny;
-        // The HP outside battles, the current one and then the highest; a battle starts from both and leaves them as they are
+        // The HP outside battles, the current one and then the highest; a battle starts from both, and the second game writes back what is left of the current one
         melonDS::u32 lastingHp;
         // The same two in a battle; both 0 before the first one
         melonDS::u32 battleHp;

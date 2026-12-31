@@ -14,7 +14,7 @@ internal class BattleNetworkChip(val name: String, val description: String, val 
 /** [code] is the chip's letter or *, or empty if the game's memory has neither there. */
 internal data class BattleNetworkSlot(val chip: BattleNetworkChip, val code: String)
 
-/** The chips in folder order, null for an empty slot; [usedSlots] has a bit for each one sent in the current battle. */
+/** The chips in folder order, null for an empty slot; [usedSlots] has a bit for each one sent or given up for ADD in the current battle. */
 internal data class BattleNetworkFolder(val slots: List<BattleNetworkSlot?>, private val usedSlots: Int) {
     val chipsLeft: Int
         get() = slots.indices.count { slots[it] != null && !isUsed(it) }

@@ -37,19 +37,21 @@ internal class CompanionPainter(context: Context, val theme: CompanionTheme) {
 
     fun measureText(text: String, fontPixel: Int): Float {
         setFont(text, fontPixel)
-        // The larger star would have a larger space after it too
-        val extraSpace = if (text == STAR) (STAR_SCALE - 1) * fontPixel else 0
-        return textPaint.measureText(text) - extraSpace
+        // Without the space after the star, for which a grid's cell has no room
+        val space = if (text == STAR) getStarPixel(fontPixel) else 0
+        return textPaint.measureText(text) - space
     }
 
     private fun setFont(text: String, fontPixel: Int) {
-        val scale = if (text == STAR) STAR_SCALE else 1
-        textPaint.textSize = scale * fontPixel * UNITS_PER_EM / UNITS_PER_FONT_PIXEL
+        val pixel = if (text == STAR) getStarPixel(fontPixel) else fontPixel
+        textPaint.textSize = pixel * UNITS_PER_EM / UNITS_PER_FONT_PIXEL
     }
+
+    // Nearly twice as large, as twice is too wide for a grid's cell
+    private fun getStarPixel(fontPixel: Int) = 2 * fontPixel - 1
 
     private companion object {
         // As a chip's code it stands for a letter, but the font has it small and high
         const val STAR = "*"
-        const val STAR_SCALE = 2
     }
 }
