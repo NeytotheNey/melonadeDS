@@ -932,7 +932,7 @@ target_sources(melonade-desktop-tests PRIVATE tests/BattleNetworkRingTests.cpp "
 # and Kirby Super Star Ultra's levels
 target_sources(melonade-desktop-tests PRIVATE tests/KirbyRingTests.cpp "${APP_CPP}/gamestate/KirbyRing.cpp")
 
-# EXPAND's own drawing for the Battle Network games (BattleNetworkWide.cpp) and the first one's companion, without mGBA
+# EXPAND's own drawing for the Battle Network games (BattleNetworkWide.cpp) and the first two's companion, without mGBA
 target_sources(melonade-desktop-tests PRIVATE tests/BattleNetworkWideTests.cpp "${APP_CPP}/BattleNetworkWide.cpp"
         "${APP_CPP}/companion/BattleNetworkChips.cpp" "${APP_CPP}/companion/BattleNetworkCompanion.cpp" "${APP_CPP}/companion/GbaCompanion.cpp")
 # which GL context a start gets and the shaders' version line (src/GLProfile.h, inline)

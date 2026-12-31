@@ -7,7 +7,7 @@ import me.magnum.melonds.ui.emulator.companion.CompanionGame
 import me.magnum.melonds.ui.emulator.companion.CompanionTheme
 import me.magnum.melonds.ui.emulator.companion.MapScreen
 
-/** The first Mega Man Battle Network: its map or, by itself in a battle, its chip folder, HP and zenny in the look of its menus. */
+/** The first two Mega Man Battle Network games: the map or, by itself in a battle, the chip folder, HP and zenny in the look of their menus. */
 internal object BattleNetworkGame : CompanionGame<BattleNetworkState> {
     private const val FOLDER_SCREEN = 1
 

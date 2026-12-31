@@ -14,13 +14,41 @@ using melonDS::u32;
 static constexpr size_t RAM_SIZE = 0x40000;
 // The backgrounds' 64 KB of video memory
 static constexpr size_t BACKGROUND_VRAM = 0x10000 / sizeof(u16);
-// A folder slot's chip ID and code
-static constexpr int SLOT_SIZE = 2;
+// Where the game sees them
+static constexpr u32 RAM_ADDRESS = 0x02000000;
+static constexpr u32 ROM_ADDRESS = 0x08000000;
 static constexpr u8 NO_CHIP = 0xFF;
+static constexpr int CODE_SHIFT = 16;
+
+static constexpr BattleNetworkChips::Alphabet::Symbol FIRST_SYMBOLS[] = {
+    { 0x5E, "-" }, { 0xE500, "!" }, { 0xE502, "?" }, { 0xE509, "&" }, { 0xE50A, "'" }, { 0xE512, "<" }, { 0xE514, "," },
+    { 0xE516, "." }, { 0xE518, "/" }, { 0xE51D, "[" }, { 0xE51E, "]" }, { 0xE53D, "=" },
+};
+// The second and third version of a chip have one character for it
+static constexpr BattleNetworkChips::Alphabet::Symbol SECOND_SYMBOLS[] = {
+    { 0x3F, "V2" }, { 0x40, "V3" }, { 0x41, "-" }, { 0x43, "=" }, { 0x46, "+" }, { 0x4A, "!" },
+    { 0x4D, "&" }, { 0x4E, "," }, { 0x50, "." }, { 0x53, "'" }, { 0x56, "/" },
+};
+static constexpr BattleNetworkChips::Alphabet FIRST_ALPHABET = { 95, 121, FIRST_SYMBOLS };
+static constexpr BattleNetworkChips::Alphabet SECOND_ALPHABET = { 37, 11, SECOND_SYMBOLS };
 
 const BattleNetworkCompanion::Game BattleNetworkCompanion::GAMES[] = {
     // Mega Man Battle Network (USA)
-    { 0x1D347971, 0x284, 0x22C, 0x66D0, 0x1C0, 0x4910, { 0x7D70, 0x638614, 0x69D57C, 0x69E310 } },
+    {
+        .romCrc32 = 0x1D347971, .zenny = 0x284, .lastingHp = 0x22C, .battleHp = 0x66D0,
+        .folders = 0x1C0, .folderCount = 1, .equippedFolder = 0, .slotSize = 2, .battleFolder = 0x240, .shuffledFolder = 0x4910,
+        .lessonFolders = 0x7CE4, .lessonFolderCount = 2,
+        .chips = { .count = 240, .table = 0x7D70, .entrySize = 28, .attackKinds = 0, .iconColors = 0x638614,
+            .names = { 0x69D57C }, .descriptions = { 0x69E310 }, .alphabet = FIRST_ALPHABET },
+    },
+    // 2 (USA)
+    {
+        .romCrc32 = 0x6D961F82, .zenny = 0xE34, .lastingHp = 0xDE0, .battleHp = 0x8A94,
+        .folders = 0xAB0, .folderCount = 3, .equippedFolder = 0xDC2, .slotSize = 4, .battleFolder = 0xDF0, .shuffledFolder = 0x5EC0,
+        .lessonFolders = 0x9ADC, .lessonFolderCount = 3,
+        .chips = { .count = 271, .table = 0xE450, .entrySize = 32, .attackKinds = 5, .iconColors = 0x6C0CE8,
+            .names = { 0x728570, 0x728FC4 }, .descriptions = { 0x72942C, 0x72B8F4 }, .alphabet = SECOND_ALPHABET },
+    },
 };
 
 std::unique_ptr<GbaCompanion> BattleNetworkCompanion::create(u32 romCrc32, const u8* rom, size_t romSize)
@@ -32,6 +60,9 @@ std::unique_ptr<GbaCompanion> BattleNetworkCompanion::create(u32 romCrc32, const
 BattleNetworkCompanion::BattleNetworkCompanion(const Game& game, const u8* rom, size_t romSize)
     : GbaCompanion(VALUE_COUNT), game(game), chips(game.chips, rom, romSize), vram(BACKGROUND_VRAM), ram(RAM_SIZE)
 {
+    const u32 lessonsSize = game.lessonFolderCount * getFolderSize();
+    if (game.lessonFolders + lessonsSize <= romSize)
+        lessonFolders.assign(rom + game.lessonFolders, rom + game.lessonFolders + lessonsSize);
 }
 
 void BattleNetworkCompanion::read(const GbaVideoMemory& memory)
@@ -68,6 +99,32 @@ static u32 readUsedSlots(const u8* shuffledFolder)
     return ~slotsLeft & ((1u << BattleNetworkCompanion::FOLDER_CHIPS) - 1);
 }
 
+const u8* BattleNetworkCompanion::findFolder(bool isInBattle, const u8* ram) const
+{
+    if (!isInBattle)
+    {
+        const int index = game.folderCount > 1 ? ram[game.equippedFolder] : 0;
+        return index < game.folderCount ? ram + game.folders + index * getFolderSize() : nullptr;
+    }
+
+    u32 address;
+    std::memcpy(&address, ram + game.battleFolder, sizeof(address));
+    auto isIn = [&](u32 folders, int count) { return address >= folders && address < folders + count * getFolderSize() && (address - folders) % getFolderSize() == 0; };
+    if (isIn(RAM_ADDRESS + game.folders, game.folderCount))
+        return ram + (address - RAM_ADDRESS);
+    const u32 lessons = ROM_ADDRESS + game.lessonFolders;
+    return !lessonFolders.empty() && isIn(lessons, game.lessonFolderCount) ? lessonFolders.data() + (address - lessons) : nullptr;
+}
+
+s32 BattleNetworkCompanion::readSlot(const u8* slot) const
+{
+    int id = 0, code = 0;
+    const u32 half = game.slotSize / 2;
+    std::memcpy(&id, slot, half);
+    std::memcpy(&code, slot + half, half);
+    return id != 0 && chips.getChip(id) ? id | code << CODE_SHIFT : 0;
+}
+
 void BattleNetworkCompanion::readStats(GameState::Scene scene, const u8* ram)
 {
     // Other scenes can be a part of either, or the title screen
@@ -80,11 +137,9 @@ void BattleNetworkCompanion::readStats(GameState::Scene scene, const u8* ram)
     values[HP] = hp[0];
     values[MAX_HP] = hp[1];
     std::memcpy(&values[ZENNY], ram + game.zenny, sizeof(s32));
+    const u8* folder = findFolder(isInBattle, ram);
     for (int i = 0; i < FOLDER_CHIPS; i++)
-    {
-        const u8* slot = ram + game.folder + i * SLOT_SIZE;
-        values[FOLDER + i] = slot[0] | slot[1] << 8;
-    }
+        values[FOLDER + i] = folder ? readSlot(folder + i * game.slotSize) : 0;
     // The last battle's list stays until the next one is shuffled, which the game does in the fade before the battle shows
     values[IS_IN_BATTLE] = isInBattle;
     values[USED_SLOTS] = isInBattle ? (s32) readUsedSlots(ram + game.shuffledFolder) : 0;
@@ -144,7 +199,7 @@ std::optional<std::string> BattleNetworkCompanion::getText(int kind, int textId)
     case CHIP_NAME: return chip->name;
     case CHIP_DESCRIPTION: return chip->description;
     // Empty for a chip without any
-    case CHIP_DAMAGE: return chip->damage ? std::to_string(chip->damage) : "";
+    case CHIP_DAMAGE: return chip->damage;
     default: return std::nullopt;
     }
 }

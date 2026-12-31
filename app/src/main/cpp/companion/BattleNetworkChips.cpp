@@ -1,5 +1,6 @@
 #include "BattleNetworkChips.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace MelonDSAndroid
@@ -11,18 +12,22 @@ using melonDS::u32;
 
 // The table's pointers are addresses in the GBA's memory
 static constexpr u32 ROM_ADDRESS = 0x08000000;
-// An entry of the table
-static constexpr u32 CHIP_SIZE = 28;
+// In an entry of the table
+static constexpr u32 CHIP_KIND = 11;
 static constexpr u32 CHIP_DAMAGE = 12;
-static constexpr u32 CHIP_ICON = 16;
-static constexpr u32 CHIP_PICTURE = 20;
-static constexpr u32 CHIP_PICTURE_COLORS = 24;
+static constexpr u32 CHIP_POINTERS_SIZE = 3 * sizeof(u32);
+// The game shows ???? for more
+static constexpr int MAX_DAMAGE = 9999;
 
+static constexpr int IDS_PER_TEXT_TABLE = 256;
 // The longest description has less than 50 bytes
 static constexpr u32 MAX_TEXT_BYTES = 64;
 static constexpr u8 TEXT_SYMBOL = 0xE5;
 static constexpr u8 TEXT_END = 0xE7;
 static constexpr u8 TEXT_NEW_LINE = 0xE8;
+// Of the text box, with two bytes and with one after them
+static constexpr u8 TEXT_PORTRAIT = 0xEC;
+static constexpr u8 TEXT_SPEED = 0xF1;
 
 namespace
 {
@@ -53,72 +58,69 @@ struct Rom
 
 }
 
-// 0 for a character that no chip's text has
-static char decodeCharacter(u8 code)
+// The text of a character, empty for one that no chip's text has
+static std::string decode(const BattleNetworkChips::Alphabet& alphabet, u16 code)
 {
     if (code == 0)
-        return ' ';
+        return " ";
     if (code <= 10)
-        return (char) ('0' + code - 1);
-    if (code >= 95 && code <= 120)
-        return (char) ('A' + code - 95);
-    if (code >= 121 && code <= 146)
-        return (char) ('a' + code - 121);
-    if (code == 0x5E)
-        return '-';
-    return code == TEXT_NEW_LINE ? '\n' : 0;
+        return std::string(1, (char) ('0' + code - 1));
+    if (code >= alphabet.firstCapital && code < alphabet.firstCapital + 26)
+        return std::string(1, (char) ('A' + code - alphabet.firstCapital));
+    if (code >= alphabet.firstSmall && code < alphabet.firstSmall + 26)
+        return std::string(1, (char) ('a' + code - alphabet.firstSmall));
+    if (code == TEXT_NEW_LINE)
+        return "\n";
+    const auto symbol = std::find_if(alphabet.symbols.begin(), alphabet.symbols.end(), [code](const auto& known) { return known.code == code; });
+    return symbol != alphabet.symbols.end() ? symbol->text : "";
 }
 
-// The byte after a TEXT_SYMBOL
-static char decodeSymbol(u8 code)
+static std::string readText(const Rom& rom, const BattleNetworkChips::Alphabet& alphabet, const std::array<u32, 2>& tables, int id)
 {
-    switch (code)
-    {
-    case 0x00: return '!';
-    case 0x02: return '?';
-    case 0x09: return '&';
-    case 0x0A: return '\'';
-    case 0x12: return '<';
-    case 0x14: return ',';
-    case 0x16: return '.';
-    case 0x18: return '/';
-    case 0x1D: return '[';
-    case 0x1E: return ']';
-    case 0x3D: return '=';
-    default: return 0;
-    }
-}
-
-static std::string readText(const Rom& rom, u32 table, int id)
-{
-    const u32 start = table + rom.get<u16>(table + id * sizeof(u16), 0);
+    const u32 table = tables[id / IDS_PER_TEXT_TABLE];
+    const u32 start = table + rom.get<u16>(table + id % IDS_PER_TEXT_TABLE * sizeof(u16), 0);
     std::string text;
     for (u32 i = 0; i < MAX_TEXT_BYTES; i++)
     {
         const u8 code = rom.get<u8>(start + i, TEXT_END);
         if (code == TEXT_END)
             break;
-        const char character = code == TEXT_SYMBOL ? decodeSymbol(rom.get<u8>(start + ++i, TEXT_END)) : decodeCharacter(code);
-        if (character)
-            text += character;
+        if (code == TEXT_PORTRAIT)
+            i += 2;
+        else if (code == TEXT_SPEED)
+            i++;
+        else if (code == TEXT_SYMBOL)
+            text += decode(alphabet, (u16) (TEXT_SYMBOL << 8 | rom.get<u8>(start + ++i, TEXT_END)));
+        else
+            text += decode(alphabet, code);
     }
     return text;
 }
 
-BattleNetworkChips::BattleNetworkChips(const Addresses& addresses, const u8* rom, size_t size) : chips(CHIPS)
+static std::string readDamage(const Rom& rom, const BattleNetworkChips::Format& format, u32 entry)
+{
+    const int damage = rom.get<u16>(entry + CHIP_DAMAGE, 0);
+    const bool isAttack = format.attackKinds == 0 || (rom.get<u8>(entry + CHIP_KIND, 0) & format.attackKinds) != 0;
+    if (damage == 0 || !isAttack)
+        return "";
+    return damage <= MAX_DAMAGE ? std::to_string(damage) : "????";
+}
+
+BattleNetworkChips::BattleNetworkChips(const Format& format, const u8* rom, size_t size) : chips(format.count)
 {
     const Rom source = { rom, size };
-    source.read(addresses.iconColors, iconColors);
-    for (int id = 0; id < CHIPS; id++)
+    source.read(format.iconColors, iconColors);
+    for (int id = 0; id < format.count; id++)
     {
-        const u32 entry = addresses.table + id * CHIP_SIZE;
+        const u32 entry = format.table + id * format.entrySize;
+        const u32 pointers = entry + format.entrySize - CHIP_POINTERS_SIZE;
         Chip& chip = chips[id];
-        chip.name = readText(source, addresses.names, id);
-        chip.description = readText(source, addresses.descriptions, id);
-        chip.damage = source.get<u16>(entry + CHIP_DAMAGE, 0);
-        source.read(source.follow(entry + CHIP_ICON), chip.icon);
-        source.read(source.follow(entry + CHIP_PICTURE), chip.picture);
-        source.read(source.follow(entry + CHIP_PICTURE_COLORS), chip.pictureColors);
+        chip.name = readText(source, format.alphabet, format.names, id);
+        chip.description = readText(source, format.alphabet, format.descriptions, id);
+        chip.damage = readDamage(source, format, entry);
+        source.read(source.follow(pointers), chip.icon);
+        source.read(source.follow(pointers + sizeof(u32)), chip.picture);
+        source.read(source.follow(pointers + 2 * sizeof(u32)), chip.pictureColors);
     }
 }
 

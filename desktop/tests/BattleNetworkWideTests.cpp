@@ -547,6 +547,71 @@ TEST(BattleNetworkCompanion, aBattleHasItsOwnHp)
     CHECK_EQ(100, status[BattleNetworkCompanion::PLACE_X]);
 }
 
+// As in the first game
+static constexpr BattleNetworkChips::Alphabet::Symbol SYMBOLS[] = { { 0x5E, "-" }, { 0xE500, "!" }, { 0xE53D, "=" } };
+static constexpr BattleNetworkChips::Alphabet ALPHABET = { 95, 121, SYMBOLS };
+static constexpr BattleNetworkChips::Format CHIP_FORMAT = {
+    .count = 240, .table = 0x7D70, .entrySize = 28, .attackKinds = 0, .iconColors = 0x638614, .names = { 0x69D57C }, .descriptions = { 0x69E310 }, .alphabet = ALPHABET
+};
+
+static void put(std::vector<u8>& rom, u32 offset, std::initializer_list<u8> bytes)
+{
+    std::copy(bytes.begin(), bytes.end(), rom.begin() + offset);
+}
+
+// The names of all ids in a table are empty
+static void clearNames(std::vector<u8>& rom, u32 names)
+{
+    std::fill_n(rom.begin() + names, 0x200, 0xFF);
+    put(rom, names + 0xFFFF, { 0xE7 });
+}
+
+// A ROM with one made-up chip, id 7: "Ab-9" with damage 260, an icon all of color 3 and a picture whose second tile starts with colors 1 and 2
+static std::vector<u8> makeChipRom()
+{
+    std::vector<u8> rom(0x700000);
+    clearNames(rom, 0x69D57C);
+    const u32 entry = 0x7D70 + 7 * 28;
+    put(rom, entry + 12, { 0x04, 0x01 });
+    put(rom, entry + 16, { 0x00, 0x00, 0x10, 0x08, 0x00, 0x00, 0x20, 0x08, 0x00, 0x00, 0x30, 0x08 });
+    std::fill_n(rom.begin() + 0x100000, 128, 0x33);
+    rom[0x200020] = 0x21;
+    // Blue, red and green
+    put(rom, 0x638614 + 6, { 0x00, 0x7C });
+    put(rom, 0x300002, { 0x1F, 0x00, 0xE0, 0x03 });
+    put(rom, 0x69D57C + 14, { 0x00, 0x02 });
+    put(rom, 0x69D57C + 0x200, { 95, 122, 0x5E, 10, 0xE7, 95 });
+    put(rom, 0x69E310 + 14, { 0x00, 0x02 });
+    put(rom, 0x69E310 + 0x200, { 1, 0, 0xE5, 0x3D, 0xE8, 0xE5, 0x77, 0xF0, 0xE5, 0x00, 0xE7 });
+    return rom;
+}
+
+// A ROM of the first or second game with nothing but the names of the chips [ids] and the folder of a lesson in it, which has the chip [ids][0] with code 1 in its last slot
+static std::vector<u8> makeFolderRom(GameMap game, std::initializer_list<int> ids)
+{
+    const bool isFirst = game.romCrc32 == FIRST_GAME.romCrc32;
+    std::vector<u8> rom(0x740000);
+    for (u32 names : { isFirst ? 0x69D57C : 0x728570, isFirst ? 0x69D77C : 0x728FC4 })
+    {
+        clearNames(rom, names);
+        // The name "0"
+        put(rom, names + 0x900, { 1, 0xE7 });
+    }
+    for (int id : ids)
+        put(rom, (isFirst ? 0x69D57C : id < 256 ? 0x728570 : 0x728FC4) + id % 256 * 2, { 0x00, 0x09 });
+    const int id = *ids.begin();
+    if (isFirst)
+        put(rom, 0x7D20 + 29 * 2, { (u8) id, 1 });
+    else
+        put(rom, 0x9BCC + 29 * 4, { (u8) id, (u8) (id >> 8), 1, 0 });
+    return rom;
+}
+
+static int makeSlot(int id, int code)
+{
+    return id | code << 16;
+}
+
 TEST(BattleNetworkCompanion, theFolderIsKnownOutsideABattleToo)
 {
     Moment moment(62, 44);
@@ -555,13 +620,117 @@ TEST(BattleNetworkCompanion, theFolderIsKnownOutsideABattleToo)
     std::memcpy(&moment.ram[0x1C0], folder, sizeof(folder));
     moment.ram[0x1C0 + 58] = 82;
     moment.ram[0x1C0 + 59] = 5;
-    const auto companion = makeCompanion(moment);
+    const std::vector<u8> rom = makeFolderRom(FIRST_GAME, { 14, 82 });
+    const auto companion = GbaCompanion::create(FIRST_GAME.romCrc32, rom.data(), rom.size());
     auto status = updateCompanion(*companion, moment);
-    CHECK_EQ(14, status[BattleNetworkCompanion::FOLDER] & 0xFF);
-    CHECK_EQ(13, status[BattleNetworkCompanion::FOLDER] >> 8);
-    CHECK_EQ(0, status[BattleNetworkCompanion::FOLDER + 1] & 0xFF);
-    CHECK_EQ(82, status[BattleNetworkCompanion::FOLDER + 29] & 0xFF);
-    CHECK_EQ(5, status[BattleNetworkCompanion::FOLDER + 29] >> 8);
+    CHECK_EQ(makeSlot(14, 13), status[BattleNetworkCompanion::FOLDER]);
+    CHECK_EQ(0, status[BattleNetworkCompanion::FOLDER + 1]);
+    CHECK_EQ(makeSlot(82, 5), status[BattleNetworkCompanion::FOLDER + 29]);
+}
+
+static void putSlot(Moment& moment, u32 address, int id, int code)
+{
+    const u16 slot[2] = { (u16) id, (u16) code };
+    std::memcpy(&moment.ram[address], slot, sizeof(slot));
+}
+
+TEST(BattleNetworkCompanion, theSecondGameHasItsOwnPlaces)
+{
+    Moment moment(62, 44, SECOND_GAME);
+    moment.show(100, 60);
+    const u16 lasting[2] = { 80, 100 }, battle[2] = { 35, 120 };
+    const u32 zenny = 999999;
+    std::memcpy(&moment.ram[0xDE0], lasting, sizeof(lasting));
+    std::memcpy(&moment.ram[0x8A94], battle, sizeof(battle));
+    std::memcpy(&moment.ram[0xE34], &zenny, sizeof(zenny));
+    putSlot(moment, 0xAB0, 1, 26);
+    putSlot(moment, 0xAB4, 270, 0);
+    // A code that was left in an empty slot, no chip's ID and one without a name
+    putSlot(moment, 0xAB8, 0, 3);
+    putSlot(moment, 0xABC, 271, 3);
+    putSlot(moment, 0xAC0, 266, 3);
+    putSlot(moment, 0xAC4, 0xFFFF, 0xFFFF);
+    const std::vector<u8> rom = makeFolderRom(SECOND_GAME, { 1, 270, 271 });
+    const auto companion = GbaCompanion::create(SECOND_GAME.romCrc32, rom.data(), rom.size());
+    auto status = updateCompanion(*companion, moment);
+    CHECK_EQ(1, status[BattleNetworkCompanion::MAP_ID]);
+    CHECK_EQ(80, status[BattleNetworkCompanion::HP]);
+    CHECK_EQ(100, status[BattleNetworkCompanion::MAX_HP]);
+    CHECK_EQ(999999, status[BattleNetworkCompanion::ZENNY]);
+    CHECK_EQ(makeSlot(1, 26), status[BattleNetworkCompanion::FOLDER]);
+    CHECK_EQ(makeSlot(270, 0), status[BattleNetworkCompanion::FOLDER + 1]);
+    for (int slot = 2; slot < 6; slot++)
+        CHECK_EQ(0, status[BattleNetworkCompanion::FOLDER + slot]);
+
+    moment.showPanels(9);
+    std::fill_n(moment.ram.begin() + 0x5EC0, 30, 0xFF);
+    moment.ram[0x5EC0] = 4;
+    status = updateCompanion(*companion, moment);
+    CHECK_EQ(35, status[BattleNetworkCompanion::HP]);
+    CHECK_EQ(120, status[BattleNetworkCompanion::MAX_HP]);
+    CHECK_EQ(((1 << 30) - 1) & ~(1 << 4), status[BattleNetworkCompanion::USED_SLOTS]);
+}
+
+TEST(BattleNetworkCompanion, theFolderFollowsTheEquippedOne)
+{
+    Moment moment(62, 44, SECOND_GAME);
+    moment.show(100, 60);
+    const std::vector<u8> rom = makeFolderRom(SECOND_GAME, { 1, 2, 3 });
+    const auto companion = GbaCompanion::create(SECOND_GAME.romCrc32, rom.data(), rom.size());
+    for (int folder = 0; folder < 3; folder++)
+        putSlot(moment, 0xAB0 + folder * 120, folder + 1, folder);
+    for (int folder = 0; folder < 3; folder++)
+    {
+        moment.ram[0xDC2] = (u8) folder;
+        CHECK_EQ(makeSlot(folder + 1, folder), updateValue(*companion, moment, BattleNetworkCompanion::FOLDER));
+    }
+    // No such folder
+    moment.ram[0xDC2] = 3;
+    putSlot(moment, 0xAB0 + 3 * 120, 1, 0);
+    CHECK_EQ(0, updateValue(*companion, moment, BattleNetworkCompanion::FOLDER));
+}
+
+TEST(BattleNetworkCompanion, aBattleShowsTheFolderItWasStartedWith)
+{
+    Moment moment(62, 44, SECOND_GAME);
+    moment.showPanels(7);
+    const std::vector<u8> rom = makeFolderRom(SECOND_GAME, { 5 });
+    const auto companion = GbaCompanion::create(SECOND_GAME.romCrc32, rom.data(), rom.size());
+    const auto lastSlot = (BattleNetworkCompanion::Value) (BattleNetworkCompanion::FOLDER + 29);
+    putSlot(moment, 0xB28 + 29 * 4, 5, 2);
+    auto start = [&](u32 folder)
+    {
+        std::memcpy(&moment.ram[0xDF0], &folder, sizeof(folder));
+        return updateValue(*companion, moment, lastSlot);
+    };
+    CHECK_EQ(0, start(0x02000AB0));
+    CHECK_EQ(makeSlot(5, 2), start(0x02000B28));
+    // The third lesson's
+    CHECK_EQ(makeSlot(5, 1), start(0x08009BCC));
+    CHECK_EQ(0, start(0x08009ADC));
+    // Beside the folders, and before the first battle
+    for (u32 folder : { 0x02000B2Cu, 0x02000C18u, 0x02000A38u, 0x08009C44u, 0x08009A64u, 0x0203FFFFu, 0xFFFFFFFFu, 0u })
+        CHECK_EQ(0, start(folder));
+}
+
+TEST(BattleNetworkCompanion, aLessonOfTheFirstGameHasItsOwnFolderToo)
+{
+    Moment moment(62, 44);
+    moment.showPanels(7);
+    const std::vector<u8> rom = makeFolderRom(FIRST_GAME, { 5 });
+    const auto lastSlot = (BattleNetworkCompanion::Value) (BattleNetworkCompanion::FOLDER + 29);
+    moment.ram[0x1C0 + 58] = 5;
+    moment.ram[0x1C0 + 59] = 3;
+    u32 folder = 0x020001C0;
+    std::memcpy(&moment.ram[0x240], &folder, sizeof(folder));
+    const auto companion = GbaCompanion::create(FIRST_GAME.romCrc32, rom.data(), rom.size());
+    CHECK_EQ(makeSlot(5, 3), updateValue(*companion, moment, lastSlot));
+    folder = 0x08007D20;
+    std::memcpy(&moment.ram[0x240], &folder, sizeof(folder));
+    CHECK_EQ(makeSlot(5, 1), updateValue(*companion, moment, lastSlot));
+    // A ROM that ends before them
+    const auto shortCompanion = GbaCompanion::create(FIRST_GAME.romCrc32, rom.data(), 0x7D20 + 59);
+    CHECK_EQ(0, updateValue(*shortCompanion, moment, lastSlot));
 }
 
 // A battle's list of the folder slots from the last to the first, but without [used]
@@ -657,40 +826,17 @@ TEST(BattleNetworkCompanion, aListThatIsNoShuffledFolderUsesNoChips)
     CHECK_EQ(0, updateValue(*companion, moment, BattleNetworkCompanion::USED_SLOTS));
 }
 
-// The first game's
-static constexpr BattleNetworkChips::Addresses CHIP_ADDRESSES = { 0x7D70, 0x638614, 0x69D57C, 0x69E310 };
-
-// A ROM with one made-up chip, id 7: "Ab-9" with damage 260, an icon all of color 3 and a picture whose second tile starts with colors 1 and 2
-static std::vector<u8> makeChipRom()
-{
-    std::vector<u8> rom(0x700000);
-    auto put = [&rom](u32 offset, std::initializer_list<u8> bytes) { std::copy(bytes.begin(), bytes.end(), rom.begin() + offset); };
-    const u32 entry = 0x7D70 + 7 * 28;
-    put(entry + 12, { 0x04, 0x01 });
-    put(entry + 16, { 0x00, 0x00, 0x10, 0x08, 0x00, 0x00, 0x20, 0x08, 0x00, 0x00, 0x30, 0x08 });
-    std::fill_n(rom.begin() + 0x100000, 128, 0x33);
-    rom[0x200020] = 0x21;
-    // Blue, red and green
-    put(0x638614 + 6, { 0x00, 0x7C });
-    put(0x300002, { 0x1F, 0x00, 0xE0, 0x03 });
-    put(0x69D57C + 14, { 0x00, 0x02 });
-    put(0x69D57C + 0x200, { 95, 122, 0x5E, 10, 0xE7, 95 });
-    put(0x69E310 + 14, { 0x00, 0x02 });
-    put(0x69E310 + 0x200, { 1, 0, 0xE5, 0x3D, 0xE8, 0xE5, 0x77, 0xF0, 0xE5, 0x00, 0xE7 });
-    return rom;
-}
-
 TEST(BattleNetworkChips, aChipsTextsAndPicturesAreDecoded)
 {
     std::vector<u8> rom = makeChipRom();
-    const BattleNetworkChips chips(CHIP_ADDRESSES, rom.data(), rom.size());
+    const BattleNetworkChips chips(CHIP_FORMAT, rom.data(), rom.size());
     // The chips don't need it any more
     std::fill(rom.begin(), rom.end(), 0xFF);
     const BattleNetworkChips::Chip& chip = *chips.getChip(7);
     CHECK(chip.name == "Ab-9");
     // Codes without a character are left out
     CHECK(chip.description == "0 =\n!");
-    CHECK_EQ(260, chip.damage);
+    CHECK(chip.damage == "260");
 
     std::vector<u32> icon(16 * 16), picture(64 * 56);
     CHECK(chips.drawIcon(7, icon.data(), icon.size()));
@@ -710,15 +856,52 @@ TEST(BattleNetworkChips, whatIsOutsideTheRomIsLeftEmpty)
     std::memcpy(&rom[0x7D70 + 7 * 28 + 16], &icon, sizeof(icon));
     std::fill(rom.end() - 64 * 56, rom.end(), 0x11);
     std::fill_n(rom.begin() + 0x69D57C + 0x200, 0x400, 95);
-    const BattleNetworkChips chips(CHIP_ADDRESSES, rom.data(), rom.size());
+    const BattleNetworkChips chips(CHIP_FORMAT, rom.data(), rom.size());
     CHECK(chips.getChip(7)->picture == decltype(BattleNetworkChips::Chip::picture) {});
     CHECK(chips.getChip(7)->icon == decltype(BattleNetworkChips::Chip::icon) {});
     CHECK_EQ(64, (int) chips.getChip(7)->name.size());
 
     CHECK(chips.getChip(-1) == nullptr);
     CHECK(chips.getChip(240) == nullptr);
-    for (size_t size : { (size_t) 0, (size_t) 0x7D70 + 200, (size_t) 0x69D57C + 0x202 })
-        CHECK(BattleNetworkChips(CHIP_ADDRESSES, rom.data(), size).getChip(239) != nullptr);
+    // Without a name
+    CHECK(chips.getChip(8) == nullptr);
+    for (size_t size : { (size_t) 0, (size_t) 0x7D70 + 200, (size_t) 0x69D57C + 0x200 })
+        CHECK(BattleNetworkChips(CHIP_FORMAT, rom.data(), size).getChip(7) == nullptr);
+    CHECK(BattleNetworkChips(CHIP_FORMAT, rom.data(), 0x69D57C + 0x202).getChip(7)->name == "AA");
+}
+
+TEST(BattleNetworkChips, anotherGamesFormatIsDecoded)
+{
+    static constexpr BattleNetworkChips::Alphabet::Symbol symbols[] = { { 0x3F, "V2" }, { 0x4A, "!" } };
+    static constexpr BattleNetworkChips::Alphabet alphabet = { 37, 11, symbols };
+    static constexpr BattleNetworkChips::Format format = {
+        .count = 260, .table = 0, .entrySize = 32, .attackKinds = 5, .iconColors = 0, .names = { 0x4000, 0x5000 }, .descriptions = { 0x6000, 0x7000 }, .alphabet = alphabet
+    };
+    std::vector<u8> rom(0x8000);
+    for (u32 table : { 0x4000, 0x5000 })
+        for (int id = 0; id < 256; id++)
+            put(rom, table + id * 2, { 0x00, 0x02 });
+    put(rom, 0x4200, { 37, 11, 0x3F, 0xE7 });
+    put(rom, 0x5200, { 62, 36, 0x4A, 0xE7 });
+    // The text box's own codes are left out with what belongs to them
+    put(rom, 0x7000 + 2 * 2, { 0x00, 0x02 });
+    put(rom, 0x7200, { 0xEC, 1, 2, 0xF1, 3, 38, 0xE8, 12, 0xEB, 0xF1, 4, 0xE7 });
+    auto putChip = [&](int id, u8 kind, u16 damage) { put(rom, id * 32 + 11, { kind, (u8) damage, (u8) (damage >> 8) }); };
+    putChip(1, 0x01, 40);
+    putChip(2, 0x44, 300);
+    putChip(3, 0x42, 100);
+    putChip(4, 0x01, 10000);
+    putChip(5, 0x01, 0);
+    const BattleNetworkChips chips(format, rom.data(), rom.size());
+    CHECK(chips.getChip(255)->name == "AaV2");
+    CHECK(chips.getChip(256)->name == "Zz!");
+    CHECK(chips.getChip(258)->description == "B\nb");
+    CHECK(chips.getChip(260) == nullptr);
+    CHECK(chips.getChip(1)->damage == "40");
+    CHECK(chips.getChip(2)->damage == "300");
+    CHECK(chips.getChip(3)->damage == "");
+    CHECK(chips.getChip(4)->damage == "????");
+    CHECK(chips.getChip(5)->damage == "");
 }
 
 TEST(GbaCompanion, onlyAKnownGameHasOne)
@@ -727,7 +910,8 @@ TEST(GbaCompanion, onlyAKnownGameHasOne)
     CHECK(companion != nullptr);
     CHECK_EQ(1, companion->getId());
     CHECK_EQ(BattleNetworkCompanion::VALUE_COUNT, (int) companion->ask().size());
-    CHECK(GbaCompanion::create(SECOND_GAME.romCrc32, nullptr, 0) == nullptr);
+    CHECK_EQ(1, GbaCompanion::create(SECOND_GAME.romCrc32, nullptr, 0)->getId());
+    CHECK(GbaCompanion::create(THIRD_GAME.romCrc32, nullptr, 0) == nullptr);
 }
 
 TEST(BattleNetworkCompanion, itHasOnlyItsOwnPicturesAndTexts)
@@ -738,14 +922,13 @@ TEST(BattleNetworkCompanion, itHasOnlyItsOwnPicturesAndTexts)
     CHECK(companion->getText(Companion::CHIP_NAME, 7) == "Ab-9");
     CHECK(companion->getText(Companion::CHIP_DESCRIPTION, 7) == "0 =\n!");
     CHECK(companion->getText(Companion::CHIP_DAMAGE, 7) == "260");
-    CHECK(companion->getText(Companion::CHIP_DAMAGE, 8) == "");
     std::vector<u32> pixels(64 * 56);
     CHECK(companion->drawPicture(Companion::CHIP_ICON, 7, pixels.data(), 16 * 16));
     CHECK_EQ((int) 0xFF0000FF, (int) pixels[0]);
     CHECK(companion->drawPicture(Companion::CHIP_PICTURE, 7, pixels.data(), pixels.size()));
     CHECK_EQ((int) 0xFFFF0000, (int) pixels[8]);
 
-    for (int id : { -1, 240 })
+    for (int id : { -1, 8, 240 })
     {
         CHECK(!companion->getText(Companion::CHIP_NAME, id));
         CHECK(!companion->drawPicture(Companion::CHIP_ICON, id, pixels.data(), 16 * 16));

@@ -28,7 +28,15 @@ class BattleNetworkFolderTest {
 
     @Test
     fun aCodeThatIsNoLetterIsLeftOut() {
-        assertEquals(listOf("", ""), reader.read(values(0 to chip(1, 26), 1 to chip(1, 255)), usedSlots = 0).slots.take(2).map { it?.code })
+        val folder = reader.read(values(0 to chip(1, 26), 1 to chip(1, 27), 2 to chip(1, 255), 3 to chip(1, 0xFFFF)), usedSlots = 0)
+        assertEquals(listOf("*", "", "", ""), folder.slots.take(4).map { it?.code })
+    }
+
+    @Test
+    fun anIdCanHaveMoreThanEightBits() {
+        val folder = reader.read(values(0 to chip(270, 2), 1 to chip(14, 2)), usedSlots = 0)
+        assertEquals(listOf("Chip270", "Chip14"), folder.slots.take(2).map { it?.chip?.name })
+        assertEquals("C", folder.slots[0]?.code)
     }
 
     @Test
@@ -64,7 +72,7 @@ class BattleNetworkFolderTest {
         assertEquals("Chip1", reader.read(values(0 to chip(1, 0)), usedSlots = 0).slots[0]?.chip?.name)
     }
 
-    private fun chip(id: Int, code: Int) = id or (code shl 8)
+    private fun chip(id: Int, code: Int) = id or (code shl 16)
 
     private fun values(vararg slots: Pair<Int, Int>) = IntArray(BattleNetworkFolder.SIZE).apply { slots.forEach { (slot, value) -> this[slot] = value } }
 
