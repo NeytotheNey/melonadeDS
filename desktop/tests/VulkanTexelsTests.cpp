@@ -1,10 +1,12 @@
-// The core's VkTextureScan and VkTexelHeap against texels decoded here one at a time, with no GPU
+// The core's VkTextureScan, VkTexelHeap and VkUpscaledTextures against texels decoded here one at a time, with no GPU
 #include <cstring>
 #include <memory>
 #include <random>
 #include <vector>
 
+#include "GPU3D_Texcache.h"
 #include "GPU3D_Vulkan_TexScan.h"
+#include "GPU3D_Vulkan_TexUpscale.h"
 #include "GPU3D_Vulkan_TexelHeap.h"
 #include "Test.h"
 
@@ -115,6 +117,193 @@ bool SameTexels(const Memory& memory, const Images& images, u32 word, u32 param,
     return true;
 }
 
+}
+
+namespace
+{
+
+// VkUpscaledTextures' image as its uploads leave it, read as the shader does.
+struct UpscaledImage
+{
+    static constexpr u32 kTile = VkUpscaledTextures::kTile, kTilesAcross = VkUpscaledTextures::kWidth / kTile;
+    std::vector<u32> Texels = std::vector<u32>(VkUpscaledTextures::kWidth * VkUpscaledTextures::kRows);
+
+    static u32 At(u32 firstTile, u32 width, u32 x, u32 y)
+    {
+        const u32 tile = firstTile + y / kTile * (width / kTile) + x / kTile;
+        return (tile / kTilesAcross * kTile + y % kTile) * VkUpscaledTextures::kWidth + tile % kTilesAcross * kTile + x % kTile;
+    }
+    void Upload(const VkUpscaledTextures& textures)
+    {
+        for (const VkUpscaledTextures::Load& load : textures.Loads)
+            for (u32 i = 0; i < load.Width * load.Height; i++)
+                Texels[At(load.FirstTile, load.Width, i % load.Width, i / load.Width)] = (*load.Texels)[i];
+    }
+    bool Holds(const Memory& memory, int firstTile, u32 param, u32 palette, int filter) const
+    {
+        if (firstTile < 0)
+            return false;
+        const u32 width = TextureWidth(param), height = TextureHeight(param), format = TextureFormat(param);
+        std::vector<u32> texels(width * height);
+        DecodeTexture(param, palette, texels.data(), {memory.Texture.data(), memory.Palette.data()});
+        const std::vector<u32> want = UpscaleTexture(texels.data(), width, height, (param >> 16) & 0xF, format == 1 || format == 6, filter);
+        for (u32 i = 0; i < want.size(); i++)
+            if (Texels[At(firstTile, width * 4, i % (width * 4), i / (width * 4))] != want[i])
+                return false;
+        return true;
+    }
+};
+
+// Changes the first texels, and says so.
+VkTextureDirty ChangeTexture(Memory& memory, u32 addr, u32 value)
+{
+    memcpy(&memory.Texture[addr], &value, sizeof(value));
+    VkTextureDirty dirty;
+    dirty.Texture[addr / 512] = true;
+    dirty.TextureChanged = true;
+    return dirty;
+}
+
+}
+
+TEST(VulkanUpscaledTextures, holdWhatTheFilterMakes)
+{
+    for (int filter : {TexUpscale_xBRZ, TexUpscale_xBRZOutlines})
+    {
+        Memory memory(5);
+        UpscaledImage image;
+        VkUpscaledTextures textures(filter);
+        textures.BeginFrame(memory.Texture.data(), memory.Palette.data(), AllDirty(), 0);
+        struct Used { u32 Param, Palette; int Tile; };
+        std::vector<Used> used;
+        for (u32 format = 1; format < 8; format++)
+            // clamped, repeated both ways, mirrored across
+            for (u32 wrap : {0u, 3u, 5u})
+            {
+                const u32 param = TexParam(format, 0x1230 * format, format % 4, wrap % 4, wrap << 16 | kColor0Clear);
+                used.push_back({param, 16 * format, textures.Use(param, 16 * format)});
+            }
+        image.Upload(textures);
+        for (const Used& u : used)
+            CHECK(image.Holds(memory, u.Tile, u.Param, u.Palette, filter));
+
+        // the next frame has them already, and later ones only upload what changed, into its place
+        textures.BeginFrame(memory.Texture.data(), memory.Palette.data(), {}, 1);
+        for (const Used& u : used)
+            CHECK_EQ(u.Tile, textures.Use(u.Param, u.Palette));
+        CHECK(textures.Loads.empty() && !textures.WantsRedraw(100));
+        const Used& changed = used[9];
+        textures.BeginFrame(memory.Texture.data(), memory.Palette.data(), ChangeTexture(memory, TextureAddr(changed.Param), 0x12345678), 2);
+        CHECK_EQ(changed.Tile, textures.Use(changed.Param, changed.Palette));
+        CHECK_EQ(1, (int)textures.Loads.size());
+        image.Upload(textures);
+        CHECK(image.Holds(memory, changed.Tile, changed.Param, changed.Palette, filter));
+        VkTextureDirty dirty;
+        memory.Palette[changed.Palette * 16 + 2] ^= 0x1F;
+        dirty.Palette[changed.Palette * 16 / 512] = true;
+        dirty.PaletteChanged = true;
+        textures.BeginFrame(memory.Texture.data(), memory.Palette.data(), dirty, 3);
+        CHECK_EQ(changed.Tile, textures.Use(changed.Param, changed.Palette));
+        image.Upload(textures);
+        CHECK(image.Holds(memory, changed.Tile, changed.Param, changed.Palette, filter));
+    }
+}
+
+// A frame's textures always have their own tiles, through many changes of what is drawn.
+TEST(VulkanUpscaledTextures, neverShareTiles)
+{
+    std::mt19937 random(6);
+    const Memory memory(6);
+    UpscaledImage image;
+    VkUpscaledTextures textures(TexUpscale_xBRZ);
+    int refused = 0;
+    for (u32 frame = 0; frame < 60; frame++)
+    {
+        textures.BeginFrame(memory.Texture.data(), memory.Palette.data(), frame ? VkTextureDirty {} : AllDirty(), frame);
+        struct Used { u32 Param, Palette; int Tile; };
+        std::vector<Used> used;
+        u32 texels = 0;
+        for (int i = 0; i < 12; i++)
+        {
+            // palettes tell them apart, so the image is full after some frames
+            const u32 param = TexParam(4, 0, random() % 6, random() % 6), palette = random() % 500;
+            texels += TextureWidth(param) * TextureHeight(param);
+            used.push_back({param, palette, textures.Use(param, palette)});
+            refused += used.back().Tile < 0;
+        }
+        CHECK(texels > VkUpscaledTextures::kFrameTexels || used.back().Tile >= 0);
+        image.Upload(textures);
+        for (size_t i = frame % 4; i < used.size(); i += 4)
+            CHECK(used[i].Tile < 0 || image.Holds(memory, used[i].Tile, used[i].Param, used[i].Palette, TexUpscale_xBRZ));
+        // and each tile has one texture
+        std::vector<int> owner(VkUpscaledTextures::kWidth * VkUpscaledTextures::kRows / 1024, -1);
+        for (size_t i = 0; i < used.size(); i++)
+            for (u32 tile = 0; used[i].Tile >= 0 && tile < TextureWidth(used[i].Param) * TextureHeight(used[i].Param) / 64; tile++)
+            {
+                int& o = owner[used[i].Tile + tile];
+                CHECK(o < 0 || (used[o].Param == used[i].Param && used[o].Palette == used[i].Palette));
+                o = (int)i;
+            }
+    }
+    CHECK(refused < 60);
+}
+
+TEST(VulkanUpscaledTextures, leaveWhatDoesntFitAtItsOwnSize)
+{
+    const Memory memory(7);
+    VkUpscaledTextures textures(TexUpscale_xBRZ);
+    u32 frame = 0;
+    const auto begin = [&] { textures.BeginFrame(memory.Texture.data(), memory.Palette.data(), frame ? VkTextureDirty {} : AllDirty(), frame); frame++; };
+    // 512 x 256 texels are the most, an eighth of the image and half of a frame's budget
+    const u32 largest = TexParam(2, 0, 6, 5);
+    begin();
+    CHECK(textures.Use(TexParam(2, 0, 6, 6), 0) < 0 && !textures.WantsRedraw(frame));
+    CHECK(textures.Use(largest, 0) >= 0 && textures.Use(largest, 1) >= 0 && textures.Use(largest, 2) < 0);
+    // which a scene that stands still is drawn again for
+    CHECK(textures.WantsRedraw(frame));
+
+    // ten that are always drawn, for which there is no room
+    int served = 0;
+    for (int i = 0; i < 10; i++)
+    {
+        begin();
+        served = 0;
+        for (u32 palette = 0; palette < 10; palette++)
+            served += textures.Use(largest, palette) >= 0;
+    }
+    CHECK_EQ(8, served);
+    CHECK(textures.Loads.empty() && !textures.WantsRedraw(frame));
+
+    // the next scene gets it, but not in its first frame, as the last one's textures could still be drawn in it
+    begin();
+    CHECK(textures.Use(largest, 20) < 0 && textures.WantsRedraw(frame));
+    begin();
+    CHECK(textures.Use(largest, 20) >= 0 && !textures.WantsRedraw(frame));
+}
+
+TEST(VulkanUpscaledTextures, leaveAVideoAtItsOwnSizeUntilItStops)
+{
+    Memory memory(8);
+    UpscaledImage image;
+    VkUpscaledTextures textures(TexUpscale_xBRZ);
+    const u32 video = TexParam(7, 0x40000, 2, 2), still = TexParam(4, 0, 1, 1);
+    u32 frame = 0;
+    for (; frame < 20; frame++)
+    {
+        const VkTextureDirty dirty = ChangeTexture(memory, 0x40000, frame + 1);
+        textures.BeginFrame(memory.Texture.data(), memory.Palette.data(), frame ? dirty : AllDirty(), frame);
+        CHECK_EQ(frame < TexUpscaleGuard::MaxNewPictures, textures.Use(video, 0) >= 0);
+        CHECK(textures.Use(still, 0) >= 0);
+        CHECK(!textures.WantsRedraw(frame + 1));
+    }
+    // a scene that stands still isn't drawn until it is time
+    const u32 settled = frame + TexUpscaleGuard::SoonFrames;
+    CHECK(!textures.WantsRedraw(settled - 1) && textures.WantsRedraw(settled));
+    textures.BeginFrame(memory.Texture.data(), memory.Palette.data(), {}, settled);
+    const int tile = textures.Use(video, 0);
+    image.Upload(textures);
+    CHECK(image.Holds(memory, tile, video, 0, TexUpscale_xBRZ));
+    CHECK(!textures.WantsRedraw(settled + 100));
 }
 
 TEST(VulkanTexelHeap, holdsWhatTheTexturesSay)

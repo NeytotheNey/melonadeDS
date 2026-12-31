@@ -509,6 +509,56 @@ TEST(VulkanRenderer, ABlitTellsThatDepthComes)
     CHECK_EQ(0, (int)glGetError());
 }
 
+// GPU::TexUpscale takes memory only while it is on above 1x, a change draws a still scene again, and without memory all goes on.
+TEST(VulkanRenderer, UpscaledTexturesComeAndGo)
+{
+    static int allocations;
+    static PFN_vkAllocateMemory allocate;
+    allocations = 1 << 30;
+
+    Console console;
+    CHECK(console.Create(2));
+    VulkanRenderer& renderer = *console.Renderer;
+    allocate = renderer.S->Device->Vk.vkAllocateMemory;
+    renderer.S->Device->Vk.vkAllocateMemory = [](VkDevice device, const VkMemoryAllocateInfo* info, const VkAllocationCallbacks* callbacks,
+                                                 VkDeviceMemory* memory)
+    {
+        return allocations-- > 0 ? allocate(device, info, callbacks, memory) : VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    };
+    // whether a render of the still scene was drawn, and what memory it left
+    u64 off = 0;
+    const auto render = [&](int filter, bool draws, bool on)
+    {
+        console.Gpu->TexUpscale = filter;
+        const GLint before = console.Picture();
+        console.Render(1);
+        const u64 bytes = VulkanRenderer::GetGpuMemoryBytes();
+        return (console.Picture() != before) == draws && (renderer.S->Upscaled != nullptr) == on && (on ? bytes > off + (90 << 20) : bytes == off);
+    };
+    console.Render(1);
+    off = VulkanRenderer::GetGpuMemoryBytes();
+    CHECK(render(TexUpscale_Off, false, false));
+    CHECK(render(TexUpscale_xBRZ, true, true) && render(TexUpscale_xBRZ, false, true));
+    CHECK(render(TexUpscale_xBRZOutlines, true, true));
+    CHECK(render(TexUpscale_Off, true, false) && render(TexUpscale_Off, false, false));
+    for (int worked : {0, 1, 2})
+    {
+        allocations = worked;
+        CHECK(render(TexUpscale_xBRZ, true, false) && render(TexUpscale_xBRZ, false, false));
+        CHECK(render(TexUpscale_Off, true, false));
+    }
+    allocations = 1 << 30;
+    CHECK(render(TexUpscale_xBRZ, true, true));
+    CHECK(console.Shows(1, 512, 384));
+
+    renderer.SetRenderSettings(1);
+    console.Render(2);
+    CHECK(!renderer.S->Upscaled && console.Shows(2, 256, 192));
+    CHECK(!renderer.HasFailed());
+    CHECK_EQ(0, (int)renderer.S->Device->ValidationErrors);
+    CHECK_EQ(0, (int)glGetError());
+}
+
 // The compositor's programs for depth effects, built ahead once, change nothing in the picture or the state a Blit needs.
 TEST(VulkanRenderer, PreparesDepthEffectsOnce)
 {

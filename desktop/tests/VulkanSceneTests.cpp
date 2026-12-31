@@ -9,6 +9,7 @@
 
 #include "GPU3D_Vulkan_Scene.h"
 #include "GPU3D_Vulkan_TexScan.h"
+#include "GPU3D_Vulkan_TexUpscale.h"
 #include "GPU3D_Vulkan_TexelHeap.h"
 #include "SceneDumpInput.h"
 #include "Test.h"
@@ -508,6 +509,57 @@ TEST(VulkanScene, alphaClasses)
         ok &= alphaClass(1) == both && made.Scene->SkipRedrawn;
         if (!ok)
             Fail(__FILE__, __LINE__, c.Name);
+    }
+}
+
+// Upscaled textures have draws of their own, but the ones that stay at their own size and shadow masks, which have none.
+TEST(VulkanScene, upscaledTextures)
+{
+    constexpr u32 large = 7 << 20 | 6 << 23, a3i5 = 1 << 26, i8 = 4 << 26, a5i3 = 6 << 26;
+    // solid texels only
+    const std::vector<u8> memory(512*1024, 0xFF), palettes(128*1024);
+    VkTextureDirty dirty;
+    dirty.Texture.SetRange(0, 1024);
+    dirty.Palette.SetRange(0, 256);
+    dirty.TextureChanged = dirty.PaletteChanged = true;
+
+    MadeScene made;
+    made.Input.DispCnt = 1;
+    made.Input.TransSkip = 2;
+    for (u32 param : {0u, i8, a3i5, a5i3, i8 | large, i8})
+    {
+        Polygon& polygon = made.Add({{0, 0}, {8, 0}, {8, 8}}, OPAQUE_ATTR);
+        polygon.TexParam = param | 0x1200;
+        polygon.Translucent = param == a3i5 || param == a5i3;
+    }
+    made.Polygons.back()->IsShadowMask = true;
+    const auto scan = std::make_unique<VkTextureScan>();
+    scan->BeginFrame(memory.data(), dirty);
+    const auto heap = std::make_unique<VkTexelHeap>();
+    heap->BeginFrame(memory.data(), palettes.data(), dirty);
+    VkUpscaledTextures upscaled(TexUpscale_xBRZ);
+    upscaled.BeginFrame(memory.data(), palettes.data(), dirty, 0);
+    made.Input.Scan = scan.get();
+    made.Input.Heap = heap.get();
+    made.Input.Upscaled = &upscaled;
+    const VkScene& scene = made.Build();
+
+    constexpr u8 full = VkAlphaClass_Full, both = VkAlphaClass_Full | VkAlphaClass_Partial;
+    const struct { bool Upscaled; u32 TexWord; u8 AlphaClass; } want[] =
+    {
+        // each of the smallest textures has a tile, and between solid and clear texels there can be partial ones
+        {true, 0x1200, both}, {true, 0, both}, {true, 1, both}, {true, 2, both},
+        // the shader decodes it, as it is too large for the heap too
+        {false, 0x1200, both}, {false, 0x1200, both},
+    };
+    CHECK_EQ(full, (int)scan->AlphaClass(a3i5 | 0x1200));
+    for (u32 i = 0; i < std::size(want); i++)
+    {
+        const VkScenePolygon& polygon = scene.Polygons[i];
+        CHECK_EQ(want[i].Upscaled, (polygon.RenderKey & kVkRenderKeyTexUpscaled) != 0);
+        CHECK(!(polygon.RenderKey & kVkRenderKeyTexPlane));
+        CHECK_EQ((int)want[i].TexWord, (int)polygon.TexWord);
+        CHECK_EQ((int)want[i].AlphaClass, (int)polygon.AlphaClass);
     }
 }
 

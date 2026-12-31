@@ -455,6 +455,13 @@ TEST(Pipelines, DrawsEveryKey)
     std::vector<VkPipelineKey> keys = AllSceneKeys(), listed(ListVkPipelineKeys(nullptr, 0));
     ListVkPipelineKeys(listed.data(), (u32)listed.size());
     keys.insert(keys.end(), listed.begin(), listed.end());
+    // and as draws of upscaled textures
+    for (size_t i = 0, count = keys.size(); i < count; i++)
+        if (keys[i].Program == VkProgram_Scene && keys[i].Mode != VkRenderMode_ShadowMask && !keys[i].TexPlane)
+        {
+            keys.push_back(keys[i]);
+            keys.back().TexUpscaled = 1;
+        }
     for (const VkPipelineKey key : keys)
     {
         if (key.Program != VkProgram_Scene)
