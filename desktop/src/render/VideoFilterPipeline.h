@@ -24,7 +24,7 @@ namespace Frontend
 // the textures the screen shader should draw and their size in texels, reused by every RenderPrePasses call
 struct FilterOutput
 {
-    // only the top screen after Lua effects, and of that what the screens' quads can show
+    // only the top screen after Lua effects, and of that only what PassRegions says is read
     GLuint TextureId = 0;
     // the same size and layout with the bottom screen, which no Lua effect changes; TextureId itself without them
     GLuint BottomTextureId = 0;
@@ -108,8 +108,6 @@ private:
     melonDS::u64 LastFrameSequence = 0;
     int LastFrameWidth = 0, LastFrameHeight = 0;
     bool LastFrameBottomScreenWide = false;
-    // the passes leave out what isn't shown, and without the camera's window the same frame shows another part
-    MelonDSAndroid::FrameGuard LastFrameGuard;
     // The vignette goes with the camera's window, which also moves over the same frame
     std::optional<WideWindow> LastFrameWindow;
     std::optional<TiltShift> LastFrameTiltShift;

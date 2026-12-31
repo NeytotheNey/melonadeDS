@@ -7,7 +7,6 @@ import me.magnum.melonds.common.opengl.shaders.SmoothFilterShaders
 import me.magnum.melonds.domain.model.camera.WideWindow
 import me.magnum.melonds.domain.model.render.Bloom
 import me.magnum.melonds.domain.model.render.DepthOfField
-import me.magnum.melonds.domain.model.render.FrameGuard
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
 import me.magnum.melonds.domain.model.render.Shade
 import me.magnum.melonds.domain.model.render.Sun
@@ -15,7 +14,7 @@ import me.magnum.melonds.domain.model.render.TiltShift
 
 /** The textures the screen shader draws and their size in texels. */
 class FilterOutput {
-    // Holds only the top screen after Lua effects, and of that what the screens' quads can show
+    // Holds only the top screen after Lua effects, and of that only what PassRegions says is read
     var textureId = 0
         private set
     // The same size and layout with the bottom screen, which no Lua effect changes; textureId itself without them
@@ -113,8 +112,6 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private var lastFrameHeight = 0
     // Swapping the screens changes which half's sides the passes keep, so the same frame is filtered again
     private var lastFrameBottomScreenWide = false
-    // The passes leave out what isn't shown, and without the camera's window the same frame shows another part
-    private var lastFrameGuard = FrameGuard.NONE
     // The vignette goes with the camera's window, which also moves over the same frame
     private var lastFrameWindow: WideWindow? = null
     // A fade changes the blur without a new frame (and scripts can stop it while paused), so the same frame is filtered again
@@ -209,8 +206,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
                 width == lastFrameWidth && height == lastFrameHeight && isBottomScreenWide == lastFrameBottomScreenWide &&
                 appliedTiltShift == lastFrameTiltShift && appliedBloom == lastFrameBloom && appliedDepthOfField == lastFrameDepthOfField &&
                 appliedShade == lastFrameShade && appliedSun == lastFrameSun && depthTextureId == lastFrameDepthTextureId &&
-                effectPrograms.finishedBuilds == lastFrameFinishedBuilds && runsDeband == lastFrameRanDeband && frame.topScreenGuard == lastFrameGuard &&
-                (appliedBloom?.hasVignette != true || frame.wideWindow == lastFrameWindow)
+                effectPrograms.finishedBuilds == lastFrameFinishedBuilds && runsDeband == lastFrameRanDeband &&
+                (!hasLuaPasses || chain.regions.covers(frame)) && (appliedBloom?.hasVignette != true || frame.wideWindow == lastFrameWindow)
         if (isSameFrame) {
             output.set(lastOutputTextureId, lastOutputWidth, lastOutputHeight, lastOutputBottomTextureId)
             return output
@@ -295,7 +292,6 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         lastFrameWidth = width
         lastFrameHeight = height
         lastFrameBottomScreenWide = isBottomScreenWide
-        lastFrameGuard = frame.topScreenGuard
         lastFrameWindow = frame.wideWindow
         lastFrameTiltShift = appliedTiltShift
         lastFrameBloom = appliedBloom

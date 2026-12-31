@@ -18,10 +18,28 @@ constexpr int SCREEN_SHADER_REACH = 2;
 constexpr int FILTER_PASS_REACH = 5;
 // the most rows and columns the sun shadow's blur reads to each side (SunShaders' SUN_MAX_SOFTNESS)
 constexpr int SUN_MAX_SOFTNESS = 8;
+// the DS pixels drawn around the camera's window, which the right stick (WideCamera::PAN_SPEED) moves 5 of while a 60 fps frame shows
+constexpr int WINDOW_SLACK = 6;
 
 int CeilDiv(int value, int divisor)
 {
     return (value + divisor - 1) / divisor;
+}
+
+// the top screen without the guard band, or [window] of it with [slack] around it, as ScreenRenderer::UpdateScreenCoordinates takes it
+PassRegion ShownPart(const FrameView& frame, const WideWindow* window, int slack)
+{
+    MelonDSAndroid::FrameGuard guard = CoercedFrameGuard(frame.ShownGuard(), frame.TopWidth, frame.TopMargin);
+    PassRegion all {guard.left, guard.top, frame.TopWidth - guard.right, frame.TopScreenHeight() - guard.bottom};
+    if (!UsableWideWindow(window, all.Width()))
+        return all;
+    // a window past an edge is shown at that edge
+    int left = (int)std::floor(std::min(window->X, all.Width() - window->Width)) - slack;
+    int top = (int)std::floor(std::min(window->Y, all.Height() - window->Height)) - slack;
+    int right = (int)std::ceil(std::max(window->X, 0.f) + window->Width) + slack;
+    int bottom = (int)std::ceil(std::max(window->Y, 0.f) + window->Height) + slack;
+    return {std::max(guard.left + left, all.Left), std::max(guard.top + top, all.Top), std::min(guard.left + right, all.Right),
+        std::min(guard.top + bottom, all.Bottom)};
 }
 
 // the texels of the frame's columns and rows given in DS pixels, with the screen shader's reach
@@ -57,25 +75,24 @@ PassRegion PassRegion::Grown(int columns, int rows, int targetWidth, int screenR
 void PassRegions::Update(const FrameView& frame, int width, int height, bool isBottomScreenWide, bool isTopScreenWhole, float blurRadius, int filterPasses)
 {
     int frameWidth = frame.TopWidth;
-    // The parts of the frame that the screens' quads can show (ScreenRenderer::UpdateScreenCoordinates)
-    MelonDSAndroid::FrameGuard guard = CoercedFrameGuard(frame.ShownGuard(), frameWidth, frame.TopMargin);
-    int shownRight = frameWidth - guard.right;
-    int shownBottom = frame.TopScreenHeight() - guard.bottom;
+    bool isDrawnWhole = isTopScreenWhole || frame.OneScreenHeight > 0;
+    DrawnPart = ShownPart(frame, !isDrawnWhole && frame.Window ? &*frame.Window : nullptr, WINDOW_SLACK);
     // The narrow screen's columns: the native ones, or the middle of what's shown without the camera's window
-    int shownColumns = shownRight - guard.left;
+    MelonDSAndroid::FrameGuard guard = CoercedFrameGuard(frame.ShownGuard(), frameWidth, frame.TopMargin);
+    int shownColumns = frameWidth - guard.right - guard.left;
     int middleLeft = guard.left + (shownColumns - DS_SCREEN_WIDTH) / 2;
     int narrowLeft = std::min(frame.NativeLeft(), middleLeft);
     // one more column for a middle between two
     int narrowRight = std::max(frame.NativeLeft(), middleLeft) + shownColumns % 2 + DS_SCREEN_WIDTH;
 
-    if (isTopScreenWhole || frame.OneScreenHeight > 0)
+    if (isDrawnWhole)
         Output = ScreenRegion(0, 0, frameWidth, frame.TopScreenHeight(), frame, width, height);
     else if (isBottomScreenWide)
         // The camera can have taken the native screen past what's shown
-        Output = ScreenRegion(std::min(guard.left, narrowLeft), std::min(guard.top, frame.NativeTop()), std::max(shownRight, narrowRight),
-            std::max(shownBottom, frame.NativeTop() + DS_SCREEN_HEIGHT), frame, width, height);
+        Output = ScreenRegion(std::min(DrawnPart.Left, narrowLeft), std::min(DrawnPart.Top, frame.NativeTop()), std::max(DrawnPart.Right, narrowRight),
+            std::max(DrawnPart.Bottom, frame.NativeTop() + DS_SCREEN_HEIGHT), frame, width, height);
     else
-        Output = ScreenRegion(guard.left, guard.top, shownRight, shownBottom, frame, width, height);
+        Output = ScreenRegion(DrawnPart.Left, DrawnPart.Top, DrawnPart.Right, DrawnPart.Bottom, frame, width, height);
 
     int screenRows = height * frame.TopScreenHeight() / frame.FrameHeight();
     // The farthest tap is the radius away, and the linear filter reads one texel more
@@ -85,10 +102,16 @@ void PassRegions::Update(const FrameView& frame, int width, int height, bool isB
 
     int filterReach = filterPasses * FILTER_PASS_REACH;
     FilterTop = Color.Grown(filterReach, filterReach, width, screenRows);
-    int bottomLeft = isBottomScreenWide ? std::min(guard.left, narrowLeft) : narrowLeft;
-    int bottomRight = isBottomScreenWide ? std::max(shownRight, narrowRight) : narrowRight;
+    int bottomLeft = isBottomScreenWide ? std::min(DrawnPart.Left, narrowLeft) : narrowLeft;
+    int bottomRight = isBottomScreenWide ? std::max(DrawnPart.Right, narrowRight) : narrowRight;
     FilterBottom = ScreenRegion(bottomLeft, frame.TopScreenHeight() + FrameTextureLayout::SCREEN_GAP, bottomRight, frame.FrameHeight(), frame, width, height)
                        .Grown(filterReach, 0, width, height);
+}
+
+bool PassRegions::Covers(const FrameView& frame) const
+{
+    PassRegion shown = ShownPart(frame, frame.Window ? &*frame.Window : nullptr, 0);
+    return shown.Left >= DrawnPart.Left && shown.Top >= DrawnPart.Top && shown.Right <= DrawnPart.Right && shown.Bottom <= DrawnPart.Bottom;
 }
 
 void PassRegions::UpdateSun(const FrameView& frame, int width, int height, float softness)
