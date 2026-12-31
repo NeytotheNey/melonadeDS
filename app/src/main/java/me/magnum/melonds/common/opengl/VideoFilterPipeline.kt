@@ -25,7 +25,7 @@ class FilterOutput {
         private set
     var height = 0
         private set
-    // False when a pass couldn't make its target this frame, so the frame is shown without it and tried again on the next draw
+    // False when a pass couldn't make its target or an effect's programs are still built, so the frame is shown without it and tried again on the next draw
     var isComplete = true
         internal set
 
@@ -38,7 +38,7 @@ class FilterOutput {
 }
 
 /** The GL objects of a [VideoFilter], used and deleted on the GL context's thread. */
-class VideoFilterPipeline(private val filter: VideoFilter, private val screenColors: ScreenColors = ScreenColors.NONE) {
+class VideoFilterPipeline(private val filter: VideoFilter, private val screenColors: ScreenColors, private val effectPrograms: EffectPrograms) {
 
     private companion object {
         const val TAG = "VideoFilterPipeline"
@@ -93,16 +93,12 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         comp1x.bindHalvesAt1xCoordinates(width, height)
     }
 
-    // Built the first time a script asks for a tilt-shift
-    private val tiltShiftEffect = TiltShiftEffect(gpuMemory)
-    // The same for a script's glow, haze and vignette
-    private val bloomEffect = BloomEffect(gpuMemory)
-    // The same for a script's depth of field
-    private val depthOfFieldEffect = DepthOfFieldEffect(gpuMemory)
-    // The same for a script's shading
-    private val shadeEffect = ShadeEffect(gpuMemory)
-    // The same for a script's sun shadows
-    private val sunEffect = SunEffect(gpuMemory)
+    // The scripts' effects, whose programs are only built once one asks for them
+    private val tiltShiftEffect = TiltShiftEffect(effectPrograms, gpuMemory)
+    private val bloomEffect = BloomEffect(effectPrograms, gpuMemory)
+    private val depthOfFieldEffect = DepthOfFieldEffect(effectPrograms, gpuMemory)
+    private val shadeEffect = ShadeEffect(effectPrograms, gpuMemory)
+    private val sunEffect = SunEffect(effectPrograms, gpuMemory)
 
     // Returned by renderPrePasses(), reused so that no garbage is created on every frame
     private val output = FilterOutput()
@@ -130,6 +126,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private var lastFrameDepthTextureId = 0
     // Whether the deband pre-pass ran for that frame, since the screen shader can take it over (or hand it back) on the same frame
     private var lastFrameRanDeband = false
+    // EffectPrograms.finishedBuilds then, as a program that got ready since can change what the same frame is drawn with
+    private var lastFrameFinishedBuilds = 0
     // What renderPrePasses() returned for that frame
     private var lastOutputTextureId = 0
     private var lastOutputBottomTextureId = 0
@@ -162,34 +160,31 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         val frameTextureId = if (frame.halvesAt1x != 0) comp1x.expand(chain, frame, output) else frame.textureId
         output.set(frameTextureId, frame.textureWidth, frame.textureHeight)
 
-        // With no blur only the color boost is left, in one pass, so the boost doesn't jump.
-        val tiltShiftPasses = if (tiltShift != null && tiltShift.hasBlur) tiltShiftEffect.getPasses() else null
-        val tiltShiftColorPass = if (tiltShift != null && tiltShiftPasses == null && tiltShift.hasColorBoost) tiltShiftEffect.getColorPass() else null
-        // Without a glow only the haze and vignette are left, in a combine pass that reads no glow.
+        // Everything the frame wants is asked for here, before the same frame is told below; what's still built is left out
+        effectPrograms.isPending = false
+        val tiltShiftChoice = pickTiltShiftPasses(tiltShift, effectPrograms)
+        val tiltShiftPasses = if (tiltShiftChoice == TiltShiftChoice.BLUR) tiltShiftEffect.getPasses() else null
+        val tiltShiftColorPass = if (tiltShiftChoice == TiltShiftChoice.COLOR) tiltShiftEffect.getColorPass() else null
         val hasDepth = frame.depthTextureId != 0
-        val bloomPasses = if (bloom != null && bloom.hasBloom) bloomEffect.getPasses() else null
-        val hasGlow = bloom != null && bloomPasses != null && !bloom.isGlowHeld(frame.isDepthPending)
-        val combineVariant = if (bloom != null) bloomEffect.pickCombineVariant(hasGlow, bloom.hasHaze && hasDepth, bloom.hasVignette) else BloomEffect.NO_COMBINE
-        val glowPasses = if (combineVariant != BloomEffect.NO_COMBINE && (combineVariant and BloomEffect.COMBINE_GLOW) != 0) bloomPasses else null
-        val brightVariant = if (bloom != null && glowPasses != null && hasDepth) {
-            (if (bloom.onlyThreeD) BloomEffect.BRIGHT_ONLY_3D else 0) or (if (bloom.hasLights) BloomEffect.BRIGHT_LIGHTS else 0)
-        } else {
-            0
-        }
-        val depthBrightPass = if (brightVariant != 0) bloomEffect.getDepthBrightPass(brightVariant) else null
+        val bloomChoice = bloomEffect.choice
+        bloomChoice.pick(bloom, hasDepth, frame.isDepthPending)
         // While the glow takes the lights, the shading and the sun shadows leave the ones that are on lit
-        val lights = if (bloom != null && glowPasses != null && bloom.hasLights && hasDepth) bloom else null
-        val usesHaze = combineVariant != BloomEffect.NO_COMBINE && (combineVariant and BloomEffect.COMBINE_HAZE) != 0
+        val lights = if (bloom != null && bloomChoice.hasGlow && bloom.hasLights && hasDepth) bloom else null
         val depthOfFieldPasses = if (depthOfField != null && !depthOfField.isOff && hasDepth) depthOfFieldEffect.getPasses() else null
         if (depthOfFieldPasses == null) {
             // The focus it held is from before the depth of field stopped, so turning it back on starts fresh
             depthOfFieldEffect.markFocusStale()
         }
         val shadePasses = if (shade != null && !shade.isOff && hasDepth) shadeEffect.getPasses() else null
+        val shadeLightsApply = if (shadePasses != null && lights != null) shadeEffect.getLightsApplyPass() else null
         // Without a camera (Compute, Software, W-buffered or orthographic scenes) there's nothing to march with
         val sunPasses = if (sun != null && !sun.isOff && hasDepth && frame.isDepthCameraValid) sunEffect.getPasses() else null
+        val sunLightsApply = if (sunPasses != null && lights != null) sunEffect.getLightsApplyPass() else null
+        if (effectPrograms.isPending) {
+            output.isComplete = false
+        }
         val runsDeband = debandPass != null && !foldDeband
-        val hasLuaPasses = tiltShiftPasses != null || tiltShiftColorPass != null || combineVariant != BloomEffect.NO_COMBINE || depthOfFieldPasses != null ||
+        val hasLuaPasses = tiltShiftPasses != null || tiltShiftColorPass != null || bloomChoice.combine != NO_COMBINE || depthOfFieldPasses != null ||
                 shadePasses != null || sunPasses != null
         if (!runsDeband && prePasses.isEmpty() && !hasLuaPasses) {
             return output
@@ -202,11 +197,11 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         }
 
         val appliedTiltShift = if (tiltShiftPasses != null || tiltShiftColorPass != null) tiltShift else null
-        val appliedBloom = if (combineVariant != BloomEffect.NO_COMBINE) bloom else null
+        val appliedBloom = if (bloomChoice.combine != NO_COMBINE) bloom else null
         val appliedDepthOfField = if (depthOfFieldPasses != null) depthOfField else null
         val appliedShade = if (shadePasses != null) shade else null
         val appliedSun = if (sunPasses != null) sun else null
-        val usesDepth = depthOfFieldPasses != null || depthBrightPass != null || usesHaze || shadePasses != null || sunPasses != null
+        val usesDepth = depthOfFieldPasses != null || bloomChoice.bright != 0 || bloomChoice.hasHaze || shadePasses != null || sunPasses != null
         val depthTextureId = if (usesDepth) {
             frame.depthTextureId
         } else {
@@ -216,7 +211,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
                 width == lastFrameWidth && height == lastFrameHeight && isBottomScreenWide == lastFrameBottomScreenWide &&
                 appliedTiltShift == lastFrameTiltShift && appliedBloom == lastFrameBloom && appliedDepthOfField == lastFrameDepthOfField &&
                 appliedShade == lastFrameShade && appliedSun == lastFrameSun && depthTextureId == lastFrameDepthTextureId &&
-                runsDeband == lastFrameRanDeband && frame.topScreenGuard == lastFrameGuard &&
+                effectPrograms.finishedBuilds == lastFrameFinishedBuilds && runsDeband == lastFrameRanDeband && frame.topScreenGuard == lastFrameGuard &&
                 (appliedBloom?.hasVignette != true || frame.wideWindow == lastFrameWindow)
         if (isSameFrame) {
             output.set(lastOutputTextureId, lastOutputWidth, lastOutputHeight, lastOutputBottomTextureId)
@@ -234,7 +229,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         chain.bottomTexture = 0
         val regions = chain.regions
         // The glow, which blurs in DS pixels, and the tilt-shift read far around what they draw
-        val isTopScreenWhole = glowPasses != null || tiltShiftPasses != null || tiltShiftColorPass != null
+        val isTopScreenWhole = bloomChoice.hasGlow || tiltShiftPasses != null || tiltShiftColorPass != null
         val blurRadius = appliedDepthOfField?.appliedRadius ?: 0f
         // A filter that scales (MMPX) has targets of its own size and draws them whole
         val isFilterCropped = hasLuaPasses && isFilterOnSharedTargets
@@ -268,16 +263,16 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         chain.bottomTexture = chain.inputTexture
 
         if (isComplete && shadePasses != null && appliedShade != null) {
-            shadeEffect.render(chain, shadePasses, appliedShade, frame, isBottomScreenWide, lights)
+            shadeEffect.render(chain, shadePasses, appliedShade, frame, isBottomScreenWide, lights, shadeLightsApply)
         }
         if (isComplete && sunPasses != null && appliedSun != null) {
-            sunEffect.render(chain, sunPasses, appliedSun, frame, isBottomScreenWide, lights)
+            sunEffect.render(chain, sunPasses, appliedSun, frame, isBottomScreenWide, lights, sunLightsApply)
         }
         if (isComplete && depthOfFieldPasses != null && appliedDepthOfField != null) {
             isComplete = depthOfFieldEffect.render(chain, depthOfFieldPasses, appliedDepthOfField, frame, isBottomScreenWide)
         }
         if (isComplete && appliedBloom != null) {
-            bloomEffect.render(chain, glowPasses, depthBrightPass, combineVariant, appliedBloom, frame, isBottomScreenWide)
+            bloomEffect.render(chain, appliedBloom, frame, isBottomScreenWide)
         }
         if (isComplete && tiltShiftPasses != null) {
             isComplete = chain.renderPass(tiltShiftPasses.horizontal, frame.topScreenWidth, isBottomScreenWide, appliedTiltShift, true, regions.output) &&
@@ -311,6 +306,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         lastFrameSun = appliedSun
         lastFrameDepthTextureId = depthTextureId
         lastFrameRanDeband = runsDeband
+        lastFrameFinishedBuilds = effectPrograms.finishedBuilds
         lastOutputTextureId = chain.inputTexture
         lastOutputBottomTextureId = chain.bottomTexture
         lastOutputWidth = chain.inputWidth
@@ -329,13 +325,13 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         gpuMemory.forget()
     }
 
+    /** Leaves [effectPrograms], which outlive the filter. */
     fun delete() {
         screenShader.delete()
         comp1x.delete()
         debandScreenShader.delete()
         debandPass?.delete()
         prePasses.forEach { it.delete() }
-        tiltShiftEffect.delete()
         bloomEffect.delete()
         depthOfFieldEffect.delete()
         shadeEffect.delete()

@@ -279,6 +279,8 @@ private:
     FrameSize getFrameSize();
     // Whether the frame needs depth (Frame::depthTexture); emulator thread, before the frame
     bool isFrameDepthWanted();
+    // While a script runs, as it can turn on a depth effect in the middle of the game; does nothing once the programs are there.
+    void prepareDepthEffects();
     // runFrame() step, after getFrameSize(): the frame to render to at [frameSize], with depth when an effect wants it.
     Frame* beginFrame(const FrameSize& frameSize, bool isDepthWanted);
     // runFrame() step on GL and Compute, after the shader compile: the frame's textures for compositor [outputBuffer], the sun and the texture lists.

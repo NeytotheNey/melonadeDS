@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.emulator.render
 
+import me.magnum.melonds.common.opengl.EffectPrograms
 import me.magnum.melonds.common.opengl.SharedPrePassOutput
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
 import me.magnum.melonds.ui.emulator.model.RuntimeRendererConfiguration
@@ -12,6 +13,9 @@ interface EmulatorRenderer {
 
     /** [shared] holds the pre-pass output of the present being drawn, which surfaces of one present draw in turn. */
     fun setSharedPrePassOutput(shared: SharedPrePassOutput) {}
+
+    /** [programs] are the Lua effects', which the surfaces of one present context share. */
+    fun setEffectPrograms(programs: EffectPrograms) {}
     fun onSurfaceCreated()
     fun onSurfaceChanged(width: Int, height: Int)
     /** Draws the frame, or skips it when [mayKeepLastDraw] and it would draw what the last draw did (skiprepeat, skipscreen); returns true if skipped. */

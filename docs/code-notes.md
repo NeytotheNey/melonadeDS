@@ -25,7 +25,7 @@ Facts about the code that you can't easily see from reading it.
 | [Frame presentation](#frame-presentation) | Frame texture rows, the `presentFrame` arguments and the screen quad. |
 | [Pokemon game state](#pokemon-game-state) | RAM offsets for each Pokemon game, touch screen moments, music and scene. |
 | [WideMelon camera](#widemelon-camera) | Scene zoom rules, look-around, render resizes and the sun guard band. |
-| [Depth effects (Lua post effects)](#depth-effects-lua-post-effects) | The depth camera, depth texture flags, depth of field focus and what each pass draws. |
+| [Depth effects (Lua post effects)](#depth-effects-lua-post-effects) | The depth camera, depth texture flags, depth of field focus, when the programs are built and what each pass draws. |
 | [Desktop app](#desktop-app) | RetroAchievements threads, audio, icons and the library database. |
 | [2D line format and compositor](#2d-line-format-and-compositor) | Line buffer, control word bits, wings, Comp1x, output cap, hi-res capture, filtered 2D and the 2D shadow renderer. |
 | [Threaded 2D (`GPU_Threaded2D.cpp`)](#threaded-2d-gpu_threaded2dcpp) | The 2D job ring, held lines, barriers and capture read counts. |
@@ -468,6 +468,15 @@ RGBA8, high byte in R. RGB holds the DS 24-bit depth. Three stages write it, eac
   - `floor(uv * texSize)` is not exact: on the edge between two texels (an integer ratio between screen and frame puts samples there) it can choose the other one.
   - In a screen at 1x it reads that texel's DS pixel from the 1x image, and elsewhere samples as the default shader does.
 
+### Programs
+
+- The effects' programs are built the first time a script asks for them, which took 90 to 330 ms on a Pixel 8. So the presenter doesn't build them (Android; the desktop still does): `EffectBuildThread` does, one after the other at nice 4, in a GL context of its own in the share group. It calls `glFinish` before it hands a program over, as another context only sees it whole then. Without that context the render thread builds them. Thread and context stay for the life of the process, like the present contexts ([Frame presentation](#frame-presentation)).
+- `EffectPrograms` holds them for all surfaces of a `FrameRenderCoordinator`, so a new video filter or a second surface builds none again, and deletes them when the coordinator stops. Nothing waits for a build that still runs then: its thread deletes the result (`BackgroundBuild`). Targets, framebuffers and vertex arrays stay with each `VideoFilterPipeline`.
+- Until an effect's programs are ready, the frame is drawn without it and counts as not complete (`FilterOutput.isComplete`). So the next present draws it again, also while paused, and a second surface doesn't take it over.
+- What shows stays on while another variant is built (`EffectChoice.kt`). A combine variant with more than the frame needs draws the same picture, as a glow or haze texture that isn't bound reads black. An `only_3d` glow never starts through the bright pass that lights up the 2D, but a glow of everything keeps that pass until the 3D one is ready.
+- The core's part (`Renderer3D::PrepareDepthEffects`: the wide compositor, which the sun's guard band needs, the two depth passes and OpenGL's depth resolve) is built in a script's first frame, or the first with a new renderer (`MelonInstance::prepareDepthEffects`). Those programs depend on neither the scale nor the size. What isn't built there, such as the wide program of a capped output, is still built at its first use.
+- `EFFECTBUILD` log lines name each program with its time and thread, and give the core's part as one total.
+
 ### Pass regions
 
 With a Lua effect on, each pass draws only the texels that a later pass or the screen draw reads (`PassRegions.kt`, desktop `render/PassRegions.cpp`, worked out from the last pass back to the first, set as the GL scissor). The target is invalidated whole before the pass, so all other texels are undefined: a new pass, or one that reads farther, must be counted there.
@@ -561,7 +570,7 @@ The control words are column 256*3 of the screen texture. They are uploaded over
 - Margin: the GL compositor output is `viewWidth x scale` wide. `margin` is the 3D's vertical margin (0 unless the view is wide): the 3D target is `192 + 2 * margin` rows tall, all shown in the top half.
   - A margin row has no 2D line, so it is drawn as a wing pixel of the nearest DS line (0 or 191), with the 3D at its own row and column (`MarginEdge`).
   - `shiftX` and `shiftY` are the 3D's view shift (`GPU3D::ViewShiftX`, always 0 on Software): the native 256 x 192 starts `WingLeft()` columns and `RowsAbove()` rows into the top half.
-  - `PrepareWide()` builds the wide shader at its first call; if that fails only 256 works.
+  - `PrepareWide()` builds the wide shader at its first call, also for a Lua script ([Programs](#programs)); if that fails only 256 works.
 - `CompShader` is built with highp floats above scale 8. At mediump (possibly fp16) the 3D fetch's coordinates on the right of the screen step by only 1/8 of a native pixel and texel indices past 2048 by 2, so 12x and 16x 3D would show at about 6x-8x. Below 9x it stays mediump.
 - `GLCompositor::WideFieldState` (`GPU_OpenGL.h`, the field edge carry): `EdgesTex` holds the output's two edge columns per side (DS columns 0-1, then 254-255) at the output's scale, all rows. `Rows` has one bit per output line (`half * 192 + line`): the left wing's 12 words, then the right's. The counts and `Readback` are only for the check (`GPU::WideField` 4). A program or target that fails turns the pass off for the compositor's life (`Failed`).
 - Adreno bug (`GPU_OpenGL_shaders.h`, wing hold): the hold for lines 0-31 was dropped when the shader read it as `uWingHold[line >> 7][(line >> 5) & 3]`. So the flag is read from the line's control word (bit 13, `WingHeldBit`), not from a uniform bit mask.

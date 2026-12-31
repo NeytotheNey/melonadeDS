@@ -2,7 +2,6 @@ package me.magnum.melonds.common.opengl
 
 import android.opengl.GLES30
 import android.util.Log
-import me.magnum.melonds.common.opengl.shaders.ShadeShaders
 import me.magnum.melonds.domain.model.render.Bloom
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
 import me.magnum.melonds.domain.model.render.Shade
@@ -10,21 +9,23 @@ import me.magnum.melonds.domain.model.render.Shade
 private const val TAG = "VideoFilterPipeline"
 
 /** A script's shading, one of [VideoFilterPipeline]'s effects; GL thread only. */
-internal class ShadeEffect(private val gpuMemory: KotlinGpuMemory) {
-    // Built the first time a script asks for shading; a target that can't be made is only logged once
-    private val shadePasses = BuiltOnce(::buildShadePasses, ShadePasses::delete)
+internal class ShadeEffect(programs: EffectPrograms, gpuMemory: KotlinGpuMemory) {
+    // A target that can't be made is only logged once
+    private val shadePasses = EffectPasses(programs, ProgramSet.SHADE, { ShadePasses(it, gpuMemory) }, ShadePasses::deleteTargets)
     private var hasLoggedShadeTarget = false
     // Its apply pass that leaves the lights that are on lit, for bloom's lights
-    private val shadeLightsApplyPass = BuiltOnce(::buildShadeLightsApplyPass, PrePass::delete)
+    private val shadeLightsApplyPass = EffectPasses(programs, ProgramSet.SHADE_LIGHTS, { PrePass(it.single(), 1, false, gpuMemory) })
 
-    /** The passes, built on the first ask; null if they can't be built. */
+    /** The passes, null while their programs are built and if that failed. */
     fun getPasses(): ShadePasses? = shadePasses.get()
 
-    /** Shades the current input by [shade] through [passes]; a failed target leaves the shading out. */
-    fun render(chain: PassChain, passes: ShadePasses, shade: Shade, frame: PresentFrameWrapper, isBottomScreenWide: Boolean, lights: Bloom?) {
+    /** The same for the apply pass that leaves the lights lit. */
+    fun getLightsApplyPass(): PrePass? = shadeLightsApplyPass.get()
+
+    /** Shades the current input by [shade] through [passes], leaving [lights] lit with [lightsApply]; a failed target leaves the shading out. */
+    fun render(chain: PassChain, passes: ShadePasses, shade: Shade, frame: PresentFrameWrapper, isBottomScreenWide: Boolean, lights: Bloom?, lightsApply: PrePass?) {
         chain.beginPasses()
         // Without its own apply pass, the lights are shaded like the rest
-        val lightsApply = if (lights != null) shadeLightsApplyPass.get() else null
         val apply = lightsApply ?: passes.apply
         val target = chain.nextTarget()
         // The depth texture over the internal scale is the top half in DS pixels, wings and margin included.
@@ -74,46 +75,19 @@ internal class ShadeEffect(private val gpuMemory: KotlinGpuMemory) {
 
     fun delete() {
         shadePasses.delete()
-        shadeLightsApplyPass.delete()
-    }
-
-    private fun buildShadePasses(): ShadePasses? {
-        val downsample = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeDownsamplePrePassShader)
-        val horizontal = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeBlurHorizontalPrePassShader)
-        val vertical = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeBlurVerticalPrePassShader)
-        val apply = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeApplyPrePassShader)
-        if (downsample != null && horizontal != null && vertical != null && apply != null) {
-            return ShadePasses(
-                PrePass(downsample, 1, false, gpuMemory), PrePass(horizontal, 1, false, gpuMemory), PrePass(vertical, 1, false, gpuMemory),
-                PrePass(apply, 1, false, gpuMemory),
-            )
-        }
-        // The frame is drawn unshaded rather than not at all
-        Log.e(TAG, "Shading shaders failed to build, so the shading is left out")
-        downsample?.delete()
-        horizontal?.delete()
-        vertical?.delete()
-        apply?.delete()
-        return null
-    }
-
-    private fun buildShadeLightsApplyPass(): PrePass? {
-        val shader = ShaderFactory.createShaderProgramOrNull(ShadeShaders.ShadeApplyPrePassShader, extraDefines = listOf(LIGHTS_DEFINE))
-        if (shader == null) {
-            // The lights are shaded like the rest rather than the shading being left out
-            Log.e(TAG, "Shading shader for lights failed to build, so the lights are shaded too")
-            return null
-        }
-        return PrePass(shader, 1, false, gpuMemory)
     }
 
     // The shading's downsample and two blur passes at DS resolution, then the apply pass at the input's
-    class ShadePasses(val downsample: PrePass, val horizontal: PrePass, val vertical: PrePass, val apply: PrePass) {
-        fun delete() {
-            downsample.delete()
-            horizontal.delete()
-            vertical.delete()
-            apply.delete()
+    class ShadePasses(programs: List<Shader>, gpuMemory: KotlinGpuMemory) {
+        val downsample = PrePass(programs[0], 1, false, gpuMemory)
+        val horizontal = PrePass(programs[1], 1, false, gpuMemory)
+        val vertical = PrePass(programs[2], 1, false, gpuMemory)
+        val apply = PrePass(programs[3], 1, false, gpuMemory)
+
+        fun deleteTargets() {
+            downsample.deleteTarget()
+            horizontal.deleteTarget()
+            vertical.deleteTarget()
         }
     }
 }
