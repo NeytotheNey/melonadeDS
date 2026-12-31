@@ -33,9 +33,13 @@ struct PassRegions
     PassRegion FilterTop, FilterBottom;
     // the sun shadow's passes in DS pixels: the mask the apply pass reads, the blur's horizontal pass and the march
     PassRegion SunMask, SunBlurRows, SunMarch;
+    // the top screen's part Update made the regions for, in the frame's columns and rows
+    PassRegion DrawnPart;
 
     // All but the sun's for [width] x [height] targets; [isTopScreenWhole] is for effects with a wider reach than the depth of field's [blurRadius] in DS pixels.
     void Update(const FrameView& frame, int width, int height, bool isBottomScreenWide, bool isTopScreenWhole, float blurRadius, int filterPasses);
+    // Whether the last Update's regions still have all that the same [frame] shows, as the camera's window moves on when it's presented again.
+    bool Covers(const FrameView& frame) const;
     // the sun shadow's, after Update for the same targets
     void UpdateSun(const FrameView& frame, int width, int height, float softness);
 };

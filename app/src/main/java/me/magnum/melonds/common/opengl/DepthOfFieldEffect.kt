@@ -1,20 +1,15 @@
 package me.magnum.melonds.common.opengl
 
 import android.opengl.GLES30
-import android.util.Log
-import me.magnum.melonds.common.opengl.shaders.DepthOfFieldShaders
 import me.magnum.melonds.domain.model.render.DEPTH_CAMERA_PROJECTION
 import me.magnum.melonds.domain.model.render.DepthOfField
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
 
-private const val TAG = "VideoFilterPipeline"
-
 /** A script's depth of field, one of [VideoFilterPipeline]'s effects; GL thread only. */
-internal class DepthOfFieldEffect(private val gpuMemory: KotlinGpuMemory) {
-    // Built the first time a script asks for a depth of field
-    private val depthOfFieldPasses = BuiltOnce(::buildDepthOfFieldPasses, DepthOfFieldPasses::delete)
+internal class DepthOfFieldEffect(programs: EffectPrograms, gpuMemory: KotlinGpuMemory) {
+    private val depthOfFieldPasses = EffectPasses(programs, ProgramSet.DEPTH_OF_FIELD, { DepthOfFieldPasses(it, gpuMemory) }, DepthOfFieldPasses::deleteTargets)
 
-    /** The passes, built on the first ask; null if they can't be built. */
+    /** The passes, null while their programs are built and if that failed. */
     fun getPasses(): DepthOfFieldPasses? = depthOfFieldPasses.get()
 
     /** Makes the next frame with a depth of field pick its focus afresh. */
@@ -22,7 +17,7 @@ internal class DepthOfFieldEffect(private val gpuMemory: KotlinGpuMemory) {
         depthOfFieldPasses.value?.isFocusStale = true
     }
 
-    /** Blurs the input by [depthOfField] with the depth texture on unit 1; a repeated frame runs it again when another effect changed, which ages the focus hold. */
+    /** Blurs the input by [depthOfField] with the depth texture on unit 1; a repeated frame runs it again when another effect or the drawn part changed, which ages the focus hold. */
     fun render(chain: PassChain, passes: DepthOfFieldPasses, depthOfField: DepthOfField, frame: PresentFrameWrapper, isBottomScreenWide: Boolean): Boolean {
         chain.beginPasses()
         val outputWidth = chain.inputWidth
@@ -33,7 +28,7 @@ internal class DepthOfFieldEffect(private val gpuMemory: KotlinGpuMemory) {
         val horizontalTarget = chain.nextTarget()
         val verticalTarget = chain.targetAfter(horizontalTarget)
         val isReady = horizontalTarget.prepare(outputWidth, outputHeight) && verticalTarget.prepare(outputWidth, outputHeight) &&
-                lastFocus.prepareTarget(1, 1) && focus.prepareTarget(1, 1)
+                lastFocus.prepare(1, 1) && focus.prepare(1, 1)
         if (!isReady) {
             return false
         }
@@ -92,7 +87,7 @@ internal class DepthOfFieldEffect(private val gpuMemory: KotlinGpuMemory) {
         val focusAgeStep = if ((passes.focusFrames and 1) == 0) 1f else 0f
         passes.focusFrames++
         GLES30.glViewport(0, 0, 1, 1)
-        focus.render(passes.lastFocus.texture, 1, 1, topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
+        passes.focus.renderTo(focus, passes.lastFocus.texture, 1, 1, topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
             it.setDepthOfField(depthOfField, passes.focusDepth, focusU, focusV, focusAgeStep, passes.depthProjection)
         }
         // Nearest, as the focus's bytes can't be mixed either
@@ -107,29 +102,13 @@ internal class DepthOfFieldEffect(private val gpuMemory: KotlinGpuMemory) {
         depthOfFieldPasses.delete()
     }
 
-    private fun buildDepthOfFieldPasses(): DepthOfFieldPasses? {
-        val horizontal = ShaderFactory.createShaderProgramOrNull(DepthOfFieldShaders.DepthOfFieldHorizontalPrePassShader)
-        val vertical = ShaderFactory.createShaderProgramOrNull(DepthOfFieldShaders.DepthOfFieldVerticalPrePassShader)
-        // Two of the focus pass, since each frame's reads the last one's
-        val focusA = ShaderFactory.createShaderProgramOrNull(DepthOfFieldShaders.DepthOfFieldFocusShader)
-        val focusB = ShaderFactory.createShaderProgramOrNull(DepthOfFieldShaders.DepthOfFieldFocusShader)
-        if (horizontal != null && vertical != null && focusA != null && focusB != null) {
-            return DepthOfFieldPasses(
-                PrePass(horizontal, 1, false, gpuMemory), PrePass(vertical, 1, false, gpuMemory), PrePass(focusA, 1, false, gpuMemory),
-                PrePass(focusB, 1, false, gpuMemory),
-            )
-        }
-        // The frame is drawn sharp rather than not at all
-        Log.e(TAG, "Depth of field shaders failed to build, so the blur is left out")
-        horizontal?.delete()
-        vertical?.delete()
-        focusA?.delete()
-        focusB?.delete()
-        return null
-    }
-
-    // The blur's two passes, and the focus pass twice: each frame's focus is drawn into one from the last frame's in the other.
-    class DepthOfFieldPasses(val horizontal: PrePass, val vertical: PrePass, val focusA: PrePass, val focusB: PrePass) {
+    // The blur's two passes, and the focus pass with two targets: each frame's focus is drawn into one from the last frame's in the other.
+    class DepthOfFieldPasses(programs: List<Shader>, gpuMemory: KotlinGpuMemory) {
+        val horizontal = PrePass(programs[0], 1, false, gpuMemory)
+        val vertical = PrePass(programs[1], 1, false, gpuMemory)
+        val focus = PrePass(programs[2], 1, false, gpuMemory)
+        private val focusA = PassTarget(gpuMemory)
+        private val focusB = PassTarget(gpuMemory)
         private var isNextFocusA = true
         // Focus passes drawn, whose even ones age a hold
         var focusFrames = 0
@@ -146,9 +125,7 @@ internal class DepthOfFieldEffect(private val gpuMemory: KotlinGpuMemory) {
             isNextFocusA = !isNextFocusA
         }
 
-        fun delete() {
-            horizontal.delete()
-            vertical.delete()
+        fun deleteTargets() {
             focusA.delete()
             focusB.delete()
         }

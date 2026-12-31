@@ -1,6 +1,7 @@
 // The app's save writer with the desktop's write of the file: a save is replaced whole, or the old one is kept
 #ifdef _WIN32
 #include <windows.h>
+#include <sddl.h>
 #else
 #include <fcntl.h>
 #include <sys/resource.h>
@@ -65,6 +66,14 @@ std::vector<u8> Save(u8 seed)
 std::vector<u8> ReadAll(const fs::path& file)
 {
     std::ifstream in(file, std::ios::binary);
+#ifdef _WIN32
+    // Windows can refuse to open a file for a moment while it's being replaced
+    for (int tries = 0; !in.is_open() && _doserrno == ERROR_SHARING_VIOLATION && tries < 20; tries++)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        in.open(file, std::ios::binary);
+    }
+#endif
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
@@ -104,7 +113,20 @@ size_t FileCount(const fs::path& folder)
     return (size_t)std::distance(fs::directory_iterator(folder), fs::directory_iterator());
 }
 
-#ifndef _WIN32
+#ifdef _WIN32
+// Another program that has [file] open for 50 ms and shares only [share] of it.
+std::thread LockBriefly(const fs::path& file, DWORD share)
+{
+    HANDLE locker = CreateFileW(file.c_str(), GENERIC_READ, share, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (locker == INVALID_HANDLE_VALUE)
+        Fail(__FILE__, __LINE__, "the save can't be locked");
+    return std::thread([locker]
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        CloseHandle(locker);
+    });
+}
+#else
 fs::path TempFile(const fs::path& file)
 {
     return file.string() + "." + std::to_string(getpid()) + ".tmp";
@@ -417,6 +439,97 @@ TEST(SaveManager, aSaveThatIsOpenElsewhereIsWritten)
     CHECK(wrote);
     CHECK(ReadAll(file) == Save(2));
     CHECK(FileCount(folder.Root) == 1);
+}
+
+TEST(SaveManager, aSaveThatIsOpenElsewhereForAMomentIsReplaced)
+{
+    TestFolder folder("open-briefly");
+    fs::path file = folder.Root / "a.sav", old = folder.Root / "old.sav";
+    WriteAll(file, Save(1));
+    // a second name of the old file, which a write in place would change too
+    CHECK(CreateHardLinkW(old.c_str(), file.c_str(), nullptr));
+    HANDLE reader = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    std::thread closer([&]
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        CloseHandle(reader);
+    });
+    bool wrote = WriteSave(file, Save(2));
+    closer.join();
+    CHECK(reader != INVALID_HANDLE_VALUE);
+    CHECK(wrote);
+    CHECK(ReadAll(file) == Save(2));
+    CHECK(ReadAll(old) == Save(1));
+}
+
+// at a shutdown of Windows nothing asks or tries again after the save's writer goes
+TEST(SaveManager, theLastSaveWaitsForAProgramThatLocksTheFile)
+{
+    TestFolder folder("locked-at-end");
+    fs::path file = folder.Root / "a.sav";
+    for (DWORD share : {(DWORD)FILE_SHARE_READ, (DWORD)0})
+    {
+        WriteAll(file, Save(1));
+        std::thread closer;
+        {
+            SaveManager manager(PathToUtf8(file));
+            Request(manager, Save(2));
+            closer = LockBriefly(file, share);
+        }
+        closer.join();
+        CHECK(ReadAll(file) == Save(2));
+        CHECK(FileCount(folder.Root) == 1);
+    }
+}
+
+TEST(SaveManager, aSaveThatStaysLockedIsKeptWhole)
+{
+    TestFolder folder("locked");
+    fs::path file = folder.Root / "a.sav";
+    WriteAll(file, Save(1));
+    SaveManager manager(PathToUtf8(file));
+    Request(manager, Save(2));
+    HANDLE locker = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    bool wrote = manager.FlushSecondaryBuffer(), hasFailed = manager.HasFailed(), isPending = manager.IsPending();
+    std::vector<u8> kept = ReadAll(file);
+    CloseHandle(locker);
+    CHECK(locker != INVALID_HANDLE_VALUE);
+    CHECK(!wrote && hasFailed && isPending);
+    CHECK(kept == Save(1));
+    CHECK(FileCount(folder.Root) == 1);
+}
+
+TEST(SaveManager, aReadOnlySaveIsKeptWhenItWasLockedToo)
+{
+    // (for a file on a share Windows says that it's locked before it looks at the permissions)
+    for (bool isNetwork : {false, true})
+    {
+        TestFolder folder("read-only-locked");
+        fs::path root = isNetwork ? ByNetwork(folder.Root) : folder.Root, file = root / "a.sav";
+        if (root.empty())
+            return;
+        WriteAll(file, Save(1));
+        SetFileAttributesW(file.c_str(), FILE_ATTRIBUTE_READONLY);
+        std::thread closer = LockBriefly(file, FILE_SHARE_READ);
+        bool wroteAttribute = WriteSave(file, Save(2));
+        closer.join();
+        SetFileAttributesW(file.c_str(), FILE_ATTRIBUTE_NORMAL);
+        CHECK(!wroteAttribute);
+        CHECK(ReadAll(file) == Save(1));
+
+        // everyone may do all but write to it, so the folder would let a rename replace it
+        PSECURITY_DESCRIPTOR rights = nullptr;
+        CHECK(ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(D;;0x2;;;WD)(A;;FA;;;WD)", SDDL_REVISION_1, &rights, nullptr));
+        bool hasRights = SetFileSecurityW(file.c_str(), DACL_SECURITY_INFORMATION, rights);
+        LocalFree(rights);
+        CHECK(hasRights);
+        closer = LockBriefly(file, FILE_SHARE_READ);
+        bool wroteDenied = WriteSave(file, Save(2));
+        closer.join();
+        CHECK(!wroteDenied);
+        CHECK(ReadAll(file) == Save(1));
+        CHECK(FileCount(folder.Root) == 1);
+    }
 }
 #else
 TEST(SaveManager, aFullDiskKeepsTheOldSaveUntilThereIsRoom)

@@ -13,10 +13,12 @@ const char* DEBAND_DEFINE = "DEBAND";
 
 }
 
-VideoFilterPipeline::VideoFilterPipeline(const VideoFilter& filter, ScreenColors screenColors)
+VideoFilterPipeline::VideoFilterPipeline(const VideoFilter& filter, ScreenColors screenColors, EffectPrograms& effectPrograms)
     : Filter(filter), Colors(screenColors),
       DebandScreenShader([this] { return BuildDebandScreenShader(); }),
-      Comp1x(screenColors)
+      Comp1x(screenColors),
+      Programs(effectPrograms), TiltShiftPart(effectPrograms), BloomPart(effectPrograms), DepthOfFieldPart(effectPrograms), ShadePart(effectPrograms),
+      SunPart(effectPrograms)
 {
     // A pre-pass that fails to build is left out, so the screen shader gets its input instead
     ScreenShaderProgram = CreateScreenShaderProgram(filter.ScreenShader, screenColors, IsScreenShaderFallback);
@@ -55,6 +57,7 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     const std::optional<Sun>& sun, bool foldDeband)
 {
     Output.Set(frame.Texture, frame.Width, frame.Height);
+    Output.IsEffectPending = false;
 
     if (!frame.IsValid())
     {
@@ -69,28 +72,25 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     GLuint frameTextureId = frame.HalvesAt1x != 0 ? Comp1x.Expand(Chain, frame) : frame.Texture;
     Output.Set(frameTextureId, frame.Width, frame.Height);
 
-    // Without a blur, or if its passes can't be built, only the color boost is left to apply, in one pass
-    TiltShiftEffect::TiltShiftPasses* tiltShiftPasses = tiltShift && tiltShift->HasBlur() ? TiltShiftPart.GetPasses() : nullptr;
-    PrePass* tiltShiftColorPass = tiltShift && !tiltShiftPasses && tiltShift->HasColorBoost() ? TiltShiftPart.GetColorPass() : nullptr;
-    // Without a glow only haze and vignette remain; haze, 3D-only glow and lights need the frame's depth.
-    bool hasDepth = frame.DepthTexture != 0;
-    BloomEffect::BloomPasses* bloomPasses = bloom && bloom->HasBloom() ? BloomPart.GetPasses() : nullptr;
-    bool hasGlow = bloomPasses && !bloom->IsGlowHeld(frame.DepthPending);
-    int combineVariant = bloom ? BloomPart.PickCombineVariant(hasGlow, bloom->HasHaze() && hasDepth, bloom->HasVignette()) : BloomEffect::NO_COMBINE;
-    BloomEffect::BloomPasses* glowPasses = combineVariant != BloomEffect::NO_COMBINE && (combineVariant & BloomEffect::COMBINE_GLOW) ? bloomPasses : nullptr;
-    int brightVariant = bloom && glowPasses && hasDepth ? (bloom->OnlyThreeD ? BloomEffect::BRIGHT_ONLY_3D : 0) | (bloom->HasLights() ? BloomEffect::BRIGHT_LIGHTS : 0) : 0;
-    PrePass* depthBrightPass = brightVariant ? BloomPart.GetDepthBrightPass(brightVariant) : nullptr;
-    // While the glow takes the lights, the shading and the sun shadows leave the ones that are on lit
-    const Bloom* lights = bloom && glowPasses && bloom->HasLights() && hasDepth ? &*bloom : nullptr;
-    bool usesHaze = combineVariant != BloomEffect::NO_COMBINE && (combineVariant & BloomEffect::COMBINE_HAZE);
+    // Everything the frame wants is asked for here, before the same frame is told below; what's still built is left out
+    Programs.IsPending = false;
+    const TiltShiftChoice tiltShiftChoice = PickTiltShiftPasses(tiltShift, Programs);
+    TiltShiftEffect::TiltShiftPasses* tiltShiftPasses = tiltShiftChoice == TiltShiftChoice::Blur ? TiltShiftPart.GetPasses() : nullptr;
+    PrePass* tiltShiftColorPass = tiltShiftChoice == TiltShiftChoice::Color ? TiltShiftPart.GetColorPass() : nullptr;
+    const bool hasDepth = frame.DepthTexture != 0;
+    BloomChoice& bloomChoice = BloomPart.Choice;
+    bloomChoice.Pick(bloom, hasDepth, frame.DepthPending);
     DepthOfFieldEffect::DepthOfFieldPasses* depthOfFieldPasses = depthOfField && !depthOfField->IsOff() && hasDepth ? DepthOfFieldPart.GetPasses() : nullptr;
     if (!depthOfFieldPasses)
         DepthOfFieldPart.MarkFocusStale();
-    ShadeEffect::ShadePasses* shadePasses = shade && !shade->IsOff() && hasDepth ? ShadePart.GetPasses() : nullptr;
+    ShadePart.Choice.Pick(shade && !shade->IsOff() && hasDepth, bloomChoice.HasLights());
+    ShadeEffect::ShadePasses* shadePasses = ShadePart.Choice.IsShown() ? ShadePart.GetPasses() : nullptr;
     // Without a camera (Compute, Software, W-buffered or orthographic scenes) there's nothing to march with
-    SunEffect::SunPasses* sunPasses = sun && !sun->IsOff() && hasDepth && frame.DepthCameraValid ? SunPart.GetPasses() : nullptr;
+    SunPart.Choice.Pick(sun && !sun->IsOff() && hasDepth && frame.DepthCameraValid, bloomChoice.HasLights());
+    SunEffect::SunPasses* sunPasses = SunPart.Choice.IsShown() ? SunPart.GetPasses() : nullptr;
+    Output.IsEffectPending = Programs.IsPending;
     bool runsDeband = DebandPass && !foldDeband;
-    bool hasLuaPasses = tiltShiftPasses || tiltShiftColorPass || combineVariant != BloomEffect::NO_COMBINE || depthOfFieldPasses || shadePasses || sunPasses;
+    bool hasLuaPasses = tiltShiftPasses || tiltShiftColorPass || bloomChoice.Combine() != NO_COMBINE || depthOfFieldPasses || shadePasses || sunPasses;
     if (!runsDeband && PrePasses.empty() && !hasLuaPasses)
         return Output;
 
@@ -100,16 +100,18 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
         return Output;
 
     std::optional<TiltShift> appliedTiltShift = tiltShiftPasses || tiltShiftColorPass ? tiltShift : std::nullopt;
-    std::optional<Bloom> appliedBloom = combineVariant != BloomEffect::NO_COMBINE ? bloom : std::nullopt;
+    std::optional<Bloom> appliedBloom = bloomChoice.Combine() != NO_COMBINE ? bloom : std::nullopt;
     std::optional<DepthOfField> appliedDepthOfField = depthOfFieldPasses ? depthOfField : std::nullopt;
     std::optional<Shade> appliedShade = shadePasses ? shade : std::nullopt;
     std::optional<Sun> appliedSun = sunPasses ? sun : std::nullopt;
-    GLuint depthTexture = depthOfFieldPasses || depthBrightPass || usesHaze || shadePasses || sunPasses ? frame.DepthTexture : 0;
+    bool usesDepth = depthOfFieldPasses || bloomChoice.Bright() != 0 || bloomChoice.HasHaze() || shadePasses || sunPasses;
+    GLuint depthTexture = usesDepth ? frame.DepthTexture : 0;
     bool isSameFrame = frame.Sequence != 0 && frame.Sequence == LastFrameSequence && frame.Texture == LastFrameTextureId && width == LastFrameWidth
         && height == LastFrameHeight && isBottomScreenWide == LastFrameBottomScreenWide && appliedTiltShift == LastFrameTiltShift
         && appliedBloom == LastFrameBloom && appliedDepthOfField == LastFrameDepthOfField && appliedShade == LastFrameShade
-        && appliedSun == LastFrameSun && depthTexture == LastFrameDepthTexture && runsDeband == LastFrameRanDeband
-        && frame.ShownGuard() == LastFrameGuard && (!appliedBloom || !appliedBloom->HasVignette() || frame.Window == LastFrameWindow);
+        && appliedSun == LastFrameSun && depthTexture == LastFrameDepthTexture && Programs.FinishedBuilds() == LastFrameFinishedBuilds
+        && runsDeband == LastFrameRanDeband && (!hasLuaPasses || Chain.Regions.Covers(frame))
+        && (!appliedBloom || !appliedBloom->HasVignette() || frame.Window == LastFrameWindow);
     if (isSameFrame)
     {
         Output.Set(LastOutputTextureId, LastOutputWidth, LastOutputHeight, LastOutputBottomTextureId);
@@ -126,7 +128,7 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     Chain.BottomTexture = 0;
     PassRegions& regions = Chain.Regions;
     // The glow, which blurs in DS pixels, and the tilt-shift read far around what they draw
-    bool isTopScreenWhole = glowPasses || tiltShiftPasses || tiltShiftColorPass;
+    bool isTopScreenWhole = bloomChoice.HasGlow() || tiltShiftPasses || tiltShiftColorPass;
     float blurRadius = appliedDepthOfField ? appliedDepthOfField->AppliedRadius() : 0.f;
     // A filter that scales (MMPX) has targets of its own size and draws them whole
     bool isFilterCropped = hasLuaPasses && IsFilterOnSharedTargets;
@@ -154,17 +156,17 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     Chain.BottomTexture = Chain.InputTexture;
 
     if (isComplete && shadePasses && appliedShade)
-        ShadePart.Render(Chain, *shadePasses, *appliedShade, frame, isBottomScreenWide, lights);
+        ShadePart.Render(Chain, *shadePasses, *appliedShade, frame, isBottomScreenWide, bloom);
     if (isComplete && sunPasses && appliedSun)
-        SunPart.Render(Chain, *sunPasses, *appliedSun, frame, isBottomScreenWide, lights);
+        SunPart.Render(Chain, *sunPasses, *appliedSun, frame, isBottomScreenWide, bloom);
     if (isComplete && depthOfFieldPasses && appliedDepthOfField)
         isComplete = DepthOfFieldPart.Render(Chain, *depthOfFieldPasses, *appliedDepthOfField, frame, isBottomScreenWide);
     if (isComplete && appliedBloom)
-        BloomPart.Render(Chain, glowPasses, depthBrightPass, combineVariant, *appliedBloom, frame, isBottomScreenWide);
+        BloomPart.Render(Chain, *appliedBloom, frame, isBottomScreenWide);
     if (isComplete && tiltShiftPasses)
     {
-        isComplete = Chain.RenderPass(*tiltShiftPasses->Horizontal, frame.TopWidth, isBottomScreenWide, appliedTiltShift, true, &regions.Output)
-            && Chain.RenderPass(*tiltShiftPasses->Vertical, frame.TopWidth, isBottomScreenWide, appliedTiltShift, true, &regions.Output);
+        isComplete = Chain.RenderPass(tiltShiftPasses->Horizontal, frame.TopWidth, isBottomScreenWide, appliedTiltShift, true, &regions.Output)
+            && Chain.RenderPass(tiltShiftPasses->Vertical, frame.TopWidth, isBottomScreenWide, appliedTiltShift, true, &regions.Output);
     }
     else if (isComplete && tiltShiftColorPass)
         isComplete = Chain.RenderPass(*tiltShiftColorPass, frame.TopWidth, isBottomScreenWide, appliedTiltShift, true, &regions.Output);
@@ -184,7 +186,6 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     LastFrameWidth = width;
     LastFrameHeight = height;
     LastFrameBottomScreenWide = isBottomScreenWide;
-    LastFrameGuard = frame.ShownGuard();
     LastFrameWindow = frame.Window;
     LastFrameTiltShift = appliedTiltShift;
     LastFrameBloom = appliedBloom;
@@ -193,6 +194,7 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     LastFrameSun = appliedSun;
     LastFrameDepthTexture = depthTexture;
     LastFrameRanDeband = runsDeband;
+    LastFrameFinishedBuilds = Programs.FinishedBuilds();
     LastOutputTextureId = Chain.InputTexture;
     LastOutputBottomTextureId = Chain.BottomTexture;
     LastOutputWidth = Chain.InputWidth;

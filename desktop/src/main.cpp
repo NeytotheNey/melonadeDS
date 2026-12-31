@@ -83,6 +83,7 @@
 #include "Presenter.h"
 #include "layout/Layouts.h"
 #include "render/Backgrounds.h"
+#include "render/EffectBuildThread.h"
 #include "RomFile.h"
 #include "RunConfig.h"
 #include "RunOptions.h"
@@ -497,7 +498,8 @@ int main(int argc, char** argv)
     // the swap interval, the main window's fullscreen and the second window
     windows.Start(uiContext);
 
-    Frontend::Presenter presenter;
+    Frontend::EffectBuildThread effectBuilds(contexts.EffectBuildWindow, contexts.EffectBuild);
+    Frontend::Presenter presenter(effectBuilds);
     if (!presenter.Init(desktopGL))
     {
         fprintf(stderr, "can't set up the screen shaders\n");
@@ -1981,6 +1983,9 @@ int main(int argc, char** argv)
         // a starting game's card, whose last picture is drawn over once it's gone
         if (ui.HasLaunch() && !ui.UpdateLaunch(launchAreas(), false))
             redraw = true;
+        // an effect that a draw left out shows once its programs are built, also while paused
+        if (presenter.IsEffectPending(windows.SurfaceCount()))
+            redraw = true;
         // menus and a pause hide the performance overlay, and it reads nothing meanwhile
         bool isOverlayNew = ui.Performance.IsOn()
             && ui.Performance.Update(session.Emu && session.PresentedThisGame > 0 && !ui.IsOpen() && !session.Paused,
@@ -2439,11 +2444,17 @@ int main(int argc, char** argv)
     sleepWatch.Stop();
     MelonDSAndroid::frontendContext.eventMessenger = nullptr;
     presenter.Free();
+    effectBuilds.Stop();
     // SDL's sound may be locked by a microphone that hangs as it opens
     if (micEnded)
         audio.Close();
     SDL_GL_DeleteContext(emuContext);
     SDL_DestroyWindow(emuWindow);
+    if (contexts.EffectBuild)
+    {
+        SDL_GL_DeleteContext(contexts.EffectBuild);
+        SDL_DestroyWindow(contexts.EffectBuildWindow);
+    }
     // the window places saved, and the second window closed
     windows.Close();
     SDL_GL_DeleteContext(uiContext);

@@ -21,22 +21,6 @@ namespace fs = std::filesystem;
 namespace Tests
 {
 
-namespace
-{
-
-// [folder] of drive C: through this PC's own share of it; empty, and said, where that can't be reached
-fs::path ByNetwork(const fs::path& folder)
-{
-    std::wstring drive = folder.root_name().wstring();
-    fs::path shared = L"\\\\localhost\\" + drive.substr(0, 1) + L"$\\" + folder.relative_path().wstring();
-    if (IsFolder(shared))
-        return shared;
-    printf("skipped a test: %s can't be reached\n", PathToUtf8(shared).c_str());
-    return {};
-}
-
-}
-
 TEST(WindowsPaths, aDrivesPathsKeepTheirStoredText)
 {
     const std::pair<const char*, const char*> paths[] = {

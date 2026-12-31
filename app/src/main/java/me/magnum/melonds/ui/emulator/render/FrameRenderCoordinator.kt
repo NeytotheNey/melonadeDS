@@ -3,8 +3,10 @@ package me.magnum.melonds.ui.emulator.render
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Message
+import android.util.Log
 import me.magnum.melonds.MelonDSAndroidInterface
 import me.magnum.melonds.MelonEmulator
+import me.magnum.melonds.common.opengl.EffectPrograms
 import me.magnum.melonds.common.opengl.SharedPrePassOutput
 import me.magnum.melonds.domain.model.render.FrameGuard
 import me.magnum.melonds.domain.model.render.FrameRenderCallback
@@ -32,6 +34,8 @@ class FrameRenderCoordinator {
     private val presentFrameWrapper = PresentFrameWrapper()
     // A surface's pre-pass output for the present being drawn, which a later surface with the same filter and inputs draws; render thread only
     private val sharedPrePassOutput = SharedPrePassOutput()
+    // Used by every surface's renderer and deleted after them; render thread only
+    private val effectPrograms = EffectPrograms(EffectBuildThread::start)
     private val surfacesLock = Any()
     private val managedSurfaces = mutableListOf<EmulatorSurfaceView>()
     private val surfacesPendingRemoval = mutableListOf<EmulatorSurfaceView>()
@@ -102,6 +106,7 @@ class FrameRenderCoordinator {
             surface.setSurfaceRenderer(SurfaceBackRenderer(), glContext)
             surface.setRedrawListener(redrawRequester)
             surface.setSharedPrePassOutput(sharedPrePassOutput)
+            surface.setEffectPrograms(effectPrograms)
             managedSurfaces.add(surface)
             surfacesToRelease.add(surface)
         }
@@ -492,6 +497,12 @@ class FrameRenderCoordinator {
                 surfacesPendingRelease.clear()
             }
 
+            try {
+                glContext.useWithoutSurface()
+            } catch (e: GlContext.GlContextException) {
+                Log.w(TAG, "Failed to make the GL context current to delete the effects' programs", e)
+            }
+            effectPrograms.delete()
             isContextReusable = glContext.release()
         }
     }
@@ -514,6 +525,7 @@ class FrameRenderCoordinator {
     }
 
     private companion object {
+        const val TAG = "FrameRenderCoordinator"
         // Stopped coordinators' contexts for the next ones, never destroyed (code-notes.md, "Frame presentation"); main thread only
         val idleContexts = ArrayDeque<GlContext>()
 

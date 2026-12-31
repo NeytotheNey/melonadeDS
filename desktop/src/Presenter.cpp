@@ -7,6 +7,7 @@
 #include <SDL.h>
 
 #include "OpenGLSupport.h"
+#include "render/EffectBuildThread.h"
 #include "renderer/FrameQueue.h"
 #include "scripting/LuaDraw.h"
 
@@ -245,6 +246,13 @@ void Presenter::DrawCursor(float x, float y, float radius, bool pressed, int win
     glDisable(GL_BLEND);
 }
 
+Presenter::Presenter(EffectBuildThread& effectBuilds)
+    : Programs(BuildPrograms, [&effectBuilds](std::shared_ptr<BackgroundTask> build) { effectBuilds.Start(std::move(build)); })
+{
+    for (ScreenRenderer& surface : Surfaces)
+        surface.SetEffectPrograms(&Programs);
+}
+
 bool Presenter::Init(bool desktopGL)
 {
     if (desktopGL)
@@ -267,6 +275,7 @@ void Presenter::Free()
 {
     for (ScreenRenderer& surface : Surfaces)
         surface.Release();
+    Programs.Delete();
     glDeleteProgram(CursorProgram);
     glDeleteVertexArrays(1, &VertexArray);
     glDeleteFramebuffers(1, &ReadFB);
@@ -302,7 +311,7 @@ FrameView FrameView::Of(const Frame& frame)
 }
 
 ScreenRects Presenter::Draw(const FrameView& frame, int windowW, int windowH, const SurfaceScreens& screens, const SurfaceBackground& background,
-    int surface, bool waitForBackground)
+    int surface, bool isWindowShot)
 {
     // the core leaves its own state behind, so all of what's drawn here is set first
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -337,8 +346,13 @@ ScreenRects Presenter::Draw(const FrameView& frame, int windowW, int windowH, co
         renderer.UpdateScreenAreas(screens, windowW, windowH);
     if (frame.IsValid())
         rects = RectsFor(screens, frame.TopWidth, frame.TopMargin, frame.ShownGuard(), (float)windowW, frame.Window ? &*frame.Window : nullptr);
-    renderer.DrawFrame(frame, CurrentTiltShift, CurrentBloom, CurrentDepthOfField, CurrentShade, CurrentSun, waitForBackground);
+    renderer.DrawFrame(frame, CurrentTiltShift, CurrentBloom, CurrentDepthOfField, CurrentShade, CurrentSun, isWindowShot);
     return rects;
+}
+
+bool Presenter::IsEffectPending(int surfaces) const
+{
+    return std::any_of(Surfaces, Surfaces + std::min(surfaces, SURFACE_COUNT), [](const ScreenRenderer& surface) { return surface.IsEffectPending(); });
 }
 
 bool Presenter::CanDrawHalvesAt1x(int surfaces) const

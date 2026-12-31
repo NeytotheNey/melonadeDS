@@ -530,7 +530,7 @@ void ScreenRenderer::UpdateShader()
     ScreenFilter.reset();
     const ShaderLibrary* library = ShaderLibrary::Get();
     if (library)
-        ScreenFilter = std::make_unique<VideoFilterPipeline>(library->GetFilter(Config.Filtering, deband), colors);
+        ScreenFilter = std::make_unique<VideoFilterPipeline>(library->GetFilter(Config.Filtering, deband), colors, *Programs);
     ScreenFilterFiltering = Config.Filtering;
     ScreenFilterColors = colors;
     ScreenFilterDeband = deband;
@@ -550,7 +550,7 @@ bool ScreenRenderer::CanDrawHalvesAt1x(bool isLuaEffectOn) const
 }
 
 void ScreenRenderer::DrawFrame(const FrameView& frame, const std::optional<TiltShift>& tiltShift, const std::optional<Bloom>& bloom,
-    const std::optional<DepthOfField>& depthOfField, const std::optional<Shade>& shade, const std::optional<Sun>& sun, bool waitForBackground)
+    const std::optional<DepthOfField>& depthOfField, const std::optional<Shade>& shade, const std::optional<Sun>& sun, bool isWindowShot)
 {
     // The screens' UVs follow the width of the frame being presented, and the rows of its layout, which the camera's margin makes taller
     if (frame.IsValid() && frame.TopWidth != FrameTopScreenWidth)
@@ -616,8 +616,12 @@ void ScreenRenderer::DrawFrame(const FrameView& frame, const std::optional<TiltS
     // Pre-passes must run before anything is drawn to the window; also called for no frame, to clear the cache
     const FilterOutput* screenTexture = nullptr;
     if (!halvesAt1xShader && filter)
+    {
+        Programs->WaitsForBuilds = isWindowShot;
         screenTexture = &filter->RenderPrePasses(frame, IsBottomScreenWideInQuads, tiltShift, bloom, depthOfField, shade, sun,
             debandScreenShader != nullptr);
+    }
+    HasPendingEffect = screenTexture && screenTexture->IsEffectPending;
 
     glClear(GL_COLOR_BUFFER_BIT);
     if (!frame.IsValid())
@@ -625,13 +629,13 @@ void ScreenRenderer::DrawFrame(const FrameView& frame, const std::optional<TiltS
         // the layout editor with no game: its background under the editor's stand-ins for the screens
         if (BackgroundWithoutFrame)
         {
-            LoadBackgroundIfNeeded(waitForBackground);
+            LoadBackgroundIfNeeded(isWindowShot);
             RenderBackground();
         }
         return;
     }
 
-    LoadBackgroundIfNeeded(waitForBackground);
+    LoadBackgroundIfNeeded(isWindowShot);
     RenderBackground();
 
     if (ShadowIndices > 0)

@@ -105,6 +105,10 @@ public:
     void UpdateRendererConfiguration(const RendererConfig& config);
     // where the screens go in a [surfaceW] x [surfaceH] drawable; the quads are built again only when it changes
     void UpdateScreenAreas(const SurfaceScreens& screens, int surfaceW, int surfaceH);
+    // the Lua effects' programs, which all surfaces share, set before the first draw
+    void SetEffectPrograms(EffectPrograms* programs) { Programs = programs; }
+    // whether the last draw left out an effect whose programs are still built
+    bool IsEffectPending() const { return HasPendingEffect; }
     // the background drawn while there's no frame (SurfaceScreens::ShowBackgroundWithoutFrame), set for each draw
     void SetBackgroundWithoutFrame(bool on) { BackgroundWithoutFrame = on; }
     // the backgrounds to read from, and the one to show (loaded on the next frame that needs it, as DSRenderer.setBackground)
@@ -112,10 +116,10 @@ public:
     void SetBackground(const SurfaceBackground& background);
     // true once per decode that ended on its worker, so a draw can upload it; a draw that never comes keeps nothing awake
     bool TakeBackgroundDecoded();
-    // Runs pre-passes, clears the framebuffer, draws background and screens; [waitForBackground] blocks for window shots.
+    // Runs pre-passes, clears the framebuffer, draws background and screens; [isWindowShot] waits for all that's still loaded or built.
     void DrawFrame(const FrameView& frame, const std::optional<TiltShift>& tiltShift, const std::optional<Bloom>& bloom,
         const std::optional<DepthOfField>& depthOfField, const std::optional<Shade>& shade, const std::optional<Sun>& sun,
-        bool waitForBackground = false);
+        bool isWindowShot = false);
 
     // Whether a frame with a screen at 1x can use the no-filter shader (no deband or Lua blur effects).
     bool CanDrawHalvesAt1x(bool isLuaEffectOn) const;
@@ -151,6 +155,8 @@ private:
     bool MustUpdateConfiguration = true;
     bool MustRebuildScreenFilter = true;
 
+    EffectPrograms* Programs = nullptr;
+    bool HasPendingEffect = false;
     std::unique_ptr<VideoFilterPipeline> ScreenFilter;
     // what ScreenFilter was built with, so it's only built again when one changes
     VideoFiltering ScreenFilterFiltering = VideoFiltering::None;

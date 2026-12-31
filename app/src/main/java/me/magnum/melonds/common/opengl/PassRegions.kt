@@ -3,6 +3,7 @@ package me.magnum.melonds.common.opengl
 import me.magnum.melonds.domain.model.SCREEN_GAP
 import me.magnum.melonds.domain.model.SCREEN_HEIGHT
 import me.magnum.melonds.domain.model.SCREEN_WIDTH
+import me.magnum.melonds.domain.model.camera.WideWindow
 import me.magnum.melonds.domain.model.render.FrameGuard
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
 import kotlin.math.ceil
@@ -14,6 +15,8 @@ private const val SCREEN_SHADER_REACH = 2
 private const val FILTER_PASS_REACH = 5
 // The most rows and columns the sun shadow's blur reads to each side (SunShaders' SUN_MAX_SOFTNESS)
 private const val SUN_MAX_SOFTNESS = 8
+// The DS pixels drawn around the camera's window, which the right stick (WideCamera.PAN_SPEED) moves 5 of while a 60 fps frame shows
+private const val WINDOW_SLACK = 6
 
 /** A part of a pass's target in texels, right and bottom left out. */
 internal class PassRegion {
@@ -59,6 +62,10 @@ internal class PassRegions {
     val sunBlurRows = PassRegion()
     val sunMarch = PassRegion()
 
+    // The top screen's part that the last update's regions are for, and the one that shows now, in the frame's columns and rows
+    private val drawnPart = PassRegion()
+    private val shownPart = PassRegion()
+
     // The frame's shown guard as the screens' quads take it, made again only when it changes
     private var coercedGuard = FrameGuard.NONE
     private var guardOfFrame = FrameGuard.NONE
@@ -68,7 +75,9 @@ internal class PassRegions {
     /** Works out all but the sun's for [width] x [height] targets; [isTopScreenWhole] is for effects with a wider reach than the depth of field's [blurRadius] in DS pixels. */
     fun update(frame: PresentFrameWrapper, width: Int, height: Int, isBottomScreenWide: Boolean, isTopScreenWhole: Boolean, blurRadius: Float, filterPasses: Int) {
         val screenRows = height * frame.topScreenHeight / frame.frameHeight
-        setScreens(frame, width, height, isBottomScreenWide, isTopScreenWhole || frame.isOneScreen)
+        val isDrawnWhole = isTopScreenWhole || frame.isOneScreen
+        setShownPart(drawnPart, frame, if (isDrawnWhole) null else frame.wideWindow, WINDOW_SLACK)
+        setScreens(frame, width, height, isBottomScreenWide, isDrawnWhole)
         // The farthest tap is the radius away, and the linear filter reads one texel more
         val reach = if (blurRadius > 0f) ceil(blurRadius * height / frame.frameHeight).toInt().coerceAtMost(width + height) + 1 else 0
         blurRows.setGrown(output, 0, reach, width, screenRows)
@@ -76,6 +85,12 @@ internal class PassRegions {
         val filterReach = filterPasses * FILTER_PASS_REACH
         filterTop.setGrown(color, filterReach, filterReach, width, screenRows)
         filterBottom.setGrown(filterBottom, filterReach, 0, width, height)
+    }
+
+    /** Whether the last [update]'s regions still have all that the same [frame] shows, as the camera's window moves on when it's presented again. */
+    fun covers(frame: PresentFrameWrapper): Boolean {
+        setShownPart(shownPart, frame, frame.wideWindow, 0)
+        return shownPart.left >= drawnPart.left && shownPart.top >= drawnPart.top && shownPart.right <= drawnPart.right && shownPart.bottom <= drawnPart.bottom
     }
 
     /** Works out the sun shadow's, after [update] for the same targets. */
@@ -95,14 +110,31 @@ internal class PassRegions {
         sunMarch.setGrown(sunBlurRows, reach, 0, dsWidth, dsHeight)
     }
 
-    // output and filterBottom from the parts of the frame that the screens' quads can show (getScreensDrawing), with the screen shader's reach
+    // The top screen without the guard band, or the window's part of it with the slack around it, as getScreensDrawing takes it
+    private fun setShownPart(region: PassRegion, frame: PresentFrameWrapper, window: WideWindow?, slack: Int) {
+        val guard = shownGuard(frame)
+        val frameWidth = frame.topScreenWidth
+        val frameRows = frame.topScreenHeight
+        region.set(guard.left, guard.top, frameWidth - guard.right, frameRows - guard.bottom, frameWidth, frameRows)
+        if (window == null || !window.fits(region.width)) {
+            return
+        }
+        // A window past an edge is shown at that edge
+        val left = floor(minOf(window.x, region.width - window.width)).toInt() - slack
+        val top = floor(minOf(window.y, region.height - window.height)).toInt() - slack
+        val right = ceil(maxOf(window.x, 0f) + window.width).toInt() + slack
+        val bottom = ceil(maxOf(window.y, 0f) + window.height).toInt() + slack
+        region.set(
+            maxOf(guard.left + left, region.left), maxOf(guard.top + top, region.top), minOf(guard.left + right, region.right),
+            minOf(guard.top + bottom, region.bottom), frameWidth, frameRows,
+        )
+    }
+
+    // output and filterBottom from drawnPart and the columns and rows of the narrow screen's quad (getScreensDrawing), with the screen shader's reach
     private fun setScreens(frame: PresentFrameWrapper, width: Int, height: Int, isBottomScreenWide: Boolean, isTopScreenWhole: Boolean) {
         val frameWidth = frame.topScreenWidth
-        val guard = shownGuard(frame)
-        val shownRight = frameWidth - guard.right
-        val shownBottom = frame.topScreenHeight - guard.bottom
         // The narrow screen's columns: the native ones, or the middle of what's shown without the camera's window
-        val middleLeft = guard.nativeLeft(frameWidth)
+        val middleLeft = shownGuard(frame).nativeLeft(frameWidth)
         val narrowLeft = floor(minOf(frame.nativeLeft, middleLeft)).toInt()
         val narrowRight = ceil(maxOf(frame.nativeLeft, middleLeft)).toInt() + SCREEN_WIDTH
 
@@ -112,14 +144,14 @@ internal class PassRegions {
             // The camera can have taken the native screen past what's shown
             val nativeTop = floor(frame.nativeTop).toInt()
             setScreen(
-                output, minOf(guard.left, narrowLeft), minOf(guard.top, nativeTop), maxOf(shownRight, narrowRight),
-                maxOf(shownBottom, nativeTop + SCREEN_HEIGHT), frame, width, height,
+                output, minOf(drawnPart.left, narrowLeft), minOf(drawnPart.top, nativeTop), maxOf(drawnPart.right, narrowRight),
+                maxOf(drawnPart.bottom, nativeTop + SCREEN_HEIGHT), frame, width, height,
             )
         } else {
-            setScreen(output, guard.left, guard.top, shownRight, shownBottom, frame, width, height)
+            setScreen(output, drawnPart.left, drawnPart.top, drawnPart.right, drawnPart.bottom, frame, width, height)
         }
-        val bottomLeft = if (isBottomScreenWide) minOf(guard.left, narrowLeft) else narrowLeft
-        val bottomRight = if (isBottomScreenWide) maxOf(shownRight, narrowRight) else narrowRight
+        val bottomLeft = if (isBottomScreenWide) minOf(drawnPart.left, narrowLeft) else narrowLeft
+        val bottomRight = if (isBottomScreenWide) maxOf(drawnPart.right, narrowRight) else narrowRight
         setScreen(filterBottom, bottomLeft, frame.topScreenHeight + SCREEN_GAP, bottomRight, frame.frameHeight, frame, width, height)
     }
 

@@ -9,10 +9,11 @@ same core and the same OpenGL, Compute and Vulkan renderers as the Android app (
 SDL2 window, and the app's own native code around them: `MelonInstance` with its saves, savestates,
 frame queue, game state reads and the rest of `melonade-shared` (`app/src/main/cpp/SharedNative.cmake`).
 
-Like the app it runs on two threads, each with its own GL context (shared through SDL): the
+Like the app it runs on two main threads, each with its own GL context (shared through SDL): the
 emulator thread (`src/EmulatorThread.cpp`, a port of the app's `emulate()`) runs the frames and
 hands them over through the app's `FrameQueue`, and the UI thread presents them, both on the main window's monitor's vsyncs
-with [frame pacing](README.md#frame-pacing) on (`src/VsyncSource.cpp` waits for them on a thread of its own). The desktop's
+with [frame pacing](README.md#frame-pacing) on (`src/VsyncSource.cpp` waits for them on a thread of its own). A third context is for
+the thread that builds the Lua effects' programs (`src/render/EffectBuildThread.cpp`). The desktop's
 side of the shared code is `src/DesktopPlatform.cpp` (the core's Platform layer, with
 `src/PlatformBase.cpp`, which `tools/jitverify` shares, and the app's `PlatformCommon.cpp`), `src/DesktopEventMessenger.cpp` and
 `src/DesktopLog.cpp`.
@@ -145,7 +146,9 @@ Compute program cache and log (`melonade.log`) next to the exe.
 A save is written to a new file next to the old one (`<save>.<process id>.tmp`), put on the disk, and then renamed over the old one, so
 a crash or a power cut leaves the old save or the new one, never a cut one. A link to a save stays a link. On a full disk the old save
 stays and the write is tried again until there is room, or until the game closes. The save is written in place, as on Android, only when
-the folder or its file system refuses the new file or the rename.
+the folder or its file system refuses the new file or the rename. On Windows a program that has the save open, such as a virus scanner
+or a backup, can refuse the rename too, so it's tried again for 0.2 s first. One that lets nobody else write the save is waited for as long,
+and nothing is written while it still does.
 
 An app that is killed during a write leaves that new file behind. The game's next start on this computer settles it, once the file is ten
 minutes old and no process has its id: it's deleted when it's empty, cut or the same as the save, and becomes a [save backup](#save-backups)
