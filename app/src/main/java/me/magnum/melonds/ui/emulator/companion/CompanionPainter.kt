@@ -28,19 +28,28 @@ internal class CompanionPainter(context: Context, val theme: CompanionTheme) {
 
     /** One line with its capitals around [centerY], from [x] on or, with [isAtEnd], up to it. */
     fun drawText(canvas: Canvas, text: String, x: Float, centerY: Float, color: Int, fontPixel: Int, isAtEnd: Boolean = false) {
-        setFont(fontPixel)
+        setFont(text, fontPixel)
         val left = if (isAtEnd) x - textPaint.measureText(text) else x
-        textPaint.getTextBounds("0", 0, 1, textBounds)
+        textPaint.getTextBounds(if (text == STAR) STAR else "0", 0, 1, textBounds)
         textPaint.color = color
-        canvas.drawText(text, left.roundToInt().toFloat(), (centerY + textBounds.height() / 2f).roundToInt().toFloat(), textPaint)
+        canvas.drawText(text, left.roundToInt().toFloat(), (centerY - textBounds.exactCenterY()).roundToInt().toFloat(), textPaint)
     }
 
     fun measureText(text: String, fontPixel: Int): Float {
-        setFont(fontPixel)
-        return textPaint.measureText(text)
+        setFont(text, fontPixel)
+        // The larger star would have a larger space after it too
+        val extraSpace = if (text == STAR) (STAR_SCALE - 1) * fontPixel else 0
+        return textPaint.measureText(text) - extraSpace
     }
 
-    private fun setFont(fontPixel: Int) {
-        textPaint.textSize = fontPixel * UNITS_PER_EM / UNITS_PER_FONT_PIXEL
+    private fun setFont(text: String, fontPixel: Int) {
+        val scale = if (text == STAR) STAR_SCALE else 1
+        textPaint.textSize = scale * fontPixel * UNITS_PER_EM / UNITS_PER_FONT_PIXEL
+    }
+
+    private companion object {
+        // As a chip's code it stands for a letter, but the font has it small and high
+        const val STAR = "*"
+        const val STAR_SCALE = 2
     }
 }

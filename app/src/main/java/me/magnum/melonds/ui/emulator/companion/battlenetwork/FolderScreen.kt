@@ -40,7 +40,7 @@ internal class FolderScreen : GridScreen<BattleNetworkState>(FORMAT, R.string.co
             labelWidth = 9,
             BattleNetworkChip.PICTURE_WIDTH,
             BattleNetworkChip.PICTURE_HEIGHT,
-            cardLineWidth = 104,
+            cardLineWidth = 106,
         )
     }
 }
