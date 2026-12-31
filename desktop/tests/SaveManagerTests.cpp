@@ -66,6 +66,14 @@ std::vector<u8> Save(u8 seed)
 std::vector<u8> ReadAll(const fs::path& file)
 {
     std::ifstream in(file, std::ios::binary);
+#ifdef _WIN32
+    // Windows can refuse to open a file for a moment while it's being replaced
+    for (int tries = 0; !in.is_open() && _doserrno == ERROR_SHARING_VIOLATION && tries < 20; tries++)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        in.open(file, std::ios::binary);
+    }
+#endif
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
