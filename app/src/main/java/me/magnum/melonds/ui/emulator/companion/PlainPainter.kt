@@ -5,9 +5,15 @@ import android.graphics.Canvas
 
 /** Flat panels and boxes that grow with the view. */
 internal class PlainPainter(context: Context, theme: CompanionTheme) : CompanionPainter(context, theme) {
-    override fun createLayout(width: Int, height: Int) = PlainLayout.create(width, height)
+    private lateinit var mainPanel: CompanionArea
 
-    override fun drawMainPanel(canvas: Canvas) = drawPanel(canvas, layout.mainPanel)
+    override fun createLayout(width: Int, height: Int): CompanionLayout {
+        val layout = PlainLayout(width, height)
+        mainPanel = layout.mainPanel
+        return layout.toCompanionLayout()
+    }
+
+    override fun drawMainPanel(canvas: Canvas) = drawPanel(canvas, mainPanel)
 
     override fun drawBoxesPanel(canvas: Canvas) = drawPanel(canvas, layout.boxesPanel)
 

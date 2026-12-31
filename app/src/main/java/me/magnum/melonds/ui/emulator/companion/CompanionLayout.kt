@@ -19,8 +19,6 @@ internal data class CompanionArea(val left: Int, val top: Int, val right: Int, v
 /** Where the companion's parts are in a view, as its CompanionPainter has them; what is on the screens grows with [unit]. */
 internal class CompanionLayout(
     val unit: Float,
-    /** The frame around the open screen. */
-    val mainPanel: CompanionArea,
     val boxesPanel: CompanionArea,
     /** A MapScreen's map. */
     val map: CompanionArea,

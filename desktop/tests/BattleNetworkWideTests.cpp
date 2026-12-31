@@ -3,7 +3,7 @@
 #include "BattleNetworkWide.h"
 #include "companion/BattleNetworkChips.h"
 #include "companion/BattleNetworkCompanion.h"
-#include "companion/BattleNetworkEmblem.h"
+#include "companion/BattleNetworkMenuArt.h"
 
 #include <algorithm>
 #include <cstring>
@@ -905,13 +905,19 @@ TEST(BattleNetworkChips, anotherGamesFormatIsDecoded)
     CHECK(chips.getChip(5)->damage == "");
 }
 
-static constexpr BattleNetworkEmblem::Format EMBLEM_FORMAT = { .tiles = 0x100, .map = 0x24, .mapColumns = 6, .colors = 0, .shownColors = 0x000E };
-static constexpr size_t EMBLEM_ROM_SIZE = 0x100 + 3 * 32;
+using MenuArt = BattleNetworkMenuArt;
+// Each piece starts at the third line of its tiles, so the sides go on in the map's second row
+static constexpr MenuArt::Format MENU_FORMAT = { .tiles = 0x100, .mapColumns = 6, .colors = 0, .places = { {
+    { .map = 0x24, .x = 0, .y = 2, .width = 32, .height = 25, .shownColors = 0x000E },
+    { .map = 0x24, .x = 2, .y = 2, .width = 6, .height = 8, .shownColors = 0x0016 },
+    { .map = 0x2A, .x = 1, .y = 2, .width = 5, .height = 8, .shownColors = 0x0016 },
+} } };
+static constexpr size_t MENU_ROM_SIZE = 0x100 + 3 * 32;
 
 // Tile 1 is all color 1 but for a pixel of color 2 at its top left and one of color 4 beside it, and tile 2 all color 3; the map has them in turn
-static std::vector<u8> makeEmblemRom()
+static std::vector<u8> makeMenuRom()
 {
-    std::vector<u8> rom(EMBLEM_ROM_SIZE);
+    std::vector<u8> rom(MENU_ROM_SIZE);
     // Red, green, blue and white
     put(rom, 2, { 0x1F, 0x00, 0xE0, 0x03, 0x00, 0x7C, 0xFF, 0x7F });
     std::fill_n(rom.begin() + 0x120, 32, 0x11);
@@ -922,10 +928,26 @@ static std::vector<u8> makeEmblemRom()
     return rom;
 }
 
-TEST(BattleNetworkEmblem, itsTilesArePutTogetherAsTheMapSays)
+// Empty for none
+static std::vector<u32> drawPiece(const MenuArt& art, MenuArt::Piece piece)
 {
-    const std::vector<u8> rom = makeEmblemRom();
-    const std::vector<u32> pixels = BattleNetworkEmblem::read(EMBLEM_FORMAT, rom.data(), rom.size());
+    std::vector<u32> pixels(MENU_FORMAT.places[piece].width * MENU_FORMAT.places[piece].height);
+    return art.draw(piece, pixels.data(), pixels.size()) ? pixels : std::vector<u32>();
+}
+
+static int countPieces(const MenuArt::Format& format, const std::vector<u8>& rom, size_t size)
+{
+    const MenuArt art(format, rom.data(), size);
+    int count = 0;
+    for (MenuArt::Piece piece : { MenuArt::EMBLEM, MenuArt::LEFT_SIDE, MenuArt::RIGHT_SIDE })
+        count += !drawPiece(art, piece).empty();
+    return count;
+}
+
+TEST(BattleNetworkMenuArt, tilesArePutTogetherAsTheMapSays)
+{
+    const std::vector<u8> rom = makeMenuRom();
+    const std::vector<u32> pixels = drawPiece(MenuArt(MENU_FORMAT, rom.data(), rom.size()), MenuArt::EMBLEM);
     CHECK_EQ(32 * 25, (int) pixels.size());
     auto at = [&](int x, int y) { return (int) pixels[y * 32 + x]; };
     // Its first line is the tiles' third one, so the second row of tiles starts at line 6
@@ -943,40 +965,74 @@ TEST(BattleNetworkEmblem, itsTilesArePutTogetherAsTheMapSays)
     CHECK_EQ((int) 0xFFFF0000, at(31, 6));
 }
 
-TEST(BattleNetworkEmblem, aRomWithoutAllOfItHasNone)
+TEST(BattleNetworkMenuArt, aSideStartsInTheMiddleOfItsTileAndGoesOnInTheNextOne)
 {
-    std::vector<u8> rom = makeEmblemRom();
-    for (size_t size = 0; size < rom.size(); size++)
-        CHECK(BattleNetworkEmblem::read(EMBLEM_FORMAT, rom.data(), size).empty());
-    CHECK(BattleNetworkEmblem::read(EMBLEM_FORMAT, nullptr, 0).empty());
-
-    // The map's last entry is a tile past the ROM's end
-    put(rom, 0x24 + 3 * 12 + 6, { 0xFF, 0xFF });
-    CHECK(BattleNetworkEmblem::read(EMBLEM_FORMAT, rom.data(), rom.size()).empty());
-    rom.resize(0x100 + 0x400 * 32);
-    CHECK(!BattleNetworkEmblem::read(EMBLEM_FORMAT, rom.data(), rom.size()).empty());
-    CHECK(BattleNetworkEmblem::read(EMBLEM_FORMAT, rom.data(), rom.size() - 1).empty());
-
-    for (u32 outside : { (u32) rom.size() - 1, (u32) rom.size(), 0xFFFFFFFFu })
-        for (u32 BattleNetworkEmblem::Format::* place : { &BattleNetworkEmblem::Format::tiles, &BattleNetworkEmblem::Format::map, &BattleNetworkEmblem::Format::colors })
-        {
-            BattleNetworkEmblem::Format format = EMBLEM_FORMAT;
-            format.*place = outside;
-            (void) BattleNetworkEmblem::read(format, rom.data(), rom.size());
-        }
+    std::vector<u8> rom = makeMenuRom();
+    // Tile 1 has color 2 in the third pixel of its third line and color 4 in the sixth of its first, which are the left side's first and seventh line
+    rom[0x120 + 2 * 4 + 1] = 0x12;
+    rom[0x120 + 2] = 0x41;
+    const MenuArt art(MENU_FORMAT, rom.data(), rom.size());
+    const std::vector<u32> left = drawPiece(art, MenuArt::LEFT_SIDE), right = drawPiece(art, MenuArt::RIGHT_SIDE);
+    CHECK_EQ(6 * 8, (int) left.size());
+    CHECK_EQ((int) 0xFF00FF00, (int) left[0]);
+    CHECK_EQ((int) 0xFFFF0000, (int) left[1]);
+    CHECK_EQ((int) 0xFFFFFFFF, (int) left[6 * 6 + 3]);
+    CHECK_EQ((int) 0xFFFF0000, (int) left[6 * 6 + 2]);
+    // From the second pixel of a tile that is mirrored and upside down, so its last lines are the tile's first ones
+    CHECK_EQ(5 * 8, (int) right.size());
+    CHECK_EQ((int) 0xFFFFFFFF, (int) right[5 * 5 + 1]);
+    CHECK_EQ((int) 0xFF00FF00, (int) right[3 * 5 + 4]);
+    CHECK_EQ(38, (int) std::count(right.begin(), right.end(), 0xFFFF0000));
 }
 
-TEST(BattleNetworkCompanion, onlyTheSecondGameHasAnEmblem)
+TEST(BattleNetworkMenuArt, aPieceThatIsNotAllInTheRomIsLeftOut)
+{
+    std::vector<u8> rom = makeMenuRom();
+    CHECK_EQ(0, countPieces(MENU_FORMAT, {}, 0));
+    CHECK_EQ(3, countPieces(MENU_FORMAT, rom, rom.size()));
+    // The sides have only tile 1, the emblem also tile 2 after it
+    for (size_t size = 0; size < rom.size(); size++)
+        CHECK_EQ(size < 0x140 ? 0 : 2, countPieces(MENU_FORMAT, rom, size));
+
+    // The left side's second tile and the emblem's last one are past the ROM's end
+    const std::vector<u8> known = rom;
+    put(rom, 0x24 + 12, { 0xFF, 0xFF });
+    CHECK_EQ(1, countPieces(MENU_FORMAT, rom, rom.size()));
+    rom = known;
+    put(rom, 0x24 + 3 * 12 + 6, { 0xFF, 0xFF });
+    CHECK_EQ(2, countPieces(MENU_FORMAT, rom, rom.size()));
+    rom.resize(0x100 + 0x400 * 32);
+    CHECK_EQ(3, countPieces(MENU_FORMAT, rom, rom.size()));
+    CHECK_EQ(2, countPieces(MENU_FORMAT, rom, rom.size() - 1));
+
+    for (u32 outside : { (u32) rom.size() - 1, (u32) rom.size(), 0x7FFFFFFFu })
+    {
+        MenuArt::Format tiles = MENU_FORMAT, colors = MENU_FORMAT, left = MENU_FORMAT;
+        tiles.tiles = colors.colors = left.places[MenuArt::LEFT_SIDE].map = outside;
+        CHECK_EQ(0, countPieces(tiles, rom, rom.size()));
+        CHECK_EQ(0, countPieces(colors, rom, rom.size()));
+        CHECK_EQ(2, countPieces(left, rom, rom.size()));
+    }
+}
+
+TEST(BattleNetworkCompanion, onlyTheSecondGameHasItsMenusArt)
 {
     const std::vector<u8> rom(0x740000);
     std::vector<u32> pixels(32 * 25, 1);
-    CHECK(!GbaCompanion::create(FIRST_GAME.romCrc32, rom.data(), rom.size())->drawPicture(BattleNetworkCompanion::EMBLEM, 0, pixels.data(), pixels.size()));
-    CHECK(!GbaCompanion::create(SECOND_GAME.romCrc32, rom.data(), 0x6CE000)->drawPicture(BattleNetworkCompanion::EMBLEM, 0, pixels.data(), pixels.size()));
-    const auto companion = GbaCompanion::create(SECOND_GAME.romCrc32, rom.data(), rom.size());
-    CHECK(!companion->drawPicture(BattleNetworkCompanion::EMBLEM, 0, pixels.data(), pixels.size() - 1));
+    auto draw = [&](const GameMap& game, size_t romSize, int piece, size_t size)
+    {
+        return GbaCompanion::create(game.romCrc32, rom.data(), romSize)->drawPicture(BattleNetworkCompanion::MENU_ART, piece, pixels.data(), size);
+    };
+    CHECK(!draw(FIRST_GAME, rom.size(), 0, 32 * 25));
+    CHECK(!draw(SECOND_GAME, 0x6CE000, 0, 32 * 25));
+    CHECK(!draw(SECOND_GAME, rom.size(), 0, 32 * 25 - 1));
+    CHECK(!draw(SECOND_GAME, rom.size(), -1, 32 * 25));
+    CHECK(!draw(SECOND_GAME, rom.size(), 3, 32 * 25));
     CHECK_EQ(1, (int) pixels[0]);
-    CHECK(companion->drawPicture(BattleNetworkCompanion::EMBLEM, 0, pixels.data(), pixels.size()));
+    CHECK(draw(SECOND_GAME, rom.size(), 0, 32 * 25));
     CHECK_EQ(0, (int) pixels[0]);
+    CHECK(draw(SECOND_GAME, rom.size(), 1, 6 * 8));
+    CHECK(draw(SECOND_GAME, rom.size(), 2, 5 * 8));
 }
 
 TEST(GbaCompanion, onlyAKnownGameHasOne)

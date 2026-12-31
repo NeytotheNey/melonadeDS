@@ -1,24 +1,34 @@
 package me.magnum.melonds.ui.emulator.companion.battlenetwork
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import me.magnum.melonds.ui.emulator.companion.CompanionArea
 import me.magnum.melonds.ui.emulator.companion.CompanionTheme
+import kotlin.math.min
+
+/** The pieces of the second game's results menu that come from the player's ROM, each null if it isn't there; sizes in the menu's pixels, as in BattleNetworkMenuArt. */
+internal class ResultsArt(val emblem: Bitmap?, val leftSide: Bitmap?, val rightSide: Bitmap?) {
+    companion object {
+        const val EMBLEM_WIDTH = 32
+        const val EMBLEM_HEIGHT = 25
+        const val LEFT_SIDE_WIDTH = 6
+        const val RIGHT_SIDE_WIDTH = 5
+        const val SIDE_HEIGHT = 8
+    }
+}
 
 /** Draws the panels of the second game's results menu, a pixel of [canvas] for each of the game's; only their straight parts are longer there. */
-internal class ResultsFrame(private val canvas: Canvas, private val theme: CompanionTheme) {
+internal class ResultsFrame(private val canvas: Canvas, private val theme: CompanionTheme, private val art: ResultsArt) {
     private val paint = Paint()
 
     /** A panel with [barHeight] lines of plain color in its top bar. */
     fun drawPanel(area: CompanionArea, barHeight: Int) {
         val barBottom = area.top + 1 + barHeight
         fill(theme.panel, area.left + 4, barBottom, area.right - 4, area.bottom - 2)
-        for (y in barBottom until area.bottom - FOOT_HEIGHT) {
-            val line = (y - barBottom) % LEFT_SIDE.size
-            LEFT_SIDE[line].forEachIndexed { x, letter -> fill(getSideColor(letter), area.left + x, y, area.left + x + 1, y + 1) }
-            RIGHT_SIDE[line].forEachIndexed { x, letter -> fill(getSideColor(letter), area.right - 1 - x, y, area.right - x, y + 1) }
-        }
+        drawSides(area, barBottom, area.bottom - FOOT_HEIGHT)
         drawBar(area, barBottom)
         drawShoulders(area, barBottom)
         drawFoot(area)
@@ -27,6 +37,29 @@ internal class ResultsFrame(private val canvas: Canvas, private val theme: Compa
     fun drawStud(left: Int, top: Int) {
         fill(LIGHT, left, top, left + 3, top + 3)
         fill(theme.dark, left, top, left + 2, top + 2)
+    }
+
+    fun drawEmblem(left: Int, top: Int) {
+        art.emblem?.let { drawPiece(it, left, top, ResultsArt.EMBLEM_WIDTH, ResultsArt.EMBLEM_HEIGHT) }
+    }
+
+    private fun drawSides(area: CompanionArea, top: Int, bottom: Int) {
+        // Straight ones, which the ROM's cover
+        fillBoth(area, DARK_FRAME, 1, top, 4, bottom)
+        fill(theme.frame, area.left, top, area.left + 1, bottom)
+        fill(theme.frameEdge, area.left + 4, top, area.left + 5, bottom)
+        fill(theme.frame, area.right - 5, top, area.right - 4, bottom)
+        fill(theme.frameEdge, area.right - 1, top, area.right, bottom)
+        for (y in top until bottom step ResultsArt.SIDE_HEIGHT) {
+            val height = min(ResultsArt.SIDE_HEIGHT, bottom - y)
+            art.leftSide?.let { drawPiece(it, area.left, y, ResultsArt.LEFT_SIDE_WIDTH, height) }
+            art.rightSide?.let { drawPiece(it, area.right - ResultsArt.RIGHT_SIDE_WIDTH, y, ResultsArt.RIGHT_SIDE_WIDTH, height) }
+        }
+    }
+
+    /** The first [height] lines of [piece]; with a target, as the canvas scales a bitmap of another density without one. */
+    private fun drawPiece(piece: Bitmap, left: Int, top: Int, width: Int, height: Int) {
+        canvas.drawBitmap(piece, Rect(0, 0, width, height), Rect(left, top, left + width, top + height), null)
     }
 
     // The bar between the shoulders, darker to its ends along a slant
@@ -77,13 +110,6 @@ internal class ResultsFrame(private val canvas: Canvas, private val theme: Compa
         canvas.drawRect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat(), paint)
     }
 
-    private fun getSideColor(letter: Char) = when (letter) {
-        'f' -> theme.frame
-        'd' -> DARK_FRAME
-        'e' -> theme.frameEdge
-        else -> PANEL_SHADOW
-    }
-
     companion object {
         /** The lower right edge of what is let into the panel. */
         val LIGHT = Color.rgb(148, 165, 156)
@@ -92,9 +118,5 @@ internal class ResultsFrame(private val canvas: Canvas, private val theme: Compa
         private val PANEL_SHADOW = Color.rgb(74, 90, 99)
 
         private const val FOOT_HEIGHT = 6
-
-        // The waves of the sides from the outside in, which repeat every eight lines: frame, dark frame, edge and shadow
-        private val LEFT_SIDE = listOf("fdddes", "fdddes", "fdddes", "fdddes", "fddees", "fddess", "fddes", "fddes")
-        private val RIGHT_SIDE = listOf("edddf", "edddf", "edddf", "edddf", "eddf", "eddf", "eddf", "eddf")
     }
 }

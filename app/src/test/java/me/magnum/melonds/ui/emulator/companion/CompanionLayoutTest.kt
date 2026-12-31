@@ -10,10 +10,10 @@ import org.junit.Test
 
 class CompanionLayoutTest {
 
-    private val layout = PlainLayout.create(1280, 960)
+    private val layout = PlainLayout(1280, 960).toCompanionLayout()
     private val grid = GridLayout(layout, FolderScreen.FORMAT)
     private val sizes = listOf(1280 to 960, 1240 to 1080, 1080 to 1240, 1024 to 768, 1920 to 1080, 640 to 480)
-    private val looks = listOf(PlainLayout::create, { width, height -> ResultsLayout(width, height).toCompanionLayout() })
+    private val looks = listOf({ width: Int, height: Int -> PlainLayout(width, height).toCompanionLayout() }, { width, height -> ResultsLayout(width, height).toCompanionLayout() })
 
     private fun forEachLayout(check: (width: Int, height: Int, layout: CompanionLayout) -> Unit) {
         looks.forEach { createLayout -> sizes.forEach { (width, height) -> check(width, height, createLayout(width, height)) } }
@@ -62,7 +62,7 @@ class CompanionLayoutTest {
             assertNull(layout.findBox(hp.centerX, layout.boxesPanel.top - 1f))
             assertNotEquals(2, layout.findBox(hp.centerX, hp.centerY))
             assertNotEquals(2, layout.findBox(zenny.right - 1f, zenny.centerY))
-            assertNotEquals(2, layout.findBox(folder.centerX, layout.mainPanel.bottom.toFloat()))
+            assertNotEquals(2, layout.findBox(folder.centerX, layout.map.bottom.toFloat()))
         }
     }
 
@@ -81,7 +81,7 @@ class CompanionLayoutTest {
             val grid = GridLayout(layout, FolderScreen.FORMAT)
             // Three lines of text
             assertTrue(grid.description.height >= layout.px(48f))
-            assertTrue(grid.description.bottom < layout.mainPanel.bottom)
+            assertTrue(grid.description.bottom < layout.boxesPanel.top)
             assertEquals(grid.cells.bottom, grid.description.bottom)
             val cell = grid.getCell(FolderScreen.FORMAT.size - 1)
             assertTrue(cell.right < grid.cells.right && cell.bottom < grid.cells.bottom)

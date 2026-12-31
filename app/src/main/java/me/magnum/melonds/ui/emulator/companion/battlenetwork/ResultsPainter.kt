@@ -14,8 +14,8 @@ import me.magnum.melonds.ui.emulator.companion.CompanionLayout
 import me.magnum.melonds.ui.emulator.companion.CompanionPainter
 import me.magnum.melonds.ui.emulator.companion.CompanionTheme
 
-/** The look of the second game's results menu, with whole view pixels for each of the game's; [emblem] is the ROM's, or null if it has none. */
-internal class ResultsPainter(context: Context, theme: CompanionTheme, private val emblem: Bitmap?) : CompanionPainter(context, theme) {
+/** The look of the second game's results menu, with whole view pixels for each of the game's. */
+internal class ResultsPainter(context: Context, theme: CompanionTheme, private val art: ResultsArt) : CompanionPainter(context, theme) {
     // View pixels for each pixel of the game's menu, here called a unit
     private var unit = 1
 
@@ -37,7 +37,7 @@ internal class ResultsPainter(context: Context, theme: CompanionTheme, private v
     private fun drawPanels(layout: ResultsLayout) {
         panels = createBitmap(layout.unitsWide, layout.unitsHigh)
         val canvas = Canvas(panels)
-        val frame = ResultsFrame(canvas, theme)
+        val frame = ResultsFrame(canvas, theme, art)
         val boxesPanel = layout.boxesPanel
         frame.drawPanel(layout.mainPanel, MAIN_BAR_HEIGHT)
         frame.drawPanel(boxesPanel, BOXES_BAR_HEIGHT)
@@ -46,7 +46,7 @@ internal class ResultsPainter(context: Context, theme: CompanionTheme, private v
             frame.drawStud(left, boxesPanel.bottom - STUD_BOTTOM)
         }
         val emblemTop = layout.emblemTop
-        emblem?.let { canvas.drawBitmap(it, ((layout.unitsWide - EMBLEM_WIDTH) / 2).toFloat(), emblemTop.toFloat(), null) }
+        frame.drawEmblem((layout.unitsWide - ResultsArt.EMBLEM_WIDTH) / 2, emblemTop)
 
         // The emblem is over the main panel's edge too, so the lower part starts at its top
         setPart(mainSource, mainTarget, 0, emblemTop)
@@ -132,26 +132,22 @@ internal class ResultsPainter(context: Context, theme: CompanionTheme, private v
         fill(canvas, area, theme.dark)
     }
 
-    companion object {
-        // As BattleNetworkEmblem.h has them
-        const val EMBLEM_WIDTH = 32
-        const val EMBLEM_HEIGHT = 25
-
-        private val GREEN_SHINE = Color.rgb(239, 255, 222)
+    private companion object {
+        val GREEN_SHINE = Color.rgb(239, 255, 222)
 
         // All below in units
-        private const val MAIN_BAR_HEIGHT = 5
-        private const val BOXES_BAR_HEIGHT = 7
+        const val MAIN_BAR_HEIGHT = 5
+        const val BOXES_BAR_HEIGHT = 7
 
         // Of the lower panel
-        private const val STUD_SIZE = 3
-        private const val STUD_INSET = 8
-        private const val STUD_TOP = 14
-        private const val STUD_BOTTOM = 7
+        const val STUD_SIZE = 3
+        const val STUD_INSET = 8
+        const val STUD_TOP = 14
+        const val STUD_BOTTOM = 7
 
-        private const val BAR_STEPS = 6
-        private const val OPEN_GROWTH = 4
-        private const val LABEL_INSET = 7
-        private const val VALUE_INSET = 6
+        const val BAR_STEPS = 6
+        const val OPEN_GROWTH = 4
+        const val LABEL_INSET = 7
+        const val VALUE_INSET = 6
     }
 }

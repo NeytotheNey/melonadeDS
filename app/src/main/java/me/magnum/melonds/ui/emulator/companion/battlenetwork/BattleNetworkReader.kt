@@ -44,6 +44,13 @@ internal class BattleNetworkReader : CompanionReader<BattleNetworkState> {
     }
 
     companion object {
+        /** The art of the running game's results menu. */
+        fun loadResultsArt() = ResultsArt(
+            emblem = loadCompanionPicture(PICTURE_MENU_ART, 0, ResultsArt.EMBLEM_WIDTH, ResultsArt.EMBLEM_HEIGHT),
+            leftSide = loadCompanionPicture(PICTURE_MENU_ART, 1, ResultsArt.LEFT_SIDE_WIDTH, ResultsArt.SIDE_HEIGHT),
+            rightSide = loadCompanionPicture(PICTURE_MENU_ART, 2, ResultsArt.RIGHT_SIDE_WIDTH, ResultsArt.SIDE_HEIGHT),
+        )
+
         // The order of BattleNetworkCompanion.h, as the pictures and texts below
         private const val MAP_ID = 0
         private const val MAP_WIDTH = 1
@@ -61,7 +68,7 @@ internal class BattleNetworkReader : CompanionReader<BattleNetworkState> {
         private const val PICTURE_MAP = 0
         private const val PICTURE_CHIP_ICON = 1
         private const val PICTURE_CHIP = 2
-        const val PICTURE_EMBLEM = 3
+        private const val PICTURE_MENU_ART = 3
 
         private const val TEXT_CHIP_NAME = 0
         private const val TEXT_CHIP_DESCRIPTION = 1

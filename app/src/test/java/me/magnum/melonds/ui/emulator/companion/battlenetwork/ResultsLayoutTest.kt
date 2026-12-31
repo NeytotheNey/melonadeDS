@@ -66,7 +66,7 @@ class ResultsLayoutTest {
     fun theScreensAreAsLargeAsInThePlainLook() {
         for ((width, height) in sizes) {
             val results = ResultsLayout(width, height).toCompanionLayout()
-            val plain = PlainLayout.create(width, height)
+            val plain = PlainLayout(width, height).toCompanionLayout()
             assertTrue(results.map.width >= plain.map.width * 0.99f && results.map.height >= plain.map.height * 0.99f)
             val grid = GridLayout(results, FolderScreen.FORMAT)
             val plainGrid = GridLayout(plain, FolderScreen.FORMAT)

@@ -5,11 +5,9 @@ import android.graphics.Color
 import me.magnum.melonds.R
 import me.magnum.melonds.ui.emulator.companion.CompanionBox
 import me.magnum.melonds.ui.emulator.companion.CompanionGame
-import me.magnum.melonds.ui.emulator.companion.CompanionPainter
 import me.magnum.melonds.ui.emulator.companion.CompanionTheme
 import me.magnum.melonds.ui.emulator.companion.MapScreen
 import me.magnum.melonds.ui.emulator.companion.PlainPainter
-import me.magnum.melonds.ui.emulator.companion.loadCompanionPicture
 
 private const val FOLDER_SCREEN = 1
 
@@ -58,8 +56,5 @@ internal object FirstBattleNetworkGame : BattleNetworkGame(backdrop = Color.rgb(
 }
 
 internal object SecondBattleNetworkGame : BattleNetworkGame(backdrop = Color.BLACK, frameEdge = Color.rgb(206, 90, 57)) {
-    override fun createPainter(context: Context): CompanionPainter {
-        val emblem = loadCompanionPicture(BattleNetworkReader.PICTURE_EMBLEM, 0, ResultsPainter.EMBLEM_WIDTH, ResultsPainter.EMBLEM_HEIGHT)
-        return ResultsPainter(context, theme, emblem)
-    }
+    override fun createPainter(context: Context) = ResultsPainter(context, theme, BattleNetworkReader.loadResultsArt())
 }

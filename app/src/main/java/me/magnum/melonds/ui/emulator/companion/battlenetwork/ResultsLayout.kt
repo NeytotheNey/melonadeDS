@@ -33,7 +33,6 @@ internal class ResultsLayout(private val width: Int, private val height: Int) {
         val contentBottom = emblemTop - 2
         return CompanionLayout(
             contentUnit,
-            toPixels(mainPanel),
             toPixels(boxesPanel),
             map = toPixels(CompanionArea(mainPanel.left + MAP_INSET, mainPanel.top + MAP_INSET, mainPanel.right - MAP_INSET, contentBottom)),
             grid = toPixels(CompanionArea(mainPanel.left + GRID_INSET, mainPanel.top + GRID_INSET, mainPanel.right - GRID_INSET - 1, contentBottom)),

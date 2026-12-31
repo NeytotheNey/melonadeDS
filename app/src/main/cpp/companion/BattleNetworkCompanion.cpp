@@ -40,7 +40,7 @@ const BattleNetworkCompanion::Game BattleNetworkCompanion::GAMES[] = {
         .lessonFolders = 0x7CE4, .lessonFolderCount = 2,
         .chips = { .count = 240, .table = 0x7D70, .entrySize = 28, .attackKinds = 0, .iconColors = 0x638614,
             .names = { 0x69D57C }, .descriptions = { 0x69E310 }, .alphabet = FIRST_ALPHABET },
-        .emblem = std::nullopt,
+        .menuArt = std::nullopt,
     },
     // 2 (USA)
     {
@@ -49,7 +49,11 @@ const BattleNetworkCompanion::Game BattleNetworkCompanion::GAMES[] = {
         .lessonFolders = 0x9ADC, .lessonFolderCount = 3,
         .chips = { .count = 271, .table = 0xE450, .entrySize = 32, .attackKinds = 5, .iconColors = 0x6C0CE8,
             .names = { 0x728570, 0x728FC4 }, .descriptions = { 0x72942C, 0x72B8F4 }, .alphabet = SECOND_ALPHABET },
-        .emblem = BattleNetworkEmblem::Format { .tiles = 0x6CE840, .map = 0x6CF694, .mapColumns = 24, .colors = 0x6D2150, .shownColors = 0x1F88 },
+        .menuArt = BattleNetworkMenuArt::Format { .tiles = 0x6CE840, .mapColumns = 24, .colors = 0x6D2150, .places = { {
+            { .map = 0x6CF694, .x = 0, .y = 2, .width = 32, .height = 25, .shownColors = 0x1F88 },
+            { .map = 0x6CF710, .x = 2, .y = 2, .width = 6, .height = 8, .shownColors = 0xD880 },
+            { .map = 0x6CF73E, .x = 1, .y = 2, .width = 5, .height = 8, .shownColors = 0xD880 },
+        } } },
     },
 };
 
@@ -61,7 +65,7 @@ std::unique_ptr<GbaCompanion> BattleNetworkCompanion::create(u32 romCrc32, const
 
 BattleNetworkCompanion::BattleNetworkCompanion(const Game& game, const u8* rom, size_t romSize)
     : GbaCompanion(game.id, VALUE_COUNT), game(game), chips(game.chips, rom, romSize),
-      emblem(game.emblem ? BattleNetworkEmblem::read(*game.emblem, rom, romSize) : std::vector<u32>()), vram(BACKGROUND_VRAM), ram(RAM_SIZE)
+      menuArt(game.menuArt ? BattleNetworkMenuArt(*game.menuArt, rom, romSize) : BattleNetworkMenuArt()), vram(BACKGROUND_VRAM), ram(RAM_SIZE)
 {
     const u32 lessonsSize = game.lessonFolderCount * getFolderSize();
     if (game.lessonFolders + lessonsSize <= romSize)
@@ -176,17 +180,9 @@ bool BattleNetworkCompanion::drawPicture(int kind, int pictureId, u32* pixels, s
     case MAP: return drawMap(pictureId, pixels, size);
     case CHIP_ICON: return chips.drawIcon(pictureId, pixels, size);
     case CHIP_PICTURE: return chips.drawPicture(pictureId, pixels, size);
-    case EMBLEM: return drawEmblem(pixels, size);
+    case MENU_ART: return menuArt.draw(pictureId, pixels, size);
     default: return false;
     }
-}
-
-bool BattleNetworkCompanion::drawEmblem(u32* pixels, size_t size) const
-{
-    if (emblem.empty() || size != emblem.size())
-        return false;
-    std::copy(emblem.begin(), emblem.end(), pixels);
-    return true;
 }
 
 bool BattleNetworkCompanion::drawMap(int mapId, u32* pixels, size_t size) const
