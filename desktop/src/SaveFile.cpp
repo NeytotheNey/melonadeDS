@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
 #include <string>
 #include <system_error>
 
@@ -64,7 +63,7 @@ bool WriteSaveFile(const std::string& path, const u8* data, u32 length)
     if (target.has_parent_path() && !Frontend::IsFolder(target.parent_path()))
         return false;
     // a rename would replace a read-only save too
-    if (!Frontend::IsMissing(target) && !std::fstream(target, std::ios::binary | std::ios::in | std::ios::out).is_open())
+    if (!Frontend::IsMissing(target) && !Frontend::CanWrite(target))
         return false;
 
     // (another melonadeDS may write the same save)
