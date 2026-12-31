@@ -658,8 +658,7 @@ target_sources(melonade-desktop-tests PRIVATE ${LUA_SCRIPT_SOURCES}
     tests/RomConfigTests.cpp
     src/RomConfig.cpp
     src/RomConfig.h)
-# where the presenter puts the screens (Presenter::Place), a frame's texture coordinates, the effects' regions and what they're drawn with
-# while their programs are built, with the GL headers only
+# where the presenter puts the screens (Presenter::Place), a frame's texture coordinates and the effects' regions and programs, with the GL headers only
 target_sources(melonade-desktop-tests PRIVATE
     tests/BackgroundBuildTests.cpp
     tests/EffectChoiceTests.cpp
