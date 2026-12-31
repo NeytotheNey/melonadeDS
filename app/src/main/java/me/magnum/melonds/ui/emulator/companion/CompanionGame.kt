@@ -22,7 +22,7 @@ internal interface CompanionGame<State : Any> {
     /** The three boxes under the screens; [state] is null before the first one. */
     fun getBoxes(state: State?): List<CompanionBox>
 
-    /** The index of the screen that this [state] opens by itself, or null. */
+    /** The index of the screen that this [state] opens by itself, or null; always the same screen, as ScreenSwitch can't go from one to another. */
     fun getAutomaticScreen(state: State): Int?
 }
 

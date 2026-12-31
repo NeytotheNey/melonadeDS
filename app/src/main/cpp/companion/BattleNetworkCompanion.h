@@ -15,7 +15,7 @@ class BattleNetworkCompanion : public GbaCompanion
 public:
     static constexpr int FOLDER_CHIPS = 30;
 
-    // The values, in the order of BattleNetworkGame.kt
+    // The values, in the order of BattleNetworkReader.kt
     enum Value
     {
         // Goes up with each new map to draw, 0 before the first
@@ -38,7 +38,7 @@ public:
         VALUE_COUNT = FOLDER + FOLDER_CHIPS
     };
 
-    // The kinds of pictures and texts, as in BattleNetworkGame.kt; a map has its MAP_ID, a chip the ID that the folder has
+    // The kinds of pictures and texts, as in BattleNetworkReader.kt; a map has its MAP_ID, a chip the ID that the folder has
     enum Picture { MAP, CHIP_ICON, CHIP_PICTURE };
     enum Text { CHIP_NAME, CHIP_DESCRIPTION, CHIP_DAMAGE };
 

@@ -40,7 +40,7 @@ public:
 protected:
     explicit GbaCompanion(size_t valueCount) : values(valueCount) {}
 
-    /** Emulator thread, with the lock held: updates the values, without waiting or allocating. */
+    /** Emulator thread, with the lock held: updates the values without waiting; only after an ask(), so a small allocation is fine. */
     virtual void read(const GbaVideoMemory& memory) = 0;
 
     // Guards the values and all else that read() writes; the emulator thread only tries it, so a drawing never holds up a frame

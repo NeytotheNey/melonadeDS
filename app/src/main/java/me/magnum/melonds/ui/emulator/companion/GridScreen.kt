@@ -59,14 +59,13 @@ internal abstract class GridScreen<State : Any>(private val format: GridFormat, 
         val edge = layout.px(EDGE)
         painter.fill(canvas, grid.card, theme.card, edge, theme.dark)
         painter.fill(canvas, grid.description, theme.card, edge, theme.dark)
+        // Before the cells, which cover text that is too long for the card in a small view
+        state?.let { getCell(it, pickedIndex) }?.let { drawCard(canvas, painter, it, isUsed(state, pickedIndex)) }
+
         painter.fill(canvas, grid.cells, theme.dark)
         for (index in 0 until format.size) {
-            val cell = state?.let { getCell(it, index) }
             val isUsed = state != null && isUsed(state, index)
-            if (index == pickedIndex && cell != null) {
-                drawCard(canvas, painter, cell, isUsed)
-            }
-            drawCell(canvas, painter, grid.getCell(index), cell, isUsed, isPicked = index == pickedIndex)
+            drawCell(canvas, painter, grid.getCell(index), state?.let { getCell(it, index) }, isUsed, isPicked = index == pickedIndex)
         }
     }
 
