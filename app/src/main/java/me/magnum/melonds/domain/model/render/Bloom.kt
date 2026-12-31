@@ -26,5 +26,8 @@ data class Bloom(
     /** Whether the glow takes light textures by their brightest channel, which needs the frame's depth. */
     val hasLights get() = lights && hasBloom
 
+    /** Whether the glow waits for the frame's depth, as it would light up the 2D until then. */
+    fun isGlowHeld(isDepthPending: Boolean) = onlyThreeD && isDepthPending
+
     val isOff get() = !hasBloom && !hasVignette && !hasHaze
 }

@@ -21,6 +21,15 @@
 namespace Tests
 {
 
+int ProcessId()
+{
+#ifdef _WIN32
+    return (int)GetCurrentProcessId();
+#else
+    return getpid();
+#endif
+}
+
 namespace
 {
 
@@ -44,11 +53,6 @@ void* FindSymbol(void* library, const char* name)
     return (void*)GetProcAddress((HMODULE)library, name);
 }
 
-int ProcessId()
-{
-    return (int)GetCurrentProcessId();
-}
-
 constexpr const char* kVulkanLibrary = "vulkan-1.dll";
 constexpr const char* kOtherLibrary = "kernel32.dll";
 #else
@@ -67,11 +71,6 @@ void* ThisProgram()
 void* FindSymbol(void* library, const char* name)
 {
     return dlsym(library, name);
-}
-
-int ProcessId()
-{
-    return getpid();
 }
 
 constexpr const char* kVulkanLibrary = "libvulkan.so.1";

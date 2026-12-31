@@ -168,7 +168,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         // Without a glow only the haze and vignette are left, in a combine pass that reads no glow.
         val hasDepth = frame.depthTextureId != 0
         val bloomPasses = if (bloom != null && bloom.hasBloom) bloomEffect.getPasses() else null
-        val combineVariant = if (bloom != null) bloomEffect.pickCombineVariant(bloomPasses != null, bloom.hasHaze && hasDepth, bloom.hasVignette) else BloomEffect.NO_COMBINE
+        val hasGlow = bloom != null && bloomPasses != null && !bloom.isGlowHeld(frame.isDepthPending)
+        val combineVariant = if (bloom != null) bloomEffect.pickCombineVariant(hasGlow, bloom.hasHaze && hasDepth, bloom.hasVignette) else BloomEffect.NO_COMBINE
         val glowPasses = if (combineVariant != BloomEffect.NO_COMBINE && (combineVariant and BloomEffect.COMBINE_GLOW) != 0) bloomPasses else null
         val brightVariant = if (bloom != null && glowPasses != null && hasDepth) {
             (if (bloom.onlyThreeD) BloomEffect.BRIGHT_ONLY_3D else 0) or (if (bloom.hasLights) BloomEffect.BRIGHT_LIGHTS else 0)
