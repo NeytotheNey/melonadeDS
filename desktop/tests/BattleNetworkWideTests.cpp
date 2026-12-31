@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
 
 namespace Tests
 {
@@ -601,6 +602,35 @@ TEST(BattleNetworkCompanion, usedChipsStayThroughAFadeInTheBattleAndEndWithIt)
     moment.io[0x54 / 2] = 0;
     moment.show(100, 60);
     CHECK_EQ(0, (int) updateCompanion(companion, moment).usedSlots);
+}
+
+TEST(BattleNetworkCompanion, aBattleLastsUntilTheFieldShows)
+{
+    Moment moment(62, 44);
+    moment.show(100, 60);
+    BattleNetworkCompanion companion(moment.game.romCrc32, nullptr, 0);
+    const u16 brightness = moment.io[0x54 / 2];
+    auto fade = [&](bool isOn)
+    {
+        moment.io[0x50 / 2] = 0xFF;
+        moment.io[0x54 / 2] = isOn ? 8 : brightness;
+    };
+    CHECK(!updateCompanion(companion, moment).isInBattle);
+    fade(true);
+    CHECK(!updateCompanion(companion, moment).isInBattle);
+    moment.showPanels(7);
+    CHECK(!updateCompanion(companion, moment).isInBattle);
+    fade(false);
+    CHECK(updateCompanion(companion, moment).isInBattle);
+    // A fade and another screen after it, as in a game over
+    fade(true);
+    CHECK(updateCompanion(companion, moment).isInBattle);
+    fade(false);
+    const u16 display = std::exchange(moment.io[0], (u16) 0x1F41);
+    CHECK(updateCompanion(companion, moment).isInBattle);
+    moment.io[0] = display;
+    moment.show(100, 60);
+    CHECK(!updateCompanion(companion, moment).isInBattle);
 }
 
 TEST(BattleNetworkCompanion, aListThatIsNoShuffledFolderUsesNoChips)

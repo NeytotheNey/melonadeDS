@@ -93,7 +93,8 @@ void BattleNetworkCompanion::readStats(GameState::Scene scene, const u8* ram)
     std::memcpy(&status.zenny, ram + ZENNY, sizeof(status.zenny));
     std::memcpy(status.folder.data(), ram + FOLDER, sizeof(status.folder));
     // The last battle's list stays until the next one is shuffled, which the game does in the fade before the battle shows
-    status.usedSlots = scene == GameState::Battle ? readUsedSlots(ram + SHUFFLED_FOLDER) : 0;
+    status.isInBattle = scene == GameState::Battle;
+    status.usedSlots = status.isInBattle ? readUsedSlots(ram + SHUFFLED_FOLDER) : 0;
 }
 
 bool BattleNetworkCompanion::isCopyOf(const BattleNetworkWide& wide, const GbaVideoMemory& memory) const

@@ -18,6 +18,7 @@ internal data class GbaCompanionFrame(
     val maxHp: Int,
     val zenny: Long,
     val folder: GbaCompanionFolder?,
+    val isInBattle: Boolean,
 )
 
 /** Reads the running GBA game's companion through [MelonEmulator]. */
@@ -34,7 +35,8 @@ internal object GbaCompanionSource {
     private const val MAX_HP = 6
     private const val ZENNY = 7
     private const val USED_SLOTS = 8
-    private const val FOLDER = 9
+    private const val IS_IN_BATTLE = 9
+    private const val FOLDER = 10
     private const val STATUS_SIZE = FOLDER + GbaCompanionFolder.SIZE
 
     /** Each change while it is collected, which is also what makes the emulator read the game; off the main thread, as the emulator's lock and the map's drawing take time. */
@@ -54,7 +56,18 @@ internal object GbaCompanionSource {
             // A place on a map that isn't drawn yet has to wait for it
             if (isRead && status[MAP_ID] == mapId) {
                 val folder = if (status[MAX_HP] > 0) folderReader.read(status.copyOfRange(FOLDER, STATUS_SIZE), status[USED_SLOTS]) else null
-                emit(GbaCompanionFrame(map, status[PLACE_X], status[PLACE_Y], status[HP], status[MAX_HP], status[ZENNY].toUInt().toLong(), folder))
+                emit(
+                    GbaCompanionFrame(
+                        map,
+                        status[PLACE_X],
+                        status[PLACE_Y],
+                        status[HP],
+                        status[MAX_HP],
+                        status[ZENNY].toUInt().toLong(),
+                        folder,
+                        isInBattle = status[IS_IN_BATTLE] != 0,
+                    )
+                )
             }
             delay(ASK_INTERVAL_MS)
         }

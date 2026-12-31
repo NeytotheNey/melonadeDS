@@ -17,7 +17,7 @@ import androidx.core.view.ViewCompat
 import me.magnum.melonds.R
 import kotlin.math.roundToInt
 
-/** The first Mega Man Battle Network's map or chip folder, HP and zenny in the look of its menus. A tap that isn't on the folder's box or a chip is a click. */
+/** The first Mega Man Battle Network's map or, by itself in a battle, chip folder, HP and zenny in the look of its menus. A tap that isn't on the folder's box or a chip is a click. */
 @SuppressLint("ViewConstructor") // Only made in code
 internal class GbaCompanionView(context: Context, private val onFolderToggled: (isOpen: Boolean) -> Unit) : View(context) {
     private val painter = GbaCompanionPainter(context)
@@ -28,6 +28,7 @@ internal class GbaCompanionView(context: Context, private val onFolderToggled: (
     private var frame: GbaCompanionFrame? = null
     private var isZoomed = false
     private var isFolderOpen = false
+    private val battleSwitch = GbaCompanionBattleSwitch()
     private var pickedSlot = 0
 
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
@@ -50,7 +51,7 @@ internal class GbaCompanionView(context: Context, private val onFolderToggled: (
             requestedFrameRate = MAX_FPS
         }
         ViewCompat.addAccessibilityAction(this, context.getString(R.string.companion_switch_screen)) { _, _ ->
-            toggleFolder()
+            switchByPlayer()
             true
         }
         ViewCompat.addAccessibilityAction(this, context.getString(R.string.companion_next_chip)) { _, _ ->
@@ -65,14 +66,24 @@ internal class GbaCompanionView(context: Context, private val onFolderToggled: (
     fun show(newFrame: GbaCompanionFrame) {
         val oldFrame = frame
         frame = newFrame
+        val shouldFolderBeOpen = battleSwitch.update(newFrame.isInBattle, isFolderOpen)
+        if (shouldFolderBeOpen != isFolderOpen) {
+            setFolderOpen(shouldFolderBeOpen)
+            return
+        }
         val hasOnlyMapChanged = oldFrame != null && newFrame == oldFrame.copy(map = newFrame.map, placeX = newFrame.placeX, placeY = newFrame.placeY)
         if (!isFolderOpen || !hasOnlyMapChanged) {
             refresh()
         }
     }
 
-    private fun toggleFolder() {
-        isFolderOpen = !isFolderOpen
+    private fun switchByPlayer() {
+        battleSwitch.onPlayerSwitched()
+        setFolderOpen(!isFolderOpen)
+    }
+
+    private fun setFolderOpen(isOpen: Boolean) {
+        isFolderOpen = isOpen
         refresh()
         onFolderToggled(isFolderOpen)
     }
@@ -93,7 +104,7 @@ internal class GbaCompanionView(context: Context, private val onFolderToggled: (
         val slot = if (isFolderOpen) layout.findSlot(x, y) else null
         when {
             slot != null -> pick(slot)
-            layout.isFolderBox(x, y) -> toggleFolder()
+            layout.isFolderBox(x, y) -> switchByPlayer()
             else -> performClick()
         }
     }

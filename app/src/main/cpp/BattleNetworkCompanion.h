@@ -40,6 +40,8 @@ public:
         int hp = 0;
         melonDS::u32 zenny = 0;
         std::array<FolderChip, FOLDER_CHIPS> folder = {};
+        // From a battle's first moment until the field shows again, so also in a fade, a menu or a game over after it
+        bool isInBattle = false;
         // A bit for each folder slot whose chip was sent in the current battle
         melonDS::u32 usedSlots = 0;
     };

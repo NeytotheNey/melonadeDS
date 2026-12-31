@@ -694,7 +694,7 @@ Java_me_magnum_melonds_MelonEmulator_askGbaCompanion(JNIEnv* env, jobject thiz, 
 
     auto latest = companion->ask();
     // The order of GbaCompanionSource.kt, whose last values are the folder's chips, each with its code from bit 8 on
-    const jint values[] = { latest.mapId, latest.mapWidth, latest.mapHeight, latest.placeX, latest.placeY, latest.hp, latest.maxHp, (jint) latest.zenny, (jint) latest.usedSlots };
+    const jint values[] = { latest.mapId, latest.mapWidth, latest.mapHeight, latest.placeX, latest.placeY, latest.hp, latest.maxHp, (jint) latest.zenny, (jint) latest.usedSlots, latest.isInBattle };
     std::array<jint, MelonDSAndroid::BattleNetworkCompanion::FOLDER_CHIPS> folder;
     std::transform(latest.folder.begin(), latest.folder.end(), folder.begin(), [](auto chip) { return chip.id | chip.code << 8; });
     if (env->GetArrayLength(status) != (jsize) (std::size(values) + folder.size()))
