@@ -24,7 +24,7 @@ namespace Frontend
 // the textures the screen shader should draw and their size in texels, reused by every RenderPrePasses call
 struct FilterOutput
 {
-    // only the top screen after Lua effects, and of that the camera's window and a little around it
+    // only the top screen after Lua effects, and of that only what PassRegions says is read
     GLuint TextureId = 0;
     // the same size and layout with the bottom screen, which no Lua effect changes; TextureId itself without them
     GLuint BottomTextureId = 0;

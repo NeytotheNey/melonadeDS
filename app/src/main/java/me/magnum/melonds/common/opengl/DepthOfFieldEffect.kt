@@ -17,7 +17,7 @@ internal class DepthOfFieldEffect(programs: EffectPrograms, gpuMemory: KotlinGpu
         depthOfFieldPasses.value?.isFocusStale = true
     }
 
-    /** Blurs the input by [depthOfField] with the depth texture on unit 1; a repeated frame runs it again when another effect changed, which ages the focus hold. */
+    /** Blurs the input by [depthOfField] with the depth texture on unit 1; a repeated frame runs it again when another effect or the drawn part changed, which ages the focus hold. */
     fun render(chain: PassChain, passes: DepthOfFieldPasses, depthOfField: DepthOfField, frame: PresentFrameWrapper, isBottomScreenWide: Boolean): Boolean {
         chain.beginPasses()
         val outputWidth = chain.inputWidth

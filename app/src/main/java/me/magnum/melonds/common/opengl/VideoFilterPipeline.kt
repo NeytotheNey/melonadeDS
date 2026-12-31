@@ -14,7 +14,7 @@ import me.magnum.melonds.domain.model.render.TiltShift
 
 /** The textures the screen shader draws and their size in texels. */
 class FilterOutput {
-    // Holds only the top screen after Lua effects, and of that the camera's window and a little around it
+    // Holds only the top screen after Lua effects, and of that only what PassRegions says is read
     var textureId = 0
         private set
     // The same size and layout with the bottom screen, which no Lua effect changes; textureId itself without them
