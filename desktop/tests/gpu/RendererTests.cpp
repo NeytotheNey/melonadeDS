@@ -665,6 +665,72 @@ TEST(VulkanRenderer, UpscaledTexturesKeepTheirSideAtAnEdge)
     CHECK_EQ(0, (int)glGetError());
 }
 
+// A textured line, on one pixel (two triangles) and on several, looks the same with the texture upscaled where that has one color.
+TEST(VulkanRenderer, UpscaledTexturesOnLines)
+{
+    Console console;
+    CHECK(console.Create(4));
+    GPU3D& gpu3d = console.Gpu->GPU3D;
+    console.Render(1);
+    // 16 x 16 direct colors, red with a blue lower right quarter
+    for (int i = 0; i < 256; i++)
+    {
+        const u16 color = i / 16 >= 8 && i % 16 >= 8 ? 0xFC00 : 0x801F;
+        memcpy(&console.Gpu->VRAMFlat_Texture[i * 2], &color, 2);
+    }
+    console.Renderer->S->TexMemDirtyAll = true;
+    int scene = 1;
+    for (int length : {0, 20})
+    {
+        Vertex vertices[2] {};
+        for (int i : {0, 1})
+        {
+            vertices[i].FinalPosition[0] = 100 + i * length;
+            vertices[i].FinalPosition[1] = 60;
+            vertices[i].HiresPosition[0] = vertices[i].FinalPosition[0] * 16;
+            vertices[i].HiresPosition[1] = 60 * 16;
+            std::fill_n(vertices[i].FinalColor, 3, 0x1FF);
+            // in the blue quarter, a width further left than the texture
+            vertices[i].TexCoords[0] = vertices[i].TexCoords[1] = -4 * 16;
+        }
+        Polygon polygon {};
+        polygon.NumVertices = 3;
+        polygon.Vertices[0] = &vertices[0];
+        polygon.Vertices[1] = polygon.Vertices[2] = &vertices[1];
+        std::fill_n(polygon.FinalZ, 3, 0x1000);
+        std::fill_n(polygon.FinalW, 3, 0x1000);
+        polygon.Attr = 31 << 16;
+        polygon.TexParam = 7 << 26 | 1 << 23 | 1 << 20 | 3 << 16;
+        polygon.Type = 1;
+        polygon.YTop = polygon.YBottom = 60;
+        polygon.XTop = 100;
+        polygon.XBottom = 100 + length;
+        gpu3d.RenderPolygonRAM[0] = &polygon;
+        gpu3d.RenderNumPolygons = 1;
+        gpu3d.RenderDispCnt = 1;
+        std::vector<int> blue[2];
+        for (int filter : {TexUpscale_Off, TexUpscale_xBRZ})
+        {
+            console.Gpu->TexUpscale = filter;
+            scene = 3 - scene;
+            console.Render(scene);
+            int width = 0, height = 0;
+            const std::vector<u8> pixels = console.ReadPicture(width, height);
+            // red and blue are swapped in the image, and the clear colors are dark
+            for (int i = 0; i < width * height; i++)
+            {
+                CHECK(pixels[i * 4 + 2] < 200);
+                if (pixels[i * 4] > 200)
+                    blue[filter].push_back(i);
+            }
+        }
+        CHECK(length ? !blue[0].empty() : blue[0].size() == 16);
+        CHECK(blue[0] == blue[1]);
+    }
+    CHECK(!console.Renderer->HasFailed());
+    CHECK_EQ(0, (int)glGetError());
+}
+
 // The compositor's programs for depth effects, built ahead once, change nothing in the picture or the state a Blit needs.
 TEST(VulkanRenderer, PreparesDepthEffectsOnce)
 {
