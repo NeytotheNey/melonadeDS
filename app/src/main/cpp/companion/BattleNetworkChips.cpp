@@ -1,7 +1,7 @@
 #include "BattleNetworkChips.h"
 
 #include <algorithm>
-#include <cstring>
+#include "BattleNetworkRom.h"
 
 namespace MelonDSAndroid
 {
@@ -10,8 +10,6 @@ using melonDS::u8;
 using melonDS::u16;
 using melonDS::u32;
 
-// The table's pointers are addresses in the GBA's memory
-static constexpr u32 ROM_ADDRESS = 0x08000000;
 // In an entry of the table
 static constexpr u32 CHIP_KIND = 11;
 static constexpr u32 CHIP_DAMAGE = 12;
@@ -28,35 +26,6 @@ static constexpr u8 TEXT_NEW_LINE = 0xE8;
 // Of the text box, with two bytes and with one after them
 static constexpr u8 TEXT_PORTRAIT = 0xEC;
 static constexpr u8 TEXT_SPEED = 0xF1;
-
-namespace
-{
-
-/** Reads that leave the target as it is outside the ROM. */
-struct Rom
-{
-    const u8* data;
-    size_t size;
-
-    template <typename T>
-    void read(u32 offset, T& target) const
-    {
-        if (offset <= size && sizeof(T) <= size - offset)
-            std::memcpy(&target, data + offset, sizeof(T));
-    }
-
-    template <typename T>
-    T get(u32 offset, T fallback) const
-    {
-        read(offset, fallback);
-        return fallback;
-    }
-
-    /** The offset of what the pointer at [offset] is to, past the ROM if it is to other memory. */
-    u32 follow(u32 offset) const { return get<u32>(offset, 0) - ROM_ADDRESS; }
-};
-
-}
 
 // The text of a character, empty for one that no chip's text has
 static std::string decode(const BattleNetworkChips::Alphabet& alphabet, u16 code)
@@ -75,7 +44,7 @@ static std::string decode(const BattleNetworkChips::Alphabet& alphabet, u16 code
     return symbol != alphabet.symbols.end() ? symbol->text : "";
 }
 
-static std::string readText(const Rom& rom, const BattleNetworkChips::Alphabet& alphabet, const std::array<u32, 2>& tables, int id)
+static std::string readText(const BattleNetworkRom& rom, const BattleNetworkChips::Alphabet& alphabet, const std::array<u32, 2>& tables, int id)
 {
     const u32 table = tables[id / IDS_PER_TEXT_TABLE];
     const u32 start = table + rom.get<u16>(table + id % IDS_PER_TEXT_TABLE * sizeof(u16), 0);
@@ -97,7 +66,7 @@ static std::string readText(const Rom& rom, const BattleNetworkChips::Alphabet& 
     return text;
 }
 
-static std::string readDamage(const Rom& rom, const BattleNetworkChips::Format& format, u32 entry)
+static std::string readDamage(const BattleNetworkRom& rom, const BattleNetworkChips::Format& format, u32 entry)
 {
     const int damage = rom.get<u16>(entry + CHIP_DAMAGE, 0);
     const bool isAttack = format.attackKinds == 0 || (rom.get<u8>(entry + CHIP_KIND, 0) & format.attackKinds) != 0;
@@ -108,7 +77,7 @@ static std::string readDamage(const Rom& rom, const BattleNetworkChips::Format& 
 
 BattleNetworkChips::BattleNetworkChips(const Format& format, const u8* rom, size_t size) : chips(format.count)
 {
-    const Rom source = { rom, size };
+    const BattleNetworkRom source = { rom, size };
     source.read(format.iconColors, iconColors);
     for (int id = 0; id < format.count; id++)
     {
@@ -126,12 +95,7 @@ BattleNetworkChips::BattleNetworkChips(const Format& format, const u8* rom, size
 
 static void drawTiles(const u8* tiles, const std::array<u16, 16>& colors, int width, int height, u32* pixels)
 {
-    std::array<u32, 16> argb;
-    for (size_t i = 0; i < colors.size(); i++)
-    {
-        const u32 color = (colors[i] & 0x1F) << 19 | (colors[i] >> 5 & 0x1F) << 11 | (colors[i] >> 10 & 0x1F) << 3;
-        argb[i] = 0xFF000000 | color | (color >> 5 & 0x070707);
-    }
+    const std::array<u32, 16> argb = convertPalette(colors);
     for (int y = 0; y < height; y++)
     {
         for (int x = 0; x < width; x++)

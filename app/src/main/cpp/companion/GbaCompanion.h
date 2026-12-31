@@ -38,7 +38,7 @@ public:
     virtual std::optional<std::string> getText(int kind, int textId) const = 0;
 
 protected:
-    explicit GbaCompanion(size_t valueCount) : values(valueCount) {}
+    GbaCompanion(int id, size_t valueCount) : values(valueCount), id(id) {}
 
     /** Emulator thread, with the lock held: updates the values without waiting; only after an ask(), so a small allocation is fine. */
     virtual void read(const GbaVideoMemory& memory) = 0;
@@ -48,7 +48,7 @@ protected:
     std::vector<melonDS::s32> values;
 
 private:
-    int id = 0;
+    const int id;
     // Set by the thread that asks, cleared by the emulator thread
     std::atomic_bool isAsked = false;
 };

@@ -934,7 +934,8 @@ target_sources(melonade-desktop-tests PRIVATE tests/KirbyRingTests.cpp "${APP_CP
 
 # EXPAND's own drawing for the Battle Network games (BattleNetworkWide.cpp) and the first two's companion, without mGBA
 target_sources(melonade-desktop-tests PRIVATE tests/BattleNetworkWideTests.cpp "${APP_CPP}/BattleNetworkWide.cpp"
-        "${APP_CPP}/companion/BattleNetworkChips.cpp" "${APP_CPP}/companion/BattleNetworkCompanion.cpp" "${APP_CPP}/companion/GbaCompanion.cpp")
+        "${APP_CPP}/companion/BattleNetworkChips.cpp" "${APP_CPP}/companion/BattleNetworkCompanion.cpp"
+        "${APP_CPP}/companion/BattleNetworkEmblem.cpp" "${APP_CPP}/companion/GbaCompanion.cpp")
 # which GL context a start gets and the shaders' version line (src/GLProfile.h, inline)
 target_sources(melonade-desktop-tests PRIVATE tests/GLProfileTests.cpp src/GLProfile.h)
 # the cheats: their files, their codes and their database (src/cheats)

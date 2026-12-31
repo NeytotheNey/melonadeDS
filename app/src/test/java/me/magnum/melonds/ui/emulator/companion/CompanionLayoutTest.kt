@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.emulator.companion
 
 import me.magnum.melonds.ui.emulator.companion.battlenetwork.FolderScreen
+import me.magnum.melonds.ui.emulator.companion.battlenetwork.ResultsLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -12,6 +13,11 @@ class CompanionLayoutTest {
     private val layout = PlainLayout.create(1280, 960)
     private val grid = GridLayout(layout, FolderScreen.FORMAT)
     private val sizes = listOf(1280 to 960, 1240 to 1080, 1080 to 1240, 1024 to 768, 1920 to 1080, 640 to 480)
+    private val looks = listOf(PlainLayout::create, { width, height -> ResultsLayout(width, height).toCompanionLayout() })
+
+    private fun forEachLayout(check: (width: Int, height: Int, layout: CompanionLayout) -> Unit) {
+        looks.forEach { createLayout -> sizes.forEach { (width, height) -> check(width, height, createLayout(width, height)) } }
+    }
 
     @Test
     fun theFolderScreenHasItsDesignedSizes() {
@@ -26,8 +32,7 @@ class CompanionLayoutTest {
 
     @Test
     fun aTouchOnACellFindsItsSlot() {
-        for ((width, height) in sizes) {
-            val layout = PlainLayout.create(width, height)
+        forEachLayout { _, _, layout ->
             val grid = GridLayout(layout, FolderScreen.FORMAT)
             for (slot in 0 until FolderScreen.FORMAT.size) {
                 val cell = grid.getCell(slot)
@@ -48,8 +53,7 @@ class CompanionLayoutTest {
 
     @Test
     fun aTouchFindsTheThirdBoxOnlyOnItsPartOfThePanel() {
-        for ((width, height) in sizes) {
-            val layout = PlainLayout.create(width, height)
+        forEachLayout { width, height, layout ->
             val (hp, zenny, folder) = layout.boxes
             assertEquals(2, layout.findBox(folder.centerX, folder.centerY))
             assertEquals(2, layout.findBox(width - 1f, height - 1f))
@@ -64,17 +68,16 @@ class CompanionLayoutTest {
 
     @Test
     fun theCloseButtonsCornerInTheFolderHasNoChip() {
-        for ((width, height) in sizes) {
+        forEachLayout { width, _, layout ->
             // 48 dp at 2 pixels each, and more on the larger ones
             val buttonSize = width / 10f
-            assertNull(GridLayout(PlainLayout.create(width, height), FolderScreen.FORMAT).findCell(buttonSize, buttonSize))
+            assertNull(GridLayout(layout, FolderScreen.FORMAT).findCell(buttonSize, buttonSize))
         }
     }
 
     @Test
     fun everythingFitsAtOtherSizes() {
-        for ((width, height) in sizes) {
-            val layout = PlainLayout.create(width, height)
+        forEachLayout { _, _, layout ->
             val grid = GridLayout(layout, FolderScreen.FORMAT)
             // Three lines of text
             assertTrue(grid.description.height >= layout.px(48f))
@@ -89,16 +92,18 @@ class CompanionLayoutTest {
 
     @Test
     fun theLongestNameFitsItsCardInSmallViewsToo() {
-        for ((width, height) in sizes + listOf(480 to 320, 320 to 240)) {
-            val grid = GridLayout(PlainLayout.create(width, height), FolderScreen.FORMAT)
-            val nameEnd = grid.picture.left + FolderScreen.FORMAT.nameWidth * grid.cardFontPixel
-            assertTrue(nameEnd < grid.card.right && grid.card.right < grid.cells.left)
-            assertEquals(width > 480, grid.isUsedBesideName)
+        for (createLayout in looks) {
+            for ((width, height) in sizes + listOf(480 to 320, 320 to 240)) {
+                val grid = GridLayout(createLayout(width, height), FolderScreen.FORMAT)
+                val nameEnd = grid.picture.left + FolderScreen.FORMAT.nameWidth * grid.cardFontPixel
+                assertTrue(nameEnd < grid.card.right && grid.card.right < grid.cells.left)
+                assertEquals(width > 480, grid.isUsedBesideName)
+            }
         }
     }
 
     @Test
     fun aViewWithoutASizeIsNoProblem() {
-        assertNull(GridLayout(PlainLayout.create(0, 0), FolderScreen.FORMAT).findCell(0f, 0f))
+        looks.forEach { createLayout -> assertNull(GridLayout(createLayout(0, 0), FolderScreen.FORMAT).findCell(0f, 0f)) }
     }
 }

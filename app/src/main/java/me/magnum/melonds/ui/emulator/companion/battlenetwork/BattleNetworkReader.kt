@@ -61,6 +61,7 @@ internal class BattleNetworkReader : CompanionReader<BattleNetworkState> {
         private const val PICTURE_MAP = 0
         private const val PICTURE_CHIP_ICON = 1
         private const val PICTURE_CHIP = 2
+        const val PICTURE_EMBLEM = 3
 
         private const val TEXT_CHIP_NAME = 0
         private const val TEXT_CHIP_DESCRIPTION = 1

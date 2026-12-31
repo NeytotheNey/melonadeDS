@@ -3,6 +3,7 @@
 #include "BattleNetworkWide.h"
 #include "companion/BattleNetworkChips.h"
 #include "companion/BattleNetworkCompanion.h"
+#include "companion/BattleNetworkEmblem.h"
 
 #include <algorithm>
 #include <cstring>
@@ -904,13 +905,87 @@ TEST(BattleNetworkChips, anotherGamesFormatIsDecoded)
     CHECK(chips.getChip(5)->damage == "");
 }
 
+static constexpr BattleNetworkEmblem::Format EMBLEM_FORMAT = { .tiles = 0x100, .map = 0x24, .mapColumns = 6, .colors = 0, .shownColors = 0x000E };
+static constexpr size_t EMBLEM_ROM_SIZE = 0x100 + 3 * 32;
+
+// Tile 1 is all color 1 but for a pixel of color 2 at its top left and one of color 4 beside it, and tile 2 all color 3; the map has them in turn
+static std::vector<u8> makeEmblemRom()
+{
+    std::vector<u8> rom(EMBLEM_ROM_SIZE);
+    // Red, green, blue and white
+    put(rom, 2, { 0x1F, 0x00, 0xE0, 0x03, 0x00, 0x7C, 0xFF, 0x7F });
+    std::fill_n(rom.begin() + 0x120, 32, 0x11);
+    rom[0x120] = 0x42;
+    std::fill_n(rom.begin() + 0x140, 32, 0x33);
+    for (int row = 0; row < 4; row++)
+        put(rom, 0x24 + row * 12, { 1, 0x90, 2, 0x90, 1, 0x94, 1, 0x9C });
+    return rom;
+}
+
+TEST(BattleNetworkEmblem, itsTilesArePutTogetherAsTheMapSays)
+{
+    const std::vector<u8> rom = makeEmblemRom();
+    const std::vector<u32> pixels = BattleNetworkEmblem::read(EMBLEM_FORMAT, rom.data(), rom.size());
+    CHECK_EQ(32 * 25, (int) pixels.size());
+    auto at = [&](int x, int y) { return (int) pixels[y * 32 + x]; };
+    // Its first line is the tiles' third one, so the second row of tiles starts at line 6
+    CHECK_EQ((int) 0xFFFF0000, at(0, 0));
+    CHECK_EQ((int) 0xFF0000FF, at(8, 0));
+    CHECK_EQ((int) 0xFF00FF00, at(0, 6));
+    // A color that is not shown
+    CHECK_EQ(0, at(1, 6));
+    CHECK_EQ((int) 0xFFFF0000, at(7, 6));
+    // Mirrored, and also upside down
+    CHECK_EQ((int) 0xFF00FF00, at(23, 6));
+    CHECK_EQ(0, at(22, 6));
+    CHECK_EQ((int) 0xFF00FF00, at(31, 13));
+    CHECK_EQ(0, at(30, 13));
+    CHECK_EQ((int) 0xFFFF0000, at(31, 6));
+}
+
+TEST(BattleNetworkEmblem, aRomWithoutAllOfItHasNone)
+{
+    std::vector<u8> rom = makeEmblemRom();
+    for (size_t size = 0; size < rom.size(); size++)
+        CHECK(BattleNetworkEmblem::read(EMBLEM_FORMAT, rom.data(), size).empty());
+    CHECK(BattleNetworkEmblem::read(EMBLEM_FORMAT, nullptr, 0).empty());
+
+    // The map's last entry is a tile past the ROM's end
+    put(rom, 0x24 + 3 * 12 + 6, { 0xFF, 0xFF });
+    CHECK(BattleNetworkEmblem::read(EMBLEM_FORMAT, rom.data(), rom.size()).empty());
+    rom.resize(0x100 + 0x400 * 32);
+    CHECK(!BattleNetworkEmblem::read(EMBLEM_FORMAT, rom.data(), rom.size()).empty());
+    CHECK(BattleNetworkEmblem::read(EMBLEM_FORMAT, rom.data(), rom.size() - 1).empty());
+
+    for (u32 outside : { (u32) rom.size() - 1, (u32) rom.size(), 0xFFFFFFFFu })
+        for (u32 BattleNetworkEmblem::Format::* place : { &BattleNetworkEmblem::Format::tiles, &BattleNetworkEmblem::Format::map, &BattleNetworkEmblem::Format::colors })
+        {
+            BattleNetworkEmblem::Format format = EMBLEM_FORMAT;
+            format.*place = outside;
+            (void) BattleNetworkEmblem::read(format, rom.data(), rom.size());
+        }
+}
+
+TEST(BattleNetworkCompanion, onlyTheSecondGameHasAnEmblem)
+{
+    const std::vector<u8> rom(0x740000);
+    std::vector<u32> pixels(32 * 25, 1);
+    CHECK(!GbaCompanion::create(FIRST_GAME.romCrc32, rom.data(), rom.size())->drawPicture(BattleNetworkCompanion::EMBLEM, 0, pixels.data(), pixels.size()));
+    CHECK(!GbaCompanion::create(SECOND_GAME.romCrc32, rom.data(), 0x6CE000)->drawPicture(BattleNetworkCompanion::EMBLEM, 0, pixels.data(), pixels.size()));
+    const auto companion = GbaCompanion::create(SECOND_GAME.romCrc32, rom.data(), rom.size());
+    CHECK(!companion->drawPicture(BattleNetworkCompanion::EMBLEM, 0, pixels.data(), pixels.size() - 1));
+    CHECK_EQ(1, (int) pixels[0]);
+    CHECK(companion->drawPicture(BattleNetworkCompanion::EMBLEM, 0, pixels.data(), pixels.size()));
+    CHECK_EQ(0, (int) pixels[0]);
+}
+
 TEST(GbaCompanion, onlyAKnownGameHasOne)
 {
     const auto companion = GbaCompanion::create(FIRST_GAME.romCrc32, nullptr, 0);
     CHECK(companion != nullptr);
     CHECK_EQ(1, companion->getId());
     CHECK_EQ(BattleNetworkCompanion::VALUE_COUNT, (int) companion->ask().size());
-    CHECK_EQ(1, GbaCompanion::create(SECOND_GAME.romCrc32, nullptr, 0)->getId());
+    CHECK_EQ(2, GbaCompanion::create(SECOND_GAME.romCrc32, nullptr, 0)->getId());
     CHECK(GbaCompanion::create(THIRD_GAME.romCrc32, nullptr, 0) == nullptr);
 }
 

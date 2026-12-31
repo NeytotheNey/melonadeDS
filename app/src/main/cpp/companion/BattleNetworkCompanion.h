@@ -2,7 +2,9 @@
 #define BATTLENETWORKCOMPANION_H
 
 #include <array>
+#include <optional>
 #include "BattleNetworkChips.h"
+#include "BattleNetworkEmblem.h"
 #include "BattleNetworkWide.h"
 #include "GbaCompanion.h"
 
@@ -38,8 +40,8 @@ public:
         VALUE_COUNT = FOLDER + FOLDER_CHIPS
     };
 
-    // The kinds of pictures and texts, as in BattleNetworkReader.kt; a map has its MAP_ID, a chip the ID that the folder has
-    enum Picture { MAP, CHIP_ICON, CHIP_PICTURE };
+    // The kinds of pictures and texts, as in BattleNetworkReader.kt; a map has its MAP_ID, a chip the ID that the folder has, the emblem any
+    enum Picture { MAP, CHIP_ICON, CHIP_PICTURE, EMBLEM };
     enum Text { CHIP_NAME, CHIP_DESCRIPTION, CHIP_DAMAGE };
 
     static std::unique_ptr<GbaCompanion> create(melonDS::u32 romCrc32, const melonDS::u8* rom, size_t romSize);
@@ -56,6 +58,8 @@ private:
 
     struct Game
     {
+        // As in CompanionGames.kt
+        int id;
         melonDS::u32 romCrc32;
         // In main RAM
         melonDS::u32 zenny;
@@ -78,6 +82,8 @@ private:
         melonDS::u32 lessonFolders;
         int lessonFolderCount;
         BattleNetworkChips::Format chips;
+        // Only of a game whose companion has the look of its results menu
+        std::optional<BattleNetworkEmblem::Format> emblem;
     };
     static const Game GAMES[];
 
@@ -90,11 +96,14 @@ private:
     melonDS::s32 readSlot(const melonDS::u8* slot) const;
     bool isCopyOf(const BattleNetworkWide& wide, const GbaVideoMemory& memory) const;
     void copyMap(const BattleNetworkWide& wide, const GbaVideoMemory& memory);
+    bool drawEmblem(melonDS::u32* pixels, size_t size) const;
     bool drawMap(int mapId, melonDS::u32* pixels, size_t size) const;
     GbaVideoMemory getCopy() const { return { io.data(), palette.data(), vram.data(), oam.data(), ram.data() }; }
 
     const Game& game;
     const BattleNetworkChips chips;
+    // Copied out of the ROM; empty for a game without one
+    const std::vector<melonDS::u32> emblem;
     // Copied out of the ROM; empty if it has none
     std::vector<melonDS::u8> lessonFolders;
 
