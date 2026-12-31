@@ -5,6 +5,7 @@ Notes for working on melonadeDS. The user-facing overview is the [README](../REA
 - [debug-switches.md](debug-switches.md): what the `debug.melonade.*` switches do and how to set them without adb.
 - [debug-switches-details.md](debug-switches-details.md): the long notes behind debug-switches.md: log fields, bit lists, when each default changed.
 - [lua-guide.md](lua-guide.md): writing a first Lua script, step by step, and the common mistakes.
+- [companions.md](companions.md): adding a companion panel for a GBA game, from finding its addresses to the checks before a pull request.
 - [examples/lua/](examples/lua/): example Lua scripts (tilt-shift, HD-2D for White, the wide camera) that MODS.md points to.
 - [backgrounds/](backgrounds/): the handheld-shell SVG backgrounds and `make_shells.py`, which makes them.
 - [mods-details.md](mods-details.md): the long notes behind MODS.md: exact API rules, limits, edge cases and how WideMelon and the camera work.
