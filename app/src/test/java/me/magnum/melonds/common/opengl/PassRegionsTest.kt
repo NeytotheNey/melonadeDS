@@ -1,11 +1,14 @@
 package me.magnum.melonds.common.opengl
 
 import me.magnum.melonds.domain.model.Rect
+import me.magnum.melonds.domain.model.camera.CameraScreen
 import me.magnum.melonds.domain.model.camera.WideWindow
 import me.magnum.melonds.domain.model.layout.getScreensDrawing
 import me.magnum.melonds.domain.model.render.FrameGuard
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -101,6 +104,101 @@ class PassRegionsTest {
         assertRegion(regions.filterBottom, 186, 1030, 1624, 1800)
     }
 
+    // 6 DS pixels are drawn around the window, then come the shader's 2 texels
+    @Test
+    fun lookingAroundOnlyTheWindowIsDrawn() {
+        update(lookingFrame(window(100f, 40f, 342f, 192f)), blurRadius = 4f)
+        assertRegion(regions.output, 630, 262, 2050, 1082)
+        assertRegion(regions.blurRows, 630, 245, 2050, 1099)
+        assertRegion(regions.color, 613, 245, 2067, 1099)
+
+        // Between two columns and rows it has both
+        update(lookingFrame(window(100.5f, 40.25f, 342f, 192f)))
+        assertRegion(regions.output, 630, 262, 2054, 1086)
+    }
+
+    @Test
+    fun aWindowAtTheFramesEdgeHasNoRoomPastIt() {
+        update(lookingFrame(window(0f, 0f, 342f, 192f)))
+        assertRegion(regions.output, 254, 126, 1650, 922)
+
+        update(lookingFrame(window(206f, 96f, 342f, 192f)))
+        assertRegion(regions.output, 1054, 486, 2448, 1282)
+    }
+
+    @Test
+    fun aWindowPastTheFramesEdgeIsShownAtTheEdge() {
+        update(lookingFrame(window(-50f, -50f, 342f, 192f)))
+        assertRegion(regions.output, 254, 126, 1650, 922)
+
+        update(lookingFrame(window(300f, 200f, 342f, 192f)))
+        assertRegion(regions.output, 1054, 486, 2448, 1282)
+    }
+
+    @Test
+    fun aZoomedOutWindowIsBigger() {
+        update(lookingFrame(window(60f, 24f, 427.5f, 240f)))
+        assertRegion(regions.output, 470, 198, 2234, 1210)
+
+        update(lookingFrame(window(0f, 0f, 548f, 288f)))
+        assertRegion(regions.output, 254, 126, 2448, 1282)
+    }
+
+    @Test
+    fun lookingAroundTheNarrowTopScreenIsDrawnPastTheWindow() {
+        // The native screen is at column 123 and row 32, 36 columns past the window's left edge
+        val frame = lookingFrame(window(100f, 40f, 342f, 192f))
+        update(frame, isBottomScreenWide = true)
+        assertRegion(regions.output, 490, 126, 2050, 1082)
+        assertRegion(regions.filterBottom, 490, 1286, 2050, 2056)
+
+        update(frame)
+        assertRegion(regions.filterBottom, 490, 1286, 1866, 2056)
+    }
+
+    @Test
+    fun aFrameWithoutAWindowOfItsOwnIsDrawnAsFarAsItShows() {
+        update(lookingFrame(null))
+        assertRegion(regions.output, 254, 126, 1754, 898)
+
+        // One from before a width change
+        update(lookingFrame(WideWindow(342, 426, 40f, 342f, 288, 48f, 192f)))
+        assertRegion(regions.output, 254, 126, 2448, 1282)
+    }
+
+    @Test
+    fun atRestAWindowOfAllThatShowsChangesNothing() {
+        val centered = WideWindow.centered(342, 342)
+        update(frame().apply { wideWindow = centered }, blurRadius = 4f)
+        assertRegion(regions.output, 0, 0, 1368, 770)
+
+        update(guardedFrame().apply { wideWindow = centered }, blurRadius = 4f)
+        assertRegion(regions.output, 254, 254, 1624, 1026)
+        assertRegion(regions.color, 237, 237, 1624, 1026)
+    }
+
+    @Test
+    fun theRegionsAreKeptWhileTheWindowMovesInTheSlack() {
+        update(lookingFrame(window(100f, 40f, 342f, 192f)))
+
+        assertTrue(regions.covers(lookingFrame(window(100f, 40f, 342f, 192f))))
+        assertTrue(regions.covers(lookingFrame(window(106f, 34f, 342f, 192f))))
+        assertFalse(regions.covers(lookingFrame(window(106.1f, 40f, 342f, 192f))))
+        assertFalse(regions.covers(lookingFrame(window(100f, 33.9f, 342f, 192f))))
+        // Zooming in stays inside, zooming out and losing the window don't
+        assertTrue(regions.covers(lookingFrame(window(110f, 50f, 300f, 168f))))
+        assertFalse(regions.covers(lookingFrame(window(90f, 36f, 362f, 203f))))
+        assertFalse(regions.covers(lookingFrame(null)))
+    }
+
+    @Test
+    fun aTopScreenDrawnWholeIsKeptWhereverTheWindowGoes() {
+        update(lookingFrame(window(100f, 40f, 342f, 192f)), isTopScreenWhole = true)
+        assertRegion(regions.output, 0, 0, 2448, 1282)
+        assertTrue(regions.covers(lookingFrame(window(0f, 0f, 342f, 192f))))
+        assertTrue(regions.covers(lookingFrame(window(0f, 0f, 548f, 288f))))
+    }
+
     @Test
     fun aNativeScreenOffTheFrameStillHasTheEdgeColumn() {
         update(frame(offsetX = 400))
@@ -123,6 +221,10 @@ class PassRegionsTest {
 
         assertRegion(regions.output, 0, 0, 960, 640)
         assertEquals(0, regions.filterBottom.height)
+
+        // EXPAND's camera moves a window over it
+        frame.wideWindow = WideWindow(240, 300, 20f, 240f, 200, 10f, 160f, showHeight = 160, screen = CameraScreen.GBA)
+        assertTrue(regions.covers(frame))
     }
 
     @Test
@@ -132,12 +234,34 @@ class PassRegionsTest {
         for (shownWidth in listOf(256, 342, 426, 512, 768)) for (shownMargin in listOf(0, 16, 48)) for (guard in guards) {
             for ((offsetX, offsetY) in listOf(0 to 0, 60 to 24, -90 to -30, 248 to 96)) for (window in windows(shownWidth, shownMargin, offsetX, offsetY)) {
                 for (scale in 1..8) for (isSwapped in listOf(false, true)) for (isWideLayout in listOf(false, true)) {
-                    checkQuads(sweptFrame(shownWidth, shownMargin, guard, offsetX, offsetY, window, scale), isSwapped, isWideLayout)
+                    val frame = sweptFrame(shownWidth, shownMargin, guard, offsetX, offsetY, window, scale)
+                    update(frame, isBottomScreenWide = isSwapped)
+                    checkQuads(frame, isSwapped, isWideLayout)
                     checked++
                 }
             }
         }
         assertEquals(5 * 3 * 6 * 4 * 8 * 8 * 2 * 2, checked)
+    }
+
+    @Test
+    fun aCoveredWindowsQuadsStayInsideTheRegionsOfTheOneBefore() {
+        var kept = 0
+        var left = 0
+        for (guard in listOf(FrameGuard.NONE, FrameGuard(64, 0, 32, 0))) for (window in windows(548, 48, 87, 48).filterNotNull()) {
+            for (dx in -8..8) for (dy in -8..8 step 4) for (zoom in listOf(0.98f, 1f, 1.02f)) for (scale in 1..4) for (isSwapped in listOf(false, true)) {
+                update(sweptFrame(548, 48, guard, 87, 48, window, scale), isBottomScreenWide = isSwapped)
+                val moved = window.copy(x = window.x + dx * 0.9f, y = window.y + dy * 0.9f, width = window.width * zoom, height = window.height * zoom)
+                val frame = sweptFrame(548, 48, guard, 87, 48, moved, scale)
+                if (regions.covers(frame)) {
+                    checkQuads(frame, isSwapped, isWideLayout = false)
+                    kept++
+                } else {
+                    left++
+                }
+            }
+        }
+        assertTrue("$kept kept, $left left", kept > 1000 && left > 1000)
     }
 
     // No window, then the shown part whole and a smaller window in its corners and at a fraction of a column
@@ -173,7 +297,6 @@ class PassRegionsTest {
         val drawing = getScreensDrawing(
             Rect(0, 0, 1280, 720), Rect(1280, 0, 640, 480), frame.topScreenWidth, isWideLayout, isSwapped, 1920f, frame.wideWindow, frame.topScreenMargin, frame.topScreenGuard,
         )
-        update(frame, isBottomScreenWide = isSwapped)
         val layout = frame.layout
         val top = drawing.topScreen!!
         val bottom = drawing.bottomScreen!!
@@ -214,11 +337,16 @@ class PassRegionsTest {
         assertShown(PresentFrameWrapper(isValidFrame = true, topScreenWidth = 240, oneScreenHeight = 160), 0f, 240f, 0f, 160f)
     }
 
-    private fun window(x: Float, y: Float, width: Float, height: Float) = WideWindow(showWidth = 342, frameWidth = 548, x = x, width = width, y = y, height = height)
+    private fun window(x: Float, y: Float, width: Float, height: Float) = WideWindow(
+        showWidth = 342, frameWidth = 548, x = x, width = width, frameHeight = 288, y = y, height = height, frameOffsetX = 87, frameOffsetY = 48,
+    )
 
     private fun assertShown(frame: PresentFrameWrapper, left: Float, right: Float, top: Float, bottom: Float) {
         assertEquals(listOf(left, right, top, bottom), listOf(frame.shownLeft, frame.shownRight, frame.shownTop, frame.shownBottom))
     }
+
+    // Looking 87 columns right of and 48 rows below the middle at 4x, with a guard band on the left and on top: 2448 x 2056 texels
+    private fun lookingFrame(window: WideWindow?) = sweptFrame(548, 48, FrameGuard(64, 0, 32, 0), 87, 48, window, 4)
 
     private fun frame(guard: FrameGuard = FrameGuard.NONE, offsetX: Int = 0) = PresentFrameWrapper(
         isValidFrame = true, textureWidth = 1368, textureHeight = 1544, topScreenWidth = 342, topScreenGuard = guard, nativeGuard = guard.centering(offsetX, 0),

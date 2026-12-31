@@ -36,6 +36,27 @@ FrameView GuardedFrame(const FrameGuard& guard = {64, 0, 64, 0}, int offsetX = 0
     return frame;
 }
 
+WideWindow WindowAt(float x, float y, float width, float height)
+{
+    return {.ShowWidth = 342, .FrameWidth = 548, .X = x, .Width = width, .FrameHeight = 288, .Y = y, .Height = height, .ShowHeight = 192, .Screen = {},
+        .FrameOffsetX = 87, .FrameOffsetY = 48};
+}
+
+// looking 87 columns right of and 48 rows below the middle, with a guard band on the left and on top: 2448 x 2056 texels at 4x
+FrameView LookingFrame(const std::optional<WideWindow>& window, const FrameGuard& guard = {64, 0, 32, 0}, int scale = 4)
+{
+    FrameView frame;
+    frame.TopWidth = 548 + guard.left + guard.right;
+    frame.TopMargin = 48 + (guard.top + guard.bottom) / 2;
+    frame.TopGuard = guard;
+    frame.ViewOffsetX = 87;
+    frame.ViewOffsetY = 48;
+    frame.Window = window;
+    frame.Width = frame.TopWidth * scale;
+    frame.Height = frame.FrameHeight() * scale;
+    return frame;
+}
+
 struct Effects
 {
     bool IsBottomScreenWide = false, IsTopScreenWhole = false;
@@ -84,13 +105,12 @@ std::string ShowRegion(const PassRegion& region)
     return Tests::Show(IntRect {region.Left, region.Top, region.Right, region.Bottom});
 }
 
-// What ScreenRenderer::UpdateScreenCoordinates makes of an app layout's drawing against the regions; empty if both screens' quads are inside
-std::string CheckQuads(const FrameView& frame, bool isSwapped, bool isWideLayout)
+// What ScreenRenderer::UpdateScreenCoordinates makes of an app layout's drawing against [regions]; empty if both screens' quads are inside
+std::string CheckQuads(const PassRegions& regions, const FrameView& frame, bool isSwapped, bool isWideLayout)
 {
     const IntRect topRect {0, 0, 1280, 720}, bottomRect {1280, 0, 640, 480};
     ScreensDrawing drawing = GetScreensDrawing(&topRect, &bottomRect, frame.TopWidth, isWideLayout, isSwapped, 1920.f, frame.TopMargin, frame.ShownGuard(),
         frame.Window ? &*frame.Window : nullptr);
-    PassRegions regions = Regions(frame, {.IsBottomScreenWide = isSwapped});
     FrameTextureLayout layout(frame.TopMargin);
     PassRegion top = QuadTexels(frame, drawing.Top->LeftU, drawing.Top->RightU, layout.TopScreenV(drawing.Top->TopRow), layout.TopScreenV(drawing.Top->BottomRow));
     PassRegion bottom = QuadTexels(frame, drawing.Bottom->LeftU, drawing.Bottom->RightU, layout.BottomScreenV(drawing.Bottom->TopRow),
@@ -193,6 +213,90 @@ TEST(PassRegions, lookingAroundTheNarrowScreenCanBeInTheGuardBand)
     CHECK_REGION(186, 1030, 1624, 1800, regions.FilterBottom);
 }
 
+// 6 DS pixels are drawn around the window, then come the shader's 2 texels
+TEST(PassRegions, lookingAroundOnlyTheWindowIsDrawn)
+{
+    PassRegions regions = Regions(LookingFrame(WindowAt(100, 40, 342, 192)), {.BlurRadius = 4});
+    CHECK_REGION(630, 262, 2050, 1082, regions.Output);
+    CHECK_REGION(630, 245, 2050, 1099, regions.BlurRows);
+    CHECK_REGION(613, 245, 2067, 1099, regions.Color);
+
+    // between two columns and rows it has both
+    CHECK_REGION(630, 262, 2054, 1086, Regions(LookingFrame(WindowAt(100.5f, 40.25f, 342, 192))).Output);
+}
+
+TEST(PassRegions, aWindowAtTheFramesEdgeHasNoRoomPastIt)
+{
+    CHECK_REGION(254, 126, 1650, 922, Regions(LookingFrame(WindowAt(0, 0, 342, 192))).Output);
+    CHECK_REGION(1054, 486, 2448, 1282, Regions(LookingFrame(WindowAt(206, 96, 342, 192))).Output);
+}
+
+TEST(PassRegions, aWindowPastTheFramesEdgeIsShownAtTheEdge)
+{
+    CHECK_REGION(254, 126, 1650, 922, Regions(LookingFrame(WindowAt(-50, -50, 342, 192))).Output);
+    CHECK_REGION(1054, 486, 2448, 1282, Regions(LookingFrame(WindowAt(300, 200, 342, 192))).Output);
+}
+
+TEST(PassRegions, aZoomedOutWindowIsBigger)
+{
+    CHECK_REGION(470, 198, 2234, 1210, Regions(LookingFrame(WindowAt(60, 24, 427.5f, 240))).Output);
+    CHECK_REGION(254, 126, 2448, 1282, Regions(LookingFrame(WindowAt(0, 0, 548, 288))).Output);
+}
+
+TEST(PassRegions, lookingAroundTheNarrowTopScreenIsDrawnPastTheWindow)
+{
+    // The native screen is at column 123 and row 32, 36 columns past the window's left edge
+    FrameView frame = LookingFrame(WindowAt(100, 40, 342, 192));
+    PassRegions regions = Regions(frame, {.IsBottomScreenWide = true});
+    CHECK_REGION(490, 126, 2050, 1082, regions.Output);
+    CHECK_REGION(490, 1286, 2050, 2056, regions.FilterBottom);
+    CHECK_REGION(490, 1286, 1866, 2056, Regions(frame).FilterBottom);
+}
+
+TEST(PassRegions, aFrameWithoutAWindowOfItsOwnIsDrawnAsFarAsItShows)
+{
+    CHECK_REGION(254, 126, 1754, 898, Regions(LookingFrame(std::nullopt)).Output);
+
+    // one from before a width change
+    WideWindow old {.ShowWidth = 342, .FrameWidth = 426, .X = 40, .Width = 342, .FrameHeight = 288, .Y = 48, .Height = 192, .ShowHeight = 192, .Screen = {}};
+    CHECK_REGION(254, 126, 2448, 1282, Regions(LookingFrame(old)).Output);
+}
+
+TEST(PassRegions, atRestAWindowOfAllThatShowsChangesNothing)
+{
+    // WideFrame and GuardedFrame have a window of all 342 columns
+    FrameView atRest = WideFrame(), guarded = GuardedFrame();
+    CHECK_REGION(0, 0, 1368, 770, Regions(atRest, {.BlurRadius = 4}).Output);
+    CHECK_REGION(254, 254, 1624, 1026, Regions(guarded, {.BlurRadius = 4}).Output);
+    CHECK_REGION(237, 237, 1624, 1026, Regions(guarded, {.BlurRadius = 4}).Color);
+    atRest.Window = std::nullopt;
+    CHECK_REGION(0, 0, 1368, 770, Regions(atRest, {.BlurRadius = 4}).Output);
+    guarded.Window = std::nullopt;
+    CHECK_REGION(254, 254, 1624, 1026, Regions(guarded, {.BlurRadius = 4}).Output);
+    CHECK_REGION(237, 237, 1624, 1026, Regions(guarded, {.BlurRadius = 4}).Color);
+}
+
+TEST(PassRegions, theRegionsAreKeptWhileTheWindowMovesInTheSlack)
+{
+    PassRegions regions = Regions(LookingFrame(WindowAt(100, 40, 342, 192)));
+    CHECK(regions.Covers(LookingFrame(WindowAt(100, 40, 342, 192))));
+    CHECK(regions.Covers(LookingFrame(WindowAt(106, 34, 342, 192))));
+    CHECK(!regions.Covers(LookingFrame(WindowAt(106.1f, 40, 342, 192))));
+    CHECK(!regions.Covers(LookingFrame(WindowAt(100, 33.9f, 342, 192))));
+    // zooming in stays inside, zooming out and losing the window don't
+    CHECK(regions.Covers(LookingFrame(WindowAt(110, 50, 300, 168))));
+    CHECK(!regions.Covers(LookingFrame(WindowAt(90, 36, 362, 203))));
+    CHECK(!regions.Covers(LookingFrame(std::nullopt)));
+}
+
+TEST(PassRegions, aTopScreenDrawnWholeIsKeptWhereverTheWindowGoes)
+{
+    PassRegions regions = Regions(LookingFrame(WindowAt(100, 40, 342, 192)), {.IsTopScreenWhole = true});
+    CHECK_REGION(0, 0, 2448, 1282, regions.Output);
+    CHECK(regions.Covers(LookingFrame(WindowAt(0, 0, 342, 192))));
+    CHECK(regions.Covers(LookingFrame(WindowAt(0, 0, 548, 288))));
+}
+
 TEST(PassRegions, aNativeScreenOffTheFrameStillHasTheEdgeColumn)
 {
     CHECK_REGION(0, 774, 1198, 1544, Regions(WideFrame({}, 400)).FilterBottom);
@@ -214,6 +318,11 @@ TEST(PassRegions, aOneScreenFrameIsDrawnWhole)
     PassRegions regions = Regions(frame);
     CHECK_REGION(0, 0, 960, 640, regions.Output);
     CHECK_EQ(0, regions.FilterBottom.Height());
+
+    // EXPAND's camera moves a window over it
+    frame.Window = WideWindow {.ShowWidth = 240, .FrameWidth = 300, .X = 20, .Width = 240, .FrameHeight = 200, .Y = 10, .Height = 160, .ShowHeight = 160,
+        .Screen = GBA_CAMERA_SCREEN};
+    CHECK(regions.Covers(frame));
 }
 
 // The vignette's shape: the camera's window keeps its place in the game when a look makes the frame bigger and moves it
@@ -267,7 +376,7 @@ TEST(PassRegions, theScreensQuadsStayInsideTheRegions)
             frame.Height = frame.FrameHeight() * scale;
             for (bool isSwapped : {false, true}) for (bool isWideLayout : {false, true})
             {
-                std::string fault = CheckQuads(frame, isSwapped, isWideLayout);
+                std::string fault = CheckQuads(Regions(frame, {.IsBottomScreenWide = isSwapped}), frame, isSwapped, isWideLayout);
                 if (!fault.empty())
                     return Tests::Fail(__FILE__, __LINE__, fault);
                 checked++;
@@ -275,4 +384,37 @@ TEST(PassRegions, theScreensQuadsStayInsideTheRegions)
         }
     }
     CHECK_EQ(5 * 3 * 6 * 4 * 8 * 8 * 2 * 2, checked);
+}
+
+TEST(PassRegions, aCoveredWindowsQuadsStayInsideTheRegionsOfTheOneBefore)
+{
+    int kept = 0, left = 0;
+    for (const FrameGuard& guard : {FrameGuard {}, FrameGuard {64, 0, 32, 0}}) for (const std::optional<WideWindow>& window : Windows(548, 48, 87, 48))
+    {
+        for (int dx = -8; dx <= 8; dx++) for (int dy = -8; dy <= 8; dy += 4) for (float zoom : {0.98f, 1.f, 1.02f}) for (int scale = 1; scale <= 4; scale++)
+        {
+            if (!window)
+                continue;
+            WideWindow moved = *window;
+            moved.X += dx * 0.9f;
+            moved.Y += dy * 0.9f;
+            moved.Width *= zoom;
+            moved.Height *= zoom;
+            FrameView frame = LookingFrame(moved, guard, scale);
+            for (bool isSwapped : {false, true})
+            {
+                PassRegions regions = Regions(LookingFrame(window, guard, scale), {.IsBottomScreenWide = isSwapped});
+                if (!regions.Covers(frame))
+                {
+                    left++;
+                    continue;
+                }
+                std::string fault = CheckQuads(regions, frame, isSwapped, false);
+                if (!fault.empty())
+                    return Tests::Fail(__FILE__, __LINE__, fault);
+                kept++;
+            }
+        }
+    }
+    CHECK(kept > 1000 && left > 1000);
 }
