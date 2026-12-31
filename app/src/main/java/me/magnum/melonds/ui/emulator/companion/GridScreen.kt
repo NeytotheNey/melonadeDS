@@ -74,10 +74,11 @@ internal abstract class GridScreen<State : Any>(private val format: GridFormat, 
         val line = layout.px(GridLayout.CARD_LINE)
         val nameY = picture.top - line / 2f
         painter.drawText(canvas, cell.name, picture.left.toFloat(), nameY, theme.dark, fontPixel)
-        if (isUsed) {
-            painter.drawText(canvas, "Used", picture.right.toFloat(), nameY, theme.used, fontPixel, isAtEnd = true)
-        }
         drawBitmap(canvas, cell.picture, picture, bitmapPaint)
+        if (isUsed) {
+            val usedY = if (grid.isUsedBesideName) nameY else drawUsedBack(canvas, painter)
+            painter.drawText(canvas, USED, picture.right.toFloat(), usedY, theme.used, fontPixel, isAtEnd = true)
+        }
 
         val values = CompanionArea(picture.left, picture.bottom, picture.right, picture.bottom + line)
         val padding = layout.px(VALUES_PADDING)
@@ -90,6 +91,16 @@ internal abstract class GridScreen<State : Any>(private val format: GridFormat, 
         cell.description.lineSequence().forEachIndexed { index, text ->
             painter.drawText(canvas, text, (grid.description.left + layout.px(DESCRIPTION_LEFT)).toFloat(), firstLineY + index * lineHeight, theme.dark, fontPixel)
         }
+    }
+
+    /** A corner of the picture for the text, where a small view has no room for it beside the name; the text's middle. */
+    private fun drawUsedBack(canvas: Canvas, painter: CompanionPainter): Float {
+        val picture = grid.picture
+        val padding = layout.px(USED_PADDING)
+        val width = painter.measureText(USED, grid.cardFontPixel).toInt()
+        val back = CompanionArea(picture.right - width - padding, picture.bottom - layout.px(GridLayout.CARD_LINE), picture.right, picture.bottom)
+        painter.fill(canvas, back, painter.theme.card)
+        return back.centerY
     }
 
     private fun drawCell(canvas: Canvas, painter: CompanionPainter, area: CompanionArea, cell: GridCell?, isUsed: Boolean, isPicked: Boolean) {
@@ -122,9 +133,11 @@ internal abstract class GridScreen<State : Any>(private val format: GridFormat, 
     }
 
     private companion object {
+        const val USED = "Used"
         const val USED_BRIGHTNESS = 0.45f
 
         // In units
+        const val USED_PADDING = 2f
         const val VALUES_PADDING = 3f
         const val DESCRIPTION_LINE = 14f
         const val DESCRIPTION_TOP = 4f

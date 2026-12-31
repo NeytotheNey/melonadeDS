@@ -88,6 +88,16 @@ class CompanionLayoutTest {
     }
 
     @Test
+    fun theLongestNameFitsItsCardInSmallViewsToo() {
+        for ((width, height) in sizes + listOf(480 to 320, 320 to 240)) {
+            val grid = GridLayout(PlainLayout.create(width, height), FolderScreen.FORMAT)
+            val nameEnd = grid.picture.left + FolderScreen.FORMAT.nameWidth * grid.cardFontPixel
+            assertTrue(nameEnd < grid.card.right && grid.card.right < grid.cells.left)
+            assertEquals(width > 480, grid.isUsedBesideName)
+        }
+    }
+
+    @Test
     fun aViewWithoutASizeIsNoProblem() {
         assertNull(GridLayout(PlainLayout.create(0, 0), FolderScreen.FORMAT).findCell(0f, 0f))
     }

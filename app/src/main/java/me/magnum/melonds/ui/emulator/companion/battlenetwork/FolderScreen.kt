@@ -32,7 +32,7 @@ internal class FolderScreen : GridScreen<BattleNetworkState>(FORMAT, R.string.co
     }
 
     companion object {
-        // The longest card line is the longest chip name beside "Used"
+        // ShadoMnV3 is one of the longest names
         val FORMAT = GridFormat(
             BattleNetworkFolder.COLUMNS,
             BattleNetworkFolder.ROWS,
@@ -40,7 +40,8 @@ internal class FolderScreen : GridScreen<BattleNetworkState>(FORMAT, R.string.co
             labelWidth = 9,
             BattleNetworkChip.PICTURE_WIDTH,
             BattleNetworkChip.PICTURE_HEIGHT,
-            cardLineWidth = 106,
+            nameWidth = 74,
+            usedNameWidth = 106,
         )
     }
 }

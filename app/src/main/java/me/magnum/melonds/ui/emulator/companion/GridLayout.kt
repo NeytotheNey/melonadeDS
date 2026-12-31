@@ -1,9 +1,10 @@
 package me.magnum.melonds.ui.emulator.companion
 
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** What a grid has room for: the icons and the card's picture in the game's pixels, the widest label and card line in the font's. */
+/** What a grid has room for: the icons and the card's picture in the game's pixels, the widest label, name and name beside "Used" in the font's. */
 internal class GridFormat(
     val columns: Int,
     val rows: Int,
@@ -11,7 +12,8 @@ internal class GridFormat(
     val labelWidth: Int,
     val pictureWidth: Int,
     val pictureHeight: Int,
-    val cardLineWidth: Int,
+    val nameWidth: Int,
+    val usedNameWidth: Int,
 ) {
     val size = columns * rows
 }
@@ -25,11 +27,19 @@ internal class GridLayout(private val layout: CompanionLayout, private val forma
         val top = layout.px(layout.gridInset + CARD_PADDING + CARD_LINE)
         CompanionArea(left, top, left + format.pictureWidth * scale, top + format.pictureHeight * scale)
     }
-    val card = CompanionArea(layout.grid.left, layout.grid.top, picture.right + layout.px(CARD_PADDING), picture.bottom + layout.px(CARD_LINE + CARD_PADDING))
-    val description = CompanionArea(card.left, card.bottom + layout.px(CARD_GAP), card.right, layout.grid.bottom)
 
-    /** As the other text's, but the longest line fits. */
-    val cardFontPixel = min(layout.fontPixel, picture.width / format.cardLineWidth).coerceAtLeast(1)
+    /** As the other text's, but the longest line fits, unless the picture is too small for even the smallest text. */
+    val cardFontPixel = min(layout.fontPixel, picture.width / format.usedNameWidth).coerceAtLeast(1)
+    val isUsedBesideName = format.usedNameWidth * cardFontPixel <= picture.width
+
+    // Wider than its picture only where that is too small for a name
+    val card = CompanionArea(
+        layout.grid.left,
+        layout.grid.top,
+        max(picture.right, picture.left + format.nameWidth * cardFontPixel) + layout.px(CARD_PADDING),
+        picture.bottom + layout.px(CARD_LINE + CARD_PADDING),
+    )
+    val description = CompanionArea(card.left, card.bottom + layout.px(CARD_GAP), card.right, layout.grid.bottom)
 
     /** Behind all cells. */
     val cells = CompanionArea(card.right + layout.px(CELLS_GAP), layout.grid.top, layout.grid.right, layout.grid.bottom)
