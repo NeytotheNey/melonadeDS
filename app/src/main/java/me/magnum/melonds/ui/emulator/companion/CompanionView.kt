@@ -16,9 +16,8 @@ internal class CompanionView<State : Any>(
     val game: CompanionGame<State>,
     private val onScreenSwitched: (isCloseButtonAtStart: Boolean) -> Unit,
 ) : View(context) {
-    private val painter = CompanionPainter(context, game.theme)
+    private val painter = game.createPainter(context)
     private val screens = game.createScreens()
-    private var layout = CompanionLayout(0, 0)
     private var state: State? = null
     private var openIndex = MAIN_SCREEN
     private val screenSwitch = ScreenSwitch()
@@ -39,7 +38,7 @@ internal class CompanionView<State : Any>(
     }
 
     init {
-        setBackgroundColor(game.theme.backdrop)
+        setBackgroundColor(painter.theme.backdrop)
         isFocusable = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             requestedFrameRate = MAX_FPS
@@ -49,6 +48,7 @@ internal class CompanionView<State : Any>(
             true
         }
         screens.forEach(::addScreen)
+        resize(width, height)
         updateDescription()
     }
 
@@ -98,7 +98,7 @@ internal class CompanionView<State : Any>(
         if (openScreen.tap(x, y)) {
             return
         }
-        val index = layout.findBox(x, y)?.let { game.getBoxes(state)[it].screen }
+        val index = painter.layout.findBox(x, y)?.let { game.getBoxes(state)[it].screen }
         when (index) {
             null -> performClick()
             openIndex -> switchByPlayer(MAIN_SCREEN)
@@ -123,40 +123,24 @@ internal class CompanionView<State : Any>(
 
     override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
         super.onSizeChanged(width, height, oldWidth, oldHeight)
-        layout = CompanionLayout(width, height)
-        screens.forEach { it.resize(layout) }
+        resize(width, height)
+    }
+
+    private fun resize(width: Int, height: Int) {
+        painter.resize(width, height)
+        screens.forEach { it.resize(painter.layout) }
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        drawPanel(canvas, layout.mainPanel)
+        painter.drawMainPanel(canvas)
         openScreen.draw(canvas, painter, state)
-        drawPanel(canvas, layout.boxesPanel)
-        layout.boxes.zip(game.getBoxes(state)) { area, box -> drawBox(canvas, area, box) }
-    }
-
-    private fun drawPanel(canvas: Canvas, area: CompanionArea) {
-        val theme = game.theme
-        val edge = layout.px(1f)
-        painter.fill(canvas, area, theme.frame, edge, theme.frameEdge)
-        painter.fill(canvas, area.inset(layout.px(4f)), theme.panel, edge, theme.frameEdge)
-    }
-
-    private fun drawBox(canvas: Canvas, area: CompanionArea, box: CompanionBox) {
-        val padding = layout.px(BOX_PADDING)
-        if (box.screen == openIndex) {
-            painter.fill(canvas, area.inset(-layout.px(1f)), game.theme.highlight)
-        }
-        painter.fill(canvas, area, game.theme.dark)
-        painter.drawText(canvas, box.label, (area.left + padding).toFloat(), area.centerY, game.theme.boxLabel, layout.fontPixel)
-        painter.drawText(canvas, box.value ?: "-", (area.right - padding).toFloat(), area.centerY, box.valueColor, layout.fontPixel, isAtEnd = true)
+        painter.drawBoxesPanel(canvas)
+        painter.layout.boxes.zip(game.getBoxes(state)) { area, box -> painter.drawBox(canvas, area, box, isOpen = box.screen == openIndex) }
     }
 
     private companion object {
         const val MAIN_SCREEN = 0
         const val MAX_FPS = 30f
-
-        // In units
-        const val BOX_PADDING = 6f
     }
 }

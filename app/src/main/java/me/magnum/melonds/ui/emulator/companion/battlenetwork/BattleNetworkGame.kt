@@ -1,11 +1,13 @@
 package me.magnum.melonds.ui.emulator.companion.battlenetwork
 
+import android.content.Context
 import android.graphics.Color
 import me.magnum.melonds.R
 import me.magnum.melonds.ui.emulator.companion.CompanionBox
 import me.magnum.melonds.ui.emulator.companion.CompanionGame
 import me.magnum.melonds.ui.emulator.companion.CompanionTheme
 import me.magnum.melonds.ui.emulator.companion.MapScreen
+import me.magnum.melonds.ui.emulator.companion.PlainPainter
 
 /** The first two Mega Man Battle Network games: the map or, by itself in a battle, the chip folder, HP and zenny in the look of their menus. */
 internal object BattleNetworkGame : CompanionGame<BattleNetworkState> {
@@ -13,7 +15,7 @@ internal object BattleNetworkGame : CompanionGame<BattleNetworkState> {
 
     private val green = Color.rgb(132, 255, 82)
 
-    override val theme = CompanionTheme(
+    private val theme = CompanionTheme(
         backdrop = Color.rgb(255, 222, 239),
         frame = Color.rgb(247, 140, 0),
         frameEdge = Color.rgb(206, 90, 49),
@@ -32,6 +34,8 @@ internal object BattleNetworkGame : CompanionGame<BattleNetworkState> {
     override val valueCount = BattleNetworkReader.VALUE_COUNT
 
     override val switchLabel = R.string.companion_switch_screen
+
+    override fun createPainter(context: Context) = PlainPainter(context, theme)
 
     override fun createReader() = BattleNetworkReader()
 

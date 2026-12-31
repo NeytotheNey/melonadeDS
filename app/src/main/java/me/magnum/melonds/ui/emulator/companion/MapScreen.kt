@@ -28,7 +28,7 @@ internal class MapScreen<State : Any>(@param:StringRes private val description: 
 
     override fun draw(canvas: Canvas, painter: CompanionPainter, state: State?) {
         val area = layout.map
-        painter.fill(canvas, area.inset(-layout.px(EDGE)), painter.theme.dark)
+        painter.drawMapBack(canvas)
         val map = getContent(state) ?: return
         val bitmap = map.bitmap ?: return
         val playerX = map.placeX + SCREEN_WIDTH / 2
@@ -74,8 +74,5 @@ internal class MapScreen<State : Any>(@param:StringRes private val description: 
     private companion object {
         const val SCREEN_WIDTH = 240
         const val SCREEN_HEIGHT = 160
-
-        // In units
-        const val EDGE = 2f
     }
 }

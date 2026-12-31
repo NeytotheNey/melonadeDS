@@ -21,8 +21,8 @@ internal class GridLayout(private val layout: CompanionLayout, private val forma
     /** The card's picture, whose pixels are whole view pixels, so its size sets the one of the card. */
     val picture = run {
         val scale = (PICTURE_UNITS * layout.unit / format.pictureWidth + SCALE_ROUNDING).toInt().coerceAtLeast(1)
-        val left = layout.px(CompanionLayout.GRID_INSET + CARD_PADDING)
-        val top = layout.px(CompanionLayout.GRID_INSET + CARD_PADDING + CARD_LINE)
+        val left = layout.px(layout.gridInset + CARD_PADDING)
+        val top = layout.px(layout.gridInset + CARD_PADDING + CARD_LINE)
         CompanionArea(left, top, left + format.pictureWidth * scale, top + format.pictureHeight * scale)
     }
     val card = CompanionArea(layout.grid.left, layout.grid.top, picture.right + layout.px(CARD_PADDING), picture.bottom + layout.px(CARD_LINE + CARD_PADDING))

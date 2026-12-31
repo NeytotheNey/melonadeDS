@@ -9,7 +9,7 @@ import org.junit.Test
 
 class CompanionLayoutTest {
 
-    private val layout = CompanionLayout(1280, 960)
+    private val layout = PlainLayout.create(1280, 960)
     private val grid = GridLayout(layout, FolderScreen.FORMAT)
     private val sizes = listOf(1280 to 960, 1240 to 1080, 1080 to 1240, 1024 to 768, 1920 to 1080, 640 to 480)
 
@@ -27,7 +27,7 @@ class CompanionLayoutTest {
     @Test
     fun aTouchOnACellFindsItsSlot() {
         for ((width, height) in sizes) {
-            val layout = CompanionLayout(width, height)
+            val layout = PlainLayout.create(width, height)
             val grid = GridLayout(layout, FolderScreen.FORMAT)
             for (slot in 0 until FolderScreen.FORMAT.size) {
                 val cell = grid.getCell(slot)
@@ -49,7 +49,7 @@ class CompanionLayoutTest {
     @Test
     fun aTouchFindsTheThirdBoxOnlyOnItsPartOfThePanel() {
         for ((width, height) in sizes) {
-            val layout = CompanionLayout(width, height)
+            val layout = PlainLayout.create(width, height)
             val (hp, zenny, folder) = layout.boxes
             assertEquals(2, layout.findBox(folder.centerX, folder.centerY))
             assertEquals(2, layout.findBox(width - 1f, height - 1f))
@@ -67,14 +67,14 @@ class CompanionLayoutTest {
         for ((width, height) in sizes) {
             // 48 dp at 2 pixels each, and more on the larger ones
             val buttonSize = width / 10f
-            assertNull(GridLayout(CompanionLayout(width, height), FolderScreen.FORMAT).findCell(buttonSize, buttonSize))
+            assertNull(GridLayout(PlainLayout.create(width, height), FolderScreen.FORMAT).findCell(buttonSize, buttonSize))
         }
     }
 
     @Test
     fun everythingFitsAtOtherSizes() {
         for ((width, height) in sizes) {
-            val layout = CompanionLayout(width, height)
+            val layout = PlainLayout.create(width, height)
             val grid = GridLayout(layout, FolderScreen.FORMAT)
             // Three lines of text
             assertTrue(grid.description.height >= layout.px(48f))
@@ -89,6 +89,6 @@ class CompanionLayoutTest {
 
     @Test
     fun aViewWithoutASizeIsNoProblem() {
-        assertNull(GridLayout(CompanionLayout(0, 0), FolderScreen.FORMAT).findCell(0f, 0f))
+        assertNull(GridLayout(PlainLayout.create(0, 0), FolderScreen.FORMAT).findCell(0f, 0f))
     }
 }

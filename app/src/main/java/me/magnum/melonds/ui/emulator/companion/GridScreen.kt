@@ -21,7 +21,7 @@ internal abstract class GridScreen<State : Any>(private val format: GridFormat, 
     protected var pickedIndex = 0
         private set
 
-    private var grid = GridLayout(layout, format)
+    private lateinit var grid: GridLayout
     private val bitmapPaint = Paint().apply { isFilterBitmap = false }
     private val usedPaint = Paint().apply {
         isFilterBitmap = false
@@ -55,14 +55,12 @@ internal abstract class GridScreen<State : Any>(private val format: GridFormat, 
     }
 
     override fun draw(canvas: Canvas, painter: CompanionPainter, state: State?) {
-        val theme = painter.theme
-        val edge = layout.px(EDGE)
-        painter.fill(canvas, grid.card, theme.card, edge, theme.dark)
-        painter.fill(canvas, grid.description, theme.card, edge, theme.dark)
+        painter.drawCardBack(canvas, grid.card)
+        painter.drawCardBack(canvas, grid.description)
         // Before the cells, which cover text that is too long for the card in a small view
         state?.let { getCell(it, pickedIndex) }?.let { drawCard(canvas, painter, it, isUsed(state, pickedIndex)) }
 
-        painter.fill(canvas, grid.cells, theme.dark)
+        painter.drawCellsBack(canvas, grid.cells)
         for (index in 0 until format.size) {
             val isUsed = state != null && isUsed(state, index)
             drawCell(canvas, painter, grid.getCell(index), state?.let { getCell(it, index) }, isUsed, isPicked = index == pickedIndex)
@@ -127,7 +125,6 @@ internal abstract class GridScreen<State : Any>(private val format: GridFormat, 
         const val USED_BRIGHTNESS = 0.45f
 
         // In units
-        const val EDGE = 1f
         const val VALUES_PADDING = 3f
         const val DESCRIPTION_LINE = 14f
         const val DESCRIPTION_TOP = 4f

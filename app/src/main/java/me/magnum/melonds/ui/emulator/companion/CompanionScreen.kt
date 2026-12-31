@@ -16,9 +16,10 @@ internal abstract class CompanionScreen<State : Any> {
     /** Set by the view, for a change that didn't come with a new state. */
     var onChanged: () -> Unit = {}
 
-    protected var layout = CompanionLayout(0, 0)
+    protected lateinit var layout: CompanionLayout
         private set
 
+    /** Before the first drawing or touch too. */
     open fun resize(newLayout: CompanionLayout) {
         layout = newLayout
     }
