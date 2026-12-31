@@ -21,7 +21,7 @@ import me.magnum.melonds.ui.emulator.launch.StopQuestion
 import me.magnum.melonds.ui.emulator.model.EmulatorState
 import me.magnum.melonds.ui.emulator.model.LaunchArgs
 
-/** Reports the free screen of a GBA session, puts the mascot there and moves its game between the two built-in panels, with the focus repairs these need. */
+/** Reports the free screen of a GBA session, puts the mascot or the game's panel there and moves its game between the two built-in panels, with the focus repairs these need. */
 internal class GbaScreenMover(
     private val activity: EmulatorActivity,
     private val handler: Handler,
@@ -114,7 +114,7 @@ internal class GbaScreenMover(
         return (viewModel.emulatorState.value as? EmulatorState.RunningRom)?.takeIf { it.rom.system == RomSystem.GBA }
     }
 
-    /** Opens the mascot beside the game once it is on its screen, or closes him when he has no place there. */
+    /** Opens the mascot or the game's panel beside the game once it is on its screen, or closes him when he has no place there. */
     private fun updateMascot() {
         if (!activity.keepsOtherScreenFree) {
             mascotHost.close()
@@ -151,11 +151,12 @@ internal class GbaScreenMover(
         DebugLog.event { "The game moves to display $displayId" }
         moveDisplayId = displayId
         handler.removeCallbacks(takeFocusFromCompanion)
+        val session = getRunningGbaSession()
         // For a new session's move he waits until the game is on its screen
-        if (isPlayerMove) {
-            getRunningGbaSession()?.let { mascotHost.update(it, displayId) }
+        if (isPlayerMove && session != null) {
+            mascotHost.update(session, displayId)
         }
-        val companionApp = GbaScreenPlacement.companionAppToStart(isPlayerMove, mascotHost.isChosen(), settingsRepository.getCompanionApp())
+        val companionApp = session?.let { GbaScreenPlacement.companionAppToStart(isPlayerMove, mascotHost.chooseContent(it), settingsRepository.getCompanionApp()) }
         isCompanionStarted = companionApp != null && companionApps.start(activity, companionApp, leftDisplayId)
         handler.postDelayed(finishMove, MOVE_SETTLE_MS)
         handler.removeCallbacks(stopWaitingForCompanion)

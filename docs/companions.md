@@ -1,13 +1,13 @@
 # Adding a GBA companion
 
-A companion is a panel for one GBA game. It shows on the screen that the game leaves free on a dual-screen handheld, and it has live data of the running game: a map with the player's place, HP, money, a chip folder. This guide goes through adding one, in the order of the work. You need Kotlin and C++, but no experience with the memory of GBA games.
+A companion is a panel for one GBA game. It shows on the screen that the game leaves free on a dual-screen handheld while **Game panels** is on (Settings, Companion; off by default), and it has live data of the running game: a map with the player's place, HP, money, a chip folder. This guide goes through adding one, in the order of the work. You need Kotlin and C++, but no experience with the memory of GBA games.
 
 Mega Man Battle Network 1 and 2 have a companion, and they are the example all through this guide. A companion has two halves:
 
 - The native half reads the game's memory and gives plain numbers, pictures and texts: `app/src/main/cpp/companion/`.
 - The Kotlin half knows what they mean and draws them: `app/src/main/java/me/magnum/melonds/ui/emulator/companion/`, called the companion package below.
 
-What they do together while a game runs is in [code-notes.md](code-notes.md), under "Rind as the companion". The general code rules are in [coding-standards.md](coding-standards.md).
+What they do together while a game runs is in [code-notes.md](code-notes.md), under "What goes on the free built-in panel" and "Rind as the companion". The general code rules are in [coding-standards.md](coding-standards.md).
 
 ## The rules
 
@@ -237,6 +237,7 @@ A new game needs one entry in each of these:
 | `melonade-desktop-tests` in `desktop/CMakeLists.txt` | the same files, as `GbaCompanion.cpp` is a part of the tests |
 | `CompanionGames.kt` in the companion package | your `CompanionGame` with the ID that the native class gives; the next free number |
 | `gbacompanion` in [debug-switches.md](debug-switches.md) | the game's name |
+| `game_panels_summary` in `app/src/main/res/values/strings.xml` | the game's name, as the setting tells which games have a panel |
 
 The JNI, `GbaCore` and the activity don't change.
 
@@ -253,7 +254,7 @@ The map comes from `app/src/main/cpp/BattleNetworkWide.cpp`. Its `GAMES` has the
 - `companion-values` is right for states from all over the game, and gives an error and no crash for a ROM of another game.
 - Tests: the native reader on made-up memory in `desktop/tests/` (`BattleNetworkWideTests.cpp`), also with broken memory and without a ROM. The Kotlin logic in `app/src/test/`, beside the tests of the other companions. No data of the game in either.
 - `./gradlew :app:testGitHubProdDebugUnitTest` and `./gradlew :app:lint` are fine, and there are no new compiler warnings.
-- On a dual-screen handheld, with Rind as the Companion app in the settings: play from the start of the game into a battle and out of it, load a state, reset, and start another game. Look at every screen with nothing in it as well.
+- On a dual-screen handheld, with Game panels on in the Companion settings: play from the start of the game into a battle and out of it, load a state, reset, and start another game. Look at every screen with nothing in it as well.
 - `python tools/doccheck/switches.py` is fine, and facts about your game that the code doesn't show are in [code-notes.md](code-notes.md).
 
 If the panel stays empty, look at the number of values first. `valueCount` in Kotlin must be the native number, and nothing is logged when it isn't.

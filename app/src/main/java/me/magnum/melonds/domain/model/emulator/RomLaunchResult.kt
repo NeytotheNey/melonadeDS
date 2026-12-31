@@ -11,5 +11,6 @@ sealed class RomLaunchResult {
     // The system no longer grants the app access to the ROM's folder, as after a restore on a wiped device
     data object LaunchFailedRomFolderAccessLost : RomLaunchResult()
     data class LaunchFailed(val reason: MelonEmulator.LoadResult) : RomLaunchResult()
-    data class LaunchSuccessful(val isGbaLoadSuccessful: Boolean) : RomLaunchResult()
+    /** [gbaCompanionId] is the native ID of a GBA game's own companion panel, 0 for none. */
+    data class LaunchSuccessful(val isGbaLoadSuccessful: Boolean, val gbaCompanionId: Int = 0) : RomLaunchResult()
 }

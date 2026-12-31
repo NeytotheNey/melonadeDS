@@ -23,6 +23,8 @@ interface SettingsRepository {
     fun getAppIcon(): AppIcon
     fun isDualScreenLayoutEnabled(): Boolean
     fun getGbaGameScreen(): GbaGameScreen
+    /** Whether a GBA game with a panel of its own shows it on a dual-screen handheld, in place of Rind or a companion app. */
+    fun areGamePanelsEnabled(): Boolean
     /** The package of the app that changes places with a GBA game, or null for none or the mascot. */
     fun getCompanionApp(): String?
     /** Whether Rind idles beside a GBA game on a dual-screen handheld, in place of a companion app. */

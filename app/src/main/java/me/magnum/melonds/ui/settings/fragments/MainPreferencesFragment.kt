@@ -7,14 +7,19 @@ import android.widget.TextView
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePaddingRelative
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.Preference
 import androidx.preference.PreferenceGroup
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 import me.magnum.melonds.R
+import me.magnum.melonds.impl.layout.BuiltInPanels
 import me.magnum.melonds.ui.common.terminal.terminalCaps
+import me.magnum.melonds.ui.emulator.cover.CoverScreenSupport
 import me.magnum.melonds.ui.settings.PreferenceFragmentTitleProvider
 import me.magnum.melonds.ui.settings.rows.TerminalRowLayout
 import me.magnum.melonds.ui.settings.rows.useMonoFontForWords
+import javax.inject.Inject
 
 private const val ITEM_FONT_DP = 14f
 private const val ITEM_SPACING_EM = 0.04f
@@ -22,6 +27,11 @@ private const val ITEM_SPACING_EM = 0.04f
 /** The list of pages; beside the open page its rows are one line menu items, and the open page's is a filled block. */
 @AndroidEntryPoint
 class MainPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTitleProvider {
+
+    @Inject lateinit var builtInPanels: BuiltInPanels
+    @Inject lateinit var coverScreenSupport: CoverScreenSupport
+
+    private val companionRow get() = findPageRow(preferenceScreen, CompanionPreferencesFragment::class.java.name)!!
 
     override val groupLabelInset = 0
 
@@ -32,6 +42,16 @@ class MainPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTitl
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.pref_main, rootKey)
+        companionRow.isVisible = builtInPanels.getBottomPanelId() != null || coverScreenSupport.isKnown
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        if (companionRow.isVisible) return
+        // Only ever added, so a device without a cover screen never sees it; the rows' stable ids keep the focus
+        viewLifecycleOwner.lifecycleScope.launch {
+            if (coverScreenSupport.await()) companionRow.isVisible = true
+        }
     }
 
     override fun onBindRow(row: TerminalRowLayout, preference: Preference) {

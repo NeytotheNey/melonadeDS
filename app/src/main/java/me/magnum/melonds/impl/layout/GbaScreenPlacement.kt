@@ -13,6 +13,9 @@ object GbaScreenPlacement {
     /** What decides the display mode that the game's window asks for. */
     enum class WindowModeRule { NONE, LOCK_60HZ, GBA_PANELS }
 
+    /** What belongs on the screen that a GBA game leaves free; all but the app show in the mascot's activity. */
+    enum class FreeScreenContent { NOTHING, GAME_PANEL, MASCOT, APP }
+
     /** The display of the player's [choice] for GBA games, or null when the device does not have two built-in panels. */
     fun chosenDisplayId(choice: GbaGameScreen, bottomPanelId: Int?): Int? {
         return when (choice) {
@@ -57,9 +60,19 @@ object GbaScreenPlacement {
         return !isSessionChecked && isResumed && !isStopQuestionPending
     }
 
-    /** The app that starts on the screen a GBA game leaves, or null: only for the player's own move, not for a new session's move to its screen, and not with the mascot, who goes there himself. */
-    fun companionAppToStart(isPlayerMove: Boolean, isMascotChosen: Boolean, companionApp: String?): String? {
-        return companionApp.takeIf { isPlayerMove && !isMascotChosen }
+    /** What the settings put beside a GBA game: its own panel, if it has one and those are on, goes before the mascot and the app. */
+    fun freeScreenContent(hasGamePanel: Boolean, areGamePanelsOn: Boolean, isMascotChosen: Boolean, companionApp: String?): FreeScreenContent {
+        return when {
+            hasGamePanel && areGamePanelsOn -> FreeScreenContent.GAME_PANEL
+            isMascotChosen -> FreeScreenContent.MASCOT
+            companionApp != null -> FreeScreenContent.APP
+            else -> FreeScreenContent.NOTHING
+        }
+    }
+
+    /** The app that starts on the screen a GBA game leaves, or null: only for the player's own move, not for a new session's move to its screen, and not in place of other [content]. */
+    fun companionAppToStart(isPlayerMove: Boolean, content: FreeScreenContent, companionApp: String?): String? {
+        return companionApp.takeIf { isPlayerMove && content == FreeScreenContent.APP }
     }
 
     /** Whether to look for the mascot's place now: while the game is in use, stays on its screen and does not ask to stop. */
@@ -67,14 +80,15 @@ object GbaScreenPlacement {
         return !isMoving && isResumed && !isStopQuestionPending
     }
 
-    /** The built-in panel beside a GBA game where the mascot belongs, or null when he has none; an external monitor never is one. */
-    fun mascotDisplayId(isChosen: Boolean, isClosedByPlayer: Boolean, gameDisplayId: Int, bottomPanelId: Int?): Int? {
-        return otherPanelId(gameDisplayId, bottomPanelId).takeIf { isChosen && !isClosedByPlayer }
+    /** The built-in panel beside a GBA game where the mascot's activity belongs with this [content], or null when it has none; an external monitor never is one. */
+    fun mascotDisplayId(content: FreeScreenContent, isClosedByPlayer: Boolean, gameDisplayId: Int, bottomPanelId: Int?): Int? {
+        val isInActivity = content == FreeScreenContent.GAME_PANEL || content == FreeScreenContent.MASCOT
+        return otherPanelId(gameDisplayId, bottomPanelId).takeIf { isInActivity && !isClosedByPlayer }
     }
 
-    /** Whether the mascot starts on [displayId]; [shownDisplayId] is where this session opened him last, since another app may cover him there. */
-    fun opensMascot(shownDisplayId: Int?, displayId: Int, isPanelOn: Boolean): Boolean {
-        return isPanelOn && shownDisplayId != displayId
+    /** Whether the mascot's activity starts on [displayId] with this [content]; what this session opened last stays as it is, since another app may cover it. */
+    fun opensMascot(shownDisplayId: Int?, shownContent: FreeScreenContent?, displayId: Int, content: FreeScreenContent, isPanelOn: Boolean): Boolean {
+        return isPanelOn && (shownDisplayId != displayId || shownContent != content)
     }
 
     /** Whether the game takes the keys back from the mascot: he is the app in use, or he just closed and what was under him is; any other app in front is the player's choice. */

@@ -2,6 +2,7 @@ package me.magnum.melonds.impl.layout
 
 import me.magnum.melonds.domain.model.GbaGameScreen
 import me.magnum.melonds.domain.model.rom.RomSystem
+import me.magnum.melonds.impl.layout.GbaScreenPlacement.FreeScreenContent
 import me.magnum.melonds.impl.layout.GbaScreenPlacement.WindowModeRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,11 +59,32 @@ class GbaScreenPlacementTest {
 
     @Test
     fun theCompanionAppStartsOnlyForThePlayersMove() {
-        assertEquals("com.example.dex", GbaScreenPlacement.companionAppToStart(isPlayerMove = true, isMascotChosen = false, companionApp = "com.example.dex"))
-        assertNull(GbaScreenPlacement.companionAppToStart(isPlayerMove = false, isMascotChosen = false, companionApp = "com.example.dex"))
-        assertNull(GbaScreenPlacement.companionAppToStart(isPlayerMove = true, isMascotChosen = false, companionApp = null))
-        // The debug switch can choose the mascot over an app
-        assertNull(GbaScreenPlacement.companionAppToStart(isPlayerMove = true, isMascotChosen = true, companionApp = "com.example.dex"))
+        fun appToStart(isPlayerMove: Boolean, content: FreeScreenContent) = GbaScreenPlacement.companionAppToStart(isPlayerMove, content, "com.example.dex")
+
+        assertEquals("com.example.dex", appToStart(isPlayerMove = true, FreeScreenContent.APP))
+        assertNull(appToStart(isPlayerMove = false, FreeScreenContent.APP))
+        // The game's panel, or the mascot that the debug switch chose, is there in its place
+        (FreeScreenContent.entries - FreeScreenContent.APP).forEach { assertNull(appToStart(isPlayerMove = true, it)) }
+    }
+
+    @Test
+    fun aGamesPanelGoesBeforeTheMascotAndTheAppOnlyWhilePanelsAreOn() {
+        fun content(hasGamePanel: Boolean, areGamePanelsOn: Boolean, isMascotChosen: Boolean = false, companionApp: String? = null): FreeScreenContent {
+            return GbaScreenPlacement.freeScreenContent(hasGamePanel, areGamePanelsOn, isMascotChosen, companionApp)
+        }
+
+        // Whatever the companion app is, also with the mascot that the debug switch chose over an app
+        assertEquals(FreeScreenContent.GAME_PANEL, content(hasGamePanel = true, areGamePanelsOn = true))
+        assertEquals(FreeScreenContent.GAME_PANEL, content(hasGamePanel = true, areGamePanelsOn = true, isMascotChosen = true))
+        assertEquals(FreeScreenContent.GAME_PANEL, content(hasGamePanel = true, areGamePanelsOn = true, companionApp = "com.example.dex"))
+        assertEquals(FreeScreenContent.GAME_PANEL, content(hasGamePanel = true, areGamePanelsOn = true, isMascotChosen = true, companionApp = "com.example.dex"))
+        // A game without a panel, and one with a panel while panels are off, are like any other game
+        listOf(true to false, false to true, false to false).forEach { (hasGamePanel, areGamePanelsOn) ->
+            assertEquals(FreeScreenContent.NOTHING, content(hasGamePanel, areGamePanelsOn))
+            assertEquals(FreeScreenContent.MASCOT, content(hasGamePanel, areGamePanelsOn, isMascotChosen = true))
+            assertEquals(FreeScreenContent.APP, content(hasGamePanel, areGamePanelsOn, companionApp = "com.example.dex"))
+            assertEquals(FreeScreenContent.MASCOT, content(hasGamePanel, areGamePanelsOn, isMascotChosen = true, companionApp = "com.example.dex"))
+        }
     }
 
     @Test
@@ -75,14 +97,17 @@ class GbaScreenPlacementTest {
 
     @Test
     fun theMascotBelongsOnTheBuiltInPanelBesideTheGame() {
-        fun displayId(isChosen: Boolean = true, isClosedByPlayer: Boolean = false, gameDisplayId: Int = 0, bottomPanelId: Int? = 2): Int? {
-            return GbaScreenPlacement.mascotDisplayId(isChosen, isClosedByPlayer, gameDisplayId, bottomPanelId)
+        fun displayId(content: FreeScreenContent = FreeScreenContent.MASCOT, isClosedByPlayer: Boolean = false, gameDisplayId: Int = 0, bottomPanelId: Int? = 2): Int? {
+            return GbaScreenPlacement.mascotDisplayId(content, isClosedByPlayer, gameDisplayId, bottomPanelId)
         }
 
         assertEquals(2, displayId(gameDisplayId = 0))
         assertEquals(0, displayId(gameDisplayId = 2))
-        assertNull(displayId(isChosen = false))
+        assertEquals(2, displayId(FreeScreenContent.GAME_PANEL))
+        assertNull(displayId(FreeScreenContent.APP))
+        assertNull(displayId(FreeScreenContent.NOTHING))
         assertNull(displayId(isClosedByPlayer = true))
+        assertNull(displayId(FreeScreenContent.GAME_PANEL, isClosedByPlayer = true))
         // A move does not bring back one the player closed
         assertNull(displayId(isClosedByPlayer = true, gameDisplayId = 2))
         // One screen, or an external monitor beside it
@@ -93,12 +118,21 @@ class GbaScreenPlacementTest {
 
     @Test
     fun theMascotStartsOnceForEachPlaceAndNotOnAPanelThatIsOff() {
-        assertTrue(GbaScreenPlacement.opensMascot(shownDisplayId = null, displayId = 2, isPanelOn = true))
+        fun opens(shownDisplayId: Int?, shownContent: FreeScreenContent?, displayId: Int = 2, content: FreeScreenContent = FreeScreenContent.MASCOT, isPanelOn: Boolean = true): Boolean {
+            return GbaScreenPlacement.opensMascot(shownDisplayId, shownContent, displayId, content, isPanelOn)
+        }
+
+        assertTrue(opens(shownDisplayId = null, shownContent = null))
         // The game moved
-        assertTrue(GbaScreenPlacement.opensMascot(shownDisplayId = 2, displayId = 0, isPanelOn = true))
+        assertTrue(opens(shownDisplayId = 2, FreeScreenContent.MASCOT, displayId = 0))
         // Another app may cover him by now
-        assertFalse(GbaScreenPlacement.opensMascot(shownDisplayId = 2, displayId = 2, isPanelOn = true))
-        assertFalse(GbaScreenPlacement.opensMascot(shownDisplayId = null, displayId = 2, isPanelOn = false))
+        assertFalse(opens(shownDisplayId = 2, FreeScreenContent.MASCOT))
+        assertFalse(opens(shownDisplayId = 2, FreeScreenContent.GAME_PANEL, content = FreeScreenContent.GAME_PANEL))
+        assertFalse(opens(shownDisplayId = null, shownContent = null, isPanelOn = false))
+        // The player changed the settings in the running game
+        assertTrue(opens(shownDisplayId = 2, FreeScreenContent.MASCOT, content = FreeScreenContent.GAME_PANEL))
+        assertTrue(opens(shownDisplayId = 2, FreeScreenContent.GAME_PANEL, content = FreeScreenContent.MASCOT))
+        assertFalse(opens(shownDisplayId = 2, FreeScreenContent.GAME_PANEL, content = FreeScreenContent.MASCOT, isPanelOn = false))
     }
 
     @Test

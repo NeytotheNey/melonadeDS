@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+        xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <PreferenceCategory android:title="@string/settings_companion">
+
+        <!-- Shown only on a device with two built-in screens -->
+        <SwitchPreference
+                android:key="game_panels"
+                android:title="@string/game_panels"
+                android:summary="@string/game_panels_summary"
+                android:defaultValue="false" />
+
+        <!-- Shown like the one above; Rind and the installed apps are added in code -->
+        <ListPreference
+                android:key="companion_app"
+                android:title="@string/companion_app"
+                android:defaultValue="" />
+
+        <!-- Shown only on a foldable that lets an app use its cover screen -->
+        <SwitchPreference
+                android:key="cover_mascot"
+                android:title="@string/cover_mascot"
+                android:summary="@string/cover_mascot_summary"
+                android:defaultValue="false" />
+    </PreferenceCategory>
+</PreferenceScreen>

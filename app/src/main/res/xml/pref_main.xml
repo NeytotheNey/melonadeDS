@@ -64,6 +64,14 @@
                 android:title="@string/cheats"
                 android:summary="@string/settings_cheats_summary"
                 android:fragment="me.magnum.melonds.ui.settings.fragments.CheatsPreferencesFragment" />
+
+        <!-- Shown only on a device with a screen beside the game's (set up in MainPreferencesFragment) -->
+        <Preference
+                android:layout="@layout/preference_top_level"
+                android:icon="@drawable/ic_settings_companion"
+                android:title="@string/settings_companion"
+                android:summary="@string/settings_companion_summary"
+                android:fragment="me.magnum.melonds.ui.settings.fragments.CompanionPreferencesFragment" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/settings_group_system">
