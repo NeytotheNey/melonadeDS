@@ -306,6 +306,30 @@ TEST(VulkanUpscaledTextures, leaveAVideoAtItsOwnSizeUntilItStops)
     CHECK(!textures.WantsRedraw(settled + 100));
 }
 
+// 3D on both screens draws two scenes in turn, so a video in one of them is in every other frame.
+TEST(VulkanUpscaledTextures, leaveAVideoInEveryOtherFrameAtItsOwnSize)
+{
+    Memory memory(9);
+    VkUpscaledTextures textures(TexUpscale_xBRZ);
+    const u32 video = TexParam(7, 0x40000, 2, 2), still = TexParam(4, 0, 1, 1);
+    constexpr u32 kFramesEach = 4;
+    u32 frame = 0;
+    for (; frame < 30 * kFramesEach; frame++)
+    {
+        const VkTextureDirty dirty = frame % kFramesEach ? VkTextureDirty {} : ChangeTexture(memory, 0x40000, frame + 1);
+        textures.BeginFrame(memory.Texture.data(), memory.Palette.data(), frame ? dirty : AllDirty(), frame);
+        if (frame % 2)
+            CHECK(textures.Use(still, 0) >= 0);
+        else
+            CHECK_EQ(frame / kFramesEach < TexUpscaleGuard::MaxNewPictures, textures.Use(video, 0) >= 0);
+        CHECK(!textures.WantsRedraw(frame + 1));
+    }
+    // once it stopped it is upscaled when it is drawn again
+    frame += TexUpscaleGuard::SoonFrames;
+    textures.BeginFrame(memory.Texture.data(), memory.Palette.data(), {}, frame);
+    CHECK(textures.Use(video, 0) >= 0);
+}
+
 TEST(VulkanTexelHeap, holdsWhatTheTexturesSay)
 {
     Memory memory(1);

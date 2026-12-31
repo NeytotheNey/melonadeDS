@@ -4,6 +4,7 @@
 #include "NDS.h"
 
 #include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <vector>
 
@@ -53,20 +54,28 @@ public:
         Renderer->RenderFrame(*Gpu);
     }
 
-    // Whether a Blit now reads all of scene, at this size.
-    bool Shows(int scene, int width, int height)
+    // The picture a Blit now reads, 4 bytes a pixel.
+    std::vector<u8> ReadPicture(int& width, int& height)
     {
         glActiveTexture(GL_TEXTURE1);
         Renderer->SetupAccelFrame();
-        GLint texture = 0, w = 0, h = 0;
+        GLint texture = 0;
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
-        glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &w);
-        glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &h);
+        glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &width);
+        glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &height);
         glBindFramebuffer(GL_FRAMEBUFFER, Framebuffer);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, (GLuint)texture, 0);
-        std::vector<u8> pixels((size_t)w * h * 4);
-        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        std::vector<u8> pixels((size_t)width * height * 4);
+        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+        return pixels;
+    }
+
+    // Whether a Blit now reads all of scene, at this size.
+    bool Shows(int scene, int width, int height)
+    {
+        int w = 0, h = 0;
+        const std::vector<u8> pixels = ReadPicture(w, h);
         if (w != width || h != height)
             return false;
         const u32 want = ClearColor(scene);
@@ -556,6 +565,101 @@ TEST(VulkanRenderer, UpscaledTexturesComeAndGo)
     CHECK(!renderer.S->Upscaled && console.Shows(2, 256, 192));
     CHECK(!renderer.HasFailed());
     CHECK_EQ(0, (int)renderer.S->Device->ValidationErrors);
+    CHECK_EQ(0, (int)glGetError());
+}
+
+// A left edge at the border of a repeated texture, on many pixels' centers: rounding must not give those the texels of the opposite side.
+TEST(VulkanRenderer, UpscaledTexturesKeepTheirSideAtAnEdge)
+{
+    constexpr int kQuad[4][2] = {{120, 16}, {216, 48}, {184, 144}, {88, 112}};
+    constexpr int kSize = 64;
+    for (int scale : {2, 3, 4})
+    {
+        Console console;
+        CHECK(console.Create(scale));
+        GPU3D& gpu3d = console.Gpu->GPU3D;
+        console.Render(1);
+        // red, then blue from the middle on, across in the first texture and down in the second
+        for (int i = 0; i < kSize * kSize; i++)
+        {
+            const u16 across = i % kSize < kSize / 2 ? 0x801F : 0xFC00, down = i / kSize < kSize / 2 ? 0x801F : 0xFC00;
+            memcpy(&console.Gpu->VRAMFlat_Texture[i * 2], &across, 2);
+            memcpy(&console.Gpu->VRAMFlat_Texture[(kSize * kSize + i) * 2], &down, 2);
+        }
+        console.Renderer->S->TexMemDirtyAll = true;
+
+        // The quad with the texture once from its left edge to its right one: 1 for red, 2 for blue and 0 around it.
+        // axis is the coordinate that goes across the screen, and first the corner the vertices begin with.
+        int scene = 1;
+        const auto draw = [&](int start, int axis, bool mirrored, int w, int first)
+        {
+            Vertex vertices[4] {};
+            Polygon polygon {};
+            for (int i = 0; i < 4; i++)
+            {
+                Vertex& vertex = vertices[i];
+                const int corner = (first + i) % 4;
+                for (int j : {0, 1})
+                {
+                    vertex.FinalPosition[j] = kQuad[corner][j];
+                    vertex.HiresPosition[j] = kQuad[corner][j] * 16;
+                }
+                std::fill_n(vertex.FinalColor, 3, 0x1FF);
+                vertex.TexCoords[axis] = (s16)((start + (corner == 1 || corner == 2 ? kSize : 0)) * 16);
+                vertex.TexCoords[1 - axis] = (s16)(corner >= 2 ? kSize * 16 : 0);
+                polygon.Vertices[i] = &vertex;
+                polygon.FinalZ[i] = 0x1000;
+                polygon.FinalW[i] = 0x1000 + corner * w;
+            }
+            polygon.NumVertices = 4;
+            polygon.Attr = 31 << 16;
+            polygon.TexParam = 7 << 26 | 3 << 23 | 3 << 20 | (mirrored ? 15 : 3) << 16 | (axis * kSize * kSize * 2 / 8);
+            polygon.FacingView = true;
+            polygon.YTop = kQuad[0][1];
+            polygon.YBottom = kQuad[2][1];
+            gpu3d.RenderPolygonRAM[0] = &polygon;
+            gpu3d.RenderNumPolygons = 1;
+            gpu3d.RenderDispCnt = 1;
+            console.Gpu->TexUpscale = TexUpscale_xBRZ;
+            // two dark clear colors in turn
+            scene = 3 - scene;
+            console.Render(scene);
+            int width = 0, height = 0;
+            const std::vector<u8> pixels = console.ReadPicture(width, height);
+            std::vector<int> colors(width * height);
+            // red and blue are swapped in the image
+            for (int i = 0; i < width * height; i++)
+                colors[i] = pixels[i * 4 + 2] > 200 ? 1 : pixels[i * 4] > 200 ? 2 : 0;
+            return colors;
+        };
+
+        for (int axis : {0, 1})
+            for (int w : {0, 0x777, 0x1555})
+            {
+                for (int first = 0; first < 4; first++)
+                    for (int start : {0, -64, -1984})
+                    {
+                        const std::vector<int> colors = draw(start, axis, false, w, first);
+                        int opposite = 0;
+                        for (size_t i = 1; i + 1 < colors.size(); i++)
+                            opposite += colors[i - 1] == 0 && colors[i] == 2 && colors[i + 1] == 1;
+                        CHECK_EQ(0, opposite);
+                    }
+                // without perspective many pixels are right on a border, where negative coordinates round differently
+                if (w == 0)
+                    continue;
+                // elsewhere they show what the ones two widths further do; a texel off would differ in more than half of the rows
+                for (bool mirrored : {false, true})
+                {
+                    const std::vector<int> negative = draw(-100, axis, mirrored, w, 0), positive = draw(28, axis, mirrored, w, 0);
+                    int differ = 0;
+                    for (size_t i = 0; i < negative.size(); i++)
+                        differ += negative[i] != positive[i];
+                    CHECK(differ < 192 * scale / 8);
+                }
+            }
+        CHECK(!console.Renderer->HasFailed());
+    }
     CHECK_EQ(0, (int)glGetError());
 }
 
