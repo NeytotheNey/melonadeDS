@@ -18,7 +18,7 @@ namespace Tests
 
 using namespace melonDS;
 
-// ---- scene dumps: the same bytes as OpenGL made of the frame, but for the lines in DumpedIndices
+// ---- scene dumps: the same bytes as OpenGL made of the frame
 
 template <class T>
 static bool SameBytes(const SceneDump::Reader& dump, SceneDump::Tag tag, const T* data, u32 count)
@@ -28,37 +28,12 @@ static bool SameBytes(const SceneDump::Reader& dump, SceneDump::Tag tag, const T
     return dumped == count && (!count || memcmp(bytes, data, count * sizeof(T)) == 0);
 }
 
-// OpenGL's polygons and indices, less the index of each line that has only one, which BuildVkScene never makes
-struct DumpedIndices
+static bool SamePolygons(const SceneDump::Reader& dump, const SceneDumpInput& input, const VkScene& scene)
 {
-    std::vector<SceneDump::DrawPolygon> Polygons;
-    std::vector<u16> Indices;
-
-    explicit DumpedIndices(const SceneDump::Reader& dump)
-    {
-        size_t numPolygons, numIndices;
-        const auto* polygons = dump.Get<SceneDump::DrawPolygon>(SceneDump::Tag_DrawPolygons, numPolygons);
-        const u16* indices = dump.Get<u16>(SceneDump::Tag_GLIndices, numIndices);
-        Polygons.assign(polygons, polygons + numPolygons);
-        Indices.assign(indices, indices + numIndices);
-        u32 removed = 0;
-        for (SceneDump::DrawPolygon& polygon : Polygons)
-        {
-            polygon.FirstIndex -= removed;
-            if (polygon.Topology != SceneDump::Topology_Lines || polygon.NumIndices != 1 || polygon.FirstIndex >= Indices.size()) continue;
-            Indices.erase(Indices.begin() + polygon.FirstIndex);
-            polygon.NumIndices = 0;
-            removed++;
-        }
-        for (SceneDump::DrawPolygon& polygon : Polygons)
-            polygon.FirstSkirtIndex -= removed;
-    }
-};
-
-static bool SamePolygons(const std::vector<SceneDump::DrawPolygon>& polygons, const SceneDumpInput& input, const VkScene& scene)
-{
+    size_t count;
+    const auto* polygons = dump.Get<SceneDump::DrawPolygon>(SceneDump::Tag_DrawPolygons, count);
     int firstTranslucent = -1;
-    for (size_t i = 0; i < polygons.size() && i < scene.NumPolygons; i++)
+    for (size_t i = 0; i < count && i < scene.NumPolygons; i++)
     {
         const VkScenePolygon& p = scene.Polygons[i];
         const SceneDump::DrawPolygon made = {(u32)(p.PolyData - input.Polygons.data()), p.FirstIndex, p.NumIndices, p.FirstSkirtIndex,
@@ -66,7 +41,7 @@ static bool SamePolygons(const std::vector<SceneDump::DrawPolygon>& polygons, co
         if (memcmp(&made, &polygons[i], sizeof(made)) != 0) return false;
         if (firstTranslucent < 0 && p.PolyData->Translucent) firstTranslucent = (int)i;
     }
-    return polygons.size() == scene.NumPolygons && firstTranslucent == scene.FirstTranslucent;
+    return count == scene.NumPolygons && firstTranslucent == scene.FirstTranslucent;
 }
 
 static bool SameView(const SceneDump::Reader& dump, const VkScene& scene)
@@ -137,10 +112,9 @@ static std::string DumpDifferences(const std::string& path)
     part("view", SameView(dump, *scene));
     part("config", SameBytes(dump, SceneDump::Tag_GLConfig, &scene->Config, 1));
     part("passes", SamePasses(dump, *scene));
-    const DumpedIndices dumped(dump);
-    part("polygons", SamePolygons(dumped.Polygons, input, *scene));
+    part("polygons", SamePolygons(dump, input, *scene));
     part("vertices", SameBytes(dump, SceneDump::Tag_GLVertices, scene->Vertices, scene->NumVertices));
-    part("indices", std::equal(dumped.Indices.begin(), dumped.Indices.end(), scene->Indices, scene->Indices + scene->NumIndices));
+    part("indices", SameBytes(dump, SceneDump::Tag_GLIndices, scene->Indices, scene->NumIndices));
     part("edgeinfo", SameBytes(dump, SceneDump::Tag_GLEdgeInfo, scene->EdgeInfo, scene->EdgeMark ? scene->NumVertices : 0));
     part("edges", SameBytes(dump, SceneDump::Tag_GLEdges, scene->Edges, scene->NumEdges));
     return different;

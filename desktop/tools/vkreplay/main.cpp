@@ -88,10 +88,8 @@ public:
 
     void CheckParts(const VkScene& scene, const VkDrawList& draws)
     {
-        const auto gl = std::make_unique<GLScene>(*Data.GL);
-        StrayIndices = DropStrayIndices(*gl);
-        const std::vector<PartDifference> sceneDifferences = CompareScenes(gl->Scene, scene);
-        const std::vector<PartDifference> drawDifferences = CompareDraws(gl->Draws, draws);
+        const std::vector<PartDifference> sceneDifferences = CompareScenes(Data.GL->Scene, scene);
+        const std::vector<PartDifference> drawDifferences = CompareDraws(Data.GL->Draws, draws);
         SceneSame = sceneDifferences.empty();
         DrawsSame = drawDifferences.empty();
         for (const std::vector<PartDifference>* list : {&sceneDifferences, &drawDifferences})
@@ -179,7 +177,6 @@ public:
     }
 
     bool SceneSame = false, DrawsSame = false;
-    uint32_t StrayIndices = 0;
     Exit Result = Exit_Same;
 
 private:
@@ -240,11 +237,9 @@ private:
 // The scene drawn once more for each stage in the dump, up to the stage's last draw.
 void DrawStages(const Options& options, Scene& scene, GpuReplay& gpu, SceneCheck& check)
 {
-    // with OpenGL's stray indices the picture is only the same with its indices and draws
-    const bool same = !check.StrayIndices;
-    const bool ownScene = (same && check.SceneSame) || options.Own, ownDraws = (same && check.DrawsSame) || options.Own;
+    const bool ownScene = check.SceneSame || options.Own, ownDraws = check.DrawsSame || options.Own;
     if (!ownScene || !ownDraws)
-        std::printf("  drawn with OpenGL's %s\n", ownScene ? "draws" : ownDraws ? "scene" : same ? "scene and draws" : "scene and draws, for its stray line indices");
+        std::printf("  drawn with OpenGL's %s\n", ownScene ? "draws" : ownDraws ? "scene" : "scene and draws");
     VkScene& from = ownScene ? *scene.Own : scene.GL->Scene;
     VkDrawList& draws = ownDraws ? *scene.OwnDraws : scene.GL->Draws;
     if (!gpu.Resize(from.Width, from.Height, true))
@@ -444,7 +439,6 @@ void PrintTimesHeader()
 
 Exit RepeatScene(const Options& options, Scene& scene, GpuReplay& gpu)
 {
-    DropStrayIndices(*scene.GL);
     double gpuMs[SD::Stage_Count];
     FrameTimes whole;
     for (uint32_t stage = 0; stage < SD::Stage_Count; stage++)
@@ -482,7 +476,6 @@ template <class Change>
 bool Expect(const Scene& scene, const Options& options, const std::string& what, Exit expected, Change&& change)
 {
     const auto gl = std::make_unique<GLScene>(*scene.GL);
-    DropStrayIndices(*gl);
     StageImages images;
     Pixels capture;
     for (uint32_t stage = 0; stage < SD::Stage_Count; stage++)
