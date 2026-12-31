@@ -3,21 +3,29 @@ package me.magnum.melonds.ui.emulator.render
 import android.opengl.EGL14
 import android.opengl.EGLContext
 import android.opengl.GLES30
+import me.magnum.melonds.common.opengl.PassTimer
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import me.magnum.melonds.impl.diagnostics.LogTags
 import java.util.Locale
 
-/** debug.melonade.gltimers: GPU time of one surface's pre-passes and draw via timer queries, logged once a second; GL thread only. */
-internal class FrontTimer {
+/** debug.melonade.gltimers: GPU time of each of one surface's pre-passes and its draw via timer queries, logged once a second; GL thread only. */
+internal class FrontTimer : PassTimer {
     // Whether the extension and its counter bits were checked in the current context, and the answer
     private var isChecked = false
     private var isUsable = false
     // The context the queries were made in; they're gone with it
     private var queryContext: EGLContext? = null
     private var hasQueries = false
-    // Slot n's pre-pass query is at 2n, its screen draw query at 2n + 1
-    private val queries = IntArray(SLOTS * 2)
+    // Each slot has the queries of its passes and then its screen draw's
+    private val queries = IntArray(SLOTS * SLOT_QUERIES)
+    // The passes each slot timed, with their names and texels at their query's index
+    private val slotPasses = IntArray(SLOTS)
+    private val passNames = Array(queries.size) { "" }
+    private val passTexels = IntArray(queries.size)
+    private val passTimes = PassTimes()
+    // The slot's pass times while collect() runs
+    private val slotTimesNs = LongArray(MAX_PASSES)
     private val isPending = BooleanArray(SLOTS)
     // disjointEvents when each slot was started
     private val slotDisjointEvents = IntArray(SLOTS)
@@ -50,7 +58,7 @@ internal class FrontTimer {
         isChecked = false
     }
 
-    /** Collects the slot's last sample, logs once a second and starts timing the pre-passes; false (and nothing done) if it can't time. */
+    /** Collects the slot's last sample and logs once a second, before the pre-passes; false (and nothing done) if it can't time. */
     fun begin(frame: PresentFrameWrapper, surfaceWidth: Int, surfaceHeight: Int): Boolean {
         if (!isChecked) {
             isChecked = true
@@ -72,8 +80,29 @@ internal class FrontTimer {
             newFrames++
             lastFrameSequence = frame.frameSequence
         }
-        GLES30.glBeginQuery(GL_TIME_ELAPSED_EXT, queries[2 * slot])
+        slotPasses[slot] = 0
         return true
+    }
+
+    override fun startPass(name: String, texels: Int) {
+        val pass = slotPasses[slot]
+        // Only one query can run at a time; a pass past the last query counts as part of the one before it
+        if (pass == MAX_PASSES) {
+            addTexels(texels)
+            return
+        }
+        if (pass > 0) {
+            GLES30.glEndQuery(GL_TIME_ELAPSED_EXT)
+        }
+        val index = slot * SLOT_QUERIES + pass
+        GLES30.glBeginQuery(GL_TIME_ELAPSED_EXT, queries[index])
+        passNames[index] = name
+        passTexels[index] = texels
+        slotPasses[slot] = pass + 1
+    }
+
+    override fun addTexels(texels: Int) {
+        passTexels[slot * SLOT_QUERIES + slotPasses[slot] - 1] += texels
     }
 
     /** Counts a repeat (debug.melonade.skiprepeat) or a new frame (skipscreen) that wasn't drawn, and logs once a second as [begin] does. */
@@ -89,7 +118,7 @@ internal class FrontTimer {
         }
     }
 
-    // Logs the window's line once a second and starts the next window
+    // Logs the window's lines once a second and starts the next window
     private fun rollWindow(surfaceWidth: Int, surfaceHeight: Int) {
         val now = System.nanoTime()
         val elapsedNs = now - windowStartNs
@@ -99,6 +128,7 @@ internal class FrontTimer {
                 "draw_us %d draw_max_us %d busy %d disjoint %d bad %d skipped/s %.1f unchanged/s %.1f", surfaceWidth, surfaceHeight, draws * 1e9 / elapsedNs,
                 newFrames * 1e9 / elapsedNs, samples, preSumNs / 1000 / maxOf(samples, 1), preMaxNs / 1000,
                 drawSumNs / 1000 / maxOf(samples, 1), drawMaxNs / 1000, busy, disjoint, bad, skipped * 1e9 / elapsedNs, unchanged * 1e9 / elapsedNs))
+            passTimes.summary()?.let { DebugLog.info(LogTags.DEBUG, "PASSTIME: surface ${surfaceWidth}x$surfaceHeight $it") }
         }
         // A window over two seconds is stale (the switch was off, a new game, or nothing drew): it and the slots started in it are dropped
         if (isStale) {
@@ -118,12 +148,15 @@ internal class FrontTimer {
             preMaxNs = 0L
             drawSumNs = 0L
             drawMaxNs = 0L
+            passTimes.clear()
         }
     }
 
     fun startScreenDraw() {
-        GLES30.glEndQuery(GL_TIME_ELAPSED_EXT)
-        GLES30.glBeginQuery(GL_TIME_ELAPSED_EXT, queries[2 * slot + 1])
+        if (slotPasses[slot] > 0) {
+            GLES30.glEndQuery(GL_TIME_ELAPSED_EXT)
+        }
+        GLES30.glBeginQuery(GL_TIME_ELAPSED_EXT, queries[slot * SLOT_QUERIES + MAX_PASSES])
     }
 
     fun end() {
@@ -149,7 +182,10 @@ internal class FrontTimer {
     // Read the slot's last sample in the spec's order: results available, then the disjoint flag
     private fun collect() {
         val wasPending = isPending[slot]
-        val isReady = wasPending && isAvailable(queries[2 * slot]) && isAvailable(queries[2 * slot + 1])
+        val first = slot * SLOT_QUERIES
+        val passes = slotPasses[slot]
+        // The screen draw's query ends last, so it's asked for last
+        val isReady = wasPending && (0 until passes).all { isAvailable(queries[first + it]) } && isAvailable(queries[first + MAX_PASSES])
         GLES30.glGetIntegerv(GL_GPU_DISJOINT_EXT, value, 0)
         if (value[0] != 0) {
             disjointEvents++
@@ -159,10 +195,17 @@ internal class FrontTimer {
         } else if (isReady && disjointEvents != slotDisjointEvents[slot]) {
             disjoint++
         } else if (isReady) {
-            val preNs = result(queries[2 * slot])
-            val drawNs = result(queries[2 * slot + 1])
+            var preNs = 0L
+            var longestNs = 0L
+            for (pass in 0 until passes) {
+                val passNs = result(queries[first + pass])
+                slotTimesNs[pass] = passNs
+                preNs += passNs
+                longestNs = maxOf(longestNs, passNs)
+            }
+            val drawNs = result(queries[first + MAX_PASSES])
             // As the core's GLTIME: a range over a second is a bad read (a negative time read as unsigned), not a real draw
-            if (preNs > NS_PER_SECOND || drawNs > NS_PER_SECOND) {
+            if (longestNs > NS_PER_SECOND || drawNs > NS_PER_SECOND) {
                 bad++
             } else {
                 samples++
@@ -170,6 +213,9 @@ internal class FrontTimer {
                 preMaxNs = maxOf(preMaxNs, preNs)
                 drawSumNs += drawNs
                 drawMaxNs = maxOf(drawMaxNs, drawNs)
+                for (pass in 0 until passes) {
+                    passTimes.add(passNames[first + pass], slotTimesNs[pass], passTexels[first + pass])
+                }
             }
         }
         slotDisjointEvents[slot] = disjointEvents
@@ -188,6 +234,9 @@ internal class FrontTimer {
 
     private companion object {
         const val SLOTS = 3
+        // More than a frame with every effect and filter pass has (20)
+        const val MAX_PASSES = 24
+        const val SLOT_QUERIES = MAX_PASSES + 1
         const val NS_PER_SECOND = 1_000_000_000L
         const val GL_QUERY_COUNTER_BITS_EXT = 0x8864
         const val GL_TIME_ELAPSED_EXT = 0x88BF

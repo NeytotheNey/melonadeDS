@@ -60,12 +60,12 @@ internal class DepthOfFieldEffect(programs: EffectPrograms, gpuMemory: KotlinGpu
 
         GLES30.glViewport(0, 0, outputWidth, outputHeight)
         chain.beginRegion(chain.regions.blurRows)
-        passes.horizontal.renderTo(horizontalTarget, chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
+        passes.horizontal.renderTo(horizontalTarget, chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, isBottomScreenWide, chain) {
             it.setDepthOfField(depthOfField, passes.focusDepth, focusU, focusV, 0f, passes.depthProjection)
         }
         chain.beginRegion(chain.regions.output)
         passes.vertical.renderTo(
-            verticalTarget, horizontalTarget.texture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard,
+            verticalTarget, horizontalTarget.texture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, isBottomScreenWide, chain,
         ) {
             it.setDepthOfField(depthOfField, passes.focusDepth, focusU, focusV, 0f, passes.depthProjection)
         }
@@ -87,7 +87,7 @@ internal class DepthOfFieldEffect(programs: EffectPrograms, gpuMemory: KotlinGpu
         val focusAgeStep = if ((passes.focusFrames and 1) == 0) 1f else 0f
         passes.focusFrames++
         GLES30.glViewport(0, 0, 1, 1)
-        passes.focus.renderTo(focus, passes.lastFocus.texture, 1, 1, topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
+        passes.focus.renderTo(focus, passes.lastFocus.texture, 1, 1, topScreenWidth, isBottomScreenWide, chain) {
             it.setDepthOfField(depthOfField, passes.focusDepth, focusU, focusV, focusAgeStep, passes.depthProjection)
         }
         // Nearest, as the focus's bytes can't be mixed either

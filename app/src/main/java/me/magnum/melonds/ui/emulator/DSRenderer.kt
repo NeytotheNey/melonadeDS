@@ -137,7 +137,7 @@ class DSRenderer(context: Context) : EmulatorRenderer {
     private var screensDrawnPixels = 0L
     // debug.melonade.debandfold (default 1) read per game, and whether the last frame folded deband in; GL thread only
     private var isDebandFoldOn = false
-    // debug.melonade.gltimers (any non-zero value): the FRONTTIME line, see FrontTimer; GL thread only
+    // debug.melonade.gltimers (any non-zero value): the FRONTTIME and PASSTIME lines, see FrontTimer; GL thread only
     private var isFrontTimeOn = false
     private val frontTimer = FrontTimer()
     private var switchesGeneration = -1
@@ -555,6 +555,7 @@ class DSRenderer(context: Context) : EmulatorRenderer {
             currentShade, currentSun)
 
         val isTiming = isFrontTimeOn && frontTimer.begin(presentFrameWrapper, width.toInt(), height.toInt())
+        filter?.passTimer = if (isTiming) frontTimer else null
         // Pre-passes must run before anything is drawn to the surface; also called for invalid frames to clear the cache
         val screenTexture = if (halvesAt1xShader == null && filter != null) {
             renderPrePasses(presentFrameWrapper, filter, currentTiltShift, currentBloom, currentDepthOfField, currentShade, currentSun,

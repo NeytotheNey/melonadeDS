@@ -18,13 +18,21 @@ Any non-zero value also turns on the frontend's `FRONTTIME` line (tag `melonade-
 | `draws/s` | draws per second |
 | `new/s` | draws of a frame that surface hadn't drawn yet |
 | `samples` | timed draws |
-| `pre_us`, `pre_max_us` | mean and max GPU µs of the pre-passes; near 0 on a surface that draws the output another surface made in the same present |
+| `pre_us`, `pre_max_us` | mean and max GPU µs of the pre-passes, added up; near 0 on a surface that draws the output another surface made in the same present |
 | `draw_us`, `draw_max_us` | the screen draw to the end of the draw, before the swap (the swap's tile resolve isn't in it) |
 | `busy` | samples dropped because their queries weren't done three draws later |
 | `disjoint` | samples dropped because a disjoint event came |
 | `bad` | samples dropped because a range read over a second (as GLTIME's) |
 | `skipped/s` | repeats `skiprepeat` didn't draw |
 | `unchanged/s` | new frames `skipscreen` didn't draw. `draws/s` plus `skipped/s` plus `unchanged/s` is every frame presented to the surface. |
+
+After it comes a `PASSTIME` line with each pre-pass that ran in the same samples, in the order they first ran, and none when no pass ran: `PASSTIME: surface 1920x1080 SunMarchPrePassShader n=28 min_us=2100 med_us=2300 mean_us=5400 texels=72216; SunBlurHorizontalPrePassShader n=28 ...`. The names are the ones `EFFECTBUILD` logs, with the variant's defines behind a `+`. Fields:
+
+| Field | Meaning |
+|---|---|
+| `n` | timed runs of the pass |
+| `min_us`, `med_us`, `mean_us` | its lowest, median and mean GPU µs. When the GPU is full, a pass's time also counts other GPU work that ran in between (the emulator's), so go by the lowest and the median. |
+| `texels` | the texels it drew, on average: its region's width times height, both regions of a filter's pass |
 
 ## capread
 

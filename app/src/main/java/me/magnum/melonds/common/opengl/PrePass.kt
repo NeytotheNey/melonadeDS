@@ -2,8 +2,6 @@ package me.magnum.melonds.common.opengl
 
 import android.opengl.GLES30
 import android.util.Log
-import me.magnum.melonds.domain.model.render.FrameGuard
-import me.magnum.melonds.domain.model.render.FrameTextureLayout
 
 private const val TAG = "VideoFilterPipeline"
 private val COLOR_ATTACHMENTS = intArrayOf(GLES30.GL_COLOR_ATTACHMENT0)
@@ -13,8 +11,10 @@ internal class PassTarget(private val gpuMemory: KotlinGpuMemory) {
     private var framebuffer = 0
     var texture = 0
         private set
-    private var width = 0
-    private var height = 0
+    var width = 0
+        private set
+    var height = 0
+        private set
     private var isFramebufferComplete = false
     private var textureBytes = 0L
 
@@ -90,18 +90,17 @@ internal class PrePass(private val shader: Shader, val scale: Int, val nativeRes
     /** Makes sure its own target has the given size and returns whether its framebuffer can be drawn to. */
     fun prepareTarget(width: Int, height: Int): Boolean = target.prepare(width, height)
 
-    /** Draws the input through this pass's shader into its own target, [setUniforms] setting the pass's own; the caller sets quad, viewport and blending. */
+    /** Draws the input through this pass's shader into its own target, [setUniforms] setting the pass's own; [chain] sets quad and blending, the caller the viewport. */
     inline fun render(
         inputTexture: Int,
         inputWidth: Int,
         inputHeight: Int,
         topScreenWidth: Int,
-        layout: FrameTextureLayout,
         isBottomScreenWide: Boolean,
-        topScreenGuard: FrameGuard,
+        chain: PassChain,
         setUniforms: (Shader) -> Unit,
     ) {
-        renderTo(target, inputTexture, inputWidth, inputHeight, topScreenWidth, layout, isBottomScreenWide, topScreenGuard, setUniforms)
+        renderTo(target, inputTexture, inputWidth, inputHeight, topScreenWidth, isBottomScreenWide, chain, setUniforms)
     }
 
     /** As [render], into [target]. */
@@ -111,12 +110,11 @@ internal class PrePass(private val shader: Shader, val scale: Int, val nativeRes
         inputWidth: Int,
         inputHeight: Int,
         topScreenWidth: Int,
-        layout: FrameTextureLayout,
         isBottomScreenWide: Boolean,
-        topScreenGuard: FrameGuard,
+        chain: PassChain,
         setUniforms: (Shader) -> Unit,
     ) {
-        val shader = beginRender(target, inputTexture, inputWidth, inputHeight, topScreenWidth, layout, isBottomScreenWide, topScreenGuard)
+        val shader = beginRender(target, inputTexture, inputWidth, inputHeight, topScreenWidth, isBottomScreenWide, chain)
         setUniforms(shader)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
     }
@@ -128,11 +126,11 @@ internal class PrePass(private val shader: Shader, val scale: Int, val nativeRes
         inputWidth: Int,
         inputHeight: Int,
         topScreenWidth: Int,
-        layout: FrameTextureLayout,
         isBottomScreenWide: Boolean,
-        topScreenGuard: FrameGuard,
+        chain: PassChain,
     ): Shader {
         target.bind()
+        chain.timePass(shader.name, target)
         // The quad covers every texel, or every one that's read (PassChain.beginRegion), so the old contents never have to be loaded
         GLES30.glInvalidateFramebuffer(GLES30.GL_FRAMEBUFFER, 1, COLOR_ATTACHMENTS, 0)
 
@@ -144,8 +142,8 @@ internal class PrePass(private val shader: Shader, val scale: Int, val nativeRes
         GLES30.glVertexAttribPointer(shader.attribUv, 2, GLES30.GL_FLOAT, false, 4 * Float.SIZE_BYTES, 2 * Float.SIZE_BYTES)
         shader.setTextureSize(inputWidth, inputHeight)
         shader.setTopScreenWidth(topScreenWidth)
-        shader.setFrameLayout(layout)
-        shader.setTopScreenGuard(topScreenGuard)
+        shader.setFrameLayout(chain.inputLayout)
+        shader.setTopScreenGuard(chain.inputTopScreenGuard)
         shader.setBottomScreenWide(isBottomScreenWide)
         return shader
     }

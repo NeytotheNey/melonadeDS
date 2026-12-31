@@ -19,7 +19,7 @@ internal class Comp1xExpander(private val screenColors: ScreenColors, private va
         }
     }, Shader::delete)
     private val expandPass = BuiltOnce({
-        ShaderFactory.createShaderProgramOrNull(ScreenShaders.ExpandHalvesAt1xPrePassShader)?.let { PrePass(it, 1, false, gpuMemory) }.also {
+        ShaderFactory.createShaderProgramOrNull(ScreenShaders.ExpandHalvesAt1xPrePassShader, name = "ExpandHalvesAt1xPrePassShader")?.let { PrePass(it, 1, false, gpuMemory) }.also {
             if (it == null) {
                 Log.e(TAG, "The 1x expand shader failed to build")
             }
@@ -115,7 +115,9 @@ internal class Comp1xExpander(private val screenColors: ScreenColors, private va
         val isReady = pass.prepareTarget(width, height)
         if (isReady) {
             GLES30.glViewport(0, 0, width, height)
-            pass.render(frame.textureId, width, height, frame.topScreenWidth, frame.layout, false, frame.nativeGuard) {
+            chain.inputLayout = frame.layout
+            chain.inputTopScreenGuard = frame.nativeGuard
+            pass.render(frame.textureId, width, height, frame.topScreenWidth, false, chain) {
                 it.setHalvesAt1x(frame.halvesAt1x, frame.scaleAt1x, frame.halfScaleAt1x)
             }
         }

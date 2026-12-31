@@ -20,12 +20,12 @@ object VideoFilterShaderProvider {
         VideoFiltering.SCANLINES to VideoFilter(SmoothFilterShaders.ScanlinesShader),
         VideoFiltering.SCALE2X to VideoFilter(PixelArtFilterShaders.Scale2xShader),
         // FXAA runs once per frame texel as a pre-pass, then Quilez scales the result up smoothly
-        VideoFiltering.FXAA to VideoFilter(SmoothFilterShaders.QuilezShader, listOf(FilterPrePass(SmoothFilterShaders.FxaaPrePassShader))),
+        VideoFiltering.FXAA to VideoFilter(SmoothFilterShaders.QuilezShader, listOf(FilterPrePass("FxaaPrePassShader", SmoothFilterShaders.FxaaPrePassShader))),
         VideoFiltering.SHARP to VideoFilter(SmoothFilterShaders.SharpShader, canFoldDeband = true),
         // MMPX doubles the frame texture, then Sharp scales that to the screen with every pixel the same size.
         VideoFiltering.MMPX to VideoFilter(
             SmoothFilterShaders.SharpShader,
-            listOf(FilterPrePass(PixelArtFilterShaders.MmpxPrePassShader, scale = 2, nativeResolutionOnly = true)),
+            listOf(FilterPrePass("MmpxPrePassShader", PixelArtFilterShaders.MmpxPrePassShader, scale = 2, nativeResolutionOnly = true)),
         ),
     )
 

@@ -20,6 +20,8 @@ class Shader(
     private val fragmentShaderId: Int,
     private val programId: Int,
     val textureFiltering: Int,
+    // The pass's name for PassTimer, empty for a screen shader
+    val name: String,
 ) {
     val attribUv: Int
     val attribPos: Int

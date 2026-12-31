@@ -46,13 +46,13 @@ internal class ShadeEffect(programs: EffectPrograms, gpuMemory: KotlinGpuMemory)
         }
 
         GLES30.glViewport(0, 0, dsWidth, dsHeight)
-        passes.downsample.render(frame.depthTextureId, depthWidth, depthHeight, dsWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
+        passes.downsample.render(frame.depthTextureId, depthWidth, depthHeight, dsWidth, isBottomScreenWide, chain) {
             it.setShade(shade)
         }
-        passes.horizontal.render(passes.downsample.texture, dsWidth, dsHeight, dsWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
+        passes.horizontal.render(passes.downsample.texture, dsWidth, dsHeight, dsWidth, isBottomScreenWide, chain) {
             it.setShade(shade)
         }
-        passes.vertical.render(passes.horizontal.texture, dsWidth, dsHeight, dsWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
+        passes.vertical.render(passes.horizontal.texture, dsWidth, dsHeight, dsWidth, isBottomScreenWide, chain) {
             it.setShade(shade)
         }
 
@@ -61,7 +61,7 @@ internal class ShadeEffect(programs: EffectPrograms, gpuMemory: KotlinGpuMemory)
         bindDepthTexture(GLES30.GL_TEXTURE2, passes.vertical.texture)
         GLES30.glViewport(0, 0, chain.inputWidth, chain.inputHeight)
         chain.beginRegion(chain.regions.color)
-        apply.renderTo(target, chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
+        apply.renderTo(target, chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, isBottomScreenWide, chain) {
             if (lightsApply != null && bloom != null) {
                 it.setBloom(bloom)
             }

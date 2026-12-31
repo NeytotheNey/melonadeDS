@@ -57,7 +57,7 @@ enum class ProgramSet(private val failure: String, val defines: List<String>, pr
         for (shader in shaders) {
             val name = (listOf(shader.name) + defines).joinToString("+")
             val start = System.nanoTime()
-            val program = ShaderFactory.createShaderProgramOrNull(shader.get(), extraDefines = defines)
+            val program = ShaderFactory.createShaderProgramOrNull(shader.get(), extraDefines = defines, name = name)
             if (program == null) {
                 Log.e("EffectPrograms", "$name failed to build, so $failure")
                 built.forEach(Shader::delete)

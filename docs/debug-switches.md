@@ -31,6 +31,7 @@ Rules:
 | SporkGL draws the same as Compute | `sporkgl=2` | 0 mismatches over 1000 renders per scene |
 | The fused pass draws the same as Compute | `computefuse=2`, then `6` | 0 mismatches |
 | GPU time per pass, OpenGL | `gltimers=1` | read `GLTIME` |
+| GPU time per pass, filters and Lua effects | `gltimers=1` | read `PASSTIME`'s lowest and median |
 | GPU time per pass, Compute | `computetimers=1` (`computesync=1` on Adreno 640) | read `COMPTIME` (`COMPSYNC`) |
 | What the scenes hold | `scenestats=1` | read `SCENESTATS` |
 
@@ -41,7 +42,7 @@ Rules:
 | `hash2d` | 0 | `1`: a `HASH2D frame top bottom` line each frame, an FNV-1a hash of both 2D buffers. At 60 FPS the log limit drops about 15% of the lines. |
 | `hash3d` | 0 | `1`: a `HASH3D` line each frame, a hash of the 3D image at native res. Costs a blit and a 192 KB readback a frame on GPU renderers. |
 | `hash3dfull` | 0 | Compute and SporkGL. `1`: a `HASH3DF` line each frame, a hash of the full-res 3D image. [more](debug-switches-details.md#hash3dfull) |
-| `gltimers` | 0 | OpenGL. `1`: a `GLTIME` line each second, GPU µs per pass. `2`: CPU time between `glFinish` calls (slow). Any value also turns on the frontend's `FRONTTIME` line. [more](debug-switches-details.md#gltimers) |
+| `gltimers` | 0 | OpenGL. `1`: a `GLTIME` line each second, GPU µs per pass. `2`: CPU time between `glFinish` calls (slow). Any value also turns on the frontend's `FRONTTIME` and `PASSTIME` lines. [more](debug-switches-details.md#gltimers) |
 | `scenestats` | 0 | `1`: a `SCENESTATS` line each second (any renderer), plus `GLTRANS`, `GLOPAQUE` and `GLTEXCACHE` on OpenGL. `2` adds `SCENEFRAGS` (slow). |
 | `capread` | 0 | OpenGL and Compute. `1`: a `CAPREAD` line each second that splits the time to read the 3D image back for display capture (fence poll, map, copy, unmap). Not `capreads`. [more](debug-switches-details.md#capread) |
 | `capreads` | 0 | `1`: how often games read display capture, and why held capture lines are drawn early (`CAPREADS`, `CAPFLUSH`, `CAPTRACE`, `CAPDIRTY`). Fields in `GPU_CaptureReads.h`. |

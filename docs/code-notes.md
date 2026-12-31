@@ -485,6 +485,7 @@ RGBA8, high byte in R. RGB holds the DS 24-bit depth. Three stages write it, eac
 - What shows stays on while another variant is built (`EffectChoice.kt`). A combine variant with more than the frame needs draws the same picture, as a glow or haze texture that isn't bound reads black. An `only_3d` glow never starts through the bright pass that lights up the 2D, but a glow of everything keeps that pass until the 3D one is ready. A shading or sun that starts with bloom lights waits for the apply pass that leaves them lit.
 - The core's part (`Renderer3D::PrepareDepthEffects`: the wide compositor, which the sun's guard band needs, the two depth passes and OpenGL's depth resolve) is built in a script's first frame, or the first with a new renderer (`MelonInstance::prepareDepthEffects`). Those programs depend on neither the scale nor the size. What isn't built there, such as the wide program of a capped output, is still built at its first use.
 - `EFFECTBUILD` log lines name each program with its time (on Android also the thread), and give the core's part as one total.
+- `PASSTIME` log lines (Android, [`gltimers`](debug-switches-details.md#gltimers)) give each pass's GPU time by the same names. A pass's timer query runs from its target's bind to the next pass's (`PassChain.timePass`), as only one can run at a time.
 
 ### Pass regions
 

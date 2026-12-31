@@ -51,12 +51,12 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     val screenShader: Shader = ShaderFactory.createScreenShaderProgram(filter.screenShader, screenColors) { isScreenShaderFallback = true }
     // With VideoFilter.deband, the deband pre-pass, which runs before the filter's own unless the screen shader does it.
     private val debandPass = if (filter.deband) {
-        ShaderFactory.createShaderProgramOrNull(SmoothFilterShaders.DebandPrePassShader)?.let { PrePass(it, 1, false, gpuMemory) }
+        ShaderFactory.createShaderProgramOrNull(SmoothFilterShaders.DebandPrePassShader, name = "DebandPrePassShader")?.let { PrePass(it, 1, false, gpuMemory) }
     } else {
         null
     }
     private val prePasses = filter.prePasses.mapNotNull { prePass ->
-        ShaderFactory.createShaderProgramOrNull(prePass.source)?.let { PrePass(it, prePass.scale, prePass.nativeResolutionOnly, gpuMemory) }
+        ShaderFactory.createShaderProgramOrNull(prePass.source, name = prePass.name)?.let { PrePass(it, prePass.scale, prePass.nativeResolutionOnly, gpuMemory) }
     }
     // The filter's passes write the shared targets unless one scales, which would make the two targets change size every frame
     private val isFilterOnSharedTargets = prePasses.all { it.scale == 1 }
@@ -104,6 +104,9 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
 
     // The passes' running input, their quad and the GL state saved around them
     private val chain = PassChain(gpuMemory)
+
+    /** Times the passes of the next [renderPrePasses], null for not. */
+    var passTimer: PassTimer? by chain::timer
 
     // Frame that the pre-pass textures currently hold, since frame pacing often presents the same frame more than once
     private var lastFrameTextureId = 0
