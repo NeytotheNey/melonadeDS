@@ -343,6 +343,9 @@ object MelonEmulator {
     /** Draws the companion's map [mapId] into [pixels] as 0xAARRGGBB, for a background thread; false when the game is on another map by now. */
     external fun drawGbaCompanionMap(mapId: Int, pixels: IntArray): Boolean
 
+    /** Draws the companion's chip [id] into [icon] (16x16) and [picture] (64x56) as 0xAARRGGBB and returns its name, description and damage (empty for none); null for no such chip. */
+    external fun loadGbaCompanionChip(id: Int, icon: IntArray, picture: IntArray): Array<String>?
+
     /** Sets the largest on-screen scale over every surface (0 when unknown) for the output cap; call only on change. */
     external fun setOutputScaleNeed(need: Int)
 

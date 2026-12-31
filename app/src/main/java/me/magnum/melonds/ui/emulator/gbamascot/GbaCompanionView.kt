@@ -7,97 +7,176 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.os.Build
+import android.view.GestureDetector
+import android.view.MotionEvent
 import android.view.View
 import androidx.core.graphics.get
 import androidx.core.graphics.withClip
 import androidx.core.graphics.withTranslation
-import me.magnum.melonds.ui.common.pixel.PIXEL_FONT
-import me.magnum.melonds.ui.common.pixel.UNITS_PER_EM
-import me.magnum.melonds.ui.common.pixel.UNITS_PER_FONT_PIXEL
-import me.magnum.melonds.ui.common.pixel.snappedPixelFontPx
-import kotlin.math.min
+import androidx.core.view.ViewCompat
+import me.magnum.melonds.R
 import kotlin.math.roundToInt
 
-/** The first Mega Man Battle Network's map, HP and zenny in the look of its menus, laid out on a grid of at least 320x240 units that fills the view. */
+/** The first Mega Man Battle Network's map or chip folder, HP and zenny in the look of its menus. A tap that isn't on the folder's box or a chip is a click. */
 @SuppressLint("ViewConstructor") // Only made in code
-internal class GbaCompanionView(context: Context) : View(context) {
-    private val shapePaint = Paint()
+internal class GbaCompanionView(context: Context, private val onFolderToggled: (isOpen: Boolean) -> Unit) : View(context) {
+    private val painter = GbaCompanionPainter(context)
+    private val folderPainter = GbaCompanionFolderPainter(painter)
     private val mapPaint = Paint()
-    private val textPaint = Paint().apply { typeface = context.resources.getFont(PIXEL_FONT) }
-    private val textBounds = Rect()
-    private val mapArea = Rect()
     private val target = Rect()
-    private var unit = 1f
-    private var gridWidth = GRID_WIDTH
-    private var gridHeight = GRID_HEIGHT
+    private var layout = GbaCompanionLayout(0, 0)
     private var frame: GbaCompanionFrame? = null
     private var isZoomed = false
+    private var isFolderOpen = false
+    private var pickedSlot = 0
+
+    private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onDown(event: MotionEvent) = true
+
+        override fun onSingleTapUp(event: MotionEvent): Boolean {
+            tap(event.x, event.y)
+            return true
+        }
+    }).apply { setIsLongpressEnabled(false) }
 
     init {
-        setBackgroundColor(BACKDROP)
+        setBackgroundColor(GbaCompanionPainter.BACKDROP)
         isFocusable = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             requestedFrameRate = MAX_FPS
         }
+        ViewCompat.addAccessibilityAction(this, context.getString(R.string.companion_switch_screen)) { _, _ ->
+            toggleFolder()
+            true
+        }
+        ViewCompat.addAccessibilityAction(this, context.getString(R.string.companion_next_chip)) { _, _ ->
+            if (isFolderOpen) {
+                pick((pickedSlot + 1) % GbaCompanionFolder.SIZE)
+            }
+            isFolderOpen
+        }
+        updateDescription()
     }
 
     fun show(newFrame: GbaCompanionFrame) {
+        val oldFrame = frame
         frame = newFrame
+        val hasOnlyMapChanged = oldFrame != null && newFrame == oldFrame.copy(map = newFrame.map, placeX = newFrame.placeX, placeY = newFrame.placeY)
+        if (!isFolderOpen || !hasOnlyMapChanged) {
+            refresh()
+        }
+    }
+
+    private fun toggleFolder() {
+        isFolderOpen = !isFolderOpen
+        refresh()
+        onFolderToggled(isFolderOpen)
+    }
+
+    private fun pick(slot: Int) {
+        if (slot != pickedSlot) {
+            pickedSlot = slot
+            refresh()
+        }
+    }
+
+    private fun refresh() {
+        updateDescription()
         invalidate()
     }
 
-    /** Changes between the whole map and a closer look that follows the player. */
-    fun toggleZoom() {
-        isZoomed = !isZoomed
-        invalidate()
+    private fun tap(x: Float, y: Float) {
+        val slot = if (isFolderOpen) layout.findSlot(x, y) else null
+        when {
+            slot != null -> pick(slot)
+            layout.isFolderBox(x, y) -> toggleFolder()
+            else -> performClick()
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility") // tap() calls performClick()
+    override fun onTouchEvent(event: MotionEvent) = gestures.onTouchEvent(event)
+
+    /** On the map, also changes between the whole one and a closer look that follows the player. */
+    override fun performClick(): Boolean {
+        if (!isFolderOpen) {
+            isZoomed = !isZoomed
+            invalidate()
+        }
+        return super.performClick()
+    }
+
+    private fun updateDescription() {
+        val description = if (isFolderOpen) describeFolder() else context.getString(R.string.companion_description)
+        if (description != contentDescription) {
+            contentDescription = description
+        }
+    }
+
+    private fun describeFolder(): String {
+        val folder = frame?.folder
+        val slot = folder?.slots?.getOrNull(pickedSlot)
+        val chip = if (slot == null) {
+            context.getString(R.string.companion_no_chip)
+        } else {
+            listOfNotNull(
+                "${slot.chip.name} ${slot.code}",
+                context.getString(R.string.companion_chip_used).takeIf { folder.isUsed(pickedSlot) },
+                context.getString(R.string.companion_chip_damage, slot.chip.damage).takeIf { slot.chip.damage.isNotEmpty() },
+                slot.chip.description.replace('\n', ' '),
+            ).joinToString()
+        }
+        return context.getString(R.string.companion_folder_description, folder?.chipsLeft ?: 0, GbaCompanionFolder.SIZE, chip)
     }
 
     override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
         super.onSizeChanged(width, height, oldWidth, oldHeight)
-        unit = min(width / GRID_WIDTH, height / GRID_HEIGHT)
-        gridWidth = width / unit
-        gridHeight = height / unit
-        textPaint.textSize = snappedPixelFontPx(unit * UNITS_PER_EM / UNITS_PER_FONT_PIXEL)
-        textPaint.getTextBounds("0", 0, 1, textBounds)
-        setGridRect(mapArea, MAP_INSET, MAP_INSET, gridWidth - MAP_INSET, gridHeight - MAP_BOTTOM)
+        layout = GbaCompanionLayout(width, height)
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        drawPanel(canvas, PANEL_INSET, gridHeight - MAP_PANEL_BOTTOM)
-        drawGridRect(canvas, MAP_INSET - 2, MAP_INSET - 2, gridWidth - MAP_INSET + 2, gridHeight - MAP_BOTTOM + 2, DARK)
-        drawMap(canvas)
+        drawPanel(canvas, layout.mainPanel)
+        if (isFolderOpen) {
+            folderPainter.draw(canvas, layout, frame?.folder, pickedSlot)
+        } else {
+            painter.fill(canvas, layout.map.inset(-layout.px(2f)), GbaCompanionPainter.DARK)
+            drawMap(canvas)
+        }
 
-        drawPanel(canvas, gridHeight - STATS_PANEL_TOP, gridHeight - PANEL_INSET)
-        val stats = frame?.takeIf { it.maxHp > 0 }
-        val boxWidth = (gridWidth - 2 * MAP_INSET - BOX_GAP) / 2
-        drawBox(canvas, MAP_INSET, boxWidth, "HP", stats?.let { "${it.hp}/${it.maxHp}" }, Color.WHITE)
-        drawBox(canvas, gridWidth - MAP_INSET - boxWidth, boxWidth, "Zenny", stats?.zenny?.toString(), ZENNY)
+        drawPanel(canvas, layout.statsPanel)
+        val (hpBox, zennyBox, folderBox) = layout.boxes
+        val frame = frame
+        drawBox(canvas, hpBox, "HP", frame?.takeIf { it.maxHp > 0 }?.let { "${it.hp}/${it.maxHp}" }, Color.WHITE)
+        drawBox(canvas, zennyBox, "Zenny", frame?.takeIf { it.maxHp > 0 }?.zenny?.toString(), GbaCompanionPainter.GREEN)
+        if (isFolderOpen) {
+            painter.fill(canvas, folderBox.inset(-layout.px(1f)), GbaCompanionPainter.GREEN)
+        }
+        drawBox(canvas, folderBox, "Folder", frame?.folder?.let { "${it.chipsLeft}/${GbaCompanionFolder.SIZE}" }, Color.WHITE)
     }
 
-    private fun drawPanel(canvas: Canvas, top: Float, bottom: Float) {
-        val right = gridWidth - PANEL_INSET
-        drawGridRect(canvas, PANEL_INSET, top, right, bottom, FRAME_EDGE)
-        drawGridRect(canvas, PANEL_INSET + 1, top + 1, right - 1, bottom - 1, FRAME)
-        drawGridRect(canvas, PANEL_INSET + 4, top + 4, right - 4, bottom - 4, FRAME_EDGE)
-        drawGridRect(canvas, PANEL_INSET + 5, top + 5, right - 5, bottom - 5, SLATE)
+    private fun drawPanel(canvas: Canvas, area: GbaCompanionArea) {
+        val edge = layout.px(1f)
+        painter.fill(canvas, area, GbaCompanionPainter.FRAME, edge, GbaCompanionPainter.FRAME_EDGE)
+        painter.fill(canvas, area.inset(layout.px(4f)), GbaCompanionPainter.SLATE, edge, GbaCompanionPainter.FRAME_EDGE)
     }
 
     private fun drawMap(canvas: Canvas) {
         val frame = frame ?: return
         val map = frame.map ?: return
+        val area = layout.map
         val playerX = frame.placeX + SCREEN_WIDTH / 2
         val playerY = frame.placeY + SCREEN_HEIGHT / 2
         val placement = if (isZoomed) {
-            GbaCompanionPlacement.zoomed(map.width, map.height, mapArea.width(), mapArea.height(), playerX, playerY)
+            GbaCompanionPlacement.zoomed(map.width, map.height, area.width, area.height, playerX, playerY)
         } else {
-            GbaCompanionPlacement.whole(map.width, map.height, mapArea.width(), mapArea.height())
+            GbaCompanionPlacement.whole(map.width, map.height, area.width, area.height)
         }
         val scale = placement.scale
-        canvas.withClip(mapArea) {
+        canvas.withClip(area.left, area.top, area.right, area.bottom) {
             // The map's first tile is an empty one, so its color goes on around the map
             drawColor(map[0, 0])
-            withTranslation((mapArea.left + placement.left).toFloat(), (mapArea.top + placement.top).toFloat()) {
+            withTranslation((area.left + placement.left).toFloat(), (area.top + placement.top).toFloat()) {
                 target.set(0, 0, (map.width * scale).roundToInt(), (map.height * scale).roundToInt())
                 // Only a map made smaller is smoothed, so that thin lines stay whole
                 mapPaint.isFilterBitmap = scale < 1f
@@ -109,42 +188,29 @@ internal class GbaCompanionView(context: Context) : View(context) {
     }
 
     private fun drawScreenFrame(canvas: Canvas, frame: GbaCompanionFrame, scale: Float) {
-        shapePaint.style = Paint.Style.STROKE
-        shapePaint.strokeWidth = unit
-        shapePaint.color = Color.WHITE
-        canvas.drawRect(frame.placeX * scale, frame.placeY * scale, (frame.placeX + SCREEN_WIDTH) * scale, (frame.placeY + SCREEN_HEIGHT) * scale, shapePaint)
-        shapePaint.style = Paint.Style.FILL
+        val paint = painter.shapePaint
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = layout.unit
+        paint.color = Color.WHITE
+        canvas.drawRect(frame.placeX * scale, frame.placeY * scale, (frame.placeX + SCREEN_WIDTH) * scale, (frame.placeY + SCREEN_HEIGHT) * scale, paint)
+        paint.style = Paint.Style.FILL
     }
 
     private fun drawMarker(canvas: Canvas, x: Float, y: Float) {
-        shapePaint.color = DARK
-        canvas.drawRect(x - 3.5f * unit, y - 3.5f * unit, x + 3.5f * unit, y + 3.5f * unit, shapePaint)
-        shapePaint.color = MARKER
-        canvas.drawRect(x - 2.5f * unit, y - 2.5f * unit, x + 2.5f * unit, y + 2.5f * unit, shapePaint)
+        val paint = painter.shapePaint
+        for ((size, color) in listOf(3.5f to GbaCompanionPainter.DARK, 2.5f to GbaCompanionPainter.MARKER)) {
+            val reach = size * layout.unit
+            paint.color = color
+            canvas.drawRect(x - reach, y - reach, x + reach, y + reach, paint)
+        }
     }
 
     /** One value beside its label, or a dash while it isn't known. */
-    private fun drawBox(canvas: Canvas, left: Float, boxWidth: Float, label: String, value: String?, valueColor: Int) {
-        val top = gridHeight - BOX_TOP
-        drawGridRect(canvas, left, top, left + boxWidth, top + BOX_HEIGHT, DARK)
-        val baseline = ((top + BOX_HEIGHT / 2) * unit + textBounds.height() / 2f).roundToInt().toFloat()
-        drawText(canvas, label, (left + BOX_PADDING) * unit, baseline, LABEL)
-        val text = value ?: "-"
-        drawText(canvas, text, (left + boxWidth - BOX_PADDING) * unit - textPaint.measureText(text), baseline, valueColor)
-    }
-
-    private fun drawText(canvas: Canvas, text: String, x: Float, baseline: Float, color: Int) {
-        canvas.drawText(text, x.roundToInt().toFloat(), baseline, textPaint.apply { this.color = color })
-    }
-
-    private fun drawGridRect(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float, color: Int) {
-        shapePaint.color = color
-        setGridRect(target, left, top, right, bottom)
-        canvas.drawRect(target, shapePaint)
-    }
-
-    private fun setGridRect(rect: Rect, left: Float, top: Float, right: Float, bottom: Float) {
-        rect.set((left * unit).roundToInt(), (top * unit).roundToInt(), (right * unit).roundToInt(), (bottom * unit).roundToInt())
+    private fun drawBox(canvas: Canvas, area: GbaCompanionArea, label: String, value: String?, valueColor: Int) {
+        val padding = layout.px(BOX_PADDING)
+        painter.fill(canvas, area, GbaCompanionPainter.DARK)
+        painter.drawText(canvas, label, (area.left + padding).toFloat(), area.centerY, GbaCompanionPainter.LABEL, layout.fontPixel)
+        painter.drawText(canvas, value ?: "-", (area.right - padding).toFloat(), area.centerY, valueColor, layout.fontPixel, isAtEnd = true)
     }
 
     private companion object {
@@ -152,26 +218,7 @@ internal class GbaCompanionView(context: Context) : View(context) {
         const val SCREEN_HEIGHT = 160
         const val MAX_FPS = 30f
 
-        // In units: the smallest grid, then distances from the view's edges, those to a bottom or for the lower panel from the lower one
-        const val GRID_WIDTH = 320f
-        const val GRID_HEIGHT = 240f
-        const val PANEL_INSET = 4f
-        const val MAP_PANEL_BOTTOM = 53f
-        const val MAP_INSET = 14f
-        const val MAP_BOTTOM = 62f
-        const val STATS_PANEL_TOP = 48f
-        const val BOX_TOP = 36f
-        const val BOX_HEIGHT = 20f
-        const val BOX_GAP = 7f
+        // In units
         const val BOX_PADDING = 6f
-
-        val BACKDROP = Color.rgb(255, 222, 239)
-        val FRAME = Color.rgb(247, 140, 0)
-        val FRAME_EDGE = Color.rgb(206, 90, 49)
-        val SLATE = Color.rgb(90, 107, 107)
-        val DARK = Color.rgb(49, 57, 57)
-        val LABEL = Color.rgb(231, 231, 173)
-        val ZENNY = Color.rgb(132, 255, 82)
-        val MARKER = Color.rgb(239, 49, 74)
     }
 }

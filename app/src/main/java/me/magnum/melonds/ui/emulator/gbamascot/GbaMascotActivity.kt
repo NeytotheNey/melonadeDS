@@ -16,6 +16,7 @@ import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
+import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -99,12 +100,8 @@ class GbaMascotActivity : AppCompatActivity() {
 
     private fun createContent(game: GbaMascotStage.Game): View = if (game.hasCompanion) createCompanionView() else createRindView(game.isAnimated)
 
-    private fun createCompanionView() = GbaCompanionView(this).apply {
-        contentDescription = getString(R.string.companion_description)
-        setOnClickListener {
-            toggleZoom()
-            closeButton?.show()
-        }
+    private fun createCompanionView() = GbaCompanionView(this, onFolderToggled = { placeCloseButton(isFolderOpen = it) }).apply {
+        setOnClickListener { closeButton?.show() }
     }
 
     private fun createRindView(isAnimated: Boolean) = RindView(this, settingsRepository, isAnimated).apply {
@@ -114,6 +111,16 @@ class GbaMascotActivity : AppCompatActivity() {
 
     private fun createCloseButton() = MascotCloseButton(this, settingsRepository).apply {
         setOnClickListener { stage.game.value?.onClosed?.invoke() }
+    }
+
+    /** On the map's or Rind's free corner, or in the folder over the chip's card, as the other corner has a chip to pick. */
+    private fun placeCloseButton(isFolderOpen: Boolean) {
+        val button = closeButton ?: return
+        val newGravity = Gravity.TOP or if (isFolderOpen) Gravity.START else Gravity.END
+        if ((button.layoutParams as FrameLayout.LayoutParams).gravity != newGravity) {
+            button.hide()
+            button.updateLayoutParams<FrameLayout.LayoutParams> { gravity = newGravity }
+        }
     }
 
     private fun showGame() {
@@ -137,6 +144,8 @@ class GbaMascotActivity : AppCompatActivity() {
             contentDescription = getString(if (game.hasCompanion) R.string.close_companion else R.string.close_rind)
             // Its light lines are made for Rind's black
             setBackgroundColor(if (game.hasCompanion) Color.BLACK else Color.TRANSPARENT)
+            // The companion's screen is not mirrored
+            (parent as View).layoutDirection = if (game.hasCompanion) View.LAYOUT_DIRECTION_LTR else View.LAYOUT_DIRECTION_INHERIT
         }
         when (val view = content) {
             is GbaCompanionView -> GbaCompanionSource.observe().collect { view.show(it) }
@@ -149,6 +158,7 @@ class GbaMascotActivity : AppCompatActivity() {
         parent.removeView(content)
         parent.addView(newContent, 0)
         content = newContent
+        placeCloseButton(isFolderOpen = false)
     }
 
     /** Asks for the same rate as the game's window, since Android picks both panels' rates from what is drawn on either; also in fast-forward, when the game's asks for none. */

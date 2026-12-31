@@ -397,7 +397,13 @@
     <string name="rind">Rind</string>
     <string name="close_rind">Close Rind</string>
     <string name="companion_description">Map with your place, HP and zenny</string>
-    <string name="close_companion">Close the map</string>
+    <string name="companion_folder_description">Chip folder with HP and zenny. Chips left: %1$d of %2$d. Picked: %3$s</string>
+    <string name="companion_no_chip">no chip</string>
+    <string name="companion_chip_used">used</string>
+    <string name="companion_chip_damage">damage %s</string>
+    <string name="companion_switch_screen">Switch between map and folder</string>
+    <string name="companion_next_chip">Pick the next chip in the folder</string>
+    <string name="close_companion">Close the companion</string>
     <string name="cover_mascot">Rind on the cover screen</string>
     <string name="cover_mascot_summary">Our mascot keeps you company on the outer screen while you play on the inner one. Uses more battery</string>
     <string name="fast_forward_max_speed">Fast-forward max speed</string>
