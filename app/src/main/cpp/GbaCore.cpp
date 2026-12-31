@@ -239,7 +239,11 @@ bool GbaCore::loadRom(const std::string& romPath, const std::string& savePath)
     core->checksum(core, &romCrc32, mCHECKSUM_CRC32);
     wideView.attach(core, romCrc32);
     if (BattleNetworkCompanion::isKnown(romCrc32))
-        companion = std::make_shared<BattleNetworkCompanion>(romCrc32);
+    {
+        size_t romSize = 0;
+        const void* gameRom = core->getMemoryBlock(core, GBA_REGION_ROM0, &romSize);
+        companion = std::make_shared<BattleNetworkCompanion>(romCrc32, static_cast<const u8*>(gameRom), gameRom ? romSize : 0);
+    }
     saveFile = save;
     saveWriter = std::make_unique<SaveManager>(savePath);
 

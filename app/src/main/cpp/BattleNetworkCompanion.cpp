@@ -19,17 +19,22 @@ static constexpr size_t BACKGROUND_VRAM = 0x10000 / sizeof(u16);
 
 // In main RAM
 static constexpr u32 ZENNY = 0x284;
-// Two u16 that both held 100 where they were seen: probably the HP outside battles, the order of current and highest is not known
+// The HP outside battles, the current one and then the highest; a battle starts from both and leaves them as they are
 static constexpr u32 LASTING_HP = 0x22C;
-// The current HP, then the highest; both 0 before the first battle
+// The same two in a battle; both 0 before the first one
 static constexpr u32 BATTLE_HP = 0x66D0;
+static constexpr u32 FOLDER = 0x1C0;
+// The folder slots in the order a battle deals them, one byte each and NO_CHIP for each chip sent
+static constexpr u32 SHUFFLED_FOLDER = 0x4910;
+static constexpr u8 NO_CHIP = 0xFF;
 
 bool BattleNetworkCompanion::isKnown(u32 romCrc32)
 {
     return romCrc32 == ROM_CRC32;
 }
 
-BattleNetworkCompanion::BattleNetworkCompanion(u32 romCrc32) : romCrc32(romCrc32), vram(BACKGROUND_VRAM), ram(RAM_SIZE)
+BattleNetworkCompanion::BattleNetworkCompanion(u32 romCrc32, const u8* rom, size_t romSize)
+    : romCrc32(romCrc32), chips(rom, romSize), vram(BACKGROUND_VRAM), ram(RAM_SIZE)
 {
 }
 
@@ -59,6 +64,22 @@ void BattleNetworkCompanion::update(const GbaVideoMemory& memory)
     status.placeY = wide.getPlaceY();
 }
 
+static u32 readUsedSlots(const u8* shuffledFolder)
+{
+    u32 slotsLeft = 0;
+    for (int i = 0; i < BattleNetworkCompanion::FOLDER_CHIPS; i++)
+    {
+        const u8 slot = shuffledFolder[i];
+        if (slot == NO_CHIP)
+            continue;
+        // Not a shuffled folder
+        if (slot >= BattleNetworkCompanion::FOLDER_CHIPS || (slotsLeft >> slot & 1))
+            return 0;
+        slotsLeft |= 1u << slot;
+    }
+    return ~slotsLeft & ((1u << BattleNetworkCompanion::FOLDER_CHIPS) - 1);
+}
+
 void BattleNetworkCompanion::readStats(GameState::Scene scene, const u8* ram)
 {
     // Other scenes can be a part of either, or the title screen
@@ -67,10 +88,12 @@ void BattleNetworkCompanion::readStats(GameState::Scene scene, const u8* ram)
 
     u16 pair[2];
     std::memcpy(pair, ram + (scene == GameState::Battle ? BATTLE_HP : LASTING_HP), sizeof(pair));
-    // Right for the lasting pair in either order
-    status.hp = std::min(pair[0], pair[1]);
-    status.maxHp = std::max(pair[0], pair[1]);
+    status.hp = pair[0];
+    status.maxHp = pair[1];
     std::memcpy(&status.zenny, ram + ZENNY, sizeof(status.zenny));
+    std::memcpy(status.folder.data(), ram + FOLDER, sizeof(status.folder));
+    // The last battle's list stays until the next one is shuffled, which the game does in the fade before the battle shows
+    status.usedSlots = scene == GameState::Battle ? readUsedSlots(ram + SHUFFLED_FOLDER) : 0;
 }
 
 bool BattleNetworkCompanion::isCopyOf(const BattleNetworkWide& wide, const GbaVideoMemory& memory) const

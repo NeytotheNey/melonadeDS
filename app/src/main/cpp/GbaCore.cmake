@@ -6,6 +6,7 @@ set(GBA_CORE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 # Adds GbaCore and mGBA to [target]; any argument after it goes before mgba in target_link_libraries (PRIVATE)
 function(add_gba_core target)
     target_sources(${target} PRIVATE
+            "${GBA_CORE_DIR}/BattleNetworkChips.cpp"
             "${GBA_CORE_DIR}/BattleNetworkCompanion.cpp"
             "${GBA_CORE_DIR}/BattleNetworkWide.cpp"
             "${GBA_CORE_DIR}/GbaAudioResampler.cpp"
