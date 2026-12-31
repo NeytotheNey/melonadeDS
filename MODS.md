@@ -14,7 +14,7 @@ New to scripts? Start with [docs/lua-guide.md](docs/lua-guide.md). This file is 
 - RetroAchievements hardcore turns Lua fully off, read-only scripts too. WideMelon and EXPAND stay allowed: RA exempts widescreen hacks.
 - One linked folder per game. The app reads it and never writes to it or deletes from it.
 - Lua 5.4.9 from lua.org, unchanged except `cpp/lua/patched/lstrlib.c`.
-- WideMelon is from pruefsumme's `widemelon` branch (GPL-3.0-or-later), reworked. OpenGL and Compute only.
+- WideMelon is from pruefsumme's `widemelon` branch (GPL-3.0-or-later), reworked. OpenGL, Compute and Vulkan only.
 
 [more](docs/mods-details.md#decisions-to-keep)
 
@@ -151,7 +151,7 @@ Reads in `0x04xxxxxx` (I/O) raise an error, because I/O reads change hardware st
 
 ### melon.screen
 
-The effects apply to the DS top screen, whichever way the screens are swapped. Each call keeps its effect until the script changes it, so it is safe to call every frame. The newest running script wins, and a stopping script's effects go away. Effects marked "OpenGL and Vulkan" read the 3D depth: they do nothing on Compute and Software, and start one frame late.
+The effects apply to the DS top screen, whichever way the screens are swapped. Each call keeps its effect until the script changes it, so it is safe to call every frame. The newest running script wins, and a stopping script's effects go away. Effects marked "OpenGL and Vulkan" read the 3D depth: they do nothing on Compute and Software, and start one frame late, or up to about a second late the first time on Vulkan.
 
 | Function | What it does |
 |---|---|
@@ -255,7 +255,7 @@ Each script can draw 4096 commands and 64 KB of text per frame. The performance 
 
 ## WideMelon
 
-WideMelon renders the 3D view wider than the DS's 256 columns. It squeezes the game's geometry, so what the game would clip at the sides lands in the extra columns (the "wings"). The game itself sees the native view. Width is even, 256 to 768. It works on OpenGL and Compute; Software stays at 256.
+WideMelon renders the 3D view wider than the DS's 256 columns. It squeezes the game's geometry, so what the game would clip at the sides lands in the extra columns (the "wings"). The game itself sees the native view. Width is even, 256 to 768. It works on OpenGL, Compute and Vulkan; Software stays at 256.
 
 - Turn it on in the Mods tab ("widescreen"). Pick a wide layout there, or leave it on Automatic.
 - In the layout editor, the top screen's Wide chip gives each layout variant its own ratio: 16:10, 16:9, 20:9 or 21:9. [more](docs/mods-details.md#wide-layouts)
@@ -283,7 +283,7 @@ The camera lets the player zoom out to see more of the wide render. It only chan
 | One finger on the top screen | Looks around, when the top screen doesn't overlap the touch screen. |
 | Two fingers on the top screen | Zooms. |
 
-With the OpenGL and Compute renderers the view looks around at every zoom, 1x too, up to 248 columns past the sides of the DS screen and 96 rows above and below it. With the other renderers it moves only inside the zoomed out view. [more](docs/mods-details.md#looking-around)
+The view looks around at every zoom, 1x too, up to 248 columns past the sides of the DS screen and 96 rows above and below it. At an internal resolution where the GPU can't draw a view that big, it moves only inside the zoomed out view. [more](docs/mods-details.md#looking-around)
 
 The last zoom picked is kept per game. The view goes to 1x by itself when the frame has no wings, the screens are swapped, or a script holds native. [more](docs/mods-details.md#camera)
 

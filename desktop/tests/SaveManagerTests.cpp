@@ -4,6 +4,7 @@
 #include <sddl.h>
 #else
 #include <fcntl.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #endif
 #include <unistd.h>
@@ -147,6 +148,25 @@ TEST(SaveManager, theLastSaveIsWrittenAtTheEnd)
     }
     CHECK(ReadAll(file) == Save(1));
 }
+
+#ifndef _WIN32
+// The system gives no thread, so only the end or a flush asked for writes.
+TEST(SaveManager, withoutItsThreadTheLastSaveIsWrittenAtTheEnd)
+{
+    TestFolder folder("nothread");
+    fs::path file = folder.Root / "a.sav";
+    rlimit before {};
+    CHECK(getrlimit(RLIMIT_NPROC, &before) == 0);
+    const rlimit none {0, before.rlim_max};
+    CHECK(setrlimit(RLIMIT_NPROC, &none) == 0);
+    auto manager = std::make_unique<SaveManager>(PathToUtf8(file));
+    CHECK(setrlimit(RLIMIT_NPROC, &before) == 0);
+    Request(*manager, Save(1));
+    CHECK(manager->IsPending());
+    manager.reset();
+    CHECK(ReadAll(file) == Save(1));
+}
+#endif
 
 TEST(SaveManager, aLinkStaysALink)
 {

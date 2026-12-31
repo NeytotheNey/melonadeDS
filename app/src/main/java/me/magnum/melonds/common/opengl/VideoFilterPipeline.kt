@@ -4,6 +4,7 @@ import android.opengl.GLES30
 import android.util.Log
 import me.magnum.melonds.common.opengl.shaders.ScreenShaders
 import me.magnum.melonds.common.opengl.shaders.SmoothFilterShaders
+import me.magnum.melonds.domain.model.camera.WideWindow
 import me.magnum.melonds.domain.model.render.Bloom
 import me.magnum.melonds.domain.model.render.DepthOfField
 import me.magnum.melonds.domain.model.render.FrameGuard
@@ -118,6 +119,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     private var lastFrameBottomScreenWide = false
     // The passes leave out what isn't shown, and without the camera's window the same frame shows another part
     private var lastFrameGuard = FrameGuard.NONE
+    // The vignette goes with the camera's window, which also moves over the same frame
+    private var lastFrameWindow: WideWindow? = null
     // A fade changes the blur without a new frame (and scripts can stop it while paused), so the same frame is filtered again
     private var lastFrameTiltShift: TiltShift? = null
     private var lastFrameBloom: Bloom? = null
@@ -165,7 +168,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         // Without a glow only the haze and vignette are left, in a combine pass that reads no glow.
         val hasDepth = frame.depthTextureId != 0
         val bloomPasses = if (bloom != null && bloom.hasBloom) bloomEffect.getPasses() else null
-        val combineVariant = if (bloom != null) bloomEffect.pickCombineVariant(bloomPasses != null, bloom.hasHaze && hasDepth, bloom.hasVignette) else BloomEffect.NO_COMBINE
+        val hasGlow = bloom != null && bloomPasses != null && !bloom.isGlowHeld(frame.isDepthPending)
+        val combineVariant = if (bloom != null) bloomEffect.pickCombineVariant(hasGlow, bloom.hasHaze && hasDepth, bloom.hasVignette) else BloomEffect.NO_COMBINE
         val glowPasses = if (combineVariant != BloomEffect.NO_COMBINE && (combineVariant and BloomEffect.COMBINE_GLOW) != 0) bloomPasses else null
         val brightVariant = if (bloom != null && glowPasses != null && hasDepth) {
             (if (bloom.onlyThreeD) BloomEffect.BRIGHT_ONLY_3D else 0) or (if (bloom.hasLights) BloomEffect.BRIGHT_LIGHTS else 0)
@@ -212,7 +216,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
                 width == lastFrameWidth && height == lastFrameHeight && isBottomScreenWide == lastFrameBottomScreenWide &&
                 appliedTiltShift == lastFrameTiltShift && appliedBloom == lastFrameBloom && appliedDepthOfField == lastFrameDepthOfField &&
                 appliedShade == lastFrameShade && appliedSun == lastFrameSun && depthTextureId == lastFrameDepthTextureId &&
-                runsDeband == lastFrameRanDeband && frame.topScreenGuard == lastFrameGuard
+                runsDeband == lastFrameRanDeband && frame.topScreenGuard == lastFrameGuard &&
+                (appliedBloom?.hasVignette != true || frame.wideWindow == lastFrameWindow)
         if (isSameFrame) {
             output.set(lastOutputTextureId, lastOutputWidth, lastOutputHeight, lastOutputBottomTextureId)
             return output
@@ -298,6 +303,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         lastFrameHeight = height
         lastFrameBottomScreenWide = isBottomScreenWide
         lastFrameGuard = frame.topScreenGuard
+        lastFrameWindow = frame.wideWindow
         lastFrameTiltShift = appliedTiltShift
         lastFrameBloom = appliedBloom
         lastFrameDepthOfField = appliedDepthOfField

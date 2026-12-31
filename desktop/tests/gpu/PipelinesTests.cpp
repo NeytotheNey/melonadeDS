@@ -3,7 +3,11 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <iterator>
+#ifndef _WIN32
+#include <sys/resource.h>
+#endif
 
 #include "GpuTest.h"
 #include "GPU3D_Vulkan_DrawList.h"
@@ -491,7 +495,7 @@ TEST(Pipelines, MakesTheLikelyKeysAhead)
 
     // what only frames with depth need comes later
     CHECK(!pipelines.DepthResolvePass && !pipelines.SunPass);
-    CHECK(pipelines.CreateDepth() && !pipelines.NeedsCompile());
+    CHECK(MakeDepthPipelines(pipelines) == VkDepthStep::Ready && !pipelines.NeedsCompile());
     std::printf("pipelines: with those for depth %.1f ms\n", Seconds(start) * 1000);
 
     // the final pass's three and the first of the draw list's are there, and the ones for depth, so none of this makes one
@@ -501,7 +505,7 @@ TEST(Pipelines, MakesTheLikelyKeysAhead)
         VkSunKey(VkRenderMode_Translucent)});
     device->Vk.vkCreateGraphicsPipelines = nullptr;
     device->Vk.vkCreateRenderPass = nullptr;
-    CHECK(pipelines.CreateDepth());
+    CHECK(pipelines.CreateDepth() == VkDepthStep::Ready);
     for (const VkPipelineKey key : keys)
         CHECK(pipelines.Get(key) && pipelines.Get(VkTagKey(key)));
     CHECK_EQ(0, (int)LayerErrors(*device));
@@ -615,7 +619,7 @@ TEST(Pipelines, Lines)
 
 TEST(Pipelines, KeepsItsCache)
 {
-    const std::string path = "vktest-pipelines.cache";
+    const std::string path = TempFile("pipelines.cache").string();
     std::remove(path.c_str());
     const double cold = StartWithCache(path);
     CHECK(cold >= 0);
@@ -708,13 +712,112 @@ TEST(Pipelines, FailsForDepthAlone)
             Break(device->Vk.vkCreateRenderPass, call, VK_ERROR_OUT_OF_DEVICE_MEMORY);
         else
             Break(device->Vk.vkCreateGraphicsPipelines, call - 2, VK_ERROR_OUT_OF_DEVICE_MEMORY);
-        CHECK(!pipelines.CreateDepth());
+        CHECK(MakeDepthPipelines(pipelines) == VkDepthStep::Failed);
         CHECK(device->HasFailed() && device->Forgive());
         CHECK(pipelines.Get(OpaqueKey()) && pipelines.Get(TransKey(VkStencil_Trans)) && pipelines.Get(VkEdgeKey()));
         CHECK(!device->HasFailed());
         CHECK_EQ(0, (int)LayerErrors(*device));
     }
 }
+
+// Destroy stops the thread after the pipeline it is at, wherever that is, and nothing is left over.
+TEST(Pipelines, DestroyStopsTheDepthThread)
+{
+    const auto device = MakeTestDevice();
+    CHECK(device);
+    const VulkanApi real = device->Vk;
+    int all = 0;
+    // the first time is one that gets to its end
+    for (const int at : {0, 1, 2, 40})
+    {
+        device->Vk = real;
+        VulkanPipelines pipelines;
+        CHECK(pipelines.Create(*device, "") && pipelines.Get(OpaqueKey()));
+        WatchedPipelines::Use(*device, at ? at - 1 : WatchedPipelines::All, 0, at ? 3 : 0);
+        CHECK(pipelines.CreateDepth() == VkDepthStep::More);
+        if (at == 0)
+        {
+            // done, but its pipelines were never asked for
+            pipelines.JoinDepth();
+            all = WatchedPipelines::Made;
+            CHECK(all > 70);
+        }
+        else
+        {
+            WatchedPipelines::WaitUntilBegun(at);
+            WatchedPipelines::Allow(WatchedPipelines::All);
+        }
+        pipelines.Destroy();
+        CHECK(at == 0 || (WatchedPipelines::Made >= at && WatchedPipelines::Made < all));
+        // and the one from before the count
+        CHECK_EQ(WatchedPipelines::Made + 1, WatchedPipelines::Destroyed);
+    }
+    device->Vk = real;
+    CHECK(!device->HasFailed());
+    CHECK_EQ(0, (int)LayerErrors(*device));
+}
+
+// Frames make late pipelines and save the cache while the thread works; the layer checks what Vulkan lets two threads do.
+TEST(Pipelines, FramesMakePipelinesBesideTheDepthThread)
+{
+    const std::string path = TempFile("depth-thread.cache").string();
+    std::vector<VkPipelineKey> keys(ListVkPipelineKeys(nullptr, 0));
+    ListVkPipelineKeys(keys.data(), (u32)keys.size());
+    // held at its third, so that frames make all of its others first; then both at once
+    for (const bool held : {true, false})
+    {
+        std::remove(path.c_str());
+        const auto device = MakeTestDevice();
+        CHECK(device);
+        VulkanPipelines pipelines;
+        CHECK(pipelines.Create(*device, path));
+        WatchedPipelines::Use(*device, held ? 2 : WatchedPipelines::All);
+        CHECK(pipelines.CreateDepth() == VkDepthStep::More);
+        WatchedPipelines::WaitUntilBegun(held ? 3 : 1);
+        int unique = 0;
+        for (size_t i = 0; i < keys.size(); i++)
+        {
+            CHECK(pipelines.Get(VkTagKey(keys[i])));
+            if (i % 64 == 0)
+                pipelines.Save();
+        }
+        for (const VkPipelineKey key : {VkDepthResolveKey(), VkSunKey(VkRenderMode_Opaque), VkSunKey(VkRenderMode_Translucent)})
+            CHECK(pipelines.Get(key));
+        unique = WatchedPipelines::Made - (held ? 2 : 0);
+        WatchedPipelines::Allow(WatchedPipelines::All);
+        CHECK(MakeDepthPipelines(pipelines) == VkDepthStep::Ready);
+        if (held)
+        {
+            // every one of the thread's was a double
+            CHECK_EQ(unique + WatchedPipelines::Begun, WatchedPipelines::Made);
+            CHECK_EQ(WatchedPipelines::Begun, WatchedPipelines::Destroyed);
+        }
+        pipelines.Destroy();
+        CHECK_EQ(WatchedPipelines::Made, WatchedPipelines::Destroyed);
+        CHECK(!device->HasFailed());
+        CHECK_EQ(0, (int)LayerErrors(*device));
+    }
+    std::remove(path.c_str());
+}
+
+#ifndef _WIN32
+TEST(Pipelines, NoThreadFailsForDepthAlone)
+{
+    const auto device = MakeTestDevice();
+    CHECK(device);
+    VulkanPipelines pipelines;
+    CHECK(pipelines.Create(*device, ""));
+    rlimit limit {};
+    CHECK_EQ(0, getrlimit(RLIMIT_NPROC, &limit));
+    const rlimit none {0, limit.rlim_max};
+    CHECK_EQ(0, setrlimit(RLIMIT_NPROC, &none));
+    const VkDepthStep step = pipelines.CreateDepth();
+    CHECK_EQ(0, setrlimit(RLIMIT_NPROC, &limit));
+    CHECK(step == VkDepthStep::Failed);
+    CHECK(device->HasFailed() && device->Forgive() && pipelines.Get(OpaqueKey()));
+    CHECK_EQ(0, (int)LayerErrors(*device));
+}
+#endif
 
 TEST(Frames, TwoInFlight)
 {

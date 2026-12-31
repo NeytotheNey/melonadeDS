@@ -35,6 +35,8 @@ struct FrameView
     melonDS::u64 Sequence = 0;
     // the top screen half's depth (Frame::depthTexture, GL_RGBA8), 0 when the frame has none
     GLuint DepthTexture = 0;
+    // Frame::isDepthPending: the frame has none, but later ones get it
+    bool DepthPending = false;
     std::array<float, 16> DepthProjection {};
     std::array<float, 4> DepthViewport {};
     bool DepthCameraValid = false;
@@ -68,6 +70,11 @@ struct FrameView
     // the top screen's shown width and margin rows
     int ShownTopWidth() const { return TopWidth - ShownGuard().left - ShownGuard().right; }
     int ShownTopMargin() const { return TopMargin - (ShownGuard().top + ShownGuard().bottom) / 2; }
+    // what the screens show of the top half, in its columns and rows: the camera's window, or without one the game's own rows in all shown columns
+    float ShownLeft() const { return ShownGuard().left + (Window ? Window->X : 0.f); }
+    float ShownRight() const { return ShownLeft() + (Window ? Window->Width : (float)ShownTopWidth()); }
+    float ShownTop() const { return ShownGuard().top + (Window ? Window->Y : (float)ShownTopMargin()); }
+    float ShownBottom() const { return ShownTop() + (Window ? Window->Height : (float)NativeScreen().Height); }
     // the width and margin rows a camera's window is of: the guard band left out
     int UnguardedWidth() const { return TopWidth - TopGuard.left - TopGuard.right; }
     int UnguardedMargin() const { return TopMargin - (TopGuard.top + TopGuard.bottom) / 2; }
@@ -117,6 +124,8 @@ struct Bloom
     bool HasVignette() const { return Vignette > 0.f; }
     bool HasHaze() const { return Haze > 0.f; }
     bool HasLights() const { return Lights && HasBloom(); }
+    // the glow waits for the frame's depth, as it would light up the 2D until then
+    bool IsGlowHeld(bool isDepthPending) const { return OnlyThreeD && isDepthPending; }
     bool IsOff() const { return !HasBloom() && !HasVignette() && !HasHaze(); }
 };
 

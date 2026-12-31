@@ -66,6 +66,8 @@ struct Frame {
     u32 depthWidth{};
     u32 depthHeight{};
     bool hasDepth = false;
+    // melonDS::OutputLayout::DepthPending: no depth in this frame, but the renderer gives it soon
+    bool isDepthPending = false;
     // The camera the depth was drawn with: projection (column-major mat4) and viewport in DS pixels; valid only while depthCameraValid.
     std::array<float, 16> depthProjection{};
     std::array<float, 4> depthViewport{};
@@ -94,6 +96,7 @@ struct Frame {
         drawnHalves = 3;
         topWingLines = 0;
         hasDepth = false;
+        isDepthPending = false;
         depthCameraValid = false;
         depthFocus = NO_DEPTH_FOCUS;
     }

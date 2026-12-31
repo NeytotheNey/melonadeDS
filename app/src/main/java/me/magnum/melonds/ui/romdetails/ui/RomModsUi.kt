@@ -123,7 +123,7 @@ private fun WidescreenSection(
 
     SettingGroupLabel(stringResource(id = R.string.widescreen))
 
-    // The width is still kept, for when the renderer is switched to OpenGL or Compute
+    // The width is still kept, for when the renderer is switched to one that can draw it
     if (!romMods.isWidescreenSupported) {
         SectionNote(stringResource(id = R.string.widescreen_needs_hardware_renderer))
     }

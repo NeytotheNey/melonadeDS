@@ -216,6 +216,37 @@ TEST(PassRegions, aOneScreenFrameIsDrawnWhole)
     CHECK_EQ(0, regions.FilterBottom.Height());
 }
 
+// The vignette's shape: the camera's window keeps its place in the game when a look makes the frame bigger and moves it
+TEST(PassRegions, theShownPartGoesWithTheWindow)
+{
+    auto shown = [](const FrameView& frame) { return std::vector<float> {frame.ShownLeft(), frame.ShownRight(), frame.ShownTop(), frame.ShownBottom()}; };
+    FrameView atRest = WideFrame();
+    CHECK(shown(atRest) == std::vector<float>({0, 342, 0, 192}));
+
+    // 548 x 288, 87 columns right of and 48 rows below the middle, with a guard band on the left and on top
+    FrameView looking;
+    looking.TopWidth = 548 + 64;
+    looking.TopMargin = 48 + 16;
+    looking.TopGuard = {64, 0, 32, 0};
+    looking.ViewOffsetX = 87;
+    looking.ViewOffsetY = 48;
+    looking.Window = WideWindow {.ShowWidth = 342, .FrameWidth = 548, .X = 16, .Width = 342, .FrameHeight = 288, .Y = 0, .Height = 192, .ShowHeight = 192,
+        .Screen = {}, .FrameOffsetX = 87, .FrameOffsetY = 48};
+    CHECK(shown(looking) == std::vector<float>({80, 422, 32, 224}));
+    CHECK_EQ(atRest.NativeLeft() - (int)atRest.ShownLeft(), looking.NativeLeft() - (int)looking.ShownLeft());
+    CHECK_EQ(atRest.NativeTop() - (int)atRest.ShownTop(), looking.NativeTop() - (int)looking.ShownTop());
+
+    // without a window the DS rows of the part that has the native screen in the middle
+    looking.Window = std::nullopt;
+    CHECK(shown(looking) == std::vector<float>({64, 438, 32, 224}));
+
+    // a GBA game's, whose screen has 160 rows
+    FrameView gba;
+    gba.TopWidth = 240;
+    gba.OneScreenHeight = 160;
+    CHECK(shown(gba) == std::vector<float>({0, 240, 0, 160}));
+}
+
 TEST(PassRegions, theScreensQuadsStayInsideTheRegions)
 {
     const FrameGuard guards[] = {{}, {64, 64, 64, 64}, {64, 0, 64, 0}, {0, 64, 0, 64}, {32, 0, 0, 0}, {0, 0, 0, 48}};

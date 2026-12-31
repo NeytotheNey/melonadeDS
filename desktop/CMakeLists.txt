@@ -1030,6 +1030,7 @@ if (ENABLE_VKRENDERER)
     add_executable(vktest EXCLUDE_FROM_ALL
         tests/Test.h
         tests/TestMain.cpp
+        tests/gpu/ComputeTests.cpp
         tests/gpu/ConsoleStubs.cpp
         tests/gpu/DeviceTests.cpp
         tests/gpu/GpuTest.h
@@ -1051,8 +1052,8 @@ if (ENABLE_VKRENDERER)
             target_link_libraries(${tool} PRIVATE -Wl,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,-Bdynamic)
         endif()
     endforeach()
-    # it calls GLRenderer's own functions
-    set_source_files_properties(tests/gpu/SunTests.cpp PROPERTIES COMPILE_OPTIONS -fno-access-control)
+    # it calls the renderers' own functions, and counts, holds and breaks some
+    target_compile_options(vktest PRIVATE -fno-access-control)
     # a hidden window for the tests that share images with OpenGL
     target_link_libraries(vktest PRIVATE SDL2::SDL2)
     if (WIN32)

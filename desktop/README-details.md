@@ -1106,7 +1106,7 @@ For [looking around](../docs/mods-details.md#looking-around) the controller read
 `setLookBand`, both on the UI thread. `FrameView::ViewOffsetX` and `Y` say where a frame was drawn, and the camera places its window by
 that. What draws without a window (the frames before the camera's first, save state pictures) and the filters and Lua passes take the part
 centered on the DS screen (`FrameView::NativeGuard`). With a widest view no wider than the shown one the camera is on only while the core
-can look around: with Vulkan the right stick then stays the touch cursor.
+can look around. Otherwise the right stick stays the touch cursor.
 
 ### Camera input
 
