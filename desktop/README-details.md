@@ -635,7 +635,7 @@ values. L / R steps through the pages. Settings opens on its menu, and `--open s
 
 | NAME | Page | |
 |---|---|---|
-| `video` | Display | the renderer (Vulkan only where it runs), internal resolution, the renderer settings, Smooth textures (only shown with Compute), Widescreen by default (not on Software), the screen filter in the app's list and order, smooth gradients, DS and GBA screen colors, screen shadow, and frame pacing: VSync, Force 60 Hz, Triple buffering (off limits while VSync is off) and Frame interpolation (not on Software) |
+| `video` | Display | the renderer (Vulkan only where it runs), internal resolution, the renderer settings, Smooth textures (only shown with Compute and Vulkan), Widescreen by default (not on Software), the screen filter in the app's list and order, smooth gradients, DS and GBA screen colors, screen shadow, and frame pacing: VSync, Force 60 Hz, Triple buffering (off limits while VSync is off) and Frame interpolation (not on Software) |
 | `display` | Screens | together or detached, the global layout's list, swap, fullscreen and its mode, each detached screen's fit, the bottom window's title bar and on-top |
 | `controls` | Controls | the input setup, rumble |
 | `audio` | Audio | on or off, volume in 10% steps, mute while fast forwarding, latency, interpolation, bitrate, the microphone source |

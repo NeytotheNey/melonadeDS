@@ -64,6 +64,19 @@ TEST(TexUpscale, hardAlphaStaysHard)
     }
 }
 
+// What a renderer finds out about a texture's alphas, to leave out draws, has to hold for the upscaled one.
+TEST(TexUpscale, noNewAlphas)
+{
+    for (int filter : kFilters)
+    {
+        for (bool softAlpha : {false, true})
+            for (u32 texel : UpscaleTexture(Blocks({31}).data(), kSize, kSize, 0, softAlpha, filter))
+                CHECK_EQ(31, (int)(texel >> 24));
+        for (u32 texel : UpscaleTexture(Blocks({0, 1, 17, 30}).data(), kSize, kSize, 0, true, filter))
+            CHECK(texel >> 24 < 31);
+    }
+}
+
 TEST(TexUpscale, flatTextureStaysFlat)
 {
     const u32 texel = 0x1F10203F;

@@ -817,6 +817,18 @@ TEST(VulkanDrawList, randomScenesDrawLikeOpenGLWithListedKeys)
     CHECK(made == withTags);
 }
 
+TEST(VulkanDrawList, upscaledTexturesHaveDrawsOfTheirOwn)
+{
+    TestScene s;
+    s.Add(Kind_Opaque, 1, ALPHA_31).Add(Kind_Opaque, 1, ALPHA_31).Add(Kind_Opaque, 1, ALPHA_31).Add(Kind_Trans, 2, ALPHA_16);
+    for (u32 i : {1, 2, 3})
+        s.Scene->Polygons[i].RenderKey |= kVkRenderKeyTexUpscaled;
+    const VkDrawList& list = BuildList(*s.Scene);
+    CHECK_EQ(3, (int)list.NumDraws);
+    CHECK(!list.Draws[0].Key.TexUpscaled && list.Draws[1].Key.TexUpscaled && list.Draws[2].Key.TexUpscaled);
+    CHECK_EQ(20, (int)list.Draws[1].IndexCount);
+}
+
 TEST(VulkanDrawList, theListedKeysStartWithTheLikelyOnes)
 {
     VkPipelineKey few[8] {};

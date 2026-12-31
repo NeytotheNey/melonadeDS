@@ -51,6 +51,27 @@ constexpr u32 kReadTexturesFrag[] = {
     0x00010038,
 };
 
+/* Fragment shader of the upscaled textures' test: a texel of their image.
+    layout(set = 0, binding = 6) uniform usampler2D TexUpscaled;
+    layout(location = 0) out uvec4 oValue;
+    oValue = texelFetch(TexUpscaled, ivec2(gl_FragCoord.xy), 0);
+*/
+constexpr u32 kReadUpscaledFrag[] = {
+    0x07230203, 0x00010300, 0x000d000a, 0x0000001c, 0x00000000, 0x00020011, 0x00000001, 0x0006000b, 0x00000001, 0x4c534c47, 0x6474732e, 0x3035342e,
+    0x00000000, 0x0003000e, 0x00000000, 0x00000001, 0x0007000f, 0x00000004, 0x00000004, 0x6e69616d, 0x00000000, 0x00000009, 0x00000012, 0x00030010,
+    0x00000004, 0x00000007, 0x00040047, 0x00000009, 0x0000001e, 0x00000000, 0x00040047, 0x0000000d, 0x00000022, 0x00000000, 0x00040047, 0x0000000d,
+    0x00000021, 0x00000006, 0x00040047, 0x00000012, 0x0000000b, 0x0000000f, 0x00020013, 0x00000002, 0x00030021, 0x00000003, 0x00000002, 0x00040015,
+    0x00000006, 0x00000020, 0x00000000, 0x00040017, 0x00000007, 0x00000006, 0x00000004, 0x00040020, 0x00000008, 0x00000003, 0x00000007, 0x0004003b,
+    0x00000008, 0x00000009, 0x00000003, 0x00090019, 0x0000000a, 0x00000006, 0x00000001, 0x00000000, 0x00000000, 0x00000000, 0x00000001, 0x00000000,
+    0x0003001b, 0x0000000b, 0x0000000a, 0x00040020, 0x0000000c, 0x00000000, 0x0000000b, 0x0004003b, 0x0000000c, 0x0000000d, 0x00000000, 0x00030016,
+    0x0000000f, 0x00000020, 0x00040017, 0x00000010, 0x0000000f, 0x00000004, 0x00040020, 0x00000011, 0x00000001, 0x00000010, 0x0004003b, 0x00000011,
+    0x00000012, 0x00000001, 0x00040017, 0x00000013, 0x0000000f, 0x00000002, 0x00040015, 0x00000016, 0x00000020, 0x00000001, 0x00040017, 0x00000017,
+    0x00000016, 0x00000002, 0x0004002b, 0x00000016, 0x00000019, 0x00000000, 0x00050036, 0x00000002, 0x00000004, 0x00000000, 0x00000003, 0x000200f8,
+    0x00000005, 0x0004003d, 0x0000000b, 0x0000000e, 0x0000000d, 0x0004003d, 0x00000010, 0x00000014, 0x00000012, 0x0007004f, 0x00000013, 0x00000015,
+    0x00000014, 0x00000014, 0x00000000, 0x00000001, 0x0004006e, 0x00000017, 0x00000018, 0x00000015, 0x00040064, 0x0000000a, 0x0000001a, 0x0000000e,
+    0x0007005f, 0x00000007, 0x0000001b, 0x0000001a, 0x00000018, 0x00000002, 0x00000019, 0x0003003e, 0x00000009, 0x0000001b, 0x000100fd, 0x00010038,
+};
+
 /* Fragment shader of the readback tests: PatternAt of each pixel.
     layout(push_constant) uniform uPush { uint uSeed; };
     layout(location = 0) out vec4 oColor;
@@ -298,11 +319,9 @@ struct Memory
     }
 };
 
-// A frame of the texture tests: upload, a draw that reads both images, and the target into a buffer.
-void RecordTextures(const VulkanDevice& device, VulkanTextures& textures, Drawer& drawer, const VkFrame& frame, const Target& target,
-                    const VulkanBuffer& result, const Memory& memory, u32 repeats)
+// A draw of the texture tests, which reads their images, and the target into a buffer.
+void RecordRead(const VulkanDevice& device, Drawer& drawer, const VkFrame& frame, const Target& target, const VulkanBuffer& result, u32 repeats)
 {
-    textures.Upload(frame.Cmd, frame.Index, memory.Texture.data(), memory.Palette.data(), memory.Dirty);
     drawer.Draw(frame, target, 0, repeats);
     const VkImageMemoryBarrier drawn {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, nullptr, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
         VK_ACCESS_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_QUEUE_FAMILY_IGNORED,
@@ -313,6 +332,13 @@ void RecordTextures(const VulkanDevice& device, VulkanTextures& textures, Drawer
     device.Vk.vkCmdCopyImageToBuffer(frame.Cmd, target.Image.Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, result.Buffer, 1, &copy);
     const VkMemoryBarrier toCpu {VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT};
     device.Vk.vkCmdPipelineBarrier(frame.Cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &toCpu, 0, nullptr, 0, nullptr);
+}
+
+void RecordTextures(const VulkanDevice& device, VulkanTextures& textures, Drawer& drawer, const VkFrame& frame, const Target& target,
+                    const VulkanBuffer& result, const Memory& memory, u32 repeats)
+{
+    textures.Upload(frame.Cmd, frame.Index, memory.Texture.data(), memory.Palette.data(), memory.Dirty);
+    RecordRead(device, drawer, frame, target, result, repeats);
 }
 
 // The texels that differ from the memory; worst becomes the most a palette color is off its v / 31, which NVIDIA rounds to 8 bits, as in OpenGL.
@@ -526,6 +552,73 @@ TEST(VulkanTextures, ReadEveryPaletteWord)
         }
         drawer.DestroyTarget(target);
         device->DestroyBuffer(result);
+    }
+    CHECK(!device->HasFailed());
+    CHECK_EQ(0, (int)device->ValidationErrors);
+}
+
+// Each frame has another picture in the same tiles while the frame before it is still drawn.
+TEST(VulkanTextures, KeepTheUpscaledTexturesOfEachFrameInFlight)
+{
+    const auto device = MakeTestDevice();
+    CHECK(device);
+    {
+        VulkanTextures textures;
+        CHECK(textures.Create(*device) && textures.CreateUpscaled());
+        Drawer drawer(*device, textures, kReadUpscaledFrag, sizeof(kReadUpscaledFrag), VK_FORMAT_R32G32B32A32_UINT);
+        CHECK(drawer.Ok);
+        drawer.Frames.UseUpscaled(textures);
+        Target targets[kVkFrames];
+        VulkanBuffer results[kVkFrames];
+        for (u32 i = 0; i < kVkFrames; i++)
+        {
+            CHECK(drawer.MakeTarget(targets[i], kReadWidth, kReadHeight));
+            CHECK(device->CreateBuffer(results[i], kReadWidth * kReadHeight * 16, VK_BUFFER_USAGE_TRANSFER_DST_BIT, VulkanDevice::BufferKind::Readback));
+        }
+
+        // as wide as the image, so that its left part is what the shader reads
+        constexpr u32 width = VkUpscaledTextures::kWidth, height = 512, frames = 60;
+        VkUpscaledTextures upscaled(TexUpscale_xBRZ);
+        UpscaledPictures::Picture expected[kVkFrames];
+        u32 repeats = 256;
+        for (u32 n = 0; n < frames + kVkFrames; n++)
+        {
+            VkFrame* frame = drawer.Frames.Begin();
+            CHECK(frame);
+            const u32 i = frame->Index;
+            if (n >= kVkFrames)
+            {
+                CHECK(device->InvalidateBuffer(results[i]));
+                const u8* values = (const u8*)results[i].Mapped;
+                int wrong = 0;
+                for (u32 y = 0; y < height; y++)
+                    for (u32 x = 0; x < kReadWidth; x++)
+                        for (u32 c = 0; c < 4; c++)
+                            wrong += values[(y * kReadWidth + x) * 16 + c * 4] != ((*expected[i])[y * width + x] >> c * 8 & 0xFF);
+                CHECK_EQ(0, wrong);
+            }
+            if (n < frames)
+            {
+                std::vector<u32> texels(width * height);
+                for (u32 t = 0; t < texels.size(); t++)
+                    texels[t] = (t + n * 1000003) * 2654435761u;
+                expected[i] = std::make_shared<const std::vector<u32>>(std::move(texels));
+                upscaled.Loads = {{0, width, height, expected[i]}};
+                textures.UploadUpscaled(frame->Cmd, i, upscaled);
+                RecordRead(*device, drawer, *frame, targets[i], results[i], repeats);
+            }
+            const int overlaps = drawer.Overlaps;
+            CHECK(drawer.Submit(*frame));
+            if (n && drawer.Overlaps == overlaps && repeats < 4096)
+                repeats *= 2;
+        }
+        CHECK(drawer.Frames.WaitAll());
+        for (u32 i = 0; i < kVkFrames; i++)
+        {
+            drawer.DestroyTarget(targets[i]);
+            device->DestroyBuffer(results[i]);
+        }
+        CHECK(drawer.Overlaps > (int)frames / 2);
     }
     CHECK(!device->HasFailed());
     CHECK_EQ(0, (int)device->ValidationErrors);
