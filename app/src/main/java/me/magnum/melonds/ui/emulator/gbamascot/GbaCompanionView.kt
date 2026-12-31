@@ -37,7 +37,11 @@ internal class GbaCompanionView(context: Context, private val onFolderToggled: (
             tap(event.x, event.y)
             return true
         }
-    }).apply { setIsLongpressEnabled(false) }
+    }).apply {
+        setIsLongpressEnabled(false)
+        // The listener above is one for double taps too, which would swallow the second of two quick taps
+        setOnDoubleTapListener(null)
+    }
 
     init {
         setBackgroundColor(GbaCompanionPainter.BACKDROP)
