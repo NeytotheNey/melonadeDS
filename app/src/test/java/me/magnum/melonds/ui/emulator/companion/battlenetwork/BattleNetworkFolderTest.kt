@@ -1,4 +1,4 @@
-package me.magnum.melonds.ui.emulator.gbamascot
+package me.magnum.melonds.ui.emulator.companion.battlenetwork
 
 import android.graphics.Bitmap
 import org.junit.Assert.assertEquals
@@ -8,10 +8,10 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class GbaCompanionFolderTest {
+class BattleNetworkFolderTest {
 
     private val loadedIds = mutableListOf<Int>()
-    private val reader = GbaCompanionFolderReader { id ->
+    private val reader = BattleNetworkFolderReader { id ->
         loadedIds += id
         createChip("Chip$id")
     }
@@ -23,7 +23,7 @@ class GbaCompanionFolderTest {
         assertEquals("A", folder.slots[0]?.code)
         assertEquals("Z", folder.slots[1]?.code)
         assertNull(folder.slots[2])
-        assertEquals(GbaCompanionFolder.SIZE, folder.slots.size)
+        assertEquals(BattleNetworkFolder.SIZE, folder.slots.size)
     }
 
     @Test
@@ -33,7 +33,7 @@ class GbaCompanionFolderTest {
 
     @Test
     fun usedChipsAreNotLeft() {
-        val folder = reader.read(IntArray(GbaCompanionFolder.SIZE) { chip(3, 1) }, usedSlots = 1 or (1 shl 13) or (1 shl 29))
+        val folder = reader.read(IntArray(BattleNetworkFolder.SIZE) { chip(3, 1) }, usedSlots = 1 or (1 shl 13) or (1 shl 29))
         assertEquals(27, folder.chipsLeft)
         assertTrue(folder.isUsed(0) && folder.isUsed(13) && folder.isUsed(29))
         assertFalse(folder.isUsed(1))
@@ -58,7 +58,7 @@ class GbaCompanionFolderTest {
     @Test
     fun aChipThatCouldNotBeLoadedIsTriedAgain() {
         var isGameRunning = false
-        val reader = GbaCompanionFolderReader { if (isGameRunning) createChip("Chip$it") else null }
+        val reader = BattleNetworkFolderReader { if (isGameRunning) createChip("Chip$it") else null }
         assertNull(reader.read(values(0 to chip(1, 0)), usedSlots = 0).slots[0])
         isGameRunning = true
         assertEquals("Chip1", reader.read(values(0 to chip(1, 0)), usedSlots = 0).slots[0]?.chip?.name)
@@ -66,9 +66,9 @@ class GbaCompanionFolderTest {
 
     private fun chip(id: Int, code: Int) = id or (code shl 8)
 
-    private fun values(vararg slots: Pair<Int, Int>) = IntArray(GbaCompanionFolder.SIZE).apply { slots.forEach { (slot, value) -> this[slot] = value } }
+    private fun values(vararg slots: Pair<Int, Int>) = IntArray(BattleNetworkFolder.SIZE).apply { slots.forEach { (slot, value) -> this[slot] = value } }
 
-    private fun createChip(name: String) = GbaCompanionChip(name, "", "", createBitmap(), createBitmap())
+    private fun createChip(name: String) = BattleNetworkChip(name, "", "", createBitmap(), createBitmap())
 
     // The stub that unit tests run with has no factory that works
     private fun createBitmap(): Bitmap = Bitmap::class.java.getDeclaredConstructor().apply { isAccessible = true }.newInstance()

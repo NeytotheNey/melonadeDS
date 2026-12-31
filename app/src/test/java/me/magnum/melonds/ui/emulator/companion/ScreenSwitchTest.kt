@@ -1,13 +1,14 @@
-package me.magnum.melonds.ui.emulator.gbamascot
+package me.magnum.melonds.ui.emulator.companion
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class GbaCompanionBattleSwitchTest {
+class ScreenSwitchTest {
 
-    private val battleSwitch = GbaCompanionBattleSwitch()
-    private var isFolderOpen = false
+    private val screenSwitch = ScreenSwitch()
+    private var openScreen = MAP
+    private val isFolderOpen get() = openScreen == FOLDER
 
     @Test
     fun aBattleOpensTheFolderAndItsEndTheMap() {
@@ -68,11 +69,16 @@ class GbaCompanionBattleSwitchTest {
     }
 
     private fun update(isInBattle: Boolean) {
-        isFolderOpen = battleSwitch.update(isInBattle, isFolderOpen)
+        openScreen = screenSwitch.update(if (isInBattle) FOLDER else null, openScreen)
     }
 
     private fun switchByPlayer() {
-        battleSwitch.onPlayerSwitched()
-        isFolderOpen = !isFolderOpen
+        screenSwitch.onPlayerSwitched()
+        openScreen = if (isFolderOpen) MAP else FOLDER
+    }
+
+    private companion object {
+        const val MAP = 0
+        const val FOLDER = 1
     }
 }

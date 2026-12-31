@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import me.magnum.melonds.ui.emulator.companion.CompanionGame
 import me.magnum.melonds.ui.emulator.mascot.RindMood
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -12,8 +13,8 @@ import javax.inject.Singleton
 @Singleton
 class GbaMascotStage @Inject constructor() {
 
-    /** With [hasCompanion] the game's own companion shows in his place. */
-    internal class Game(val moods: Flow<RindMood>, val isAnimated: Boolean, val hasCompanion: Boolean, val onClosed: () -> Unit)
+    /** The game's own [companion], if it has one, shows in his place. */
+    internal class Game(val moods: Flow<RindMood>, val isAnimated: Boolean, val companion: CompanionGame<*>?, val onClosed: () -> Unit)
 
     internal val game = MutableStateFlow<Game?>(null)
 

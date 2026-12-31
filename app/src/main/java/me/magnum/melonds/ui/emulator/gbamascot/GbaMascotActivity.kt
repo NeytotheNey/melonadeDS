@@ -30,6 +30,8 @@ import me.magnum.melonds.extensions.isDeviceInUse
 import me.magnum.melonds.extensions.setupGameSystemBars
 import me.magnum.melonds.impl.layout.BuiltInPanels
 import me.magnum.melonds.impl.layout.GbaScreenPlacement
+import me.magnum.melonds.ui.emulator.companion.CompanionGame
+import me.magnum.melonds.ui.emulator.companion.CompanionView
 import me.magnum.melonds.ui.emulator.mascot.RindView
 import javax.inject.Inject
 
@@ -98,9 +100,9 @@ class GbaMascotActivity : AppCompatActivity() {
         showGame()
     }
 
-    private fun createContent(game: GbaMascotStage.Game): View = if (game.hasCompanion) createCompanionView() else createRindView(game.isAnimated)
+    private fun createContent(game: GbaMascotStage.Game): View = game.companion?.let { createCompanionView(it) } ?: createRindView(game.isAnimated)
 
-    private fun createCompanionView() = GbaCompanionView(this, onFolderToggled = { placeCloseButton(isFolderOpen = it) }).apply {
+    private fun <State : Any> createCompanionView(companion: CompanionGame<State>) = CompanionView(this, companion, ::placeCloseButton).apply {
         setOnClickListener { closeButton?.show() }
     }
 
@@ -113,10 +115,10 @@ class GbaMascotActivity : AppCompatActivity() {
         setOnClickListener { stage.game.value?.onClosed?.invoke() }
     }
 
-    /** On the map's or Rind's free corner, or in the folder over the chip's card, as the other corner has a chip to pick. */
-    private fun placeCloseButton(isFolderOpen: Boolean) {
+    /** At the end corner, or at the start one for a companion's screen with something to tap at the end. */
+    private fun placeCloseButton(isAtStart: Boolean) {
         val button = closeButton ?: return
-        val newGravity = Gravity.TOP or if (isFolderOpen) Gravity.START else Gravity.END
+        val newGravity = Gravity.TOP or if (isAtStart) Gravity.START else Gravity.END
         if ((button.layoutParams as FrameLayout.LayoutParams).gravity != newGravity) {
             button.hide()
             button.updateLayoutParams<FrameLayout.LayoutParams> { gravity = newGravity }
@@ -137,18 +139,19 @@ class GbaMascotActivity : AppCompatActivity() {
     }
 
     private suspend fun updateContent(game: GbaMascotStage.Game) {
-        if (game.hasCompanion != content is GbaCompanionView) {
+        val hasCompanion = game.companion != null
+        if (game.companion !== (content as? CompanionView<*>)?.game) {
             replaceContent(createContent(game))
         }
         closeButton?.apply {
-            contentDescription = getString(if (game.hasCompanion) R.string.close_companion else R.string.close_rind)
+            contentDescription = getString(if (hasCompanion) R.string.close_companion else R.string.close_rind)
             // Its light lines are made for Rind's black
-            setBackgroundColor(if (game.hasCompanion) Color.BLACK else Color.TRANSPARENT)
+            setBackgroundColor(if (hasCompanion) Color.BLACK else Color.TRANSPARENT)
             // The companion's screen is not mirrored
-            (parent as View).layoutDirection = if (game.hasCompanion) View.LAYOUT_DIRECTION_LTR else View.LAYOUT_DIRECTION_INHERIT
+            (parent as View).layoutDirection = if (hasCompanion) View.LAYOUT_DIRECTION_LTR else View.LAYOUT_DIRECTION_INHERIT
         }
         when (val view = content) {
-            is GbaCompanionView -> GbaCompanionSource.observe().collect { view.show(it) }
+            is CompanionView<*> -> view.followGame()
             is RindView -> game.moods.collect { view.setMood(it) }
         }
     }
@@ -158,7 +161,7 @@ class GbaMascotActivity : AppCompatActivity() {
         parent.removeView(content)
         parent.addView(newContent, 0)
         content = newContent
-        placeCloseButton(isFolderOpen = false)
+        placeCloseButton(isAtStart = false)
     }
 
     /** Asks for the same rate as the game's window, since Android picks both panels' rates from what is drawn on either; also in fast-forward, when the game's asks for none. */

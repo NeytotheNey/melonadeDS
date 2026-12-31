@@ -11,6 +11,7 @@ import me.magnum.melonds.impl.layout.BuiltInPanels
 import me.magnum.melonds.impl.layout.GbaScreenPlacement
 import me.magnum.melonds.ui.emulator.EmulatorActivity
 import me.magnum.melonds.ui.emulator.EmulatorViewModel
+import me.magnum.melonds.ui.emulator.companion.CompanionGames
 import me.magnum.melonds.ui.emulator.mascot.RindMood
 import me.magnum.melonds.ui.emulator.model.EmulatorState
 
@@ -99,7 +100,7 @@ internal class GbaMascotHost(
     }
 
     private fun enterStage() {
-        game = GbaMascotStage.Game(moods, isAnimated = readMode() != MODE_STILL, hasCompanion = hasCompanion(), ::onClosedByPlayer)
+        game = GbaMascotStage.Game(moods, isAnimated = readMode() != MODE_STILL, companion = findCompanion(), ::onClosedByPlayer)
         stage.game.value = game
     }
 
@@ -113,7 +114,7 @@ internal class GbaMascotHost(
         game = null
     }
 
-    private fun hasCompanion() = DebugSwitches.readInt("gbacompanion", 1) != 0 && MelonEmulator.getGbaCompanionId() != 0
+    private fun findCompanion() = if (DebugSwitches.readInt("gbacompanion", 1) != 0) CompanionGames.find(MelonEmulator.getGbaCompanionId()) else null
 
     // The setting alone in a release build, where the switch isn't read
     private fun readMode() = DebugSwitches.readInt("gbamascot", if (settingsRepository.isMascotCompanion()) MODE_ANIMATED else MODE_OFF)
