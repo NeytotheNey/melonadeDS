@@ -28,7 +28,7 @@ static bool SameBytes(const SceneDump::Reader& dump, SceneDump::Tag tag, const T
     return dumped == count && (!count || memcmp(bytes, data, count * sizeof(T)) == 0);
 }
 
-// OpenGL's polygons and indices, less the index of each line that has only one, which BuildVkScene leaves out on purpose
+// OpenGL's polygons and indices, less the index of each line that has only one, which BuildVkScene never makes
 struct DumpedIndices
 {
     std::vector<SceneDump::DrawPolygon> Polygons;
@@ -291,17 +291,70 @@ TEST(VulkanScene, linesSkipVerticesOnTheSamePixel)
 {
     MadeScene made;
     made.Add({{5, 5}, {5, 5}, {9, 5}, {5, 5}}, OPAQUE_ATTR).Type = 1;
-    // all on one pixel: its vertex stays, but no index that would pair with the next line's
-    made.Add({{7, 7}, {7, 7}, {7, 7}}, OPAQUE_ATTR).Type = 1;
     made.Add({{1, 1}, {3, 1}}, OPAQUE_ATTR).Type = 1;
     const VkScene& scene = made.Build();
     CHECK_EQ((std::vector<int> {0, 1}), Indices(scene, 0));
-    CHECK_EQ(0, (int)scene.Polygons[1].NumIndices);
-    CHECK_EQ((std::vector<int> {3, 4}), Indices(scene, 2));
+    CHECK_EQ((std::vector<int> {2, 3}), Indices(scene, 1));
     CHECK_EQ(4, (int)scene.NumIndices);
-    CHECK_EQ(5, (int)scene.NumVertices);
+    CHECK_EQ(4, (int)scene.NumVertices);
     CHECK_EQ(9, (int)scene.Vertices[1].Position[0]);
     CHECK(scene.Polygons[0].Lines && scene.Polygons[1].Lines);
+}
+
+// the corners of a square of size, in the order of its two triangles
+static std::vector<std::pair<int, int>> Square(int x, int y, int size)
+{
+    return {{x, y}, {x + size, y}, {x + size, y + size}, {x, y + size}};
+}
+
+static std::vector<std::pair<int, int>> Corners(const VkScene& scene, u32 first)
+{
+    std::vector<std::pair<int, int>> corners;
+    for (u32 i = first; i < first + 4; i++)
+        corners.emplace_back(scene.Vertices[i].Position[0], scene.Vertices[i].Position[1]);
+    return corners;
+}
+
+TEST(VulkanScene, aLineOnOnePixelIsItsSquare)
+{
+    MadeScene made;
+    made.Add({{1, 1}, {3, 1}}, OPAQUE_ATTR).Type = 1;
+    Polygon& pixel = made.Add({{7, 8}, {7, 8}, {7, 8}}, OPAQUE_ATTR);
+    pixel.Type = 1;
+    pixel.Vertices[0]->FinalColor[0] = 0x1FF;
+    pixel.Vertices[0]->TexCoords[1] = 300;
+    pixel.FinalZ[0] = 0xABCDEF;
+    pixel.FinalW[0] = 0xFEDC;
+    made.Add({{4, 4}, {9, 4}}, OPAQUE_ATTR).Type = 1;
+    made.Input.DispCnt = 1<<5;
+    made.Input.Seams = 2;
+    const VkScene& scene = made.Build();
+    CHECK(scene.Polygons[0].Lines && !scene.Polygons[1].Lines && scene.Polygons[2].Lines);
+    CHECK_EQ((std::vector<int> {2, 3, 4, 2, 4, 5}), Indices(scene, 1));
+    CHECK_EQ((std::vector<int> {6, 7}), Indices(scene, 2));
+    // edge marking flags all of it, as it does a line, and it grows no skirt
+    CHECK(scene.EdgeMark && scene.NumEdges == 0 && scene.NumSkirtIndices == 0);
+    for (u32 i = 2; i < 6; i++)
+    {
+        CHECK_EQ(0, (int)scene.EdgeInfo[i]);
+        VkSceneVertex vertex = scene.Vertices[i];
+        std::copy_n(scene.Vertices[2].Position, 2, vertex.Position);
+        CHECK(memcmp(&vertex, &scene.Vertices[2], sizeof(vertex)) == 0);
+    }
+
+    made.Input.Seams = 0;
+    CHECK_EQ(Square(7, 8, 1), Corners(made.Build(), 2));
+    made.Input.Scale = 5;
+    CHECK_EQ(Square(35, 40, 5), Corners(made.Build(), 2));
+    made.Input.Seams = 3;
+    CHECK_EQ(Square(35 * 16, 40 * 16, 5 * 16), Corners(made.Build(), 2));
+    // a view of 342 x 224 pixels, whose native ones are 43 columns and 16 rows in
+    made.Input.Seams = 0;
+    made.Input.RenderViewWidth = made.Input.TargetWidth = 342;
+    made.Input.RenderViewMargin = made.Input.TargetMargin = 16;
+    CHECK_EQ(Square(35, 40, 5), Corners(made.Build(), 2));
+    made.Input.Scale = 1;
+    CHECK_EQ(Square(7, 8, 1), Corners(made.Build(), 2));
 }
 
 TEST(VulkanScene, degeneratePolygonsOnlyPickTheDepthMode)
@@ -693,6 +746,24 @@ TEST(VulkanScene, polygonsWithoutRoomDrawNothing)
     }
     CHECK_EQ(scene.NumSkirtIndices != 0, full);
     CHECK(!full || scene.NumVertices + 7 > kVkMaxVertices);
+}
+
+TEST(VulkanScene, aLineOnOnePixelWithoutRoomDrawsNothing)
+{
+    MadeScene made;
+    const Polygon& polygon = made.Add({{4, 0}, {8, 0}, {12, 4}, {12, 6}, {8, 8}, {4, 8}, {0, 4}}, OPAQUE_ATTR);
+    Polygon& pixel = made.Add({{7, 8}, {7, 8}, {7, 8}}, OPAQUE_ATTR);
+    pixel.Type = 1;
+    // as many skirts as fit, then polygons without one, 7 vertices each, which leave room for 3
+    constexpr u32 skirts = kVkMaxSkirtIndices / (7 * 6);
+    constexpr u32 count = kVkMaxVertices / 7 - skirts;
+    static_assert(kVkMaxVertices % 7 == 3 && count < PolygonRAMSize);
+    made.List.assign(count, &polygon);
+    made.List.push_back(&pixel);
+    made.Input.Seams = 3;
+    const VkScene& scene = made.Build();
+    CHECK_EQ((int)kVkMaxVertices - 3, (int)scene.NumVertices);
+    CHECK_EQ(0, (int)scene.Polygons[count].NumIndices);
 }
 
 }
