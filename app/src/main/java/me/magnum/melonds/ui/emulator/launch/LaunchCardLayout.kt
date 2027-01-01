@@ -24,6 +24,7 @@ internal data class LaunchPiece(val part: LaunchPart, val rect: IntRect)
 // The moments of the launch, as shares of TerminalMotion.SPLIT_MS: the card holds, jolts apart, its halves move, grow and then close
 internal const val LAUNCH_HOLD_END = 0.18f
 private const val JOLT_END = 0.2f
+// Of the way after the glide, which gets there earlier, at about 0.326 of the time
 private const val MOVE_END = 0.42f
 internal const val LAUNCH_OPEN_END = 0.7f
 
