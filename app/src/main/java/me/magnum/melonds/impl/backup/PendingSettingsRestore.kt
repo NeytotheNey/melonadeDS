@@ -18,6 +18,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /** Applies a staged restore at app start before preferences and migrations, with a rollback snapshot for failures. */
 class PendingSettingsRestore(
@@ -274,9 +276,7 @@ class PendingSettingsRestore(
         val tempFile = File(destination.parentFile, destination.name + TEMP_SUFFIX)
         try {
             source.copyTo(tempFile, overwrite = true)
-            if (!tempFile.renameTo(destination)) {
-                throw IOException("Could not replace ${destination.name}")
-            }
+            Files.move(tempFile.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         } catch (e: Exception) {
             tempFile.delete()
             throw e
