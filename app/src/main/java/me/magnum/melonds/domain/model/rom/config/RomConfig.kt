@@ -13,6 +13,8 @@ data class RomConfig(
     val screensSwapped: Boolean = false,
     // DS mode only: the emulated ARM9 runs at twice its clock, from the game's start
     val doubleArm9Clock: Boolean = false,
+    // The key mapping profile, or null for the default mapping; the profile may have been deleted
+    val controllerProfileId: UUID? = null,
 ) {
 
     /** This launch config with the settings of [newest] that apply during a game: the layout and the microphone source. */

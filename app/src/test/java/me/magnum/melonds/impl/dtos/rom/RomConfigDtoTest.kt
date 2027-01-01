@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class RomConfigDtoTest {
 
@@ -46,6 +47,27 @@ class RomConfigDtoTest {
         val config = gson.fromJson(json, RomConfigDto::class.java).toModel()
         assertFalse(config.doubleArm9Clock)
         assertEquals("Animal Crossing", config.customName)
+    }
+
+    @Test
+    fun controllerProfileIsSavedAndLoaded() {
+        val profileId = UUID.randomUUID()
+        val json = gson.toJson(RomConfigDto.fromModel(RomConfig(controllerProfileId = profileId)))
+
+        assertEquals(profileId, gson.fromJson(json, RomConfigDto::class.java).toModel().controllerProfileId)
+    }
+
+    @Test
+    fun configWithoutAReadableControllerProfileLoadsWithTheDefaultMapping() {
+        val saved = gson.toJsonTree(RomConfigDto.fromModel(RomConfig(customName = "Animal Crossing", controllerProfileId = UUID.randomUUID()))).asJsonObject
+        val missing = saved.deepCopy().apply { remove("controllerProfileId") }
+        val unreadable = saved.deepCopy().apply { addProperty("controllerProfileId", "no-uuid") }
+
+        listOf(missing, unreadable).forEach { json ->
+            val config = gson.fromJson(json, RomConfigDto::class.java).toModel()
+            assertEquals(null, config.controllerProfileId)
+            assertEquals("Animal Crossing", config.customName)
+        }
     }
 
     @Test

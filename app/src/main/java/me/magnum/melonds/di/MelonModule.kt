@@ -45,6 +45,7 @@ import me.magnum.melonds.impl.diagnostics.LogFolder
 import me.magnum.melonds.impl.diagnostics.PerformanceLogger
 import me.magnum.melonds.impl.input.ControllerConfigurationFactory
 import me.magnum.melonds.impl.input.DefaultControllerConfigurationFactory
+import me.magnum.melonds.impl.input.InternalControllerProfilesRepository
 import me.magnum.melonds.impl.layout.DeviceLayoutDisplayMapper
 import me.magnum.melonds.impl.layout.DefaultLayoutProvider
 import me.magnum.melonds.impl.layout.InternalLayoutsRepository
@@ -87,6 +88,12 @@ object MelonModule {
     @Singleton
     fun provideSettingsRepository(@ApplicationContext context: Context, sharedPreferences: SharedPreferences, controllerConfigurationFactory: ControllerConfigurationFactory, json: Json, uriHandler: UriHandler): SettingsRepository {
         return SharedPreferencesSettingsRepository(context, sharedPreferences, controllerConfigurationFactory, json, uriHandler, CoroutineScope(Dispatchers.IO))
+    }
+
+    @Provides
+    @Singleton
+    fun provideControllerProfilesRepository(@ApplicationContext context: Context, json: Json): ControllerProfilesRepository {
+        return InternalControllerProfilesRepository(context, json)
     }
 
     @Provides

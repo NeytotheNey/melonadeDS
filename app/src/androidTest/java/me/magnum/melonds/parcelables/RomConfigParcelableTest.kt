@@ -7,6 +7,7 @@ import me.magnum.melonds.domain.model.rom.config.RomModsConfig
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class RomConfigParcelableTest {
@@ -25,6 +26,15 @@ class RomConfigParcelableTest {
     fun double_arm9_clock_survives_the_round_trip() {
         listOf(true, false).forEach { doubleArm9Clock ->
             val config = RomConfig(screensSwapped = !doubleArm9Clock, doubleArm9Clock = doubleArm9Clock)
+
+            assertEquals(config, roundTrip(config))
+        }
+    }
+
+    @Test
+    fun controller_profile_survives_the_round_trip() {
+        listOf(UUID.randomUUID(), null).forEach { profileId ->
+            val config = RomConfig(layoutId = UUID.randomUUID(), doubleArm9Clock = true, controllerProfileId = profileId)
 
             assertEquals(config, roundTrip(config))
         }

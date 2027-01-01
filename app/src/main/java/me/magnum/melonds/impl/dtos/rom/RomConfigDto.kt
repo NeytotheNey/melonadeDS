@@ -25,6 +25,8 @@ data class RomConfigDto(
     val screensSwapped: Boolean? = null,
     @SerializedName("doubleArm9Clock")
     val doubleArm9Clock: Boolean? = null,
+    @SerializedName("controllerProfileId")
+    val controllerProfileId: String? = null,
 ) {
 
     companion object {
@@ -38,6 +40,7 @@ data class RomConfigDto(
                 RomModsConfigDto.fromModel(romConfig.mods),
                 romConfig.screensSwapped,
                 romConfig.doubleArm9Clock,
+                romConfig.controllerProfileId?.toString(),
             )
         }
     }
@@ -52,6 +55,8 @@ data class RomConfigDto(
             mods = mods?.toModel() ?: RomModsConfig(),
             screensSwapped = screensSwapped == true,
             doubleArm9Clock = doubleArm9Clock == true,
+            // An ID that can't be read counts as the default mapping instead of failing the whole library
+            controllerProfileId = controllerProfileId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
         )
     }
 }

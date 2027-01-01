@@ -46,6 +46,7 @@ class RomConfigParcelable : Parcelable {
             ),
             screensSwapped = parcel.readInt() != 0,
             doubleArm9Clock = parcel.readInt() != 0,
+            controllerProfileId = parcel.readString()?.let { UUID.fromString(it) },
         )
     }
 
@@ -80,6 +81,7 @@ class RomConfigParcelable : Parcelable {
         dest.writeInt(if (romConfig.mods.gbaExpand) 1 else 0)
         dest.writeInt(if (romConfig.screensSwapped) 1 else 0)
         dest.writeInt(if (romConfig.doubleArm9Clock) 1 else 0)
+        dest.writeString(romConfig.controllerProfileId?.toString())
     }
 
     override fun describeContents(): Int {
