@@ -15,6 +15,7 @@ class RomConfigLiveSettingsTest {
         mods = RomModsConfig(wideCamera = false, luaScripts = listOf(RomLuaScript("a.lua", enabled = true))),
         screensSwapped = false,
         doubleArm9Clock = false,
+        controllerProfileId = UUID.randomUUID(),
     )
 
     private val edited = RomConfig(
@@ -26,13 +27,19 @@ class RomConfigLiveSettingsTest {
         mods = RomModsConfig(wideCamera = true, luaScripts = listOf(RomLuaScript("a.lua", enabled = false))),
         screensSwapped = true,
         doubleArm9Clock = true,
+        controllerProfileId = UUID.randomUUID(),
     )
 
     @Test
-    fun onlyTheLayoutAndTheMicrophoneSourceApplyDuringTheGame() {
-        val expected = launched.copy(layoutId = edited.layoutId, runtimeMicSource = edited.runtimeMicSource)
+    fun onlyTheLayoutTheKeyMappingAndTheMicrophoneSourceApplyDuringTheGame() {
+        val expected = launched.copy(layoutId = edited.layoutId, controllerProfileId = edited.controllerProfileId, runtimeMicSource = edited.runtimeMicSource)
 
         assertEquals(expected, launched.withLiveSettingsOf(edited))
+    }
+
+    @Test
+    fun goingBackToTheDefaultMappingAppliesDuringTheGame() {
+        assertEquals(null, launched.withLiveSettingsOf(edited.copy(controllerProfileId = null)).controllerProfileId)
     }
 
     @Test

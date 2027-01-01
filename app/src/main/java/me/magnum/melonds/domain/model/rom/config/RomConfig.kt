@@ -17,9 +17,9 @@ data class RomConfig(
     val controllerProfileId: UUID? = null,
 ) {
 
-    /** This launch config with the settings of [newest] that apply during a game: the layout and the microphone source. */
+    /** This launch config with the settings of [newest] that apply during a game: the layout, the key mapping profile and the microphone source. */
     fun withLiveSettingsOf(newest: RomConfig): RomConfig {
-        return copy(layoutId = newest.layoutId, runtimeMicSource = newest.runtimeMicSource)
+        return copy(layoutId = newest.layoutId, controllerProfileId = newest.controllerProfileId, runtimeMicSource = newest.runtimeMicSource)
     }
 
     companion object {

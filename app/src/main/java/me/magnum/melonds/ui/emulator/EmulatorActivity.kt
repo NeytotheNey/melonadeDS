@@ -99,7 +99,6 @@ import me.magnum.melonds.ui.emulator.input.ConnectedControllerManager
 import me.magnum.melonds.ui.emulator.input.EmulatorMotionManager
 import me.magnum.melonds.ui.emulator.input.EmulatorRumbleManager
 import me.magnum.melonds.ui.emulator.input.EmulatorFrontendInput
-import me.magnum.melonds.ui.emulator.input.INativeInputListener
 import me.magnum.melonds.ui.emulator.camera.WideCameraController
 import me.magnum.melonds.ui.emulator.camera.CameraStickReader
 import me.magnum.melonds.ui.emulator.input.InputProcessor
@@ -248,7 +247,7 @@ class EmulatorActivity : AppCompatActivity() {
     private lateinit var frameRenderCoordinator: FrameRenderCoordinator
     private lateinit var mainScreenRenderer: DSRenderer
     private lateinit var melonTouchHandler: MelonTouchHandler
-    private lateinit var nativeInputListener: INativeInputListener
+    private lateinit var nativeInputListener: InputProcessor
     private lateinit var performanceOverlay: PerformanceOverlayController
     // The WideMelon camera, shared by every surface through frameRenderCoordinator; its window goes to the scripts as well
     private val wideCameraController = WideCameraController(
@@ -1088,6 +1087,11 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun setupInputHandling(controllerConfiguration: ControllerConfiguration) {
+        if (::nativeInputListener.isInitialized) {
+            // Each start collects the mapping again, and an unchanged one keeps track of what is held
+            if (nativeInputListener.controllerConfiguration === controllerConfiguration) return
+            nativeInputListener.releaseHeldInputs()
+        }
         nativeInputListener = InputProcessor(controllerConfiguration, melonTouchHandler, frontendInputHandler)
         isRightStickFreeForCamera = listOf(MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ).all { axis ->
             InputConfig.Assignment.Axis.Direction.entries.all { controllerConfiguration.axisToInput(axis, it) == null }
