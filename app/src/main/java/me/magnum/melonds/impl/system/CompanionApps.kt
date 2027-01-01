@@ -5,7 +5,10 @@ import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.InsetDrawable
+import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
+import me.magnum.melonds.R
 import me.magnum.melonds.impl.diagnostics.DebugLog
 import java.text.Collator
 import javax.inject.Inject
@@ -25,10 +28,11 @@ class CompanionApps @Inject constructor(@ApplicationContext private val context:
         return toChoices(launcherEntries.map { App(it.activityInfo.packageName, it.loadLabel(packageManager).toString()) }, context.packageName)
     }
 
-    /** The launcher icon of an app, or ours, which shows the mascot, for [MASCOT]; slow, and throws when the app is gone. */
+    /** The launcher icon of an app, or the splash screen's drawing of Rind for [MASCOT]; slow, and throws when the app is gone. */
     fun loadIcon(icon: Icon): Drawable {
+        // The negative inset cuts off most of the empty margin that the splash screen needs
+        if (icon.value == MASCOT) return InsetDrawable(ContextCompat.getDrawable(context, R.drawable.splash_rind)!!, -0.25f)
         val packageManager = context.packageManager
-        if (icon.value == MASCOT) return packageManager.getApplicationIcon(context.packageName)
         return packageManager.getActivityIcon(packageManager.getLaunchIntentForPackage(icon.value) ?: error("No launcher entry"))
     }
 
