@@ -7,6 +7,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+// Where the glide has the halves at the end of their move, 0.42 without it
+private const val MOVED = 0.3262f
+
 class LaunchCardLayoutTest {
 
     private val size = IntSize(1280, 720)
@@ -27,10 +30,20 @@ class LaunchCardLayoutTest {
     fun theHalvesGoTheDrawnWay() {
         val areas = listOf(left, right)
 
+        assertEquals(listOf(card.copy(bottom = 360), card.copy(top = 360)), pieces(LAUNCH_HOLD_END, areas).map { it.rect })
         assertEquals(listOf(IntRect(436, 180, 796, 360), IntRect(484, 360, 844, 540)), pieces(0.2f, areas).map { it.rect })
-        assertEquals(listOf(IntRect(146, 180, 506, 360), IntRect(774, 360, 1134, 540)), pieces(0.42f, areas).map { it.rect })
+        assertEquals(listOf(IntRect(146, 180, 506, 360), IntRect(774, 360, 1134, 540)), pieces(MOVED, areas).map { it.rect })
         assertEquals(listOf(left.rect, right.rect), pieces(LAUNCH_OPEN_END, areas).map { it.rect })
         assertEquals(listOf(left.rect, right.rect), pieces(1f, areas).map { it.rect })
+    }
+
+    @Test
+    fun theHalvesSlowDownOverTheMoveAndTheGrowAsOne() {
+        val edges = (0..10).map { pieces(0.2f + it * 0.05f, listOf(left, right)).first().rect.left }
+
+        // Linear, the edge would be at 132 at the middle
+        assertTrue(edges[5] < 100)
+        assertSlowsDown(edges.map { -it.toFloat() })
     }
 
     @Test
@@ -38,7 +51,7 @@ class LaunchCardLayoutTest {
         val top = LaunchArea(LaunchDisplay.MAIN, IntRect(400, 0, 880, 360))
         val bottom = LaunchArea(LaunchDisplay.MAIN, IntRect(400, 360, 880, 720))
 
-        val moved = pieces(0.42f, listOf(top, bottom)).map { it.rect }
+        val moved = pieces(MOVED, listOf(top, bottom)).map { it.rect }
 
         assertEquals(listOf(card.left, card.left), moved.map { it.left })
         assertEquals(listOf(180, 540), moved.map { it.center.y })
@@ -56,8 +69,20 @@ class LaunchCardLayoutTest {
     fun oneScreenGetsTheWholeCard() {
         val area = LaunchArea(LaunchDisplay.MAIN, IntRect(100, 0, 1180, 720))
 
+        assertEquals(listOf(LaunchPiece(LaunchPart.WHOLE, card)), pieces(LAUNCH_HOLD_END, listOf(area)))
         assertEquals(listOf(LaunchPiece(LaunchPart.WHOLE, area.rect)), pieces(LAUNCH_OPEN_END, listOf(area)))
+        assertEquals(listOf(LaunchPiece(LaunchPart.WHOLE, area.rect)), pieces(1f, listOf(area)))
         assertTrue(pieces(0.5f, listOf(area), LaunchDisplay.SECOND).isEmpty())
+    }
+
+    @Test
+    fun oneScreenGlidesFromTheHoldOn() {
+        val area = LaunchArea(LaunchDisplay.MAIN, IntRect(100, 0, 1180, 720))
+        val edges = (0..10).map { pieces(LAUNCH_HOLD_END + it * 0.052f, listOf(area)).single().rect.left }
+
+        // Linear, the edge would be at 280 at the middle
+        assertTrue(edges[5] < 200)
+        assertSlowsDown(edges.map { -it.toFloat() })
     }
 
     @Test
@@ -65,8 +90,8 @@ class LaunchCardLayoutTest {
         val second = LaunchArea(LaunchDisplay.SECOND, IntRect(0, 0, 1280, 720))
         val areas = listOf(left, second)
 
-        assertEquals(listOf(LaunchPiece(LaunchPart.TOP, card.copy(bottom = 360))), pieces(0.42f, areas))
-        assertEquals(listOf(LaunchPiece(LaunchPart.BOTTOM, card.copy(top = 360))), pieces(0.42f, areas, LaunchDisplay.SECOND))
+        assertEquals(listOf(LaunchPiece(LaunchPart.TOP, card.copy(bottom = 360))), pieces(MOVED, areas))
+        assertEquals(listOf(LaunchPiece(LaunchPart.BOTTOM, card.copy(top = 360))), pieces(MOVED, areas, LaunchDisplay.SECOND))
         assertEquals(second.rect, pieces(1f, areas, LaunchDisplay.SECOND).single().rect)
     }
 
@@ -113,12 +138,26 @@ class LaunchCardLayoutTest {
     fun aHalfAloneOnItsDisplayStandsStillUntilItGrows() {
         val areas = listOf(left, LaunchArea(LaunchDisplay.SECOND, IntRect(0, 0, 1280, 720)))
 
-        listOf(0.18f, 0.2f, 0.3f, 0.42f).forEach { assertEquals(pieces(0.18f, areas), pieces(it, areas)) }
+        listOf(0.18f, 0.2f, 0.3f, MOVED).forEach { assertEquals(pieces(0.18f, areas), pieces(it, areas)) }
     }
 
     @Test
     fun thePiecesCloseOnlyOnceTheyAreInPlace() {
         assertEquals(0f, launchClosedShare(LAUNCH_OPEN_END), 0f)
         assertEquals(1f, launchClosedShare(1f), 0f)
+    }
+
+    @Test
+    fun theClosingSlowsDown() {
+        val shares = (0..10).map { launchClosedShare(LAUNCH_OPEN_END + it * 0.03f) }
+
+        assertTrue(shares[5] > 0.7f)
+        assertSlowsDown(shares)
+    }
+
+    /** Each of the equal time steps between [positions] goes on, by less than the one before. */
+    private fun assertSlowsDown(positions: List<Float>) {
+        val steps = positions.zipWithNext { from, to -> to - from }
+        assertTrue("$steps", steps.all { it > 0f } && steps.zipWithNext().all { (step, next) -> next < step })
     }
 }
