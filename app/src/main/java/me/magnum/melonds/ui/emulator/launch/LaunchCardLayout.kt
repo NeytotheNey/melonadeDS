@@ -1,9 +1,11 @@
 package me.magnum.melonds.ui.emulator.launch
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.util.lerp
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -22,8 +24,12 @@ internal data class LaunchPiece(val part: LaunchPart, val rect: IntRect)
 // The moments of the launch, as shares of TerminalMotion.SPLIT_MS: the card holds, jolts apart, its halves move, grow and then close
 internal const val LAUNCH_HOLD_END = 0.18f
 private const val JOLT_END = 0.2f
+// Of the way after the glide, which gets there earlier, at about 0.326 of the time
 private const val MOVE_END = 0.42f
 internal const val LAUNCH_OPEN_END = 0.7f
+
+// A fast start that slows down all the way
+private val GlideEasing = CubicBezierEasing(0.5f, 1f, 0.89f, 1f)
 
 /** The side of the closed card, an even number of pixels so both halves are the same. */
 internal fun launchCardSide(size: IntSize): Int = minOf(size.width, size.height) / 4 * 2
@@ -46,7 +52,7 @@ internal fun launchCrestOffset(piece: LaunchPiece, side: Int): IntOffset {
 }
 
 /** How much of a piece is gone at [progress], from its top and bottom edges toward its middle. */
-internal fun launchClosedShare(progress: Float): Float = share(progress, LAUNCH_OPEN_END, 1f)
+internal fun launchClosedShare(progress: Float): Float = glide(progress, LAUNCH_OPEN_END, 1f)
 
 // How far a screen can be from where it was expected, in pixels, for its half to close there without a visible jump
 private const val MAX_AREA_SHIFT = 8
@@ -73,7 +79,7 @@ internal fun launchPieces(progress: Float, display: LaunchDisplay, size: IntSize
     }
     if (areas.size == 1) {
         val area = areas.single().takeIf { it.display == display } ?: return emptyList()
-        return listOf(LaunchPiece(LaunchPart.WHOLE, between(card, area.rect, share(progress, LAUNCH_HOLD_END, LAUNCH_OPEN_END))))
+        return listOf(LaunchPiece(LaunchPart.WHOLE, between(card, area.rect, glide(progress, LAUNCH_HOLD_END, LAUNCH_OPEN_END))))
     }
     val (top, bottom) = areas
     val hinge = card.top + side / 2
@@ -102,13 +108,17 @@ private fun movedApart(half: IntRect, area: IntRect, other: IntRect, jolt: Int):
 
 private fun alongPath(progress: Float, half: IntRect, path: Pair<IntRect, IntRect>, area: IntRect): IntRect {
     val (jolted, moved) = path
+    // One glide over the move and the grow, so the halves don't stop between the two
+    val glided = lerp(JOLT_END, LAUNCH_OPEN_END, glide(progress, JOLT_END, LAUNCH_OPEN_END))
     return when {
         progress < JOLT_END -> between(half, jolted, share(progress, LAUNCH_HOLD_END, JOLT_END))
-        progress < MOVE_END -> between(jolted, moved, share(progress, JOLT_END, MOVE_END))
-        else -> between(moved, area, share(progress, MOVE_END, LAUNCH_OPEN_END))
+        glided < MOVE_END -> between(jolted, moved, share(glided, JOLT_END, MOVE_END))
+        else -> between(moved, area, share(glided, MOVE_END, LAUNCH_OPEN_END))
     }
 }
 
 private fun between(from: IntRect, to: IntRect, share: Float): IntRect = lerp(from, to, share)
+
+private fun glide(progress: Float, start: Float, end: Float): Float = GlideEasing.transform(share(progress, start, end))
 
 private fun share(progress: Float, start: Float, end: Float): Float = ((progress - start) / (end - start)).coerceIn(0f, 1f)
