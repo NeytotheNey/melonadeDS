@@ -13,8 +13,13 @@ object ShaderFactory {
     }
 
     /** Like [createShaderProgram] but returns null and cleans up if the build fails. */
-    fun createShaderProgramOrNull(source: ShaderProgramSource, screenColors: ScreenColors = ScreenColors.NONE, extraDefines: List<String> = emptyList()): Shader? {
-        return buildShaderProgram(source, screenColors, deleteOnFailure = true, extraDefines)
+    fun createShaderProgramOrNull(
+        source: ShaderProgramSource,
+        screenColors: ScreenColors = ScreenColors.NONE,
+        extraDefines: List<String> = emptyList(),
+        name: String = "",
+    ): Shader? {
+        return buildShaderProgram(source, screenColors, deleteOnFailure = true, extraDefines, name)
     }
 
     /** Like [createShaderProgram] for the screen shader, falling back to the no-filter shader. */
@@ -35,6 +40,7 @@ object ShaderFactory {
         screenColors: ScreenColors,
         deleteOnFailure: Boolean,
         extraDefines: List<String> = emptyList(),
+        name: String = "",
     ): Shader? {
         val vertexShader = createShader(GLES30.GL_VERTEX_SHADER, source.vertexShaderSource)
         val fragmentCode = fragmentShaderSource(source, screenColors, extraDefines)
@@ -53,7 +59,7 @@ object ShaderFactory {
             ShaderProgramSource.TextureFiltering.LINEAR -> GLES30.GL_LINEAR
         }
 
-        return Shader(vertexShader, fragmentShader, shaderProgram, textureFilter)
+        return Shader(vertexShader, fragmentShader, shaderProgram, textureFilter, name)
     }
 
     /** The fragment shader as compiled, with the define of [screenColors] and [extraDefines]; pure so tests can read it. */

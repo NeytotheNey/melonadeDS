@@ -46,7 +46,7 @@ internal class BloomEffect(programs: EffectPrograms, gpuMemory: KotlinGpuMemory)
         GLES30.glViewport(0, 0, chain.inputWidth, chain.inputHeight)
         chain.beginRegion(chain.regions.output)
         // The vignette darkens towards the corners of the top screen as it's shown, so neither a guard band nor a camera that looks around moves it
-        combine.renderTo(target, chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
+        combine.renderTo(target, chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, isBottomScreenWide, chain) {
             it.setBloom(bloom)
             it.setShownScreen(frame)
         }
@@ -73,12 +73,12 @@ internal class BloomEffect(programs: EffectPrograms, gpuMemory: KotlinGpuMemory)
         if (depthBright != null) {
             bindDepthTexture(GLES30.GL_TEXTURE1, frame.depthTextureId)
         }
-        bright.render(chain.inputTexture, chain.inputWidth, chain.inputHeight, width, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) { it.setBloom(bloom) }
+        bright.render(chain.inputTexture, chain.inputWidth, chain.inputHeight, width, isBottomScreenWide, chain) { it.setBloom(bloom) }
         if (depthBright != null) {
             unbindTexture(GLES30.GL_TEXTURE1)
         }
-        passes.horizontal.render(bright.texture, width, height, width, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) { it.setBloom(bloom) }
-        passes.vertical.render(passes.horizontal.texture, width, height, width, chain.inputLayout, isBottomScreenWide, chain.inputTopScreenGuard) {
+        passes.horizontal.render(bright.texture, width, height, width, isBottomScreenWide, chain) { it.setBloom(bloom) }
+        passes.vertical.render(passes.horizontal.texture, width, height, width, isBottomScreenWide, chain) {
             it.setBloom(bloom)
         }
         return passes.vertical.texture

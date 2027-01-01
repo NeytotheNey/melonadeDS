@@ -13,6 +13,7 @@ struct PassRegion
 
     int Width() const { return Right - Left; }
     int Height() const { return Bottom - Top; }
+    long long Texels() const { return (long long)Width() * Height(); }
     bool operator==(const PassRegion&) const = default;
 
     // the given part, kept within a [targetWidth] x [targetHeight] target
@@ -27,7 +28,7 @@ struct PassRegions
     PassRegion Output;
     // what the depth of field's vertical pass reads: its horizontal one
     PassRegion BlurRows;
-    // what the depth of field reads, or the output without one: the shading and the sun shadows
+    // what the depth of field reads, or the output without one: the shading and the sun shadows, and the blur's radius
     PassRegion Color;
     // the filter's own passes: what the first effect reads, and what the screen draw reads of the bottom screen
     PassRegion FilterTop, FilterBottom;

@@ -4,6 +4,7 @@ import android.content.Context
 import android.opengl.EGL14
 import android.opengl.EGLContext
 import android.opengl.GLES30
+import me.magnum.melonds.common.opengl.BottomDraw
 import me.magnum.melonds.common.opengl.EffectPrograms
 import me.magnum.melonds.common.opengl.FilterOutput
 import me.magnum.melonds.common.opengl.PrePassInputs
@@ -135,13 +136,15 @@ class DSRenderer(context: Context) : EmulatorRenderer {
     private var screensOutputScaleNeed = 0
     // Surface pixels the screen quads cover (their draw rects inside the surface, summed), for shouldFoldDeband; GL thread only
     private var screensDrawnPixels = 0L
-    // debug.melonade.debandfold (default 1) read per game, and whether the last frame folded deband in; GL thread only
+    override val bottomDraw = BottomDraw()
+    private val ownBottomDraws = listOf(bottomDraw)
+    // debug.melonade.debandfold (default 1) read per game, and the screens the logged DEBANDFOLD line had; GL thread only
     private var isDebandFoldOn = false
-    // debug.melonade.gltimers (any non-zero value): the FRONTTIME line, see FrontTimer; GL thread only
+    // debug.melonade.gltimers (any non-zero value): the FRONTTIME and PASSTIME lines, see FrontTimer; GL thread only
     private var isFrontTimeOn = false
     private val frontTimer = FrontTimer()
     private var switchesGeneration = -1
-    private var wasDebandFolded = false
+    private var loggedScreensToDeband = 0
     // debug.melonade.skiprepeat (default 1) read per game; drawnFrameSequence is what the last draw showed, 0 for nothing; GL thread only
     private var isSkipRepeatOn = false
     private var drawnFrameSequence = 0L
@@ -361,7 +364,8 @@ class DSRenderer(context: Context) : EmulatorRenderer {
         val drawnTopAlpha = if (layout.isOneScreen && areScreensSwapped) bottomAlpha else topAlpha
         // Each screen's middle columns show at nativeRect's size (its 1x size with the camera), so zoom and pan never change it
         val outputScaleNeed = maxOf(topScreen?.let { getOutputScaleNeed(it.nativeRectAt1x) } ?: 0, bottomScreen?.let { getOutputScaleNeed(it.nativeRectAt1x) } ?: 0)
-        screensDrawnPixels = (topScreen?.let { visibleArea(it.drawRect) } ?: 0L) + (bottomScreen?.let { visibleArea(it.drawRect) } ?: 0L)
+        bottomDraw.pixels = bottomScreen?.let { visibleArea(it.drawRect) } ?: 0L
+        screensDrawnPixels = (topScreen?.let { visibleArea(it.drawRect) } ?: 0L) + bottomDraw.pixels
         if (outputScaleNeed != screensOutputScaleNeed) {
             DebugLog.info(LogTags.DEBUG, "OUTCAP: surface ${width.toInt()}x${height.toInt()} need $outputScaleNeed (was $screensOutputScaleNeed): " +
                 "top ${topScreen?.let { "${it.nativeRect.width}x${it.nativeRect.height} draw ${it.drawRect.width}x${it.drawRect.height}" } ?: "none"}, " +
@@ -551,14 +555,13 @@ class DSRenderer(context: Context) : EmulatorRenderer {
             noteSkip(presentFrameWrapper, isRepeat = false)
             return true
         }
-        val debandScreenShader = pickScreenShader(presentFrameWrapper, filter, halvesAt1xShader, currentTiltShift, currentBloom, currentDepthOfField,
-            currentShade, currentSun)
+        bottomDraw.foldsDeband = foldsDeband(presentFrameWrapper, filter)
 
         val isTiming = isFrontTimeOn && frontTimer.begin(presentFrameWrapper, width.toInt(), height.toInt())
+        filter?.passTimer = if (isTiming) frontTimer else null
         // Pre-passes must run before anything is drawn to the surface; also called for invalid frames to clear the cache
         val screenTexture = if (halvesAt1xShader == null && filter != null) {
-            renderPrePasses(presentFrameWrapper, filter, currentTiltShift, currentBloom, currentDepthOfField, currentShade, currentSun,
-                foldDeband = debandScreenShader != null)
+            renderPrePasses(presentFrameWrapper, filter, currentTiltShift, currentBloom, currentDepthOfField, currentShade, currentSun)
         } else {
             null
         }
@@ -575,6 +578,8 @@ class DSRenderer(context: Context) : EmulatorRenderer {
             return false
         }
 
+        logDebandFold(presentFrameWrapper, filter, screenTexture)
+
         backgroundLayer.loadBackgroundIfNeeded()
         backgroundLayer.draw()
 
@@ -585,7 +590,7 @@ class DSRenderer(context: Context) : EmulatorRenderer {
             filter?.bindHalvesAt1xCoordinates(presentFrameWrapper.textureWidth, presentFrameWrapper.textureHeight)
         }
 
-        drawScreens(presentFrameWrapper, filter, halvesAt1xShader, debandScreenShader, screenTexture)
+        drawScreens(presentFrameWrapper, filter, halvesAt1xShader, screenTexture)
         if (isTiming) {
             frontTimer.end()
         }
@@ -621,7 +626,6 @@ class DSRenderer(context: Context) : EmulatorRenderer {
         currentDepthOfField: DepthOfField?,
         currentShade: Shade?,
         currentSun: Sun?,
-        foldDeband: Boolean,
     ): FilterOutput {
         // An invalid frame runs the pipeline, which clears its caches
         val shared = if (presentFrameWrapper.isValidFrame) sharedPrePassOutput else null
@@ -630,20 +634,19 @@ class DSRenderer(context: Context) : EmulatorRenderer {
             prePassInputs.screenColors = screenFilterScreenColors
             prePassInputs.deband = screenFilterDeband
             prePassInputs.isBottomScreenWide = isBottomScreenWideInQuads
-            prePassInputs.foldDeband = foldDeband
             prePassInputs.tiltShift = currentTiltShift
             prePassInputs.bloom = currentBloom
             prePassInputs.depthOfField = currentDepthOfField
             prePassInputs.shade = currentShade
             prePassInputs.sun = currentSun
-            val sharedOutput = shared.find(prePassInputs)
+            val sharedOutput = shared.find(prePassInputs, bottomDraw.foldsDeband, screensShownMask)
             if (sharedOutput != null) {
                 filter.markFocusStale()
                 return sharedOutput
             }
         }
         val output = filter.renderPrePasses(presentFrameWrapper, isBottomScreenWideInQuads, currentTiltShift, currentBloom, currentDepthOfField,
-            currentShade, currentSun, foldDeband)
+            currentShade, currentSun, bottomDraw.foldsDeband, sharedPrePassOutput?.bottomDraws ?: ownBottomDraws)
         if (shared != null && output.isComplete) {
             shared.offer(prePassInputs, output)
         }
@@ -690,35 +693,27 @@ class DSRenderer(context: Context) : EmulatorRenderer {
         return hasLayoutChanged
     }
 
-    /** debug.melonade.debandfold: the deband screen shader when deband folds into the screen draw, else null. */
-    private fun pickScreenShader(
-        presentFrameWrapper: PresentFrameWrapper,
-        filter: VideoFilterPipeline?,
-        halvesAt1xShader: Shader?,
-        currentTiltShift: TiltShift?,
-        currentBloom: Bloom?,
-        currentDepthOfField: DepthOfField?,
-        currentShade: Shade?,
-        currentSun: Sun?,
-    ): Shader? {
+    /** debug.melonade.debandfold: whether the screen shader debands this frame when no Lua effect has passes. */
+    private fun foldsDeband(presentFrameWrapper: PresentFrameWrapper, filter: VideoFilterPipeline?): Boolean {
         val frameTexels = presentFrameWrapper.textureWidth.toLong() * presentFrameWrapper.textureHeight
-        // Only a Lua effect that adds passes keeps deband in the pre-pass
-        val isLuaEffectActive = currentTiltShift?.let { it.hasBlur || it.hasColorBoost } == true || currentBloom?.isOff == false ||
-            currentDepthOfField?.isOff == false || currentShade?.isOff == false || currentSun?.isOff == false
-        val debandScreenShader = if (
-            presentFrameWrapper.isValidFrame && halvesAt1xShader == null && filter != null &&
-            shouldFoldDeband(isDebandFoldOn, filter.canFoldDeband, isLuaEffectActive, screensDrawnPixels, frameTexels)
-        ) {
-            filter.getDebandScreenShader()
-        } else {
-            null
+        return presentFrameWrapper.isValidFrame && filter != null &&
+            shouldFoldDeband(isDebandFoldOn, filter.canFoldDeband, screensDrawnPixels, frameTexels) && filter.getDebandScreenShader() != null
+    }
+
+    private fun logDebandFold(presentFrameWrapper: PresentFrameWrapper, filter: VideoFilterPipeline?, screenTexture: FilterOutput?) {
+        val screensToDeband = screenTexture?.screensToDeband ?: 0
+        if (screensToDeband == loggedScreensToDeband) {
+            return
         }
-        if (presentFrameWrapper.isValidFrame && (debandScreenShader != null) != wasDebandFolded) {
-            wasDebandFolded = debandScreenShader != null
-            DebugLog.info(LogTags.DEBUG, "DEBANDFOLD: ${if (wasDebandFolded) "screen shader" else "pre-pass or none"} (switch ${if (isDebandFoldOn) 1 else 0}, " +
-                "filter ${filter?.canFoldDeband == true}, Lua effect $isLuaEffectActive, drawn $screensDrawnPixels px, frame $frameTexels texels)")
+        loggedScreensToDeband = screensToDeband
+        val place = when (screensToDeband) {
+            0 -> "pre-pass or none"
+            OVERLAY_SCREEN_BOTTOM -> "pre-pass, the bottom screen in the screen shader"
+            else -> "screen shader"
         }
-        return debandScreenShader
+        DebugLog.info(LogTags.DEBUG, "DEBANDFOLD: $place (switch ${if (isDebandFoldOn) 1 else 0}, filter ${filter?.canFoldDeband == true}, " +
+            "Lua passes ${screenTexture?.hasLuaPasses == true}, drawn $screensDrawnPixels px, bottom ${bottomDraw.pixels}, " +
+            "frame ${presentFrameWrapper.textureWidth}x${presentFrameWrapper.textureHeight} texels)")
     }
 
     /** Draws the screen quads and each screen's Lua drawings with the picked shader, leaving out the halves the frame didn't draw. */
@@ -726,12 +721,11 @@ class DSRenderer(context: Context) : EmulatorRenderer {
         presentFrameWrapper: PresentFrameWrapper,
         filter: VideoFilterPipeline?,
         halvesAt1xShader: Shader?,
-        debandScreenShader: Shader?,
         screenTexture: FilterOutput?,
     ) {
         val drawnHalves = presentFrameWrapper.drawnHalves
         val allShownDrawn = (screensShownMask and drawnHalves) == screensShownMask
-        (halvesAt1xShader ?: debandScreenShader ?: filter?.screenShader)?.let { shader ->
+        (halvesAt1xShader ?: filter?.screenShader)?.let { shader ->
             GLES30.glDisable(GLES30.GL_DEPTH_TEST)
             GLES30.glEnable(GLES30.GL_BLEND)
             GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
@@ -744,10 +738,13 @@ class DSRenderer(context: Context) : EmulatorRenderer {
             // A pre-pass with a scale makes the texture bigger than the frame
             val screenTextureWidth = screenTexture?.width ?: presentFrameWrapper.textureWidth
             val screenTextureHeight = screenTexture?.height ?: presentFrameWrapper.textureHeight
+            val screensToDeband = screenTexture?.screensToDeband ?: 0
+            val debandShader = if (screensToDeband != 0) filter?.getDebandScreenShader() ?: shader else shader
             val overlayScreens = if (presentFrameWrapper.overlayTextureId != 0) presentFrameWrapper.overlayScreens else 0
 
             if (overlayScreens == 0 && allShownDrawn && topTextureId == bottomTextureId) {
-                useScreenShader(shader, topTextureId, screenTextureWidth, screenTextureHeight, presentFrameWrapper)
+                // One texture is a frame whose screens both have their deband or neither has
+                useScreenShader(debandShader, topTextureId, screenTextureWidth, screenTextureHeight, presentFrameWrapper)
                 GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, screenIndices)
             } else {
                 // Each screen then its Lua drawings, so a screen over the other covers its drawings; skip halves the compositor omitted
@@ -755,7 +752,8 @@ class DSRenderer(context: Context) : EmulatorRenderer {
                     if (drawnHalves and screen != 0) {
                         val firstVertex = index * VERTICES_PER_SCREEN
                         val screenTextureId = if (screen == OVERLAY_SCREEN_TOP) topTextureId else bottomTextureId
-                        useScreenShader(shader, screenTextureId, screenTextureWidth, screenTextureHeight, presentFrameWrapper)
+                        val screenShader = if (screensToDeband and screen != 0) debandShader else shader
+                        useScreenShader(screenShader, screenTextureId, screenTextureWidth, screenTextureHeight, presentFrameWrapper)
                         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, firstVertex, VERTICES_PER_SCREEN)
 
                         if (overlayScreens and screen != 0) {

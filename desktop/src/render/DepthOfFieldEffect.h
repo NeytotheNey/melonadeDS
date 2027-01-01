@@ -10,12 +10,12 @@ namespace Frontend
 class DepthOfFieldEffect
 {
 public:
-    // the blur's two passes, and the focus pass with two 1 x 1 targets: each frame's focus is drawn into one from the last frame's in the other
+    // the focus pass with two 1 x 1 targets, each frame's focus drawn into one from the last frame's in the other, then the radius and the blur's two passes
     struct DepthOfFieldPasses
     {
-        explicit DepthOfFieldPasses(const ProgramList& programs) : Horizontal(programs[0]), Vertical(programs[1]), Focus(programs[2]) {}
+        explicit DepthOfFieldPasses(const ProgramList& programs) : Focus(programs[0]), Radius(programs[1]), Horizontal(programs[2]), Vertical(programs[3]) {}
 
-        EffectPass Horizontal, Vertical, Focus;
+        EffectPass Focus, Radius, Horizontal, Vertical;
         PassTarget FocusTargets[2];
         // the focus target written next, and the focus passes run, as every other one ages a hold
         int NextFocus = 0;
@@ -24,16 +24,27 @@ public:
         bool NeedsFocusClear = true;
     };
 
-    explicit DepthOfFieldEffect(EffectPrograms& programs) : Passes(programs, ProgramSet::DepthOfField) {}
+    explicit DepthOfFieldEffect(EffectPrograms& programs) : Passes(programs, ProgramSet::DepthOfField), WithHaze(programs, ProgramSet::DepthOfFieldHaze) {}
 
     // the passes, null while their programs are built and if that failed
     DepthOfFieldPasses* GetPasses() { return Passes.Get(); }
     // the next frame with a depth of field picks its focus afresh
     void MarkFocusStale();
-    bool Render(PassChain& chain, DepthOfFieldPasses& passes, const DepthOfField& depthOfField, const FrameView& frame, bool isBottomScreenWide);
+    // with [haze] its haze is drawn too (PickHazeInBlur)
+    bool Render(PassChain& chain, DepthOfFieldPasses& passes, const DepthOfField& depthOfField, const FrameView& frame, bool isBottomScreenWide,
+        const Bloom* haze);
 
 private:
+    // the passes that take the haze too, which write the same targets as the ones without
+    struct HazePasses
+    {
+        explicit HazePasses(const ProgramList& programs) : Radius(programs[0]), Vertical(programs[1]) {}
+
+        EffectPass Radius, Vertical;
+    };
+
     EffectPasses<DepthOfFieldPasses> Passes;
+    EffectPasses<HazePasses> WithHaze;
 };
 
 }

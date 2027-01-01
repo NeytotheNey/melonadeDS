@@ -135,6 +135,7 @@ Shader::Shader(GLuint program, GLenum textureFiltering)
     SetSamplerUnit("tex", 0);
     SetSamplerUnit("glowTex", 1);
     SetSamplerUnit("depthTex", 1);
+    SetSamplerUnit("radiusTex", 1);
     SetSamplerUnit("hazeDepthTex", 2);
     SetSamplerUnit("focusTex", 2);
     SetSamplerUnit("shadeDepthTex", 1);

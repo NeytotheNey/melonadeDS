@@ -15,7 +15,7 @@ import kotlin.reflect.KProperty0
 private const val LIGHTS_DEFINE = "LIGHTS"
 // Bloom bright passes for 3D-only pixels.
 private const val ONLY_3D_DEFINE = "ONLY_3D"
-// The bloom's last pass without the glow, and with the haze (BloomShaders.BloomCombinePrePassShader)
+// The bloom's last pass without the glow, and that one or the depth of field's with the haze
 private const val NO_GLOW_DEFINE = "NO_GLOW"
 private const val HAZE_DEFINE = "HAZE"
 
@@ -37,8 +37,12 @@ enum class ProgramSet(private val failure: String, val defines: List<String>, pr
     COMBINE_HAZE("the haze is left out", listOf(NO_GLOW_DEFINE, HAZE_DEFINE), BloomShaders::BloomCombinePrePassShader),
     COMBINE_GLOW_HAZE("the glow is left out", listOf(HAZE_DEFINE), BloomShaders::BloomCombinePrePassShader),
     DEPTH_OF_FIELD(
-        "the blur is left out", emptyList(), DepthOfFieldShaders::DepthOfFieldHorizontalPrePassShader, DepthOfFieldShaders::DepthOfFieldVerticalPrePassShader,
-        DepthOfFieldShaders::DepthOfFieldFocusShader,
+        "the blur is left out", emptyList(), DepthOfFieldShaders::DepthOfFieldFocusShader, DepthOfFieldShaders::DepthOfFieldRadiusPrePassShader,
+        DepthOfFieldShaders::DepthOfFieldHorizontalPrePassShader, DepthOfFieldShaders::DepthOfFieldVerticalPrePassShader,
+    ),
+    DEPTH_OF_FIELD_HAZE(
+        "the haze keeps its own pass", listOf(HAZE_DEFINE), DepthOfFieldShaders::DepthOfFieldRadiusPrePassShader,
+        DepthOfFieldShaders::DepthOfFieldVerticalPrePassShader,
     ),
     SHADE(
         "the shading is left out", emptyList(), ShadeShaders::ShadeDownsamplePrePassShader, ShadeShaders::ShadeBlurHorizontalPrePassShader,
@@ -57,7 +61,7 @@ enum class ProgramSet(private val failure: String, val defines: List<String>, pr
         for (shader in shaders) {
             val name = (listOf(shader.name) + defines).joinToString("+")
             val start = System.nanoTime()
-            val program = ShaderFactory.createShaderProgramOrNull(shader.get(), extraDefines = defines)
+            val program = ShaderFactory.createShaderProgramOrNull(shader.get(), extraDefines = defines, name = name)
             if (program == null) {
                 Log.e("EffectPrograms", "$name failed to build, so $failure")
                 built.forEach(Shader::delete)

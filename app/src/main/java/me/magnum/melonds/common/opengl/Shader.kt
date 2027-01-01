@@ -20,6 +20,8 @@ class Shader(
     private val fragmentShaderId: Int,
     private val programId: Int,
     val textureFiltering: Int,
+    // The pass's name for PassTimer, empty for a screen shader
+    val name: String,
 ) {
     val attribUv: Int
     val attribPos: Int
@@ -97,6 +99,7 @@ class Shader(
         setSamplerUnit("tex", 0)
         setSamplerUnit("glowTex", 1)
         setSamplerUnit("depthTex", 1)
+        setSamplerUnit("radiusTex", 1)
         setSamplerUnit("hazeDepthTex", 2)
         setSamplerUnit("focusTex", 2)
         setSamplerUnit("shadeDepthTex", 1)

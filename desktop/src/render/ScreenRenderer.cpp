@@ -8,6 +8,7 @@
 
 #include "Frontend.h"
 #include "render/Backgrounds.h"
+#include "render/DebandFold.h"
 #include "render/FrameTextureLayout.h"
 #include "render/Shader.h"
 
@@ -30,10 +31,6 @@ constexpr float SHADOW_STRENGTH = 0.6f;
 constexpr int FLOATS_PER_VERTEX = 5;
 constexpr int BACKGROUND_FLOATS_PER_VERTEX = 4;
 constexpr int VERTICES_PER_SCREEN = 6;
-
-// PresentFrameWrapper.kt's OVERLAY_SCREEN_TOP and OVERLAY_SCREEN_BOTTOM (FrameView::OverlayScreens' bits)
-constexpr int OVERLAY_SCREEN_TOP = 1;
-constexpr int OVERLAY_SCREEN_BOTTOM = 2;
 
 // start to end at t (0 to 1), landing on the ends exactly (DSRenderer.lerpV)
 float LerpV(float start, float end, float t)
@@ -125,11 +122,6 @@ ScreenRects RectsFor(const SurfaceScreens& screens, int frameTopWidth, int frame
     if (drawing.Bottom)
         rects.Bottom = Rect::Of(drawing.Bottom->NativeRect);
     return rects;
-}
-
-bool ShouldFoldDeband(bool isSwitchOn, bool canFilterFold, bool isLuaEffectActive, long long drawnPixels, long long frameTexels)
-{
-    return isSwitchOn && canFilterFold && !isLuaEffectActive && drawnPixels >= 1 && drawnPixels < frameTexels;
 }
 
 ScreenRenderer::~ScreenRenderer()
@@ -363,7 +355,8 @@ void ScreenRenderer::UpdateScreenCoordinates(bool isWindowOnly)
         float visibleHeight = std::min(rect.Y + rect.H, Height) - std::max(rect.Y, 0.f);
         return visibleWidth > 0 && visibleHeight > 0 ? (long long)std::lround(visibleWidth) * std::lround(visibleHeight) : 0;
     };
-    ScreensDrawnPixels = (top ? visibleArea(top->Draw) : 0) + (bottom ? visibleArea(bottom->Draw) : 0);
+    BottomDrawnPixels = bottom ? visibleArea(bottom->Draw) : 0;
+    ScreensDrawnPixels = (top ? visibleArea(top->Draw) : 0) + BottomDrawnPixels;
     if (outputScaleNeed != ScreensOutputScaleNeed)
     {
         if (VerboseLog)
@@ -595,23 +588,10 @@ void ScreenRenderer::DrawFrame(const FrameView& frame, const std::optional<TiltS
         && filter->CanDrawHalvesAt1x())
         halvesAt1xShader = filter->GetHalvesAt1xShader();
 
-    // debandfold: deband in the screen shader when ShouldFoldDeband allows it, else in the pre-pass.
-    long long frameTexels = (long long)frame.Width * frame.Height;
-    // Only a Lua effect that adds passes keeps deband in the pre-pass.
-    bool isLuaEffectActive = (tiltShift && (tiltShift->HasBlur() || tiltShift->HasColorBoost())) || (bloom && !bloom->IsOff())
-        || (depthOfField && !depthOfField->IsOff()) || (shade && !shade->IsOff()) || (sun && !sun->IsOff());
-    const Shader* debandScreenShader = nullptr;
-    if (frame.IsValid() && !halvesAt1xShader && filter
-        && ShouldFoldDeband(IsDebandFoldOn, filter->CanFoldDeband(), isLuaEffectActive, ScreensDrawnPixels, frameTexels))
-        debandScreenShader = filter->GetDebandScreenShader();
-    if (frame.IsValid() && (debandScreenShader != nullptr) != WasDebandFolded)
-    {
-        WasDebandFolded = debandScreenShader != nullptr;
-        if (VerboseLog)
-            printf("DEBANDFOLD: %s (filter %d, Lua effect %d, drawn %lld px, frame %lld texels)\n",
-                WasDebandFolded ? "screen shader" : "pre-pass or none", filter && filter->CanFoldDeband(), isLuaEffectActive, ScreensDrawnPixels,
-                frameTexels);
-    }
+    // debandfold: whether the screen shader debands this frame when no Lua effect has passes
+    bool foldsDeband = frame.IsValid() && filter
+        && ShouldFoldDeband(IsDebandFoldOn, filter->CanFoldDeband(), ScreensDrawnPixels, (long long)frame.Width * frame.Height)
+        && filter->GetDebandScreenShader();
 
     // Pre-passes must run before anything is drawn to the window; also called for no frame, to clear the cache
     const FilterOutput* screenTexture = nullptr;
@@ -619,7 +599,7 @@ void ScreenRenderer::DrawFrame(const FrameView& frame, const std::optional<TiltS
     {
         Programs->WaitsForBuilds = isWindowShot;
         screenTexture = &filter->RenderPrePasses(frame, IsBottomScreenWideInQuads, tiltShift, bloom, depthOfField, shade, sun,
-            debandScreenShader != nullptr);
+            foldsDeband, BottomDrawnPixels);
     }
     HasPendingEffect = screenTexture && screenTexture->IsEffectPending;
 
@@ -635,6 +615,18 @@ void ScreenRenderer::DrawFrame(const FrameView& frame, const std::optional<TiltS
         return;
     }
 
+    const int screensToDeband = screenTexture ? screenTexture->ScreensToDeband : 0;
+    if (screensToDeband != LoggedScreensToDeband)
+    {
+        LoggedScreensToDeband = screensToDeband;
+        if (VerboseLog)
+            printf("DEBANDFOLD: %s (filter %d, Lua passes %d, drawn %lld px, bottom %lld, frame %dx%d texels)\n",
+                screensToDeband == 0 ? "pre-pass or none"
+                    : screensToDeband == OVERLAY_SCREEN_BOTTOM ? "pre-pass, the bottom screen in the screen shader" : "screen shader",
+                filter && filter->CanFoldDeband(), screenTexture && screenTexture->HasLuaPasses, ScreensDrawnPixels, BottomDrawnPixels,
+                frame.Width, frame.Height);
+    }
+
     LoadBackgroundIfNeeded(isWindowShot);
     RenderBackground();
 
@@ -645,7 +637,7 @@ void ScreenRenderer::DrawFrame(const FrameView& frame, const std::optional<TiltS
     if (halvesAt1xShader)
         filter->BindHalvesAt1xCoordinates(frame.Width, frame.Height);
 
-    const Shader* shader = halvesAt1xShader ? halvesAt1xShader : debandScreenShader ? debandScreenShader : filter ? filter->ScreenShader() : nullptr;
+    const Shader* shader = halvesAt1xShader ? halvesAt1xShader : filter ? filter->ScreenShader() : nullptr;
     if (!shader || ScreenIndices == 0)
         return;
     glDisable(GL_DEPTH_TEST);
@@ -660,11 +652,15 @@ void ScreenRenderer::DrawFrame(const FrameView& frame, const std::optional<TiltS
     // A pre-pass with a scale makes the texture bigger than the frame
     int screenTextureWidth = screenTexture ? screenTexture->Width : frame.Width;
     int screenTextureHeight = screenTexture ? screenTexture->Height : frame.Height;
+    const Shader* debandShader = screensToDeband ? filter->GetDebandScreenShader() : nullptr;
+    if (!debandShader)
+        debandShader = shader;
     int overlayScreens = frame.OverlayTexture ? frame.OverlayScreens : 0;
     const Shader* overlayShader = overlayScreens ? GetOverlayShader() : nullptr;
     if (!overlayShader && topTextureId == bottomTextureId)
     {
-        UseScreenShader(*shader, topTextureId, screenTextureWidth, screenTextureHeight, frame);
+        // one texture is a frame whose screens both have their deband or neither has
+        UseScreenShader(*debandShader, topTextureId, screenTextureWidth, screenTextureHeight, frame);
         glDrawArrays(GL_TRIANGLES, 0, ScreenIndices);
     }
     else
@@ -673,8 +669,9 @@ void ScreenRenderer::DrawFrame(const FrameView& frame, const std::optional<TiltS
         for (int i = 0; i < ScreenQuadCount; i++)
         {
             int firstVertex = i * VERTICES_PER_SCREEN;
-            GLuint screenTextureId = ScreenQuadScreens[i] == OVERLAY_SCREEN_TOP ? topTextureId : bottomTextureId;
-            UseScreenShader(*shader, screenTextureId, screenTextureWidth, screenTextureHeight, frame);
+            bool isTop = ScreenQuadScreens[i] == OVERLAY_SCREEN_TOP;
+            UseScreenShader(screensToDeband & ScreenQuadScreens[i] ? *debandShader : *shader, isTop ? topTextureId : bottomTextureId,
+                screenTextureWidth, screenTextureHeight, frame);
             glDrawArrays(GL_TRIANGLES, firstVertex, VERTICES_PER_SCREEN);
             if (overlayShader && (overlayScreens & ScreenQuadScreens[i]))
             {

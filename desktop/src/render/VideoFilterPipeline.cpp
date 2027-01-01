@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "render/DebandFold.h"
+
 namespace Frontend
 {
 
@@ -54,10 +56,11 @@ std::unique_ptr<Shader> VideoFilterPipeline::BuildDebandScreenShader()
 
 const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame, bool isBottomScreenWide, const std::optional<TiltShift>& tiltShift,
     const std::optional<Bloom>& bloom, const std::optional<DepthOfField>& depthOfField, const std::optional<Shade>& shade,
-    const std::optional<Sun>& sun, bool foldDeband)
+    const std::optional<Sun>& sun, bool foldsDeband, long long bottomDrawnPixels)
 {
     Output.Set(frame.Texture, frame.Width, frame.Height);
     Output.IsEffectPending = false;
+    Output.HasLuaPasses = false;
 
     if (!frame.IsValid())
     {
@@ -83,14 +86,20 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     DepthOfFieldEffect::DepthOfFieldPasses* depthOfFieldPasses = depthOfField && !depthOfField->IsOff() && hasDepth ? DepthOfFieldPart.GetPasses() : nullptr;
     if (!depthOfFieldPasses)
         DepthOfFieldPart.MarkFocusStale();
+    // The combine pass has the haze until this is built, so it never goes out
+    const bool isHazeInBlur = depthOfFieldPasses && PickHazeInBlur(bloom, bloomChoice, Programs);
     ShadePart.Choice.Pick(shade && !shade->IsOff() && hasDepth, bloomChoice.HasLights());
     ShadeEffect::ShadePasses* shadePasses = ShadePart.Choice.IsShown() ? ShadePart.GetPasses() : nullptr;
     // Without a camera (Compute, Software, W-buffered or orthographic scenes) there's nothing to march with
     SunPart.Choice.Pick(sun && !sun->IsOff() && hasDepth && frame.DepthCameraValid, bloomChoice.HasLights());
     SunEffect::SunPasses* sunPasses = SunPart.Choice.IsShown() ? SunPart.GetPasses() : nullptr;
     Output.IsEffectPending = Programs.IsPending;
-    bool runsDeband = DebandPass && !foldDeband;
     bool hasLuaPasses = tiltShiftPasses || tiltShiftColorPass || bloomChoice.Combine() != NO_COMBINE || depthOfFieldPasses || shadePasses || sunPasses;
+    Output.HasLuaPasses = hasLuaPasses;
+    if (foldsDeband)
+        Output.ScreensToDeband = OVERLAY_SCREEN_TOP | OVERLAY_SCREEN_BOTTOM;
+    // The effects' passes read the top screen debanded, also while the draw would deband it without them
+    bool runsDeband = DebandPass && (hasLuaPasses || !foldsDeband);
     if (!runsDeband && PrePasses.empty() && !hasLuaPasses)
         return Output;
 
@@ -106,15 +115,18 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     std::optional<Sun> appliedSun = sunPasses ? sun : std::nullopt;
     bool usesDepth = depthOfFieldPasses || bloomChoice.Bright() != 0 || bloomChoice.HasHaze() || shadePasses || sunPasses;
     GLuint depthTexture = usesDepth ? frame.DepthTexture : 0;
+    // No effect changes the bottom screen, so its draw can deband the frame's own texels; asked after the regions' update
+    auto isBottomDebandLeft = [&] { return LeavesBottomDeband(foldsDeband, bottomDrawnPixels, Chain.Regions.FilterBottom.Texels()); };
     bool isSameFrame = frame.Sequence != 0 && frame.Sequence == LastFrameSequence && frame.Texture == LastFrameTextureId && width == LastFrameWidth
         && height == LastFrameHeight && isBottomScreenWide == LastFrameBottomScreenWide && appliedTiltShift == LastFrameTiltShift
         && appliedBloom == LastFrameBloom && appliedDepthOfField == LastFrameDepthOfField && appliedShade == LastFrameShade
         && appliedSun == LastFrameSun && depthTexture == LastFrameDepthTexture && Programs.FinishedBuilds() == LastFrameFinishedBuilds
-        && runsDeband == LastFrameRanDeband && (!hasLuaPasses || Chain.Regions.Covers(frame))
+        && runsDeband == LastFrameRanDeband && (bottomDrawnPixels == 0 || LastOutputHasBottom)
+        && (!hasLuaPasses || (Chain.Regions.Covers(frame) && isBottomDebandLeft() == (LastOutputScreensToDeband != 0)))
         && (!appliedBloom || !appliedBloom->HasVignette() || frame.Window == LastFrameWindow);
     if (isSameFrame)
     {
-        Output.Set(LastOutputTextureId, LastOutputWidth, LastOutputHeight, LastOutputBottomTextureId);
+        Output.Set(LastOutputTextureId, LastOutputWidth, LastOutputHeight, LastOutputBottomTextureId, LastOutputScreensToDeband);
         return Output;
     }
 
@@ -135,7 +147,9 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     if (isFilterCropped)
         regions.Update(frame, width, height, isBottomScreenWide, isTopScreenWhole, blurRadius, (int)PrePasses.size());
     const PassRegion* filterTop = isFilterCropped ? &regions.FilterTop : nullptr;
-    const PassRegion* filterBottom = isFilterCropped ? &regions.FilterBottom : nullptr;
+    const bool isBottomDrawn = bottomDrawnPixels > 0;
+    const bool leavesBottom = isFilterCropped && isBottomDebandLeft();
+    const PassRegion* filterBottom = isFilterCropped && isBottomDrawn && !leavesBottom ? &regions.FilterBottom : nullptr;
     bool isComplete = true;
     if (runsDeband)
         isComplete = Chain.RenderPass(*DebandPass, frame.TopWidth, isBottomScreenWide, std::nullopt, IsFilterOnSharedTargets, filterTop, filterBottom);
@@ -153,15 +167,15 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     }
     if (hasLuaPasses && !isFilterCropped)
         regions.Update(frame, Chain.InputWidth, Chain.InputHeight, isBottomScreenWide, isTopScreenWhole, blurRadius, 0);
-    Chain.BottomTexture = Chain.InputTexture;
+    Chain.BottomTexture = leavesBottom ? frameTextureId : Chain.InputTexture;
 
     if (isComplete && shadePasses && appliedShade)
         ShadePart.Render(Chain, *shadePasses, *appliedShade, frame, isBottomScreenWide, bloom);
     if (isComplete && sunPasses && appliedSun)
         SunPart.Render(Chain, *sunPasses, *appliedSun, frame, isBottomScreenWide, bloom);
     if (isComplete && depthOfFieldPasses && appliedDepthOfField)
-        isComplete = DepthOfFieldPart.Render(Chain, *depthOfFieldPasses, *appliedDepthOfField, frame, isBottomScreenWide);
-    if (isComplete && appliedBloom)
+        isComplete = DepthOfFieldPart.Render(Chain, *depthOfFieldPasses, *appliedDepthOfField, frame, isBottomScreenWide, isHazeInBlur ? &*bloom : nullptr);
+    if (isComplete && appliedBloom && !isHazeInBlur)
         BloomPart.Render(Chain, *appliedBloom, frame, isBottomScreenWide);
     if (isComplete && tiltShiftPasses)
     {
@@ -199,7 +213,9 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     LastOutputBottomTextureId = Chain.BottomTexture;
     LastOutputWidth = Chain.InputWidth;
     LastOutputHeight = Chain.InputHeight;
-    Output.Set(Chain.InputTexture, Chain.InputWidth, Chain.InputHeight, Chain.BottomTexture);
+    LastOutputHasBottom = !isFilterCropped || isBottomDrawn;
+    LastOutputScreensToDeband = leavesBottom ? OVERLAY_SCREEN_BOTTOM : 0;
+    Output.Set(Chain.InputTexture, Chain.InputWidth, Chain.InputHeight, Chain.BottomTexture, LastOutputScreensToDeband);
     return Output;
 }
 

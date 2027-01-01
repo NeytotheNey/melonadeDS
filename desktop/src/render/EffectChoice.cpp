@@ -12,7 +12,7 @@ namespace
 const char* const LIGHTS_DEFINE = "LIGHTS";
 // bloom bright passes for 3D-only pixels
 const char* const ONLY_3D_DEFINE = "ONLY_3D";
-// the bloom's last pass without the glow, and with the haze (BloomCombinePrePassShader)
+// the bloom's last pass without the glow, and that one or the depth of field's with the haze
 const char* const NO_GLOW_DEFINE = "NO_GLOW";
 const char* const HAZE_DEFINE = "HAZE";
 
@@ -32,7 +32,9 @@ const ProgramSetInfo& InfoOf(ProgramSet set)
         {"the glow is left out", {}, {"BloomCombinePrePassShader"}},
         {"the haze is left out", {NO_GLOW_DEFINE, HAZE_DEFINE}, {"BloomCombinePrePassShader"}},
         {"the glow is left out", {HAZE_DEFINE}, {"BloomCombinePrePassShader"}},
-        {"the blur is left out", {}, {"DepthOfFieldHorizontalPrePassShader", "DepthOfFieldVerticalPrePassShader", "DepthOfFieldFocusShader"}},
+        {"the blur is left out", {},
+            {"DepthOfFieldFocusShader", "DepthOfFieldRadiusPrePassShader", "DepthOfFieldHorizontalPrePassShader", "DepthOfFieldVerticalPrePassShader"}},
+        {"the haze keeps its own pass", {HAZE_DEFINE}, {"DepthOfFieldRadiusPrePassShader", "DepthOfFieldVerticalPrePassShader"}},
         {"the shading is left out", {},
             {"ShadeDownsamplePrePassShader", "ShadeBlurHorizontalPrePassShader", "ShadeBlurVerticalPrePassShader", "ShadeApplyPrePassShader"}},
         {"the lights are shaded too", {LIGHTS_DEFINE}, {"ShadeApplyPrePassShader"}},
@@ -156,6 +158,12 @@ int BloomChoice::PickBuiltCombine(int wanted)
             return variant;
     }
     return CombineVariant;
+}
+
+bool PickHazeInBlur(const std::optional<Bloom>& bloom, const BloomChoice& choice, ProgramStates& programs)
+{
+    const bool isHazeAlone = bloom && choice.HasHaze() && !choice.HasGlow() && !bloom->HasVignette();
+    return isHazeAlone && programs.Ask(ProgramSet::DepthOfFieldHaze) == BuildState::Ready;
 }
 
 }

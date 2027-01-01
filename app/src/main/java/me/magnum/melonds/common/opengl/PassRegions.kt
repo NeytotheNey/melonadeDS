@@ -30,6 +30,7 @@ internal class PassRegion {
         private set
     val width get() = right - left
     val height get() = bottom - top
+    val texels get() = width.toLong() * height
 
     /** The given part, kept within a [targetWidth] x [targetHeight] target. */
     fun set(left: Int, top: Int, right: Int, bottom: Int, targetWidth: Int, targetHeight: Int) {
@@ -52,7 +53,7 @@ internal class PassRegions {
     val output = PassRegion()
     /** What the depth of field's vertical pass reads: its horizontal one. */
     val blurRows = PassRegion()
-    /** What the depth of field reads, or the output without one: the shading and the sun shadows. */
+    /** What the depth of field reads, or the output without one: the shading and the sun shadows, and the blur's radius. */
     val color = PassRegion()
     /** The filter's own passes: what the first effect reads, and what the screen draw reads of the bottom screen. */
     val filterTop = PassRegion()

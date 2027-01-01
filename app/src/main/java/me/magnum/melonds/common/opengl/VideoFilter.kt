@@ -10,6 +10,7 @@ class VideoFilter(
 
 /** One pre-pass, [scale] times its input; a [nativeResolutionOnly] pass is skipped when 3D is upscaled. */
 class FilterPrePass(
+    val name: String,
     val source: ShaderProgramSource,
     val scale: Int = 1,
     val nativeResolutionOnly: Boolean = false,

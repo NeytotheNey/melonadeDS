@@ -116,6 +116,56 @@ class EffectChoiceTest {
         assertTrue(choice.hasGlow)
     }
 
+    private fun pickHazeInBlur(bloom: Bloom): Boolean {
+        pick(bloom)
+        return pickHazeInBlur(bloom, choice, programs)
+    }
+
+    @Test
+    fun theHazeStaysOnWhileItsVariantOfTheBlurIsBuilt() {
+        val haze = nothing.copy(haze = 0.5f)
+        // Nothing to take over before the combine pass has the haze
+        assertFalse(pickHazeInBlur(haze))
+        assertFalse(ProgramSet.DEPTH_OF_FIELD_HAZE in programs.states)
+        programs.finishAsked()
+        assertFalse(pickHazeInBlur(haze))
+        assertEquals(COMBINE_HAZE, choice.combine)
+        programs.finishAsked()
+        assertTrue(pickHazeInBlur(haze))
+        // For when the depth of field stops
+        assertEquals(COMBINE_HAZE, choice.combine)
+    }
+
+    @Test
+    fun theBlurKeepsTheHazeUntilAGlowShows() {
+        show(nothing.copy(haze = 0.5f))
+        programs.finish(ProgramSet.DEPTH_OF_FIELD_HAZE)
+        val withGlow = glow.copy(haze = 0.5f)
+        assertTrue(pickHazeInBlur(withGlow))
+        programs.finish(ProgramSet.COMBINE_GLOW_HAZE)
+        assertTrue(pickHazeInBlur(withGlow))
+        programs.finishAsked()
+        assertFalse(pickHazeInBlur(withGlow))
+        assertTrue(choice.hasGlow && choice.hasHaze)
+    }
+
+    @Test
+    fun theBlurLeavesTheHazeToAVignettesPass() {
+        show(nothing.copy(haze = 0.5f))
+        programs.finish(ProgramSet.DEPTH_OF_FIELD_HAZE)
+        assertFalse(pickHazeInBlur(nothing.copy(haze = 0.5f, vignette = 0.4f)))
+        assertEquals(COMBINE_HAZE, choice.combine)
+        assertFalse(pickHazeInBlur(nothing))
+    }
+
+    @Test
+    fun aHazeVariantOfTheBlurThatFailsLeavesItToTheCombinePass() {
+        show(nothing.copy(haze = 0.5f))
+        programs.fail(ProgramSet.DEPTH_OF_FIELD_HAZE)
+        assertFalse(pickHazeInBlur(nothing.copy(haze = 0.5f)))
+        assertTrue(choice.hasHaze)
+    }
+
     @Test
     fun aVariantWithMoreDrawsLessUntilTheRightOneIsBuilt() {
         show(glow.copy(haze = 0.5f))

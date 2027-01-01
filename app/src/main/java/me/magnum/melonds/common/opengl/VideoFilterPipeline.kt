@@ -7,6 +7,8 @@ import me.magnum.melonds.common.opengl.shaders.SmoothFilterShaders
 import me.magnum.melonds.domain.model.camera.WideWindow
 import me.magnum.melonds.domain.model.render.Bloom
 import me.magnum.melonds.domain.model.render.DepthOfField
+import me.magnum.melonds.domain.model.render.OVERLAY_SCREEN_BOTTOM
+import me.magnum.melonds.domain.model.render.OVERLAY_SCREEN_TOP
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
 import me.magnum.melonds.domain.model.render.Shade
 import me.magnum.melonds.domain.model.render.Sun
@@ -24,13 +26,20 @@ class FilterOutput {
         private set
     var height = 0
         private set
+    // The screens (OVERLAY_SCREEN_* bits) that have no deband yet, so their draw takes getDebandScreenShader()
+    var screensToDeband = 0
+        internal set
+    // Whether a Lua effect's passes ran for the frame
+    var hasLuaPasses = false
+        internal set
     // False when a pass couldn't make its target or an effect's programs are still built, so the frame is shown without it and tried again on the next draw
     var isComplete = true
         internal set
 
-    internal fun set(textureId: Int, width: Int, height: Int, bottomTextureId: Int = textureId) {
+    internal fun set(textureId: Int, width: Int, height: Int, bottomTextureId: Int = textureId, screensToDeband: Int = 0) {
         this.textureId = textureId
         this.bottomTextureId = bottomTextureId
+        this.screensToDeband = screensToDeband
         this.width = width
         this.height = height
     }
@@ -51,12 +60,12 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     val screenShader: Shader = ShaderFactory.createScreenShaderProgram(filter.screenShader, screenColors) { isScreenShaderFallback = true }
     // With VideoFilter.deband, the deband pre-pass, which runs before the filter's own unless the screen shader does it.
     private val debandPass = if (filter.deband) {
-        ShaderFactory.createShaderProgramOrNull(SmoothFilterShaders.DebandPrePassShader)?.let { PrePass(it, 1, false, gpuMemory) }
+        ShaderFactory.createShaderProgramOrNull(SmoothFilterShaders.DebandPrePassShader, name = "DebandPrePassShader")?.let { PrePass(it, 1, false, gpuMemory) }
     } else {
         null
     }
     private val prePasses = filter.prePasses.mapNotNull { prePass ->
-        ShaderFactory.createShaderProgramOrNull(prePass.source)?.let { PrePass(it, prePass.scale, prePass.nativeResolutionOnly, gpuMemory) }
+        ShaderFactory.createShaderProgramOrNull(prePass.source, name = prePass.name)?.let { PrePass(it, prePass.scale, prePass.nativeResolutionOnly, gpuMemory) }
     }
     // The filter's passes write the shared targets unless one scales, which would make the two targets change size every frame
     private val isFilterOnSharedTargets = prePasses.all { it.scale == 1 }
@@ -105,6 +114,9 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     // The passes' running input, their quad and the GL state saved around them
     private val chain = PassChain(gpuMemory)
 
+    /** Times the passes of the next [renderPrePasses], null for not. */
+    var passTimer: PassTimer? by chain::timer
+
     // Frame that the pre-pass textures currently hold, since frame pacing often presents the same frame more than once
     private var lastFrameTextureId = 0
     private var lastFrameSequence = 0L
@@ -128,10 +140,11 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
     // What renderPrePasses() returned for that frame
     private var lastOutputTextureId = 0
     private var lastOutputBottomTextureId = 0
+    private var lastOutputScreensToDeband = 0
     private var lastOutputWidth = 0
     private var lastOutputHeight = 0
 
-    /** Runs pre-passes, then shade, sun, depth of field, bloom, tilt-shift; returns the texture to draw. */
+    /** Runs pre-passes, then shade, sun, depth of field, bloom, tilt-shift; returns the textures to draw; with [foldsDeband] the draws deband while no effect has passes, and maybe [bottomDraws] with them. */
     fun renderPrePasses(
         frame: PresentFrameWrapper,
         isBottomScreenWide: Boolean,
@@ -140,10 +153,12 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         depthOfField: DepthOfField?,
         shade: Shade?,
         sun: Sun?,
-        foldDeband: Boolean = false,
+        foldsDeband: Boolean,
+        bottomDraws: List<BottomDraw>,
     ): FilterOutput {
         output.set(frame.textureId, frame.textureWidth, frame.textureHeight)
         output.isComplete = true
+        output.hasLuaPasses = false
 
         if (!frame.isValidFrame) {
             // Cleared on the invalid frame between sessions, since a new session can reuse texture names and focus.
@@ -170,6 +185,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             // The focus it held is from before the depth of field stopped, so turning it back on starts fresh
             depthOfFieldEffect.markFocusStale()
         }
+        // The combine pass has the haze until this is built, so it never goes out
+        val isHazeInBlur = depthOfFieldPasses != null && pickHazeInBlur(bloom, bloomChoice, effectPrograms)
         shadeEffect.choice.pick(shade != null && !shade.isOff && hasDepth, bloomChoice.hasLights)
         val shadePasses = if (shadeEffect.choice.isShown) shadeEffect.getPasses() else null
         // Without a camera (Compute, Software, W-buffered or orthographic scenes) there's nothing to march with
@@ -178,9 +195,14 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         if (effectPrograms.isPending) {
             output.isComplete = false
         }
-        val runsDeband = debandPass != null && !foldDeband
         val hasLuaPasses = tiltShiftPasses != null || tiltShiftColorPass != null || bloomChoice.combine != NO_COMBINE || depthOfFieldPasses != null ||
                 shadePasses != null || sunPasses != null
+        output.hasLuaPasses = hasLuaPasses
+        if (foldsDeband) {
+            output.screensToDeband = OVERLAY_SCREEN_TOP or OVERLAY_SCREEN_BOTTOM
+        }
+        // The effects' passes read the top screen debanded, also while the draw would deband it without them
+        val runsDeband = debandPass != null && (hasLuaPasses || !foldsDeband)
         if (!runsDeband && prePasses.isEmpty() && !hasLuaPasses) {
             return output
         }
@@ -207,9 +229,10 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
                 appliedTiltShift == lastFrameTiltShift && appliedBloom == lastFrameBloom && appliedDepthOfField == lastFrameDepthOfField &&
                 appliedShade == lastFrameShade && appliedSun == lastFrameSun && depthTextureId == lastFrameDepthTextureId &&
                 effectPrograms.finishedBuilds == lastFrameFinishedBuilds && runsDeband == lastFrameRanDeband &&
-                (!hasLuaPasses || chain.regions.covers(frame)) && (appliedBloom?.hasVignette != true || frame.wideWindow == lastFrameWindow)
+                (!hasLuaPasses || (chain.regions.covers(frame) && isBottomDebandLeft(frame, bottomDraws) == (lastOutputScreensToDeband != 0))) &&
+                (appliedBloom?.hasVignette != true || frame.wideWindow == lastFrameWindow)
         if (isSameFrame) {
-            output.set(lastOutputTextureId, lastOutputWidth, lastOutputHeight, lastOutputBottomTextureId)
+            output.set(lastOutputTextureId, lastOutputWidth, lastOutputHeight, lastOutputBottomTextureId, lastOutputScreensToDeband)
             return output
         }
 
@@ -232,7 +255,9 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             regions.update(frame, width, height, isBottomScreenWide, isTopScreenWhole, blurRadius, prePasses.size)
         }
         val filterTop = if (isFilterCropped) regions.filterTop else null
-        val filterBottom = if (isFilterCropped) regions.filterBottom else null
+        val isBottomDrawn = frame.drawnHalves and OVERLAY_SCREEN_BOTTOM != 0
+        val isBottomDebandLeft = isFilterCropped && isBottomDebandLeft(frame, bottomDraws)
+        val filterBottom = if (isFilterCropped && isBottomDrawn && !isBottomDebandLeft) regions.filterBottom else null
         var isComplete = true
         if (runsDeband) {
             isComplete = chain.renderPass(debandPass, frame.topScreenWidth, isBottomScreenWide, null, isFilterOnSharedTargets, filterTop, filterBottom)
@@ -255,7 +280,7 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         if (hasLuaPasses && !isFilterCropped) {
             regions.update(frame, chain.inputWidth, chain.inputHeight, isBottomScreenWide, isTopScreenWhole, blurRadius, 0)
         }
-        chain.bottomTexture = chain.inputTexture
+        chain.bottomTexture = if (isBottomDebandLeft) frameTextureId else chain.inputTexture
 
         if (isComplete && shadePasses != null && appliedShade != null) {
             shadeEffect.render(chain, shadePasses, appliedShade, frame, isBottomScreenWide, bloom)
@@ -264,9 +289,9 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             sunEffect.render(chain, sunPasses, appliedSun, frame, isBottomScreenWide, bloom)
         }
         if (isComplete && depthOfFieldPasses != null && appliedDepthOfField != null) {
-            isComplete = depthOfFieldEffect.render(chain, depthOfFieldPasses, appliedDepthOfField, frame, isBottomScreenWide)
+            isComplete = depthOfFieldEffect.render(chain, depthOfFieldPasses, appliedDepthOfField, frame, isBottomScreenWide, if (isHazeInBlur) bloom else null)
         }
-        if (isComplete && appliedBloom != null) {
+        if (isComplete && appliedBloom != null && !isHazeInBlur) {
             bloomEffect.render(chain, appliedBloom, frame, isBottomScreenWide)
         }
         if (isComplete && tiltShiftPasses != null) {
@@ -303,10 +328,16 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
         lastFrameFinishedBuilds = effectPrograms.finishedBuilds
         lastOutputTextureId = chain.inputTexture
         lastOutputBottomTextureId = chain.bottomTexture
+        lastOutputScreensToDeband = if (isBottomDebandLeft) OVERLAY_SCREEN_BOTTOM else 0
         lastOutputWidth = chain.inputWidth
         lastOutputHeight = chain.inputHeight
-        output.set(chain.inputTexture, chain.inputWidth, chain.inputHeight, chain.bottomTexture)
+        output.set(chain.inputTexture, chain.inputWidth, chain.inputHeight, chain.bottomTexture, lastOutputScreensToDeband)
         return output
+    }
+
+    // No effect changes the bottom screen, so its draw can deband the frame's own texels; for frames with Lua passes, after their regions' update
+    private fun isBottomDebandLeft(frame: PresentFrameWrapper, bottomDraws: List<BottomDraw>): Boolean {
+        return canFoldDeband && frame.drawnHalves and OVERLAY_SCREEN_BOTTOM != 0 && leavesBottomDeband(bottomDraws, chain.regions.filterBottom.texels)
     }
 
     /** For a frame drawn from another pipeline's output: the depth of field focus held here is then old, so it starts afresh on the next run. */

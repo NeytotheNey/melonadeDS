@@ -13,7 +13,6 @@ data class PrePassInputs(
     var screenColors: ScreenColors = ScreenColors.NONE,
     var deband: Boolean = false,
     var isBottomScreenWide: Boolean = false,
-    var foldDeband: Boolean = false,
     var tiltShift: TiltShift? = null,
     var bloom: Bloom? = null,
     var depthOfField: DepthOfField? = null,
@@ -26,8 +25,12 @@ class SharedPrePassOutput {
     private var inputs: PrePassInputs? = null
     private var output: FilterOutput? = null
 
+    /** The bottom screen's draw of each surface in the present, added after [clear] and before the first surface draws. */
+    val bottomDraws = ArrayList<BottomDraw>()
+
     /** Forgets the output before a new present, as its pipeline may be rebuilt or deleted between presents. */
     fun clear() {
+        bottomDraws.clear()
         inputs = null
         output = null
     }
@@ -40,6 +43,13 @@ class SharedPrePassOutput {
         }
     }
 
-    /** The kept output if it was made from inputs equal to [inputs], else null. */
-    fun find(inputs: PrePassInputs): FilterOutput? = if (this.inputs == inputs) output else null
+    /** The kept output if it was made from equal [inputs] and needs deband in the draw of [shownScreens] just when the renderer [foldsDeband], else null. */
+    fun find(inputs: PrePassInputs, foldsDeband: Boolean, shownScreens: Int): FilterOutput? {
+        val output = output ?: return null
+        if (this.inputs != inputs) {
+            return null
+        }
+        val isDebandLeft = output.screensToDeband and shownScreens != 0
+        return if (isDebandLeft == foldsDeband || (output.hasLuaPasses && !isDebandLeft)) output else null
+    }
 }

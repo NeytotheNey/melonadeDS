@@ -281,6 +281,7 @@ add_executable(melonade-desktop
     "${CMAKE_BINARY_DIR}/generated/background_files.inc"
     src/render/Comp1xExpander.cpp
     src/render/Comp1xExpander.h
+    src/render/DebandFold.h
     src/render/DepthOfFieldEffect.cpp
     src/render/DepthOfFieldEffect.h
     src/render/EffectBuildThread.cpp
@@ -661,12 +662,14 @@ target_sources(melonade-desktop-tests PRIVATE ${LUA_SCRIPT_SOURCES}
 # where the presenter puts the screens (Presenter::Place), a frame's texture coordinates and the effects' regions and programs, with the GL headers only
 target_sources(melonade-desktop-tests PRIVATE
     tests/BackgroundBuildTests.cpp
+    tests/DebandFoldTests.cpp
     tests/EffectChoiceTests.cpp
     tests/EffectProgramsTests.cpp
     tests/OneScreenTests.cpp
     tests/PassRegionsTests.cpp
     src/PresenterPlace.cpp
     src/render/BackgroundBuild.h
+    src/render/DebandFold.h
     src/render/EffectChoice.cpp
     src/render/EffectChoice.h
     src/render/EffectPrograms.cpp

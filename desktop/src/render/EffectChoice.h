@@ -16,7 +16,7 @@ enum class ProgramSet
     TiltShiftBlur, TiltShiftColor,
     Bloom, BrightOnly3D, BrightLights, BrightOnly3DLights,
     Combine, CombineGlow, CombineHaze, CombineGlowHaze,
-    DepthOfField,
+    DepthOfField, DepthOfFieldHaze,
     Shade, ShadeLights,
     Sun, SunLights,
     Count
@@ -115,5 +115,8 @@ private:
     // the last bright variant that drew the glow the script asked for, so none while an only-3D glow had no depth yet
     int ShownBright = NO_BRIGHT;
 };
+
+// Whether the depth of field's vertical pass draws the haze that [choice] picked; a glow and a vignette go over the haze, so with one the combine pass draws it.
+bool PickHazeInBlur(const std::optional<Bloom>& bloom, const BloomChoice& choice, ProgramStates& programs);
 
 }

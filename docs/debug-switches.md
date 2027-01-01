@@ -31,6 +31,7 @@ Rules:
 | SporkGL draws the same as Compute | `sporkgl=2` | 0 mismatches over 1000 renders per scene |
 | The fused pass draws the same as Compute | `computefuse=2`, then `6` | 0 mismatches |
 | GPU time per pass, OpenGL | `gltimers=1` | read `GLTIME` |
+| GPU time per pass, filters and Lua effects | `gltimers=1` | read `PASSTIME`'s lowest and median |
 | GPU time per pass, Compute | `computetimers=1` (`computesync=1` on Adreno 640) | read `COMPTIME` (`COMPSYNC`) |
 | What the scenes hold | `scenestats=1` | read `SCENESTATS` |
 
@@ -41,7 +42,7 @@ Rules:
 | `hash2d` | 0 | `1`: a `HASH2D frame top bottom` line each frame, an FNV-1a hash of both 2D buffers. At 60 FPS the log limit drops about 15% of the lines. |
 | `hash3d` | 0 | `1`: a `HASH3D` line each frame, a hash of the 3D image at native res. Costs a blit and a 192 KB readback a frame on GPU renderers. |
 | `hash3dfull` | 0 | Compute and SporkGL. `1`: a `HASH3DF` line each frame, a hash of the full-res 3D image. [more](debug-switches-details.md#hash3dfull) |
-| `gltimers` | 0 | OpenGL. `1`: a `GLTIME` line each second, GPU µs per pass. `2`: CPU time between `glFinish` calls (slow). Any value also turns on the frontend's `FRONTTIME` line. [more](debug-switches-details.md#gltimers) |
+| `gltimers` | 0 | OpenGL. `1`: a `GLTIME` line each second, GPU µs per pass. `2`: CPU time between `glFinish` calls (slow). Any value also turns on the frontend's `FRONTTIME` and `PASSTIME` lines. [more](debug-switches-details.md#gltimers) |
 | `scenestats` | 0 | `1`: a `SCENESTATS` line each second (any renderer), plus `GLTRANS`, `GLOPAQUE` and `GLTEXCACHE` on OpenGL. `2` adds `SCENEFRAGS` (slow). |
 | `capread` | 0 | OpenGL and Compute. `1`: a `CAPREAD` line each second that splits the time to read the 3D image back for display capture (fence poll, map, copy, unmap). Not `capreads`. [more](debug-switches-details.md#capread) |
 | `capreads` | 0 | `1`: how often games read display capture, and why held capture lines are drawn early (`CAPREADS`, `CAPFLUSH`, `CAPTRACE`, `CAPDIRTY`). Fields in `GPU_CaptureReads.h`. |
@@ -147,7 +148,7 @@ OpenGL and Compute.
 | `compclear` | 0 | `1` clears the output to 0 before the main draw. `2` invalidates it and clears only the padding rows. Both must leave the output the same. |
 | `comp1x` | 1 | Composites a screen with nothing the scale adds at 1x and shows it nearest-upscaled. `1` wide views only (exact). `2` the 256 view too (not exact on fp16 GPUs). `3` compares with a 1x draw every 30 frames. `0` draws as before. [more](debug-switches-details.md#comp1x) |
 | `compskiphidden` | 1 | Skips DS halves that no surface shows. `0` draws both halves. [more](debug-switches-details.md#compskiphidden) |
-| `debandfold` | 1 | Frontend. Debands inside the screen shader instead of in a pre-pass. `0` is the old pre-pass. The `DEBANDFOLD` line says which path each surface uses. [more](debug-switches-details.md#debandfold) |
+| `debandfold` | 1 | Frontend. Debands inside the screen shader instead of in a pre-pass, with a Lua effect on only the bottom screen. `0` is the old pre-pass. The `DEBANDFOLD` line says which path each surface uses. [more](debug-switches-details.md#debandfold) |
 | `skiprepeat` | 1 | Frontend. Doesn't draw or swap a surface when nothing it shows changed. `0`, with `skipscreen` `0` too, draws every frame. Check it with `screencap -d` of both displays (`shotdiff.py`). [more](debug-switches-details.md#skiprepeat) |
 | `skipscreen` | 1 | Core and frontend. Doesn't draw or swap a surface when a new frame's pictures of the DS screens it shows are the ones of its last draw. `0` turns off the compare too. `2` draws anyway and compares the pixels (`SKIPSCREENCHECK`). [more](debug-switches-details.md#skipscreen) |
 | `launchlog` | 0 | Frontend. `1`: a `LAUNCHCARD` line for each game start: when its card showed, the game ran, its first frame was drawn and the card was gone, in ms. Also a `LAUNCHSTEP` line as each step of the start is reached. |

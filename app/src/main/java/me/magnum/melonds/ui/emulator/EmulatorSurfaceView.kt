@@ -7,6 +7,7 @@ import android.util.Log
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import me.magnum.melonds.common.opengl.BottomDraw
 import me.magnum.melonds.common.opengl.EffectPrograms
 import me.magnum.melonds.common.opengl.SharedPrePassOutput
 import me.magnum.melonds.domain.model.EMULATOR_TARGET_FPS
@@ -154,6 +155,10 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
     fun shownScreens(): Int {
         return renderer?.shownScreens() ?: 0
     }
+
+    /** This surface's draw of the bottom screen, null without a renderer; render thread only. */
+    val bottomDraw: BottomDraw?
+        get() = renderer?.bottomDraw
 
     /** Draws the frame on this surface and returns whether the draw was skipped, as the surface shows the same already; render thread only. */
     fun doFrame(glContext: GlContext, presentFrameWrapper: PresentFrameWrapper): Boolean {

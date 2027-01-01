@@ -293,6 +293,7 @@ class FrameRenderCoordinator {
                 }
                 var skippedSurfaces = 0
                 sharedPrePassOutput.clear()
+                managedSurfaces.forEach { surface -> surface.bottomDraw?.let { sharedPrePassOutput.bottomDraws.add(it) } }
                 managedSurfaces.forEachIndexed { index, surface ->
                     if (surface.doFrame(glContext, presentFrameWrapper)) {
                         skippedSurfaces++

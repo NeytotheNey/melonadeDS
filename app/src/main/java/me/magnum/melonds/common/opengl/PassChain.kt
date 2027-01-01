@@ -7,6 +7,15 @@ import me.magnum.melonds.domain.model.render.TiltShift
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
+/** Times the passes of a [PassChain] on the GPU (debug.melonade.gltimers); GL thread only. */
+interface PassTimer {
+    /** The pass [name], which draws [texels] texels, starts here and lasts until the next one or the screen draw. */
+    fun startPass(name: String, texels: Int)
+
+    /** The running pass draws [texels] more. */
+    fun addTexels(texels: Int)
+}
+
 /** The running input of a [VideoFilterPipeline]'s passes, their quad and the GL state saved around them; GL thread only. */
 internal class PassChain(gpuMemory: KotlinGpuMemory) {
     // The next pass's input and whether the state below is saved yet, while VideoFilterPipeline.renderPrePasses() runs
@@ -21,6 +30,10 @@ internal class PassChain(gpuMemory: KotlinGpuMemory) {
     // What each pass draws of its target while there are Lua effects
     val regions = PassRegions()
     var isStateSaved = false
+    // Null unless this frame's passes are timed
+    var timer: PassTimer? = null
+    // What the passes draw of their targets between beginRegion() and endRegion(), null for all
+    private var region: PassRegion? = null
 
     // GL state saved around the pre-passes, allocated once to avoid garbage on every frame
     private val savedViewport = IntArray(4)
@@ -59,13 +72,14 @@ internal class PassChain(gpuMemory: KotlinGpuMemory) {
         if (region != null) {
             beginRegion(region)
         }
-        pass.renderTo(target, inputTexture, inputWidth, inputHeight, topScreenWidth, inputLayout, isBottomScreenWide, inputTopScreenGuard) {
+        pass.renderTo(target, inputTexture, inputWidth, inputHeight, topScreenWidth, isBottomScreenWide, this) {
             if (tiltShift != null) {
                 it.setTiltShift(tiltShift)
             }
         }
         if (otherRegion != null) {
             beginRegion(otherRegion)
+            timer?.addTexels(otherRegion.width * otherRegion.height)
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
         }
         endRegion()
@@ -77,12 +91,21 @@ internal class PassChain(gpuMemory: KotlinGpuMemory) {
 
     /** Makes the passes draw only [region] of their targets until [endRegion]; the rest of a target is undefined then. */
     fun beginRegion(region: PassRegion) {
+        this.region = region
         GLES30.glEnable(GLES30.GL_SCISSOR_TEST)
         GLES30.glScissor(region.left, region.top, region.width, region.height)
     }
 
     fun endRegion() {
+        region = null
         GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
+    }
+
+    /** Tells [timer] that the pass [name] into [target] starts. */
+    fun timePass(name: String, target: PassTarget) {
+        val timer = timer ?: return
+        val region = region
+        timer.startPass(name, if (region != null) region.width * region.height else target.width * target.height)
     }
 
     /** A shared target that isn't the current input or [bottomTexture], for a pass that keeps the input's size; prepare it at that size. */
@@ -179,7 +202,7 @@ internal class PassChain(gpuMemory: KotlinGpuMemory) {
     }
 }
 
-/** Binds the frame's depth texture on [unit], nearest, and leaves unit 0 active. */
+/** Binds the frame's depth texture, or another whose bytes can't be mixed, on [unit], nearest, and leaves unit 0 active. */
 internal fun bindDepthTexture(unit: Int, textureId: Int) {
     GLES30.glActiveTexture(unit)
     GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureId)
