@@ -42,6 +42,18 @@ A fork of the [melonDS Android port](https://github.com/rafaelvcaetano/melonDS-a
 
 No local multiplayer or DSi SD cards. Slow on 32 bit devices.
 
+## What some of them look like
+Off on the left, on on the right. OpenGL at 4x, same frame on both sides.
+
+|Edge marking|Precise depth (experimental)|
+|---|---|
+|![A Pokemon Center counter in Pokemon Platinum, without and with dark outlines around the 3D models](./.github/images/compare/edge-marking.png)|![A black ship in Pokemon White 2, its red windows breaking up with the setting off and steady with it on](./.github/images/compare/precise-depth.gif)|
+|Draws the outlines games add around 3D models|Fixes overlap flickering in some games. Watch the red windows|
+
+**Smooth gradients**: smooths banding in gradients and backgrounds. Look at the floor.
+
+![The green screen in Pokemon White 2, with visible color bands and with smooth ones](./.github/images/compare/smooth-gradients.png)
+
 # Renderers
 |Renderer|Resolution|What it is|
 |---|---|---|
