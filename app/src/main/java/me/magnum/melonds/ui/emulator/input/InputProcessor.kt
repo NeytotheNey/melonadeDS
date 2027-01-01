@@ -11,6 +11,8 @@ import kotlin.math.absoluteValue
 class InputProcessor(private val controllerConfiguration: ControllerConfiguration, private val systemInputListener: IInputListener, private val frontendInputListener: IInputListener) : INativeInputListener {
 
     private val axisStates: Map<Axis, AxisState>
+    // What the listeners were told is pressed and not yet released, whichever key or axis did it
+    private val heldInputs = mutableSetOf<Input>()
 
     init {
         val axis = controllerConfiguration.inputMapper.flatMap { inputConfig ->
@@ -25,75 +27,69 @@ class InputProcessor(private val controllerConfiguration: ControllerConfiguratio
     }
 
     override fun onKeyEvent(keyEvent: KeyEvent): Boolean {
-        val input = controllerConfiguration.keyToInput(keyEvent.keyCode) ?: return false
-        // A held Camera Zoom, Swap screens or fast-forward toggle key acts once, also when it was still held as a menu closed (its next event is then a repeat)
-        if ((input == Input.CAMERA_ZOOM || input == Input.SWAP_SCREENS || input == Input.FAST_FORWARD) && keyEvent.action == KeyEvent.ACTION_DOWN && keyEvent.repeatCount > 0) {
-            return true
-        }
-        if (input.isSystemInput) {
-            when (keyEvent.action) {
-                KeyEvent.ACTION_DOWN -> {
-                    systemInputListener.onKeyPress(input)
-                    return true
-                }
-                KeyEvent.ACTION_UP -> {
-                    systemInputListener.onKeyReleased(input)
-                    return true
-                }
-            }
-        } else {
-            when (keyEvent.action) {
-                KeyEvent.ACTION_DOWN -> {
-                    frontendInputListener.onKeyPress(input)
-                    return true
-                }
-                KeyEvent.ACTION_UP -> {
-                    frontendInputListener.onKeyReleased(input)
-                    return true
-                }
-            }
-        }
-        return false
+        return onKey(keyEvent.keyCode, keyEvent.action, keyEvent.repeatCount)
     }
 
-    override fun onMotionEvent(motionEvent: MotionEvent): Boolean {
-        if (motionEvent.isFromSource(InputDevice.SOURCE_CLASS_JOYSTICK)) {
-            val deviceAxis = axisStates.filterKeys { it.deviceId == null || it.deviceId == motionEvent.deviceId }
-            deviceAxis.forEach {
-                val axis = it.key
-                val axisState = it.value
+    /** Releases what is held, for when this processor is replaced and won't see the releases. */
+    fun releaseHeldInputs() {
+        heldInputs.toList().forEach { release(it) }
+    }
 
-                val newValue = motionEvent.getAxisValue(axis.axisCode)
-                val clampedValue = when (axis.direction) {
-                    InputConfig.Assignment.Axis.Direction.POSITIVE -> newValue.coerceAtLeast(0f)
-                    InputConfig.Assignment.Axis.Direction.NEGATIVE -> newValue.coerceAtMost(0f)
-                }
-
-                if (axisState.shouldToggleFor(newValue = clampedValue)) {
-                    controllerConfiguration.axisToInput(axis.axisCode, axis.direction)?.let { input ->
-                        if (axisState.active) {
-                            axisState.active = false
-                            if (input.isSystemInput) {
-                                systemInputListener.onKeyReleased(input)
-                            } else {
-                                frontendInputListener.onKeyReleased(input)
-                            }
-                        } else {
-                            axisState.active = true
-                            if (input.isSystemInput) {
-                                systemInputListener.onKeyPress(input)
-                            } else {
-                                frontendInputListener.onKeyPress(input)
-                            }
-                        }
-                    }
-                }
-                axisState.value = clampedValue
-            }
-            return deviceAxis.isNotEmpty()
-        } else {
-            return false
+    // Apart from the event, which unit tests can't make
+    internal fun onKey(keyCode: Int, action: Int, repeatCount: Int = 0): Boolean {
+        val input = controllerConfiguration.keyToInput(keyCode) ?: return false
+        // A held Camera Zoom, Swap screens or fast-forward toggle key acts once, also when it was still held as a menu closed (its next event is then a repeat)
+        if ((input == Input.CAMERA_ZOOM || input == Input.SWAP_SCREENS || input == Input.FAST_FORWARD) && action == KeyEvent.ACTION_DOWN && repeatCount > 0) {
+            return true
         }
+        when (action) {
+            KeyEvent.ACTION_DOWN -> press(input)
+            KeyEvent.ACTION_UP -> release(input)
+            else -> return false
+        }
+        return true
+    }
+
+    private fun press(input: Input) {
+        // The lid is a toggle, so letting go of its key changes nothing
+        if (input != Input.HINGE) {
+            heldInputs.add(input)
+        }
+        listenerOf(input).onKeyPress(input)
+    }
+
+    private fun release(input: Input) {
+        heldInputs.remove(input)
+        listenerOf(input).onKeyReleased(input)
+    }
+
+    private fun listenerOf(input: Input) = if (input.isSystemInput) systemInputListener else frontendInputListener
+
+    override fun onMotionEvent(motionEvent: MotionEvent): Boolean {
+        return motionEvent.isFromSource(InputDevice.SOURCE_CLASS_JOYSTICK) && onAxes(motionEvent.deviceId) { motionEvent.getAxisValue(it) }
+    }
+
+    internal fun onAxes(deviceId: Int, getAxisValue: (axisCode: Int) -> Float): Boolean {
+        val deviceAxis = axisStates.filterKeys { it.deviceId == null || it.deviceId == deviceId }
+        deviceAxis.forEach {
+            val axis = it.key
+            val axisState = it.value
+
+            val newValue = getAxisValue(axis.axisCode)
+            val clampedValue = when (axis.direction) {
+                InputConfig.Assignment.Axis.Direction.POSITIVE -> newValue.coerceAtLeast(0f)
+                InputConfig.Assignment.Axis.Direction.NEGATIVE -> newValue.coerceAtMost(0f)
+            }
+
+            if (axisState.shouldToggleFor(newValue = clampedValue)) {
+                controllerConfiguration.axisToInput(axis.axisCode, axis.direction)?.let { input ->
+                    axisState.active = !axisState.active
+                    if (axisState.active) press(input) else release(input)
+                }
+            }
+            axisState.value = clampedValue
+        }
+        return deviceAxis.isNotEmpty()
     }
 
     private data class Axis(

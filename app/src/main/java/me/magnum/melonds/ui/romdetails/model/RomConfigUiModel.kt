@@ -11,6 +11,9 @@ data class RomConfigUiModel(
     val runtimeMicSource: RuntimeMicSource = RuntimeMicSource.DEFAULT,
     val layoutId: UUID? = null,
     val layoutName: String? = null,
+    val controllerProfileId: UUID? = null,
+    // Null for the default mapping, also when the game's profile doesn't exist any more
+    val controllerProfileName: String? = null,
     val gbaSlotConfig: RomGbaSlotConfigUiModel = RomGbaSlotConfigUiModel(),
     val customName: String? = null,
     val mods: RomModsConfig = RomModsConfig(),

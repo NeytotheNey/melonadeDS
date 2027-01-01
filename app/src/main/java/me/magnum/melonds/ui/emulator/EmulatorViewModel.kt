@@ -51,6 +51,7 @@ import me.magnum.melonds.domain.model.rom.config.WidescreenLaunch
 import me.magnum.melonds.domain.model.ui.Orientation
 import me.magnum.melonds.domain.repositories.BackgroundRepository
 import me.magnum.melonds.domain.repositories.CheatsRepository
+import me.magnum.melonds.domain.repositories.ControllerProfilesRepository
 import me.magnum.melonds.domain.repositories.LayoutsRepository
 import me.magnum.melonds.domain.repositories.RetroAchievementsRepository
 import me.magnum.melonds.domain.repositories.RomsRepository
@@ -105,6 +106,7 @@ class EmulatorViewModel @Inject constructor(
     private val retroAchievementsRepository: RetroAchievementsRepository,
     private val romFileProcessorFactory: RomFileProcessorFactory,
     private val layoutsRepository: LayoutsRepository,
+    private val controllerProfilesRepository: ControllerProfilesRepository,
     private val backgroundsRepository: BackgroundRepository,
     private val saveStatesRepository: SaveStatesRepository,
     private val screenshotFrameBufferProvider: ScreenshotFrameBufferProvider,
@@ -156,7 +158,8 @@ class EmulatorViewModel @Inject constructor(
     val lostRomFolder: Uri?
         get() = savedStateHandle[KEY_LOST_ROM_FOLDER]
 
-    val controllerConfiguration = settingsRepository.observeControllerConfiguration()
+    private val sessionInputMapping = SessionInputMapping(settingsRepository.observeControllerConfiguration(), controllerProfilesRepository, viewModelScope)
+    val controllerConfiguration = sessionInputMapping.controllerConfiguration
 
     private val _rumbleEvent = MutableSharedFlow<RumbleEvent>(extraBufferCapacity = 100, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val rumbleEvent = _rumbleEvent.asSharedFlow()
@@ -404,6 +407,8 @@ class EmulatorViewModel @Inject constructor(
         val launchRenderZoom = wideViewSession.renderZoom
         val screensSwapped = newestRom.config.screensSwapped
         sessionLayouts.startObservingLayoutForRom(rom, widescreenLaunch, screensSwapped, isGbaExpanded)
+        // The library's copy, since after a process death the launch brings back the ROM from before the player's last pick
+        sessionInputMapping.setRomProfileId(newestRom.config.controllerProfileId)
         wideViewSession.startObservingWideViewWidth(widescreenLaunch, launchRenderZoom)
         if (isGbaExpanded) {
             wideViewSession.startObservingGbaExpand(newestRom.config.mods, sessionLayouts.expectedLayout, ensureEmulatorIsRunning())
@@ -541,6 +546,7 @@ class EmulatorViewModel @Inject constructor(
                     val newestConfig = (getLibraryRom(launchedRom) ?: launchedRom).config
                     val liveConfig = launchedRom.config.withLiveSettingsOf(newestConfig)
                     sessionLayouts.setRomLayoutId(liveConfig.layoutId)
+                    sessionInputMapping.setRomProfileId(liveConfig.controllerProfileId)
                     emulatorManager.updateRomEmulatorConfiguration(launchedRom.copy(config = liveConfig))
                 }
                 is EmulatorState.RunningFirmware -> emulatorManager.updateFirmwareEmulatorConfiguration(currentState.console)
@@ -835,6 +841,7 @@ class EmulatorViewModel @Inject constructor(
         retroAchievementsGameSession.forgetSessionJob()
         _emulatorState.value = newState
         sessionLayouts.reset()
+        sessionInputMapping.reset()
         wideViewSession.reset()
     }
 

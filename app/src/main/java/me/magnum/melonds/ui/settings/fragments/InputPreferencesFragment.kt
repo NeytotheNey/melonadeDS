@@ -12,7 +12,7 @@ import me.magnum.melonds.common.PreferenceKeys
 import me.magnum.melonds.common.vibration.TouchVibrator
 import me.magnum.melonds.domain.model.input.ControllerStyle
 import me.magnum.melonds.domain.model.rom.RomSystem
-import me.magnum.melonds.ui.inputsetup.InputSetupActivity
+import me.magnum.melonds.ui.inputsetup.ControllerProfilesActivity
 import me.magnum.melonds.ui.layouts.LayoutListActivity
 import me.magnum.melonds.ui.settings.PreferenceFragmentTitleProvider
 import me.magnum.melonds.ui.settings.preferences.PageListPreference
@@ -53,7 +53,7 @@ class InputPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTit
             true
         }
         keyMappingPreference.setOnPreferenceClickListener {
-            val intent = Intent(requireContext(), InputSetupActivity::class.java)
+            val intent = Intent(requireContext(), ControllerProfilesActivity::class.java)
             startActivity(intent)
             true
         }

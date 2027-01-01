@@ -161,8 +161,26 @@ class PendingSettingsRestoreTest {
     }
 
     @Test
-    fun rollbackFromASnapshotWithoutGbaLayoutsFinishes() {
-        // A rollback left pending by a build from before gba_layouts.json, whose snapshot has no entry for it
+    fun controllerProfilesFileIsRestored() {
+        val profiles = """[{"id":"00000000-0000-0000-0000-000000000003","name":"Racing","inputMapper":[]}]"""
+
+        restore("{}", FakeSharedPreferences(), mapOf(SettingsBackupFormat.CONTROLLER_PROFILES_FILE to profiles))
+
+        assertEquals(profiles, File(filesDir, SettingsBackupFormat.CONTROLLER_PROFILES_FILE).readText())
+    }
+
+    @Test
+    fun backupWithoutControllerProfilesRemovesThem() {
+        File(filesDir, SettingsBackupFormat.CONTROLLER_PROFILES_FILE).writeText("[]")
+
+        restore("{}", FakeSharedPreferences(), mapOf(SettingsBackupFormat.LAYOUTS_FILE to "[]"))
+
+        assertFalse(File(filesDir, SettingsBackupFormat.CONTROLLER_PROFILES_FILE).exists())
+    }
+
+    @Test
+    fun rollbackFromASnapshotWithoutTheNewerFilesFinishes() {
+        // A rollback left pending by a build from before these files, whose snapshot has no entry for them
         val rollbackDir = File(filesDir, "settings_restore_rollback").apply { mkdirs() }
         File(rollbackDir, SettingsBackupFormat.CONTROLLER_FILE + ".absent").createNewFile()
         File(rollbackDir, SettingsBackupFormat.LAYOUTS_FILE).writeText("[\"old\"]")
@@ -171,12 +189,14 @@ class PendingSettingsRestoreTest {
         File(rollbackDir, "rollback_needed").createNewFile()
         File(filesDir, SettingsBackupFormat.LAYOUTS_FILE).writeText("[\"restored\"]")
         val gbaLayouts = File(filesDir, SettingsBackupFormat.GBA_LAYOUTS_FILE).apply { writeText("[\"current\"]") }
+        val controllerProfiles = File(filesDir, SettingsBackupFormat.CONTROLLER_PROFILES_FILE).apply { writeText("[\"current\"]") }
         val preferences = FakeSharedPreferences(mapOf("string" to "restored"))
 
         PendingSettingsRestore(context, preferences).applyIfPending()
 
         assertEquals("[\"old\"]", File(filesDir, SettingsBackupFormat.LAYOUTS_FILE).readText())
         assertEquals("[\"current\"]", gbaLayouts.readText())
+        assertEquals("[\"current\"]", controllerProfiles.readText())
         assertEquals(mapOf("string" to "old"), preferences.all)
         assertFalse(rollbackDir.exists())
     }

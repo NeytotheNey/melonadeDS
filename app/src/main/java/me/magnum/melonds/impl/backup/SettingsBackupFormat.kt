@@ -13,10 +13,11 @@ internal object SettingsBackupFormat {
     const val SETTINGS_FILE = "settings.json"
     // The data files in filesDir, named here for the repositories and migrations that read and write them too
     const val CONTROLLER_FILE = "controller_config.json"
+    const val CONTROLLER_PROFILES_FILE = "controller_profiles.json"
     const val LAYOUTS_FILE = "layouts.json"
     const val GBA_LAYOUTS_FILE = "gba_layouts.json"
     const val ROM_DATA_FILE = "rom_data.json"
-    val DATA_FILES = listOf(CONTROLLER_FILE, LAYOUTS_FILE, GBA_LAYOUTS_FILE, ROM_DATA_FILE)
+    val DATA_FILES = listOf(CONTROLLER_FILE, CONTROLLER_PROFILES_FILE, LAYOUTS_FILE, GBA_LAYOUTS_FILE, ROM_DATA_FILE)
 
     // The staged restore in filesDir, whose marker is written last so only a fully staged restore is applied
     const val STAGING_DIR = "settings_restore"

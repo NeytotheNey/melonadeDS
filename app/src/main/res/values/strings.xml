@@ -10,6 +10,8 @@
     <string name="edit">Edit</string>
     <string name="clear">Clear</string>
     <string name="copy">Copy</string>
+    <string name="rename">Rename</string>
+    <string name="duplicate">Duplicate</string>
     <string name="none">None</string>
     <string name="options">Options</string>
     <string name="preview">Preview</string>
@@ -546,6 +548,10 @@
     <string name="save_state_location">Save state location</string>
     <string name="key_mapping">Key mapping</string>
     <string name="key_mapping_summary">Assign keys to controller inputs</string>
+    <string name="key_mapping_default">Default</string>
+    <string name="key_mapping_new_profile">New profile</string>
+    <string name="key_mapping_profile_name">Profile name</string>
+    <string name="named_profile_deleted">Profile \"%1$s\" deleted</string>
     <string name="soft_input_behaviour">Soft input behavior</string>
     <string name="controller_style">Button style</string>
     <string name="controller_style_classic">Classic</string>

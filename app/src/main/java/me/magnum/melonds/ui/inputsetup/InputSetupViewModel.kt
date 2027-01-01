@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.inputsetup
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -9,14 +10,29 @@ import kotlinx.coroutines.flow.update
 import me.magnum.melonds.domain.model.ControllerConfiguration
 import me.magnum.melonds.domain.model.Input
 import me.magnum.melonds.domain.model.InputConfig
+import me.magnum.melonds.domain.repositories.ControllerProfilesRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.utils.EventSharedFlow
+import java.util.UUID
 import javax.inject.Inject
 
 @HiltViewModel
-class InputSetupViewModel @Inject constructor(private val settingsRepository: SettingsRepository) : ViewModel() {
+class InputSetupViewModel @Inject constructor(
+    private val settingsRepository: SettingsRepository,
+    private val controllerProfilesRepository: ControllerProfilesRepository,
+    savedStateHandle: SavedStateHandle,
+) : ViewModel() {
 
-    private val _inputConfig = MutableStateFlow(settingsRepository.getControllerConfiguration().inputMapper)
+    // Null for the default mapping
+    private val profileId = savedStateHandle.get<String>(InputSetupActivity.KEY_PROFILE_ID)?.let { UUID.fromString(it) }
+    private val profile = profileId?.let { id -> controllerProfilesRepository.observeProfiles().value.firstOrNull { it.id == id } }
+
+    /** The name of the edited profile, or null for the default mapping. */
+    val profileName = profile?.name
+    /** Whether the profile is gone, as when its save failed before the app was killed and this screen came back. */
+    val isProfileMissing = profileId != null && profile == null
+
+    private val _inputConfig = MutableStateFlow((profile?.configuration ?: settingsRepository.getControllerConfiguration()).inputMapper)
     val inputConfiguration = _inputConfig.asStateFlow()
 
     private val _inputUnderAssignment = MutableStateFlow<Input?>(null)
@@ -95,7 +111,11 @@ class InputSetupViewModel @Inject constructor(private val settingsRepository: Se
 
     private fun onConfigsChanged(newConfig: List<InputConfig>) {
         val currentConfiguration = ControllerConfiguration(newConfig)
-        settingsRepository.setControllerConfiguration(currentConfiguration)
+        if (profileId == null) {
+            settingsRepository.setControllerConfiguration(currentConfiguration)
+        } else {
+            controllerProfilesRepository.updateProfile(profileId, currentConfiguration)
+        }
     }
 
     private fun focusOnNextInput(currentInput: Input) {

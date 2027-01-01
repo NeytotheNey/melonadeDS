@@ -13,11 +13,13 @@ data class RomConfig(
     val screensSwapped: Boolean = false,
     // DS mode only: the emulated ARM9 runs at twice its clock, from the game's start
     val doubleArm9Clock: Boolean = false,
+    // The key mapping profile, or null for the default mapping; the profile may have been deleted
+    val controllerProfileId: UUID? = null,
 ) {
 
-    /** This launch config with the settings of [newest] that apply during a game: the layout and the microphone source. */
+    /** This launch config with the settings of [newest] that apply during a game: the layout, the key mapping profile and the microphone source. */
     fun withLiveSettingsOf(newest: RomConfig): RomConfig {
-        return copy(layoutId = newest.layoutId, runtimeMicSource = newest.runtimeMicSource)
+        return copy(layoutId = newest.layoutId, controllerProfileId = newest.controllerProfileId, runtimeMicSource = newest.runtimeMicSource)
     }
 
     companion object {

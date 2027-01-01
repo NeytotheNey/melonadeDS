@@ -9,11 +9,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
+import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.InputConfig
 import me.magnum.melonds.ui.inputsetup.ui.InputSetupScreen
 import me.magnum.melonds.ui.theme.MelonTheme
@@ -21,6 +23,10 @@ import kotlin.math.absoluteValue
 
 @AndroidEntryPoint
 class InputSetupActivity : AppCompatActivity() {
+    companion object {
+        // The ID of the profile to edit; missing means the default mapping
+        const val KEY_PROFILE_ID = "profile_id"
+    }
 
     private val viewModel: InputSetupViewModel by viewModels()
 
@@ -30,11 +36,17 @@ class InputSetupActivity : AppCompatActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
+        if (viewModel.isProfileMissing) {
+            finish()
+            return
+        }
+
         setContent {
             MelonTheme {
                 InputSetupScreen(
                     viewModel = viewModel,
-                    onBackClick = ::onNavigateUp,
+                    title = viewModel.profileName ?: stringResource(R.string.key_mapping_default),
+                    onBackClick = ::finish,
                 )
             }
         }

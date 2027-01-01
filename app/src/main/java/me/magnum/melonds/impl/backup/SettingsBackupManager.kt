@@ -11,6 +11,7 @@ import com.google.gson.JsonParser
 import com.google.gson.reflect.TypeToken
 import kotlinx.serialization.json.Json
 import me.magnum.melonds.impl.backup.SettingsBackupFormat.CONTROLLER_FILE
+import me.magnum.melonds.impl.backup.SettingsBackupFormat.CONTROLLER_PROFILES_FILE
 import me.magnum.melonds.impl.backup.SettingsBackupFormat.DATA_FILES
 import me.magnum.melonds.impl.backup.SettingsBackupFormat.GBA_LAYOUTS_FILE
 import me.magnum.melonds.impl.backup.SettingsBackupFormat.KEPT_PREF_KEYS
@@ -23,6 +24,7 @@ import me.magnum.melonds.impl.backup.SettingsBackupFormat.STAGING_DIR
 import me.magnum.melonds.impl.backup.SettingsBackupFormat.getBackupLong
 import me.magnum.melonds.impl.backup.SettingsBackupFormat.preferencesToJson
 import me.magnum.melonds.impl.dtos.input.ControllerConfigurationDto
+import me.magnum.melonds.impl.dtos.input.ControllerProfileDto
 import me.magnum.melonds.impl.dtos.layout.LayoutConfigurationDto
 import me.magnum.melonds.impl.dtos.rom.RomDto
 import me.magnum.melonds.utils.PackageManagerCompat
@@ -99,10 +101,14 @@ class SettingsBackupManager(
     }
 
     /** Checks a data file the way its loader reads it, since loaders fall back to empty data. */
-    private fun validateDataFile(fileName: String, text: String, isCurrentFormat: Boolean) {
+    internal fun validateDataFile(fileName: String, text: String, isCurrentFormat: Boolean) {
         if (fileName == CONTROLLER_FILE && isCurrentFormat) {
             // Read with kotlinx like SharedPreferencesSettingsRepository does, which also fails if the file isn't a single object
             json.decodeFromString<ControllerConfigurationDto>(text).toControllerConfiguration()
+            return
+        }
+        if (fileName == CONTROLLER_PROFILES_FILE && isCurrentFormat) {
+            json.decodeFromString<List<ControllerProfileDto>>(text).forEach { it.toModel() }
             return
         }
 

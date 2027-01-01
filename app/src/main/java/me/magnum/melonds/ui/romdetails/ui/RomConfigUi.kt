@@ -35,6 +35,7 @@ import me.magnum.melonds.ui.common.component.dialog.rememberTextInputDialogState
 import me.magnum.melonds.ui.common.preference.ActionLauncherItem
 import me.magnum.melonds.ui.common.preference.SingleChoiceItem
 import me.magnum.melonds.ui.common.preference.SwitchItem
+import me.magnum.melonds.ui.inputsetup.ControllerProfilesActivity
 import me.magnum.melonds.ui.layouts.LayoutSelectorActivity
 import me.magnum.melonds.ui.romdetails.model.RomConfigUiModel
 import me.magnum.melonds.ui.romdetails.model.RomConfigUiState
@@ -148,6 +149,24 @@ private fun Content(
                     putExtra(LayoutSelectorActivity.KEY_SYSTEM, rom.system)
                 }
                 layoutSelectorLauncher.launch(intent)
+            }
+        )
+
+        val controllerProfileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == Activity.RESULT_OK) {
+                val profileId = result.data?.getStringExtra(ControllerProfilesActivity.KEY_SELECTED_PROFILE_ID)?.let { UUID.fromString(it) }
+                onConfigUpdate(RomConfigUpdateEvent.ControllerProfileUpdate(profileId))
+            }
+        }
+        ActionLauncherItem(
+            name = stringResource(id = R.string.key_mapping),
+            value = romConfig.controllerProfileName ?: stringResource(id = R.string.key_mapping_default),
+            onLaunchAction = {
+                val intent = Intent(context, ControllerProfilesActivity::class.java).apply {
+                    putExtra(ControllerProfilesActivity.KEY_IS_PICKER, true)
+                    putExtra(ControllerProfilesActivity.KEY_SELECTED_PROFILE_ID, romConfig.controllerProfileId?.toString())
+                }
+                controllerProfileLauncher.launch(intent)
             }
         )
 

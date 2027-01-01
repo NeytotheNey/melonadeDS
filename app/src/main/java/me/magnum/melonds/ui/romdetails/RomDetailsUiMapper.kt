@@ -31,6 +31,7 @@ class RomDetailsUiMapper(
             runtimeMicSource = romConfig.runtimeMicSource,
             layoutId = romConfig.layoutId,
             layoutName = romConfig.layoutId?.let { layoutsRepository.getLayout(it)?.name } ?: layoutsRepository.getGlobalLayoutPlaceholder().name,
+            controllerProfileId = romConfig.controllerProfileId,
             gbaSlotConfig = mapGbaSlotConfigToUi(romConfig.gbaSlotConfig),
             customName = romConfig.customName,
             mods = romConfig.mods,

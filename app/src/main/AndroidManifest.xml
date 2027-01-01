@@ -116,9 +116,13 @@
                 android:value="me.magnum.melonds.ui.romlist.RomListActivity"/>
         </activity>
         <activity
+            android:name=".ui.inputsetup.ControllerProfilesActivity"
+            android:label="@string/key_mapping"
+            android:exported="false" >
+        </activity>
+        <activity
             android:name=".ui.inputsetup.InputSetupActivity"
             android:label="@string/key_mapping"
-            android:parentActivityName=".ui.settings.SettingsActivity"
             android:exported="false" >
         </activity>
         <activity
