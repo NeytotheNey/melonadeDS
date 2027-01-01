@@ -1088,8 +1088,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     private fun setupInputHandling(controllerConfiguration: ControllerConfiguration) {
         if (::nativeInputListener.isInitialized) {
-            // Each start collects the mapping again, and an unchanged one keeps track of what is held
-            if (nativeInputListener.controllerConfiguration === controllerConfiguration) return
+            // Also on each start with the same mapping, since releases and stick moves from before it may have been missed
             nativeInputListener.releaseHeldInputs()
         }
         nativeInputListener = InputProcessor(controllerConfiguration, melonTouchHandler, frontendInputHandler)

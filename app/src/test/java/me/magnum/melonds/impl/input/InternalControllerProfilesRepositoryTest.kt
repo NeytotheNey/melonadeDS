@@ -69,7 +69,7 @@ class InternalControllerProfilesRepositoryTest {
         assertEquals(listOf(first, second), repository.observeProfiles().value)
         val loaded = repository().observeProfiles().value
         assertEquals(listOf(first.id to first.name, second.id to second.name), loaded.map { it.id to it.name })
-        assertEquals(swapped.inputMapper.take(4), loaded[0].configuration.inputMapper.take(4))
+        assertEquals(listOf(first, second).map { it.configuration.inputMapper }, loaded.map { it.configuration.inputMapper })
     }
 
     @Test

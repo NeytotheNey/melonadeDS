@@ -407,7 +407,8 @@ class EmulatorViewModel @Inject constructor(
         val launchRenderZoom = wideViewSession.renderZoom
         val screensSwapped = newestRom.config.screensSwapped
         sessionLayouts.startObservingLayoutForRom(rom, widescreenLaunch, screensSwapped, isGbaExpanded)
-        sessionInputMapping.setRomProfileId(rom.config.controllerProfileId)
+        // The library's copy, since after a process death the launch brings back the ROM from before the player's last pick
+        sessionInputMapping.setRomProfileId(newestRom.config.controllerProfileId)
         wideViewSession.startObservingWideViewWidth(widescreenLaunch, launchRenderZoom)
         if (isGbaExpanded) {
             wideViewSession.startObservingGbaExpand(newestRom.config.mods, sessionLayouts.expectedLayout, ensureEmulatorIsRunning())

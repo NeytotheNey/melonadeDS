@@ -11,14 +11,20 @@ import java.util.UUID
 
 class SettingsBackupManagerTest {
 
-    private val manager = SettingsBackupManager(ContextWrapper(null), FakeSharedPreferences(), Gson(), Json { ignoreUnknownKeys = true })
+    // As the app's (AppModule.provideJson)
+    private val json = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+    }
+
+    private val manager = SettingsBackupManager(ContextWrapper(null), FakeSharedPreferences(), Gson(), json)
 
     private fun validateProfiles(text: String, isCurrentFormat: Boolean = true) = manager.validateDataFile(CONTROLLER_PROFILES_FILE, text, isCurrentFormat)
 
     @Test
     fun readableControllerProfilesPass() {
         validateProfiles("[]")
-        validateProfiles("""[{"id":"${UUID.randomUUID()}","name":"Racing","inputMapper":[{"input":"A","assignment":{"type":"key","deviceId":null,"keyCode":97}}]}]""")
+        validateProfiles("""[{"id":"${UUID.randomUUID()}","name":"Racing","inputMapper":[{"input":"A","assignment":{"type":"key","keyCode":97}}]}]""")
         validateProfiles("[]", isCurrentFormat = false)
     }
 
