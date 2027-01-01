@@ -2,7 +2,6 @@ package me.magnum.melonds.ui.shortcutsetup
 
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
@@ -74,9 +73,11 @@ class ShortcutSetupActivity : AppCompatActivity() {
             val romIcon = viewModel.getRomIcon(rom)
             // The builder throws on an empty label, and a ROM with a blank header title and an unknown file name has no name
             val label = (rom.config.customName ?: rom.name).ifBlank { rom.fileName }.ifBlank { getString(R.string.rom_shortcut) }
+            val icon = romIcon.bitmap?.let { IconCompat.createWithAdaptiveBitmap(buildShortcutBitmap(it, romIcon.filtering)) }
+                ?: IconCompat.createWithResource(this@ShortcutSetupActivity, R.mipmap.ic_launcher)
             val shortcutInfo = ShortcutInfoCompat.Builder(this@ShortcutSetupActivity, rom.uri.toString())
                 .setShortLabel(label)
-                .setIcon(IconCompat.createWithAdaptiveBitmap(buildShortcutBitmap(romIcon)))
+                .setIcon(icon)
                 .setIntent(intent)
                 .build()
 
@@ -87,14 +88,13 @@ class ShortcutSetupActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildShortcutBitmap(romIcon: RomIcon): Bitmap {
-        val iconBitmap = romIcon.bitmap ?: BitmapFactory.decodeResource(resources, R.drawable.logo_splash)
+    private fun buildShortcutBitmap(iconBitmap: Bitmap, filtering: RomIconFiltering): Bitmap {
         val shortcutBitmap = createBitmap(256, 256)
 
         return shortcutBitmap.applyCanvas {
             drawRect(Rect(0, 0, width, height), Paint().apply { color = Color.WHITE })
             val iconRect = Rect(77, 77, shortcutBitmap.width - 77, shortcutBitmap.height - 77)
-            drawBitmap(iconBitmap, null, iconRect, Paint().apply { isFilterBitmap = romIcon.filtering == RomIconFiltering.LINEAR })
+            drawBitmap(iconBitmap, null, iconRect, Paint().apply { isFilterBitmap = filtering == RomIconFiltering.LINEAR })
         }
     }
 }

@@ -5,6 +5,7 @@ import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.InsetDrawable
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import me.magnum.melonds.R
@@ -29,7 +30,8 @@ class CompanionApps @Inject constructor(@ApplicationContext private val context:
 
     /** The launcher icon of an app, or the splash screen's drawing of Rind for [MASCOT]; slow, and throws when the app is gone. */
     fun loadIcon(icon: Icon): Drawable {
-        if (icon.value == MASCOT) return ContextCompat.getDrawable(context, R.drawable.splash_rind)!!
+        // The negative inset cuts off most of the empty margin that the splash screen needs
+        if (icon.value == MASCOT) return InsetDrawable(ContextCompat.getDrawable(context, R.drawable.splash_rind)!!, -0.25f)
         val packageManager = context.packageManager
         return packageManager.getActivityIcon(packageManager.getLaunchIntentForPackage(icon.value) ?: error("No launcher entry"))
     }
