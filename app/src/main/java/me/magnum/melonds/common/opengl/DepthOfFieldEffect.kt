@@ -1,6 +1,7 @@
 package me.magnum.melonds.common.opengl
 
 import android.opengl.GLES30
+import me.magnum.melonds.domain.model.render.Bloom
 import me.magnum.melonds.domain.model.render.DEPTH_CAMERA_PROJECTION
 import me.magnum.melonds.domain.model.render.DepthOfField
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
@@ -8,6 +9,7 @@ import me.magnum.melonds.domain.model.render.PresentFrameWrapper
 /** A script's depth of field, one of [VideoFilterPipeline]'s effects; GL thread only. */
 internal class DepthOfFieldEffect(programs: EffectPrograms, gpuMemory: KotlinGpuMemory) {
     private val depthOfFieldPasses = EffectPasses(programs, ProgramSet.DEPTH_OF_FIELD, { DepthOfFieldPasses(it, gpuMemory) }, DepthOfFieldPasses::deleteTargets)
+    private val withHaze = EffectPasses(programs, ProgramSet.DEPTH_OF_FIELD_HAZE, { HazePasses(it, gpuMemory) })
 
     /** The passes, null while their programs are built and if that failed. */
     fun getPasses(): DepthOfFieldPasses? = depthOfFieldPasses.get()
@@ -17,8 +19,8 @@ internal class DepthOfFieldEffect(programs: EffectPrograms, gpuMemory: KotlinGpu
         depthOfFieldPasses.value?.isFocusStale = true
     }
 
-    /** Blurs the input by [depthOfField] with the depth texture on unit 1; a repeated frame runs it again when another effect or the drawn part changed, which ages the focus hold. */
-    fun render(chain: PassChain, passes: DepthOfFieldPasses, depthOfField: DepthOfField, frame: PresentFrameWrapper, isBottomScreenWide: Boolean): Boolean {
+    /** Blurs the input by [depthOfField] with the depth texture on unit 1, and draws [haze]'s haze if not null; a repeated frame runs it again when another effect or the drawn part changed, which ages the focus hold. */
+    fun render(chain: PassChain, passes: DepthOfFieldPasses, depthOfField: DepthOfField, frame: PresentFrameWrapper, isBottomScreenWide: Boolean, haze: Bloom?): Boolean {
         chain.beginPasses()
         val outputWidth = chain.inputWidth
         val outputHeight = chain.inputHeight
@@ -59,22 +61,30 @@ internal class DepthOfFieldEffect(programs: EffectPrograms, gpuMemory: KotlinGpu
         renderFocus(chain, passes, depthOfField, frame.topScreenWidth, isBottomScreenWide, focusU, focusV)
 
         GLES30.glViewport(0, 0, outputWidth, outputHeight)
+        val hazePasses = if (haze != null) withHaze.get() else null
+        val radiusTarget = passes.radius.target
         // The blur's passes read the radius no farther than the horizontal one reads the color
         chain.beginRegion(chain.regions.color)
-        passes.radius.render(chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, isBottomScreenWide, chain) {
+        (hazePasses?.radius ?: passes.radius).renderTo(radiusTarget, chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, isBottomScreenWide, chain) {
             it.setDepthOfField(depthOfField, passes.focusDepth, focusU, focusV, 0f, passes.depthProjection)
+            if (haze != null) {
+                it.setBloom(haze)
+            }
         }
         // Nearest, as its two bytes can't be mixed
-        bindDepthTexture(GLES30.GL_TEXTURE1, passes.radius.texture)
+        bindDepthTexture(GLES30.GL_TEXTURE1, radiusTarget.texture)
         chain.beginRegion(chain.regions.blurRows)
         passes.horizontal.renderTo(horizontalTarget, chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, isBottomScreenWide, chain) {
             it.setDepthOfField(depthOfField, passes.focusDepth, focusU, focusV, 0f, passes.depthProjection)
         }
         chain.beginRegion(chain.regions.output)
-        passes.vertical.renderTo(
+        (hazePasses?.vertical ?: passes.vertical).renderTo(
             verticalTarget, horizontalTarget.texture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, isBottomScreenWide, chain,
         ) {
             it.setDepthOfField(depthOfField, passes.focusDepth, focusU, focusV, 0f, passes.depthProjection)
+            if (haze != null) {
+                it.setBloom(haze)
+            }
         }
         chain.endRegion()
         chain.inputTexture = verticalTarget.texture
@@ -107,6 +117,12 @@ internal class DepthOfFieldEffect(programs: EffectPrograms, gpuMemory: KotlinGpu
 
     fun delete() {
         depthOfFieldPasses.delete()
+    }
+
+    // The passes that take the haze too, which write the same targets as the ones without
+    private class HazePasses(programs: List<Shader>, gpuMemory: KotlinGpuMemory) {
+        val radius = PrePass(programs[0], 1, false, gpuMemory)
+        val vertical = PrePass(programs[1], 1, false, gpuMemory)
     }
 
     // The focus pass with two targets, each frame's focus drawn into one from the last frame's in the other, then the radius and the blur's two passes.

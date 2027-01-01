@@ -9,6 +9,9 @@ uniform highp sampler2D depthTex;
 uniform highp sampler2D focusTex;
 uniform vec4 frameLayout;
 #define topScreenEnd frameLayout.x
+#ifdef HAZE
+uniform highp vec3 haze;
+#endif
 highp float decodeDepth(highp vec4 texel) {
     highp vec3 bytes = floor(texel.rgb * 255.0 + 0.5);
     highp float value = bytes.r * 65536.0 + bytes.g * 256.0 + bytes.b;
@@ -45,7 +48,7 @@ void main() {
     }
     highp vec4 depthTexel = texture2D(depthTex, vec2(uv.x, clamp(uv.y / topScreenEnd, 0.0, 1.0)));
     highp float depth = decodeDepth(depthTexel);
-    // 2D doesn't blur
+    // 2D has neither
     if (depth <= 0.0) {
         return;
     }
@@ -59,5 +62,11 @@ void main() {
     }
     highp float value = floor(share * 65535.0 + 0.5);
     highp float high = floor(value / 256.0);
-    gl_FragColor = vec4(high / 255.0, (value - high * 256.0) / 255.0, 0.0, 1.0);
+    float hazeShare = 0.0;
+#ifdef HAZE
+    if (depth < 1.0) {
+        hazeShare = smoothstep(haze.y, haze.y + max(haze.z, 0.000001), depth);
+    }
+#endif
+    gl_FragColor = vec4(high / 255.0, (value - high * 256.0) / 255.0, hazeShare, 1.0);
 }

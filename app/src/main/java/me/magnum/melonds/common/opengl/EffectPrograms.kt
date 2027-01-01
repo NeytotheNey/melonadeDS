@@ -15,7 +15,7 @@ import kotlin.reflect.KProperty0
 private const val LIGHTS_DEFINE = "LIGHTS"
 // Bloom bright passes for 3D-only pixels.
 private const val ONLY_3D_DEFINE = "ONLY_3D"
-// The bloom's last pass without the glow, and with the haze (BloomShaders.BloomCombinePrePassShader)
+// The bloom's last pass without the glow, and that one or the depth of field's with the haze
 private const val NO_GLOW_DEFINE = "NO_GLOW"
 private const val HAZE_DEFINE = "HAZE"
 
@@ -39,6 +39,10 @@ enum class ProgramSet(private val failure: String, val defines: List<String>, pr
     DEPTH_OF_FIELD(
         "the blur is left out", emptyList(), DepthOfFieldShaders::DepthOfFieldFocusShader, DepthOfFieldShaders::DepthOfFieldRadiusPrePassShader,
         DepthOfFieldShaders::DepthOfFieldHorizontalPrePassShader, DepthOfFieldShaders::DepthOfFieldVerticalPrePassShader,
+    ),
+    DEPTH_OF_FIELD_HAZE(
+        "the haze keeps its own pass", listOf(HAZE_DEFINE), DepthOfFieldShaders::DepthOfFieldRadiusPrePassShader,
+        DepthOfFieldShaders::DepthOfFieldVerticalPrePassShader,
     ),
     SHADE(
         "the shading is left out", emptyList(), ShadeShaders::ShadeDownsamplePrePassShader, ShadeShaders::ShadeBlurHorizontalPrePassShader,

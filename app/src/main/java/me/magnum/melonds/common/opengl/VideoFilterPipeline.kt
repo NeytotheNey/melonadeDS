@@ -185,6 +185,8 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             // The focus it held is from before the depth of field stopped, so turning it back on starts fresh
             depthOfFieldEffect.markFocusStale()
         }
+        // The combine pass has the haze until this is built, so it never goes out
+        val isHazeInBlur = depthOfFieldPasses != null && pickHazeInBlur(bloom, bloomChoice, effectPrograms)
         shadeEffect.choice.pick(shade != null && !shade.isOff && hasDepth, bloomChoice.hasLights)
         val shadePasses = if (shadeEffect.choice.isShown) shadeEffect.getPasses() else null
         // Without a camera (Compute, Software, W-buffered or orthographic scenes) there's nothing to march with
@@ -287,9 +289,9 @@ class VideoFilterPipeline(private val filter: VideoFilter, private val screenCol
             sunEffect.render(chain, sunPasses, appliedSun, frame, isBottomScreenWide, bloom)
         }
         if (isComplete && depthOfFieldPasses != null && appliedDepthOfField != null) {
-            isComplete = depthOfFieldEffect.render(chain, depthOfFieldPasses, appliedDepthOfField, frame, isBottomScreenWide)
+            isComplete = depthOfFieldEffect.render(chain, depthOfFieldPasses, appliedDepthOfField, frame, isBottomScreenWide, if (isHazeInBlur) bloom else null)
         }
-        if (isComplete && appliedBloom != null) {
+        if (isComplete && appliedBloom != null && !isHazeInBlur) {
             bloomEffect.render(chain, appliedBloom, frame, isBottomScreenWide)
         }
         if (isComplete && tiltShiftPasses != null) {

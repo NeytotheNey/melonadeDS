@@ -128,7 +128,7 @@ object DepthOfFieldShaders {
                 "}"
     )
 
-    // Each texel's blur radius as its share of the full one, a 16-bit number with the high byte in R and the low one in G
+    // Each texel's blur radius as its share of the full one, a 16-bit number in R (high byte) and G; with HAZE the haze's share of its strength in B
     val DepthOfFieldRadiusPrePassShader get() = ShaderProgramSource(
         TextureFiltering.LINEAR,
         PRE_PASS_VERT_SHADER,
@@ -139,6 +139,9 @@ object DepthOfFieldShaders {
                 "uniform highp sampler2D focusTex;\n" +
                 FRAME_LAYOUT_UNIFORM +
                 "#define topScreenEnd frameLayout.x\n" +
+                "#ifdef HAZE\n" +
+                "uniform highp vec3 haze;\n" +
+                "#endif\n" +
                 "" +
                 DEPTH_DECODE_FUNCTION +
                 FOCUS_DECODE_FUNCTION +
@@ -151,7 +154,7 @@ object DepthOfFieldShaders {
                 "    }\n" +
                 "    highp vec4 depthTexel = texture2D(depthTex, vec2(uv.x, clamp(uv.y / topScreenEnd, 0.0, 1.0)));\n" +
                 "    highp float depth = decodeDepth(depthTexel);\n" +
-                "    // 2D doesn't blur\n" +
+                "    // 2D has neither\n" +
                 "    if (depth <= 0.0) {\n" +
                 "        return;\n" +
                 "    }\n" +
@@ -165,11 +168,17 @@ object DepthOfFieldShaders {
                 "    }\n" +
                 "    highp float value = floor(share * 65535.0 + 0.5);\n" +
                 "    highp float high = floor(value / 256.0);\n" +
-                "    gl_FragColor = vec4(high / 255.0, (value - high * 256.0) / 255.0, 0.0, 1.0);\n" +
+                "    float hazeShare = 0.0;\n" +
+                "#ifdef HAZE\n" +
+                "    if (depth < 1.0) {\n" +
+                "        hazeShare = smoothstep(haze.y, haze.y + max(haze.z, 0.000001), depth);\n" +
+                "    }\n" +
+                "#endif\n" +
+                "    gl_FragColor = vec4(high / 255.0, (value - high * 256.0) / 255.0, hazeShare, 1.0);\n" +
                 "}"
     )
 
-    // One direction of the depth of field blur, by the radius that DepthOfFieldRadiusPrePassShader wrote for each texel
+    // One direction of the depth of field blur, by the radius in radiusTex; with HAZE the haze goes over it as in BloomCombinePrePassShader
     private fun depthOfFieldPrePassShader(direction: String): ShaderProgramSource {
         return ShaderProgramSource(
             TextureFiltering.LINEAR,
@@ -179,6 +188,10 @@ object DepthOfFieldShaders {
                     "varying vec2 uv;\n" +
                     "uniform vec3 depthOfField;\n" +
                     "uniform highp sampler2D radiusTex;\n" +
+                    "#ifdef HAZE\n" +
+                    "uniform highp vec3 haze;\n" +
+                    "uniform vec3 hazeColor;\n" +
+                    "#endif\n" +
                     screenBandFunctions("texture2D") +
                     "" +
                     "const vec2 BLUR_DIRECTION = $direction;\n" +
@@ -190,6 +203,13 @@ object DepthOfFieldShaders {
                     "highp float radiusShare(vec2 p) {\n" +
                     "    return dot(texture2D(radiusTex, p).rg, SHARE_BYTES);\n" +
                     "}\n" +
+                    "// The pass's output for an RGB color, in the frame texture's channel order\n" +
+                    "vec4 finish(vec3 color, float hazeShare) {\n" +
+                    "#ifdef HAZE\n" +
+                    "    color = mix(color, hazeColor, haze.x * hazeShare);\n" +
+                    "#endif\n" +
+                    "    return vec4(color.bgr, 1.0);\n" +
+                    "}\n" +
                     "" +
                     "void main() {\n" +
                     "    // The gap and the DS bottom screen stay as they are\n" +
@@ -200,9 +220,10 @@ object DepthOfFieldShaders {
                     "" +
                     "    // In texels; the frame texture is frameLayout.w DS pixels high at any internal resolution\n" +
                     "    highp float fullRadius = depthOfField.x * texSize.y / frameLayout.w;\n" +
-                    "    highp float radius = radiusShare(uv) * fullRadius;\n" +
+                    "    highp vec4 center = texture2D(radiusTex, uv);\n" +
+                    "    highp float radius = dot(center.rg, SHARE_BYTES) * fullRadius;\n" +
                     "    if (radius < MIN_BLUR_RADIUS) {\n" +
-                    "        gl_FragColor = vec4(texture2D(tex, uv).rgb, 1.0);\n" +
+                    "        gl_FragColor = finish(texture2D(tex, uv).bgr, center.b);\n" +
                     "        return;\n" +
                     "    }\n" +
                     "" +
@@ -227,8 +248,7 @@ object DepthOfFieldShaders {
                     "        color += beforeWeight * sampleScreen(before, band) + afterWeight * sampleScreen(after, band);\n" +
                     "        total += beforeWeight + afterWeight;\n" +
                     "    }\n" +
-                    "    // Swap back to the frame texture's channel order, since sampleScreen() reads the BGR texels as RGB\n" +
-                    "    gl_FragColor = vec4((color / total).bgr, 1.0);\n" +
+                    "    gl_FragColor = finish(color / total, center.b);\n" +
                     "}"
         )
     }

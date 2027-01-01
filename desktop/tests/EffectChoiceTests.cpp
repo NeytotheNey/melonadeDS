@@ -77,6 +77,12 @@ struct Fixture
         Pick(bloom, hasDepth);
     }
 
+    bool PickHazeInBlur(const Bloom& bloom)
+    {
+        Pick(bloom);
+        return Frontend::PickHazeInBlur(bloom, Choice, Programs);
+    }
+
     void PickWithShade(const std::optional<Bloom>& bloom, bool isDepthPending = false)
     {
         Pick(bloom, true, isDepthPending);
@@ -166,6 +172,57 @@ TEST(EffectChoiceTest, aHazeStaysOnWhileTheGlowIsBuilt)
     f.Pick(withGlow);
     CHECK(f.Choice.HasHaze());
     CHECK(f.Choice.HasGlow());
+}
+
+TEST(EffectChoiceTest, theHazeStaysOnWhileItsVariantOfTheBlurIsBuilt)
+{
+    Fixture f;
+    const Bloom haze = With(NOTHING, &Bloom::Haze, 0.5f);
+    // nothing to take over before the combine pass has the haze
+    CHECK(!f.PickHazeInBlur(haze));
+    CHECK(!f.Programs.WasAsked(ProgramSet::DepthOfFieldHaze));
+    f.Programs.FinishAsked();
+    CHECK(!f.PickHazeInBlur(haze));
+    CHECK_EQ(COMBINE_HAZE, f.Choice.Combine());
+    f.Programs.FinishAsked();
+    CHECK(f.PickHazeInBlur(haze));
+    // for when the depth of field stops
+    CHECK_EQ(COMBINE_HAZE, f.Choice.Combine());
+}
+
+TEST(EffectChoiceTest, theBlurKeepsTheHazeUntilAGlowShows)
+{
+    Fixture f;
+    f.Show(With(NOTHING, &Bloom::Haze, 0.5f));
+    f.Programs.Finish({ProgramSet::DepthOfFieldHaze});
+    const Bloom withGlow = With(GLOW, &Bloom::Haze, 0.5f);
+    CHECK(f.PickHazeInBlur(withGlow));
+    f.Programs.Finish({ProgramSet::CombineGlowHaze});
+    CHECK(f.PickHazeInBlur(withGlow));
+    f.Programs.FinishAsked();
+    CHECK(!f.PickHazeInBlur(withGlow));
+    CHECK(f.Choice.HasGlow() && f.Choice.HasHaze());
+}
+
+TEST(EffectChoiceTest, theBlurLeavesTheHazeToAVignettesPass)
+{
+    Fixture f;
+    const Bloom haze = With(NOTHING, &Bloom::Haze, 0.5f);
+    f.Show(haze);
+    f.Programs.Finish({ProgramSet::DepthOfFieldHaze});
+    CHECK(!f.PickHazeInBlur(With(haze, &Bloom::Vignette, 0.4f)));
+    CHECK_EQ(COMBINE_HAZE, f.Choice.Combine());
+    CHECK(!f.PickHazeInBlur(NOTHING));
+}
+
+TEST(EffectChoiceTest, aHazeVariantOfTheBlurThatFailsLeavesItToTheCombinePass)
+{
+    Fixture f;
+    const Bloom haze = With(NOTHING, &Bloom::Haze, 0.5f);
+    f.Show(haze);
+    f.Programs.Fail({ProgramSet::DepthOfFieldHaze});
+    CHECK(!f.PickHazeInBlur(haze));
+    CHECK(f.Choice.HasHaze());
 }
 
 TEST(EffectChoiceTest, aVariantWithMoreDrawsLessUntilTheRightOneIsBuilt)

@@ -24,16 +24,27 @@ public:
         bool NeedsFocusClear = true;
     };
 
-    explicit DepthOfFieldEffect(EffectPrograms& programs) : Passes(programs, ProgramSet::DepthOfField) {}
+    explicit DepthOfFieldEffect(EffectPrograms& programs) : Passes(programs, ProgramSet::DepthOfField), WithHaze(programs, ProgramSet::DepthOfFieldHaze) {}
 
     // the passes, null while their programs are built and if that failed
     DepthOfFieldPasses* GetPasses() { return Passes.Get(); }
     // the next frame with a depth of field picks its focus afresh
     void MarkFocusStale();
-    bool Render(PassChain& chain, DepthOfFieldPasses& passes, const DepthOfField& depthOfField, const FrameView& frame, bool isBottomScreenWide);
+    // with [haze] its haze is drawn too (PickHazeInBlur)
+    bool Render(PassChain& chain, DepthOfFieldPasses& passes, const DepthOfField& depthOfField, const FrameView& frame, bool isBottomScreenWide,
+        const Bloom* haze);
 
 private:
+    // the passes that take the haze too, which write the same targets as the ones without
+    struct HazePasses
+    {
+        explicit HazePasses(const ProgramList& programs) : Radius(programs[0]), Vertical(programs[1]) {}
+
+        EffectPass Radius, Vertical;
+    };
+
     EffectPasses<DepthOfFieldPasses> Passes;
+    EffectPasses<HazePasses> WithHaze;
 };
 
 }

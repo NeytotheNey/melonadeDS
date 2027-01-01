@@ -176,3 +176,9 @@ internal class BloomChoice(private val programs: ProgramStates) {
         return combine
     }
 }
+
+/** Whether the depth of field's vertical pass draws the haze that [choice] picked; a glow and a vignette go over the haze, so with one the combine pass draws it. */
+internal fun pickHazeInBlur(bloom: Bloom?, choice: BloomChoice, programs: ProgramStates): Boolean {
+    val isHazeAlone = bloom != null && choice.hasHaze && !choice.hasGlow && !bloom.hasVignette
+    return isHazeAlone && programs.ask(ProgramSet.DEPTH_OF_FIELD_HAZE) == BuildState.READY
+}

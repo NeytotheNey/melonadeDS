@@ -14,7 +14,7 @@ void DepthOfFieldEffect::MarkFocusStale()
 
 // Depth-of-field blur through [passes]; only for new frames so a redrawn frame does not age a hold.
 bool DepthOfFieldEffect::Render(PassChain& chain, DepthOfFieldPasses& passes, const DepthOfField& scriptDepthOfField, const FrameView& frame,
-    bool isBottomScreenWide)
+    bool isBottomScreenWide, const Bloom* haze)
 {
     // A script's focus depth wins over the frame's focus on the focus textures, and with neither the focus pass looks at the point
     DepthOfField depthOfField = scriptDepthOfField;
@@ -64,18 +64,26 @@ bool DepthOfFieldEffect::Render(PassChain& chain, DepthOfFieldPasses& passes, co
     glActiveTexture(GL_TEXTURE0);
 
     glViewport(0, 0, chain.InputWidth, chain.InputHeight);
+    HazePasses* hazePasses = haze ? WithHaze.Get() : nullptr;
+    PassTarget& radiusTarget = passes.Radius.Target;
+    auto setUniforms = [&](const Shader& shader)
+    {
+        shader.SetDepthOfField(depthOfField, focusU, focusV, 0.f, depthProjection);
+        if (haze)
+            shader.SetBloom(*haze);
+    };
     // The blur's passes read the radius no farther than the horizontal one reads the color
     chain.BeginRegion(chain.Regions.Color);
-    passes.Radius.Render(chain.InputTexture, chain.InputWidth, chain.InputHeight, frame.TopWidth, chain.InputFrame, isBottomScreenWide,
-        [&](const Shader& shader) { shader.SetDepthOfField(depthOfField, focusU, focusV, 0.f, depthProjection); });
+    (hazePasses ? hazePasses->Radius : passes.Radius).RenderTo(radiusTarget, chain.InputTexture, chain.InputWidth, chain.InputHeight, frame.TopWidth,
+        chain.InputFrame, isBottomScreenWide, setUniforms);
     // Nearest, as its two bytes can't be mixed
-    BindDepthTexture(GL_TEXTURE1, passes.Radius.Texture());
+    BindDepthTexture(GL_TEXTURE1, radiusTarget.Texture);
     chain.BeginRegion(chain.Regions.BlurRows);
     passes.Horizontal.RenderTo(horizontalTarget, chain.InputTexture, chain.InputWidth, chain.InputHeight, frame.TopWidth, chain.InputFrame, isBottomScreenWide,
-        [&](const Shader& shader) { shader.SetDepthOfField(depthOfField, focusU, focusV, 0.f, depthProjection); });
+        setUniforms);
     chain.BeginRegion(chain.Regions.Output);
-    passes.Vertical.RenderTo(verticalTarget, horizontalTarget.Texture, chain.InputWidth, chain.InputHeight, frame.TopWidth, chain.InputFrame, isBottomScreenWide,
-        [&](const Shader& shader) { shader.SetDepthOfField(depthOfField, focusU, focusV, 0.f, depthProjection); });
+    (hazePasses ? hazePasses->Vertical : passes.Vertical).RenderTo(verticalTarget, horizontalTarget.Texture, chain.InputWidth, chain.InputHeight,
+        frame.TopWidth, chain.InputFrame, isBottomScreenWide, setUniforms);
     chain.EndRegion();
     chain.InputTexture = verticalTarget.Texture;
     passes.NextFocus = 1 - passes.NextFocus;

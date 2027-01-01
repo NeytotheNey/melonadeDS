@@ -9,6 +9,10 @@ uniform float topScreenWidth;
 varying vec2 uv;
 uniform vec3 depthOfField;
 uniform highp sampler2D radiusTex;
+#ifdef HAZE
+uniform highp vec3 haze;
+uniform vec3 hazeColor;
+#endif
 #define topScreenEnd frameLayout.x
 #define bottomScreenStart frameLayout.y
 uniform float bottomScreenWide;
@@ -40,6 +44,13 @@ const highp vec2 SHARE_BYTES = vec2(65280.0, 255.0) / 65535.0;
 highp float radiusShare(vec2 p) {
     return dot(texture2D(radiusTex, p).rg, SHARE_BYTES);
 }
+// The pass's output for an RGB color, in the frame texture's channel order
+vec4 finish(vec3 color, float hazeShare) {
+#ifdef HAZE
+    color = mix(color, hazeColor, haze.x * hazeShare);
+#endif
+    return vec4(color.bgr, 1.0);
+}
 void main() {
     // The gap and the DS bottom screen stay as they are
     if (uv.y >= topScreenEnd) {
@@ -48,9 +59,10 @@ void main() {
     }
     // In texels; the frame texture is frameLayout.w DS pixels high at any internal resolution
     highp float fullRadius = depthOfField.x * texSize.y / frameLayout.w;
-    highp float radius = radiusShare(uv) * fullRadius;
+    highp vec4 center = texture2D(radiusTex, uv);
+    highp float radius = dot(center.rg, SHARE_BYTES) * fullRadius;
     if (radius < MIN_BLUR_RADIUS) {
-        gl_FragColor = vec4(texture2D(tex, uv).rgb, 1.0);
+        gl_FragColor = finish(texture2D(tex, uv).bgr, center.b);
         return;
     }
     vec4 band = screenBand(uv);
@@ -74,6 +86,5 @@ void main() {
         color += beforeWeight * sampleScreen(before, band) + afterWeight * sampleScreen(after, band);
         total += beforeWeight + afterWeight;
     }
-    // Swap back to the frame texture's channel order, since sampleScreen() reads the BGR texels as RGB
-    gl_FragColor = vec4((color / total).bgr, 1.0);
+    gl_FragColor = finish(color / total, center.b);
 }

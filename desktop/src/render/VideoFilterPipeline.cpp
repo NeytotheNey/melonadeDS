@@ -86,6 +86,8 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     DepthOfFieldEffect::DepthOfFieldPasses* depthOfFieldPasses = depthOfField && !depthOfField->IsOff() && hasDepth ? DepthOfFieldPart.GetPasses() : nullptr;
     if (!depthOfFieldPasses)
         DepthOfFieldPart.MarkFocusStale();
+    // The combine pass has the haze until this is built, so it never goes out
+    const bool isHazeInBlur = depthOfFieldPasses && PickHazeInBlur(bloom, bloomChoice, Programs);
     ShadePart.Choice.Pick(shade && !shade->IsOff() && hasDepth, bloomChoice.HasLights());
     ShadeEffect::ShadePasses* shadePasses = ShadePart.Choice.IsShown() ? ShadePart.GetPasses() : nullptr;
     // Without a camera (Compute, Software, W-buffered or orthographic scenes) there's nothing to march with
@@ -172,8 +174,8 @@ const FilterOutput& VideoFilterPipeline::RenderPrePasses(const FrameView& frame,
     if (isComplete && sunPasses && appliedSun)
         SunPart.Render(Chain, *sunPasses, *appliedSun, frame, isBottomScreenWide, bloom);
     if (isComplete && depthOfFieldPasses && appliedDepthOfField)
-        isComplete = DepthOfFieldPart.Render(Chain, *depthOfFieldPasses, *appliedDepthOfField, frame, isBottomScreenWide);
-    if (isComplete && appliedBloom)
+        isComplete = DepthOfFieldPart.Render(Chain, *depthOfFieldPasses, *appliedDepthOfField, frame, isBottomScreenWide, isHazeInBlur ? &*bloom : nullptr);
+    if (isComplete && appliedBloom && !isHazeInBlur)
         BloomPart.Render(Chain, *appliedBloom, frame, isBottomScreenWide);
     if (isComplete && tiltShiftPasses)
     {
