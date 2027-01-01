@@ -37,6 +37,7 @@ import me.magnum.melonds.domain.model.rom.RomSystem
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.domain.model.rom.config.RomGbaSlotConfig
 import me.magnum.melonds.domain.model.rom.config.RomLuaScript
+import me.magnum.melonds.domain.repositories.ControllerProfilesRepository
 import me.magnum.melonds.domain.repositories.LayoutsRepository
 import me.magnum.melonds.domain.repositories.RetroAchievementsRepository
 import me.magnum.melonds.domain.repositories.RomMetadataRepository
@@ -73,6 +74,7 @@ class RomDetailsViewModel @Inject constructor(
     private val luaScriptDataStore: LuaScriptDataStore,
     private val romFileProcessorFactory: RomFileProcessorFactory,
     private val layoutsRepository: LayoutsRepository,
+    private val controllerProfilesRepository: ControllerProfilesRepository,
     private val saveBackupManager: SaveBackupManager,
     private val gbaExpandGames: GbaExpandGames,
     romMetadataRepository: RomMetadataRepository,
@@ -122,18 +124,20 @@ class RomDetailsViewModel @Inject constructor(
             val allLayouts = layoutsRepository.getLayouts(_rom.value.system)
                 .map<List<LayoutConfiguration>, List<LayoutConfiguration>?> { it }
                 .onStart { emit(null) }
-            // For the widescreen section, grouped with the config since combine() takes up to 5 flows
+            // For the widescreen section and the profile's name, grouped with the config since combine() takes up to 5 flows
             val romConfigAndWidescreen = combine(
-                _romConfig, settingsRepository.getVideoRenderer(), settingsRepository.getDefaultWidescreenAspect(), observeIsExpandKnown(),
-            ) { romConfig, renderer, defaultWideAspect, isExpandKnown ->
-                romConfig to RomModsUiModel(renderer != VideoRenderer.SOFTWARE, defaultWideAspect = defaultWideAspect, isExpandKnown = isExpandKnown)
+                _romConfig, settingsRepository.getVideoRenderer(), settingsRepository.getDefaultWidescreenAspect(), observeIsExpandKnown(), controllerProfilesRepository.observeProfiles(),
+            ) { romConfig, renderer, defaultWideAspect, isExpandKnown, profiles ->
+                val modsUiModel = RomModsUiModel(renderer != VideoRenderer.SOFTWARE, defaultWideAspect = defaultWideAspect, isExpandKnown = isExpandKnown)
+                Triple(romConfig, modsUiModel, profiles.firstOrNull { it.id == romConfig.controllerProfileId }?.name)
             }
-            combine(romConfigAndWidescreen, _luaScriptFolderState, _areLuaScriptsBlockedByHardcore, _luaScriptDataSizes, allLayouts) { (romConfig, widescreen), folderState, areLuaScriptsBlocked, dataSizes, layouts ->
+            combine(romConfigAndWidescreen, _luaScriptFolderState, _areLuaScriptsBlockedByHardcore, _luaScriptDataSizes, allLayouts) { (romConfig, widescreen, controllerProfileName), folderState, areLuaScriptsBlocked, dataSizes, layouts ->
                 val romConfigUiModel = romDetailsUiMapper.mapRomConfigToUi(romConfig)
                 // What was read from the previous folder says nothing about the new one
                 val currentFolderState = folderState?.takeIf { it.folderUri == romConfig.mods.luaScriptFolder }
                 val romModsUiModel = widescreen.copy(wideLayouts = layouts?.filter { it.isWide })
                 val romConfigWithScripts = romConfigUiModel.copy(
+                    controllerProfileName = controllerProfileName,
                     luaScripts = romConfigUiModel.luaScripts.copy(
                         isFolderMissing = currentFolderState?.isReadable == false,
                         isFolderEmpty = currentFolderState?.isReadable == true && romConfig.mods.luaScripts.isEmpty(),
@@ -175,6 +179,7 @@ class RomDetailsViewModel @Inject constructor(
             is RomConfigUpdateEvent.DoubleArm9ClockUpdate -> currentRomConfig.copy(doubleArm9Clock = event.enabled)
             is RomConfigUpdateEvent.RuntimeMicSourceUpdate -> currentRomConfig.copy(runtimeMicSource = event.newRuntimeMicSource)
             is RomConfigUpdateEvent.LayoutUpdate -> currentRomConfig.copy(layoutId = event.newLayoutId)
+            is RomConfigUpdateEvent.ControllerProfileUpdate -> currentRomConfig.copy(controllerProfileId = event.newProfileId)
             is RomConfigUpdateEvent.GbaSlotTypeUpdated -> currentRomConfig.let {
                 val newGbaSlotConfig = when (event.type) {
                     RomGbaSlotConfigUiModel.Type.None -> RomGbaSlotConfig.None

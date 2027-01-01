@@ -10,6 +10,8 @@ sealed class RomConfigUpdateEvent {
     data class DoubleArm9ClockUpdate(val enabled: Boolean) : RomConfigUpdateEvent()
     data class RuntimeMicSourceUpdate(val newRuntimeMicSource: RuntimeMicSource) : RomConfigUpdateEvent()
     data class LayoutUpdate(val newLayoutId: UUID?) : RomConfigUpdateEvent()
+    /** The game's key mapping profile, or null for the default mapping. */
+    data class ControllerProfileUpdate(val newProfileId: UUID?) : RomConfigUpdateEvent()
     data class GbaSlotTypeUpdated(val type: RomGbaSlotConfigUiModel.Type) : RomConfigUpdateEvent()
     data class GbaRomPathUpdate(val gbaRomPath: Uri?) : RomConfigUpdateEvent()
     data class GbaSavePathUpdate(val gbaSavePath: Uri?) : RomConfigUpdateEvent()

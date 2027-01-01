@@ -49,6 +49,7 @@ import me.magnum.melonds.ui.theme.MelonTheme
 @Composable
 fun InputSetupScreen(
     viewModel: InputSetupViewModel,
+    title: String,
     onBackClick: () -> Unit,
 ) {
     val inputConfig by viewModel.inputConfiguration.collectAsStateWithLifecycle()
@@ -56,6 +57,7 @@ fun InputSetupScreen(
     val onInputAssignedEvent = viewModel.onInputAssignedEvent
 
     InputSetupScreenContent(
+        title = title,
         inputConfig = inputConfig,
         inputUnderConfiguration = inputUnderConfiguration,
         onInputAssignedEvent = onInputAssignedEvent,
@@ -68,6 +70,7 @@ fun InputSetupScreen(
 
 @Composable
 internal fun InputSetupScreenContent(
+    title: String,
     inputConfig: List<InputConfig>,
     inputUnderConfiguration: Input?,
     onInputAssignedEvent: Flow<Input>,
@@ -88,7 +91,7 @@ internal fun InputSetupScreenContent(
     }
 
     Box {
-        TerminalPage(stringResource(R.string.key_mapping), onBackClick) { padding ->
+        TerminalPage(title, onBackClick) { padding ->
             LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
                 items(
                     items = inputConfig,
@@ -232,6 +235,7 @@ private fun getInputName(input: Input): String? {
 private fun PreviewInputSetupScreen() {
     MelonTheme {
         InputSetupScreenContent(
+            title = "Default",
             inputConfig = listOf(
                 InputConfig(
                     input = Input.A,
