@@ -6,7 +6,8 @@ The launcher icon is an adaptive icon (res/mipmap-anydpi/ic_launcher.xml): a fla
 foreground (res/drawable/ic_launcher_foreground.xml) on a 108 x 108 canvas, of which a launcher shows the middle. This draws the
 foreground's paths (M, L, H, V, Q, C, A and Z, fills and round-capped strokes, groups rotated about a pivot) over a rounded square of the
 background color, the middle 68 x 68 of the canvas, at 16 to 256 pixels, each drawn at 8x and scaled down for smooth edges, and writes
-them into one .ico. Colors named @color/... come from res/values/colors.xml. Needs Pillow (pip install pillow).
+them into one .ico. Below 48 pixels the logo's two screens, a path each, are fitted to whole pixels with at least one between them, since the
+gap would blur away. Colors named @color/... come from res/values/colors.xml. Needs Pillow (pip install pillow).
 """
 import math
 import re
@@ -21,6 +22,8 @@ SIZES = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
 VIEW = (20.0, 20.0, 88.0, 88.0)
 CORNER = 0.22
 SUPERSAMPLE = 8
+# below this size the screens are fitted to whole pixels
+SNAP_BELOW = 48
 
 
 def read_colors(res):
@@ -179,6 +182,30 @@ def apply(point, transforms):
     return x, y
 
 
+def snap(shapes, size):
+    """The two screens, the upper one first, stretched to whole pixels: the same size, centered, at least a pixel apart."""
+    scale = size / (VIEW[2] - VIEW[0])
+    boxes = []
+    for shape in shapes:
+        xs, ys = zip(*(p for points, _ in shape for p in points))
+        boxes.append((min(xs), min(ys), max(xs), max(ys)))
+    upper, lower = boxes
+    # an even width, to center it
+    width = 2 * round((upper[2] - upper[0]) * scale / 2)
+    height = round((upper[3] - upper[1]) * scale)
+    gap = max(1, round((lower[1] - upper[3]) * scale))
+    left, top = (size - width) // 2, (size - 2 * height - gap) // 2
+    # Pillow cuts coordinates to whole numbers and fills the last one too, so the edges go half a drawn pixel inward
+    inset = 0.5 / SUPERSAMPLE
+
+    def fit(v, low, high, start, length):
+        return (start + inset + (v - low) / (high - low) * (length - 2 * inset)) / scale
+
+    return [[([(VIEW[0] + fit(x, x1, x2, left, width), VIEW[1] + fit(y, y1, y2, y_top, height)) for x, y in points], closed)
+             for points, closed in shape]
+            for shape, (x1, y1, x2, y2), y_top in zip(shapes, boxes, (top, top + height + gap))]
+
+
 def render(size, background, paths, colors):
     big = size * SUPERSAMPLE
     image = Image.new('RGBA', (big, big), (0, 0, 0, 0))
@@ -191,10 +218,14 @@ def render(size, background, paths, colors):
     def to_px(p):
         return ((p[0] - VIEW[0]) * scale, (p[1] - VIEW[1]) * scale)
 
-    for node, transforms in paths:
+    shapes = [[([apply(p, transforms) for p in points], closed) for points, closed in parse_path(node.get(ANDROID + 'pathData'))]
+              for node, transforms in paths]
+    if size < SNAP_BELOW:
+        shapes = snap(shapes, size)
+    for (node, _), shape in zip(paths, shapes):
         layer = Image.new('RGBA', (big, big), (0, 0, 0, 0))
         draw = ImageDraw.Draw(layer)
-        subpaths = [([to_px(apply(p, transforms)) for p in points], closed) for points, closed in parse_path(node.get(ANDROID + 'pathData'))]
+        subpaths = [([to_px(p) for p in points], closed) for points, closed in shape]
         fill = node.get(ANDROID + 'fillColor')
         if fill:
             color = parse_color(fill, colors, float(node.get(ANDROID + 'fillAlpha', '1')))
@@ -218,7 +249,8 @@ def render(size, background, paths, colors):
     # cut to the rounded square again (strokes may reach past it), then down to size
     clipped = Image.new('RGBA', (big, big), (0, 0, 0, 0))
     clipped.paste(image, (0, 0), mask)
-    return clipped.resize((size, size), Image.LANCZOS)
+    # Lanczos would blur the fitted edges into the pixels beside them
+    return clipped.resize((size, size), Image.BOX if size < SNAP_BELOW else Image.LANCZOS)
 
 
 def main():

@@ -25,7 +25,7 @@ class CompanionApps @Inject constructor(@ApplicationContext private val context:
         return toChoices(launcherEntries.map { App(it.activityInfo.packageName, it.loadLabel(packageManager).toString()) }, context.packageName)
     }
 
-    /** The launcher icon of an app, or ours, which shows the mascot, for [MASCOT]; slow, and throws when the app is gone. */
+    /** The launcher icon of an app, or ours for [MASCOT]; slow, and throws when the app is gone. */
     fun loadIcon(icon: Icon): Drawable {
         val packageManager = context.packageManager
         if (icon.value == MASCOT) return packageManager.getApplicationIcon(context.packageName)
