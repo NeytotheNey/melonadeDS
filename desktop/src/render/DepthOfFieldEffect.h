@@ -10,12 +10,12 @@ namespace Frontend
 class DepthOfFieldEffect
 {
 public:
-    // the blur's two passes, and the focus pass with two 1 x 1 targets: each frame's focus is drawn into one from the last frame's in the other
+    // the focus pass with two 1 x 1 targets, each frame's focus drawn into one from the last frame's in the other, then the radius and the blur's two passes
     struct DepthOfFieldPasses
     {
-        explicit DepthOfFieldPasses(const ProgramList& programs) : Horizontal(programs[0]), Vertical(programs[1]), Focus(programs[2]) {}
+        explicit DepthOfFieldPasses(const ProgramList& programs) : Focus(programs[0]), Radius(programs[1]), Horizontal(programs[2]), Vertical(programs[3]) {}
 
-        EffectPass Horizontal, Vertical, Focus;
+        EffectPass Focus, Radius, Horizontal, Vertical;
         PassTarget FocusTargets[2];
         // the focus target written next, and the focus passes run, as every other one ages a hold
         int NextFocus = 0;

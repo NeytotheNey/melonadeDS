@@ -28,7 +28,7 @@ internal class DepthOfFieldEffect(programs: EffectPrograms, gpuMemory: KotlinGpu
         val horizontalTarget = chain.nextTarget()
         val verticalTarget = chain.targetAfter(horizontalTarget)
         val isReady = horizontalTarget.prepare(outputWidth, outputHeight) && verticalTarget.prepare(outputWidth, outputHeight) &&
-                lastFocus.prepare(1, 1) && focus.prepare(1, 1)
+                lastFocus.prepare(1, 1) && focus.prepare(1, 1) && passes.radius.prepareTarget(outputWidth, outputHeight)
         if (!isReady) {
             return false
         }
@@ -59,6 +59,13 @@ internal class DepthOfFieldEffect(programs: EffectPrograms, gpuMemory: KotlinGpu
         renderFocus(chain, passes, depthOfField, frame.topScreenWidth, isBottomScreenWide, focusU, focusV)
 
         GLES30.glViewport(0, 0, outputWidth, outputHeight)
+        // The blur's passes read the radius no farther than the horizontal one reads the color
+        chain.beginRegion(chain.regions.color)
+        passes.radius.render(chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, isBottomScreenWide, chain) {
+            it.setDepthOfField(depthOfField, passes.focusDepth, focusU, focusV, 0f, passes.depthProjection)
+        }
+        // Nearest, as its two bytes can't be mixed
+        bindDepthTexture(GLES30.GL_TEXTURE1, passes.radius.texture)
         chain.beginRegion(chain.regions.blurRows)
         passes.horizontal.renderTo(horizontalTarget, chain.inputTexture, chain.inputWidth, chain.inputHeight, frame.topScreenWidth, isBottomScreenWide, chain) {
             it.setDepthOfField(depthOfField, passes.focusDepth, focusU, focusV, 0f, passes.depthProjection)
@@ -102,11 +109,12 @@ internal class DepthOfFieldEffect(programs: EffectPrograms, gpuMemory: KotlinGpu
         depthOfFieldPasses.delete()
     }
 
-    // The blur's two passes, and the focus pass with two targets: each frame's focus is drawn into one from the last frame's in the other.
+    // The focus pass with two targets, each frame's focus drawn into one from the last frame's in the other, then the radius and the blur's two passes.
     class DepthOfFieldPasses(programs: List<Shader>, gpuMemory: KotlinGpuMemory) {
-        val horizontal = PrePass(programs[0], 1, false, gpuMemory)
-        val vertical = PrePass(programs[1], 1, false, gpuMemory)
-        val focus = PrePass(programs[2], 1, false, gpuMemory)
+        val focus = PrePass(programs[0], 1, false, gpuMemory)
+        val radius = PrePass(programs[1], 1, false, gpuMemory)
+        val horizontal = PrePass(programs[2], 1, false, gpuMemory)
+        val vertical = PrePass(programs[3], 1, false, gpuMemory)
         private val focusA = PassTarget(gpuMemory)
         private val focusB = PassTarget(gpuMemory)
         private var isNextFocusA = true
@@ -128,6 +136,7 @@ internal class DepthOfFieldEffect(programs: EffectPrograms, gpuMemory: KotlinGpu
         fun deleteTargets() {
             focusA.delete()
             focusB.delete()
+            radius.deleteTarget()
         }
     }
 }

@@ -62,7 +62,7 @@ private:
     bool SavedScissorEnabled = false;
 };
 
-// the frame's depth texture [texture] on [unit], nearest since its values can't be mixed; leaves unit 0 active
+// the frame's depth [texture], or another whose bytes can't be mixed, on [unit], nearest; leaves unit 0 active
 void BindDepthTexture(GLenum unit, GLuint texture);
 void UnbindTexture(GLenum unit);
 

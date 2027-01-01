@@ -161,6 +161,27 @@ TEST(PassRegions, aGuardBandBelowTheScreenIsReadByTheBlurToo)
     CHECK_REGION(0, 0, 1377, 777, regions.Color);
 }
 
+// the radius pass draws the color's region: the horizontal taps from its pass's texels and the vertical ones from the output's are in it
+TEST(PassRegions, theBlurReadsItsRadiusWhereItIsDrawn)
+{
+    // the texel that a tap [offset] texels from the middle of [texel] reads
+    auto tap = [](int texel, float offset, int size) { return std::clamp((int)std::floor(texel + 0.5f + offset), 0, size - 1); };
+    for (const FrameView& frame : {WideFrame(), GuardedFrame(), LookingFrame(std::nullopt), LookingFrame(WindowAt(100.5f, 40.25f, 342, 192))})
+    {
+        int screenRows = frame.Height * frame.TopScreenHeight() / frame.FrameHeight();
+        for (float blurRadius : {0.3f, 1.5f, 4.f, 12.f})
+        {
+            PassRegions regions = Regions(frame, {.BlurRadius = blurRadius});
+            float reach = blurRadius * frame.Height / frame.FrameHeight();
+            const PassRegion &color = regions.Color, &rows = regions.BlurRows, &output = regions.Output;
+            CHECK(tap(rows.Left, -reach, frame.Width) >= color.Left && tap(rows.Right - 1, reach, frame.Width) < color.Right);
+            CHECK(rows.Top >= color.Top && rows.Bottom <= color.Bottom);
+            CHECK(output.Left >= color.Left && output.Right <= color.Right);
+            CHECK(tap(output.Top, -reach, screenRows) >= color.Top && tap(output.Bottom - 1, reach, screenRows) < color.Bottom);
+        }
+    }
+}
+
 TEST(PassRegions, aFiltersOwnPassesReadFarther)
 {
     PassRegions regions = Regions(GuardedFrame(), {.FilterPasses = 1});

@@ -37,8 +37,8 @@ enum class ProgramSet(private val failure: String, val defines: List<String>, pr
     COMBINE_HAZE("the haze is left out", listOf(NO_GLOW_DEFINE, HAZE_DEFINE), BloomShaders::BloomCombinePrePassShader),
     COMBINE_GLOW_HAZE("the glow is left out", listOf(HAZE_DEFINE), BloomShaders::BloomCombinePrePassShader),
     DEPTH_OF_FIELD(
-        "the blur is left out", emptyList(), DepthOfFieldShaders::DepthOfFieldHorizontalPrePassShader, DepthOfFieldShaders::DepthOfFieldVerticalPrePassShader,
-        DepthOfFieldShaders::DepthOfFieldFocusShader,
+        "the blur is left out", emptyList(), DepthOfFieldShaders::DepthOfFieldFocusShader, DepthOfFieldShaders::DepthOfFieldRadiusPrePassShader,
+        DepthOfFieldShaders::DepthOfFieldHorizontalPrePassShader, DepthOfFieldShaders::DepthOfFieldVerticalPrePassShader,
     ),
     SHADE(
         "the shading is left out", emptyList(), ShadeShaders::ShadeDownsamplePrePassShader, ShadeShaders::ShadeBlurHorizontalPrePassShader,

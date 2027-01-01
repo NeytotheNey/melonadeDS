@@ -128,7 +128,48 @@ object DepthOfFieldShaders {
                 "}"
     )
 
-    // One direction of the depth of field blur; each texel's radius follows its depth distance from the focus.
+    // Each texel's blur radius as its share of the full one, a 16-bit number with the high byte in R and the low one in G
+    val DepthOfFieldRadiusPrePassShader get() = ShaderProgramSource(
+        TextureFiltering.LINEAR,
+        PRE_PASS_VERT_SHADER,
+        PRECISION_HEADER +
+                "varying vec2 uv;\n" +
+                "uniform vec3 depthOfField;\n" +
+                "uniform highp sampler2D depthTex;\n" +
+                "uniform highp sampler2D focusTex;\n" +
+                FRAME_LAYOUT_UNIFORM +
+                "#define topScreenEnd frameLayout.x\n" +
+                "" +
+                DEPTH_DECODE_FUNCTION +
+                FOCUS_DECODE_FUNCTION +
+                DEPTH_DISTANCE_FUNCTIONS +
+                "" +
+                "void main() {\n" +
+                "    gl_FragColor = vec4(0.0);\n" +
+                "    if (uv.y >= topScreenEnd) {\n" +
+                "        return;\n" +
+                "    }\n" +
+                "    highp vec4 depthTexel = texture2D(depthTex, vec2(uv.x, clamp(uv.y / topScreenEnd, 0.0, 1.0)));\n" +
+                "    highp float depth = decodeDepth(depthTexel);\n" +
+                "    // 2D doesn't blur\n" +
+                "    if (depth <= 0.0) {\n" +
+                "        return;\n" +
+                "    }\n" +
+                "    bool wbuffer = isWBuffered(depthTexel);\n" +
+                "    highp float focus = decodeFocus(texture2D(focusTex, vec2(0.5)));\n" +
+                "    highp float focusDistance = focus < 0.0 ? -1.0 : viewDistance(focus, wbuffer);\n" +
+                "    highp float share = 0.0;\n" +
+                "    if (focusDistance > 0.0) {\n" +
+                "        highp float offset = abs(1.0 - focusDistance / max(viewDistance(depth, wbuffer), 0.001));\n" +
+                "        share = smoothstep(depthOfField.y, depthOfField.y + max(depthOfField.z, 0.0001), offset);\n" +
+                "    }\n" +
+                "    highp float value = floor(share * 65535.0 + 0.5);\n" +
+                "    highp float high = floor(value / 256.0);\n" +
+                "    gl_FragColor = vec4(high / 255.0, (value - high * 256.0) / 255.0, 0.0, 1.0);\n" +
+                "}"
+    )
+
+    // One direction of the depth of field blur, by the radius that DepthOfFieldRadiusPrePassShader wrote for each texel
     private fun depthOfFieldPrePassShader(direction: String): ShaderProgramSource {
         return ShaderProgramSource(
             TextureFiltering.LINEAR,
@@ -137,32 +178,17 @@ object DepthOfFieldShaders {
                     SCREEN_UNIFORMS +
                     "varying vec2 uv;\n" +
                     "uniform vec3 depthOfField;\n" +
-                    "uniform highp sampler2D depthTex;\n" +
-                    "uniform highp sampler2D focusTex;\n" +
+                    "uniform highp sampler2D radiusTex;\n" +
                     screenBandFunctions("texture2D") +
                     "" +
                     "const vec2 BLUR_DIRECTION = $direction;\n" +
                     "// Below this many texels the blur can't be seen, so the texel skips it\n" +
                     "const float MIN_BLUR_RADIUS = 0.1;\n" +
+                    "// Makes the share of the radius from its two bytes\n" +
+                    "const highp vec2 SHARE_BYTES = vec2(65280.0, 255.0) / 65535.0;\n" +
                     "" +
-                    DEPTH_DECODE_FUNCTION +
-                    FOCUS_DECODE_FUNCTION +
-                    DEPTH_DISTANCE_FUNCTIONS +
-                    "// The depth texel at p (u and v of the frame), and its depth from 0 to 1\n" +
-                    "highp vec4 frameDepthTexel(vec2 p) {\n" +
-                    "    return texture2D(depthTex, vec2(p.x, clamp(p.y / topScreenEnd, 0.0, 1.0)));\n" +
-                    "}\n" +
-                    "highp float frameDepth(vec2 p) {\n" +
-                    "    return decodeDepth(frameDepthTexel(p));\n" +
-                    "}\n" +
-                    "" +
-                    "// The blur's radius in DS pixels at a depth, 0 in focus and for 2D; focusDistance is the focus's view distance, not positive for none\n" +
-                    "float blurRadius(highp float depth, highp float focusDistance, bool wbuffer) {\n" +
-                    "    if (depth <= 0.0 || focusDistance <= 0.0) {\n" +
-                    "        return 0.0;\n" +
-                    "    }\n" +
-                    "    highp float offset = abs(1.0 - focusDistance / max(viewDistance(depth, wbuffer), 0.001));\n" +
-                    "    return depthOfField.x * smoothstep(depthOfField.y, depthOfField.y + max(depthOfField.z, 0.0001), offset);\n" +
+                    "highp float radiusShare(vec2 p) {\n" +
+                    "    return dot(texture2D(radiusTex, p).rg, SHARE_BYTES);\n" +
                     "}\n" +
                     "" +
                     "void main() {\n" +
@@ -172,14 +198,9 @@ object DepthOfFieldShaders {
                     "        return;\n" +
                     "    }\n" +
                     "" +
-                    "    // Texels per DS pixel; the frame texture is frameLayout.w DS pixels high at any internal resolution\n" +
-                    "    float scale = texSize.y / frameLayout.w;\n" +
-                    "    // Every polygon of a scene shares its W-buffer setting, and every pixel that blurs carries it, as this one does when it blurs\n" +
-                    "    highp vec4 depthTexel = frameDepthTexel(uv);\n" +
-                    "    bool wbuffer = isWBuffered(depthTexel);\n" +
-                    "    highp float focus = decodeFocus(texture2D(focusTex, vec2(0.5)));\n" +
-                    "    highp float focusDistance = focus < 0.0 ? -1.0 : viewDistance(focus, wbuffer);\n" +
-                    "    float radius = blurRadius(decodeDepth(depthTexel), focusDistance, wbuffer) * scale;\n" +
+                    "    // In texels; the frame texture is frameLayout.w DS pixels high at any internal resolution\n" +
+                    "    highp float fullRadius = depthOfField.x * texSize.y / frameLayout.w;\n" +
+                    "    highp float radius = radiusShare(uv) * fullRadius;\n" +
                     "    if (radius < MIN_BLUR_RADIUS) {\n" +
                     "        gl_FragColor = vec4(texture2D(tex, uv).rgb, 1.0);\n" +
                     "        return;\n" +
@@ -187,17 +208,22 @@ object DepthOfFieldShaders {
                     "" +
                     "    vec4 band = screenBand(uv);\n" +
                     "    vec2 spacing = BLUR_DIRECTION * radius / 6.0 / texSize;\n" +
+                    "    // A tap's radius over its distance is its share times this over its number\n" +
+                    "    highp float reach = 6.0 * fullRadius / radius;\n" +
                     "    vec3 color = sampleScreen(uv, band);\n" +
                     "    float total = 1.0;\n" +
                     "    for (int i = 1; i <= 6; i++) {\n" +
                     "        // A Gaussian whose sigma is the radius / 2.5, as the tilt-shift's\n" +
                     "        float x = float(i) * 2.5 / 6.0;\n" +
                     "        float weight = exp(-0.5 * x * x);\n" +
-                    "        float tapDistance = float(i) * radius / 6.0;\n" +
+                    "        highp float tapReach = reach / float(i);\n" +
                     "        vec2 before = uv - spacing * float(i);\n" +
                     "        vec2 after = uv + spacing * float(i);\n" +
-                    "        float beforeWeight = weight * clamp(blurRadius(frameDepth(before), focusDistance, wbuffer) * scale / tapDistance, 0.0, 1.0);\n" +
-                    "        float afterWeight = weight * clamp(blurRadius(frameDepth(after), focusDistance, wbuffer) * scale / tapDistance, 0.0, 1.0);\n" +
+                    "        // The rows past the top screen's have no radius, so its edge row's counts there\n" +
+                    "        float beforeShare = radiusShare(vec2(before.x, max(before.y, band.x)));\n" +
+                    "        float afterShare = radiusShare(vec2(after.x, min(after.y, band.y)));\n" +
+                    "        float beforeWeight = weight * clamp(beforeShare * tapReach, 0.0, 1.0);\n" +
+                    "        float afterWeight = weight * clamp(afterShare * tapReach, 0.0, 1.0);\n" +
                     "        color += beforeWeight * sampleScreen(before, band) + afterWeight * sampleScreen(after, band);\n" +
                     "        total += beforeWeight + afterWeight;\n" +
                     "    }\n" +
@@ -207,7 +233,7 @@ object DepthOfFieldShaders {
         )
     }
 
-    // Built when a script first asks for a depth of field (see DepthOfFieldEffect), which runs them in this order
+    // Built when a script first asks for a depth of field (see DepthOfFieldEffect), which runs them in this order after the focus and the radius
     val DepthOfFieldHorizontalPrePassShader get() = depthOfFieldPrePassShader("vec2(1.0, 0.0)")
     val DepthOfFieldVerticalPrePassShader get() = depthOfFieldPrePassShader("vec2(0.0, 1.0)")
 }

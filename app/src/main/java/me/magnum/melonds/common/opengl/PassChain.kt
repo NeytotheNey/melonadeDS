@@ -202,7 +202,7 @@ internal class PassChain(gpuMemory: KotlinGpuMemory) {
     }
 }
 
-/** Binds the frame's depth texture on [unit], nearest, and leaves unit 0 active. */
+/** Binds the frame's depth texture, or another whose bytes can't be mixed, on [unit], nearest, and leaves unit 0 active. */
 internal fun bindDepthTexture(unit: Int, textureId: Int) {
     GLES30.glActiveTexture(unit)
     GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureId)

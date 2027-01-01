@@ -9,6 +9,7 @@
     {"name": "DebandPrePassShader", "textureFiltering": "LINEAR"},
     {"name": "DepthOfFieldFocusShader", "textureFiltering": "NEAREST"},
     {"name": "DepthOfFieldHorizontalPrePassShader", "textureFiltering": "LINEAR"},
+    {"name": "DepthOfFieldRadiusPrePassShader", "textureFiltering": "LINEAR"},
     {"name": "DepthOfFieldVerticalPrePassShader", "textureFiltering": "LINEAR"},
     {"name": "ExpandHalvesAt1xPrePassShader", "textureFiltering": "NEAREST"},
     {"name": "FxaaPrePassShader", "textureFiltering": "LINEAR"},

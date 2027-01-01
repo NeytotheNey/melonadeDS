@@ -28,7 +28,7 @@ struct PassRegions
     PassRegion Output;
     // what the depth of field's vertical pass reads: its horizontal one
     PassRegion BlurRows;
-    // what the depth of field reads, or the output without one: the shading and the sun shadows
+    // what the depth of field reads, or the output without one: the shading and the sun shadows, and the blur's radius
     PassRegion Color;
     // the filter's own passes: what the first effect reads, and what the screen draw reads of the bottom screen
     PassRegion FilterTop, FilterBottom;

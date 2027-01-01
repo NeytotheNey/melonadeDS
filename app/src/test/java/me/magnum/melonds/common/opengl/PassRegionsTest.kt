@@ -50,6 +50,25 @@ class PassRegionsTest {
         assertRegion(regions.color, 0, 0, 1377, 777)
     }
 
+    // The radius pass draws the color's region: the horizontal taps from its pass's texels and the vertical ones from the output's are in it
+    @Test
+    fun theBlurReadsItsRadiusWhereItIsDrawn() {
+        // The texel that a tap [offset] texels from the middle of [texel] reads
+        fun tap(texel: Int, offset: Float, size: Int) = floor(texel + 0.5f + offset).toInt().coerceIn(0, size - 1)
+        for (frame in listOf(frame(), guardedFrame(), lookingFrame(null), lookingFrame(window(100.5f, 40.25f, 342f, 192f)))) {
+            val screenRows = frame.textureHeight * frame.topScreenHeight / frame.frameHeight
+            for (blurRadius in listOf(0.3f, 1.5f, 4f, 12f)) {
+                update(frame, blurRadius = blurRadius)
+                val reach = blurRadius * frame.textureHeight / frame.frameHeight
+                val (color, rows, output) = Triple(regions.color, regions.blurRows, regions.output)
+                assertTrue(tap(rows.left, -reach, frame.textureWidth) >= color.left && tap(rows.right - 1, reach, frame.textureWidth) < color.right)
+                assertTrue(rows.top >= color.top && rows.bottom <= color.bottom)
+                assertTrue(output.left >= color.left && output.right <= color.right)
+                assertTrue(tap(output.top, -reach, screenRows) >= color.top && tap(output.bottom - 1, reach, screenRows) < color.bottom)
+            }
+        }
+    }
+
     @Test
     fun aFiltersOwnPassesReadFarther() {
         update(guardedFrame(), filterPasses = 1)

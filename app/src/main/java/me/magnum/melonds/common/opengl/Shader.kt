@@ -99,6 +99,7 @@ class Shader(
         setSamplerUnit("tex", 0)
         setSamplerUnit("glowTex", 1)
         setSamplerUnit("depthTex", 1)
+        setSamplerUnit("radiusTex", 1)
         setSamplerUnit("hazeDepthTex", 2)
         setSamplerUnit("focusTex", 2)
         setSamplerUnit("shadeDepthTex", 1)

@@ -27,7 +27,8 @@ bool DepthOfFieldEffect::Render(PassChain& chain, DepthOfFieldPasses& passes, co
     PassTarget& horizontalTarget = chain.NextTarget();
     PassTarget& verticalTarget = chain.TargetAfter(horizontalTarget);
     bool isReady = passes.FocusTargets[0].Prepare(1, 1) && passes.FocusTargets[1].Prepare(1, 1)
-        && horizontalTarget.Prepare(chain.InputWidth, chain.InputHeight) && verticalTarget.Prepare(chain.InputWidth, chain.InputHeight);
+        && horizontalTarget.Prepare(chain.InputWidth, chain.InputHeight) && verticalTarget.Prepare(chain.InputWidth, chain.InputHeight)
+        && passes.Radius.PrepareTarget(chain.InputWidth, chain.InputHeight);
     if (!isReady)
         return false;
     if (passes.NeedsFocusClear)
@@ -63,6 +64,12 @@ bool DepthOfFieldEffect::Render(PassChain& chain, DepthOfFieldPasses& passes, co
     glActiveTexture(GL_TEXTURE0);
 
     glViewport(0, 0, chain.InputWidth, chain.InputHeight);
+    // The blur's passes read the radius no farther than the horizontal one reads the color
+    chain.BeginRegion(chain.Regions.Color);
+    passes.Radius.Render(chain.InputTexture, chain.InputWidth, chain.InputHeight, frame.TopWidth, chain.InputFrame, isBottomScreenWide,
+        [&](const Shader& shader) { shader.SetDepthOfField(depthOfField, focusU, focusV, 0.f, depthProjection); });
+    // Nearest, as its two bytes can't be mixed
+    BindDepthTexture(GL_TEXTURE1, passes.Radius.Texture());
     chain.BeginRegion(chain.Regions.BlurRows);
     passes.Horizontal.RenderTo(horizontalTarget, chain.InputTexture, chain.InputWidth, chain.InputHeight, frame.TopWidth, chain.InputFrame, isBottomScreenWide,
         [&](const Shader& shader) { shader.SetDepthOfField(depthOfField, focusU, focusV, 0.f, depthProjection); });
