@@ -30,6 +30,7 @@ internal class PassRegion {
         private set
     val width get() = right - left
     val height get() = bottom - top
+    val texels get() = width.toLong() * height
 
     /** The given part, kept within a [targetWidth] x [targetHeight] target. */
     fun set(left: Int, top: Int, right: Int, bottom: Int, targetWidth: Int, targetHeight: Int) {

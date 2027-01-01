@@ -15,6 +15,10 @@ struct Frame;
 namespace Frontend
 {
 
+// PresentFrameWrapper.kt's OVERLAY_SCREEN_TOP and OVERLAY_SCREEN_BOTTOM (FrameView::OverlayScreens' and FilterOutput::ScreensToDeband's bits)
+constexpr int OVERLAY_SCREEN_TOP = 1;
+constexpr int OVERLAY_SCREEN_BOTTOM = 2;
+
 // a Frame (renderer/FrameQueue.h) as the presenter draws it; Texture 0 is no frame (the app's isValidFrame false)
 struct FrameView
 {

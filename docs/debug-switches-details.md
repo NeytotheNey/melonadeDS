@@ -283,7 +283,7 @@ With `scenestats` or `gltimers` on, a `COMP1X` line once a second counts the fra
 
 ## debandfold
 
-Frontend (`notes/plans/archive/plan-deband-outcap.md` part A), default 1 since 11-15 (`0` is the old deband pre-pass). Debands inside the Sharp or Linear screen shader instead of a pre-pass over every frame texel, while no Lua tilt-shift, bloom or vignette runs and the screens draw fewer pixels than the frame has texels. Read by the Kotlin renderer at each game start, so it's not in the perf log's active switches. The `DEBANDFOLD` logcat line says which path each surface uses whenever that changes.
+Frontend (`notes/plans/archive/plan-deband-outcap.md` part A), default 1 since 11-15 (`0` is the old deband pre-pass). Debands inside the Sharp or Linear screen shader instead of a pre-pass over every frame texel, while no Lua effect's pass runs and the screens draw fewer pixels than the frame has texels. With such passes, only the bottom screen's draw debands in its shader, when the surface folds without them too and the draw covers fewer pixels than the pass would draw texels for it; `DEBANDFOLD` then says `pre-pass, the bottom screen in the screen shader`, and the `texels` of `DebandPrePassShader` in `PASSTIME` get fewer. Read by the Kotlin renderer at each game start, so it's not in the perf log's active switches. The `DEBANDFOLD` logcat line says which path each surface uses whenever that changes.
 
 ## skiprepeat
 

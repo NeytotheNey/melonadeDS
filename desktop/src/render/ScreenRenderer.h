@@ -87,9 +87,6 @@ struct RendererConfig
     bool operator==(const RendererConfig&) const = default;
 };
 
-// DebandFold.kt's shouldFoldDeband: deband in the screen shader when the filter and effects allow it.
-bool ShouldFoldDeband(bool isSwitchOn, bool canFilterFold, bool isLuaEffectActive, long long drawnPixels, long long frameTexels);
-
 class ScreenRenderer
 {
 public:
@@ -181,10 +178,10 @@ private:
     bool IsScreensVboAllocated = false;
 
     int ScreensOutputScaleNeed = 0;
-    long long ScreensDrawnPixels = 0;
+    long long ScreensDrawnPixels = 0, BottomDrawnPixels = 0;
     // debug.melonade.debandfold, the app's default (1); the desktop has no switch for it yet
     bool IsDebandFoldOn = true;
-    bool WasDebandFolded = false;
+    int LoggedScreensToDeband = 0;
 
     // the frame shape the quads were built for (the last valid frame's), and the screens' places
     int FrameTopScreenWidth = 256;

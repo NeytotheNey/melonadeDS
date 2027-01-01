@@ -29,14 +29,19 @@ struct FilterOutput
     // the same size and layout with the bottom screen, which no Lua effect changes; TextureId itself without them
     GLuint BottomTextureId = 0;
     int Width = 0, Height = 0;
+    // the screens (OVERLAY_SCREEN_* bits) that have no deband yet, so their draw takes GetDebandScreenShader()
+    int ScreensToDeband = 0;
+    // whether a Lua effect's passes ran for the frame
+    bool HasLuaPasses = false;
     // an effect's programs are still built, so the frame is shown without it and drawn again on the next present
     bool IsEffectPending = false;
 
     void Set(GLuint textureId, int width, int height) { Set(textureId, width, height, textureId); }
-    void Set(GLuint textureId, int width, int height, GLuint bottomTextureId)
+    void Set(GLuint textureId, int width, int height, GLuint bottomTextureId, int screensToDeband = 0)
     {
         TextureId = textureId;
         BottomTextureId = bottomTextureId;
+        ScreensToDeband = screensToDeband;
         Width = width;
         Height = height;
     }
@@ -66,10 +71,11 @@ public:
     // the 1x shader with this pipeline's color correction, built on first use; null if it can't be (RenderPrePasses expands the frame then)
     const Shader* GetHalvesAt1xShader() { return Comp1x.GetHalvesAt1xShader(); }
 
-    // Runs pre-passes then shade, sun, depth of field, bloom, tilt-shift in that order; frames without depth skip depth effects.
+    // Runs pre-passes then shade, sun, depth of field, bloom, tilt-shift; with [foldsDeband] the draws deband while no effect has passes.
+    // [bottomDrawnPixels] is what the bottom screen's draw covers, 0 for none.
     const FilterOutput& RenderPrePasses(const FrameView& frame, bool isBottomScreenWide, const std::optional<TiltShift>& tiltShift,
         const std::optional<Bloom>& bloom, const std::optional<DepthOfField>& depthOfField, const std::optional<Shade>& shade,
-        const std::optional<Sun>& sun, bool foldDeband = false);
+        const std::optional<Sun>& sun, bool foldsDeband, long long bottomDrawnPixels);
 
 private:
     std::unique_ptr<Shader> BuildDebandScreenShader();
@@ -121,6 +127,9 @@ private:
     int LastFrameFinishedBuilds = 0;
     GLuint LastOutputTextureId = 0, LastOutputBottomTextureId = 0;
     int LastOutputWidth = 0, LastOutputHeight = 0;
+    // a frame presented again in another layout can show a bottom screen that the last one's passes left out
+    bool LastOutputHasBottom = false;
+    int LastOutputScreensToDeband = 0;
 };
 
 }

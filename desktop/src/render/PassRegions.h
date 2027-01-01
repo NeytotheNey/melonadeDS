@@ -13,6 +13,7 @@ struct PassRegion
 
     int Width() const { return Right - Left; }
     int Height() const { return Bottom - Top; }
+    long long Texels() const { return (long long)Width() * Height(); }
     bool operator==(const PassRegion&) const = default;
 
     // the given part, kept within a [targetWidth] x [targetHeight] target

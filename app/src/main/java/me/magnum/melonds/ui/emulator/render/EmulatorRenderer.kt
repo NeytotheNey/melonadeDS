@@ -1,5 +1,6 @@
 package me.magnum.melonds.ui.emulator.render
 
+import me.magnum.melonds.common.opengl.BottomDraw
 import me.magnum.melonds.common.opengl.EffectPrograms
 import me.magnum.melonds.common.opengl.SharedPrePassOutput
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
@@ -35,6 +36,10 @@ interface EmulatorRenderer {
 
     /** Which DS screens this renderer shows (OVERLAY_SCREEN_* bits, 0 when none); render thread only. */
     fun shownScreens(): Int = 0
+
+    /** This renderer's draw of the bottom screen, null when it never shows it; render thread only. */
+    val bottomDraw: BottomDraw?
+        get() = null
 
     /** Frees the renderer's GL objects when it won't draw again; call on the render thread with the GL context current. */
     fun release()
