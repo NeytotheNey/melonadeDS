@@ -62,7 +62,7 @@ On SteamOS the same command builds in a podman container, as the system is read-
 | Option | What it does |
 |---|---|
 | (none) | Builds `build-desktop-linux/melonade-desktop` (Release). |
-| `--test` | Also builds and runs `melonade-desktop-tests`. The exit code is the tests'. |
+| `--test` | Also builds and runs `melonade-desktop-tests` and `melonade-desktop-core-tests` (the ones that need the whole core). The exit code is the tests'. |
 | `--windows` | Cross builds `build-desktop-windows/melonade-desktop.exe` with MinGW-w64, `SDL2.dll` next to it. It downloads SDL2's MinGW release once. Not on SteamOS. |
 | `--install [PREFIX]` | Also installs into PREFIX, `~/.local` by default: the binary in `bin/`, the fonts and `gamecontrollerdb.txt` in `share/melonadeDS/`, the icon and the menu entry in `share/`. [more](README-details.md#building-on-linux) |
 | `--check` | Builds nothing. Prints the command that installs the missing packages, if any. |
