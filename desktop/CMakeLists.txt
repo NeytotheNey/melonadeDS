@@ -578,9 +578,14 @@ if (MINGW)
     target_link_options(melonade-desktop PRIVATE -static-libgcc -static-libstdc++ -mwindows)
     # winpthread, which libstdc++ needs, statically too, or the exe won't start without MSYS2; not all of it, as it has version info of its own
     target_link_libraries(melonade-desktop PRIVATE -Wl,-Bstatic -lstdc++ -lwinpthread -Wl,-Bdynamic)
-    # SDL2.dll next to the exe so it runs outside the MSYS2 shell, and the controller mappings (third_party/gamecontrollerdb)
+    # SDL2.dll next to the exes so they run outside the MSYS2 shell, copied by one target so that two don't write it at once
+    add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/SDL2.dll"
+        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:SDL2::SDL2> "${CMAKE_CURRENT_BINARY_DIR}/SDL2.dll"
+        DEPENDS $<TARGET_FILE:SDL2::SDL2>)
+    add_custom_target(sdl2-dll DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/SDL2.dll")
+    add_dependencies(melonade-desktop sdl2-dll)
+    # the controller mappings (third_party/gamecontrollerdb)
     add_custom_command(TARGET melonade-desktop POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL2::SDL2> $<TARGET_FILE_DIR:melonade-desktop>
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/third_party/gamecontrollerdb/gamecontrollerdb.txt"
             $<TARGET_FILE_DIR:melonade-desktop>)
 endif()
@@ -781,6 +786,9 @@ target_sources(melonade-desktop-tests PRIVATE
     src/layout/Layouts.cpp
     src/layout/Layouts.h)
 target_link_libraries(melonade-desktop-tests PRIVATE SDL2::SDL2)
+if (MINGW)
+    add_dependencies(melonade-desktop-tests sdl2-dll)
+endif()
 # the Motion Pak's axes and the computer's own sensor (src/BuiltInMotion), with files in place of /sys
 target_sources(melonade-desktop-tests PRIVATE
     tests/MotionTests.cpp

@@ -8,6 +8,7 @@
 
 #include "FileUtil.h"
 #include "Input.h"
+#include "InputInternal.h"
 #include "Test.h"
 
 using namespace Frontend;
@@ -136,6 +137,133 @@ TEST(InputSets, aDamagedFileIsKeptBeforeItIsReplaced)
             CHECK(profile.Read(file) != damaged);
         }
     }
+}
+
+TEST(InputSets, textAfterTheListIsKeptInACopy)
+{
+    for (const char* rest : {", {\"id\": \"b\", \"name\": \"Second\", \"devices\": {}}]", "x"})
+    {
+        TempProfile profile("rest");
+        const std::string text = std::string("[{\"id\": \"a\", \"name\": \"First\", \"devices\": {}}]") + rest;
+        profile.Write("input_profiles.json", text);
+        Input input;
+        input.Load(profile.Path, true);
+        CHECK(input.Sets().size() == 1 && input.SetName("a") == "First");
+        CHECK(input.RenameSet("a", "Renamed"));
+        CHECK(profile.Read("input_profiles.json.bad") == text);
+    }
+    // a line break at the end is no damage
+    TempProfile profile("linebreak");
+    profile.Write("input_profiles.json", "[{\"id\": \"a\", \"name\": \"First\", \"devices\": {}}] \r\n\t");
+    Input input;
+    input.Load(profile.Path, true);
+    CHECK(input.RenameSet("a", "Renamed"));
+    CHECK(!fs::exists(profile.Path / "input_profiles.json.bad"));
+}
+
+TEST(InputSets, bindingsThatCantBeReadAreKeptInACopy)
+{
+    for (const char* bindings : {R"({"A": [["key:No such key"]]})", R"({"NEW_ACTION": [["key:K"]]})", R"({"A": "key:K"})", R"({"A": ["key:K"]})", "3",
+             R"({"A": [["key:A", "key:B", "key:C", "key:D"]]})"})
+    {
+        TempProfile profile("bindings");
+        const std::string text = std::string(R"({"devices": {"keyboard": {"bindings": )") + bindings + "}}}";
+        profile.Write("input.json", text);
+        Input input;
+        input.Load(profile.Path, true);
+        CHECK(input.Save());
+        CHECK(profile.Read("input.json.bad") == text);
+    }
+    // what the app itself writes, and a file that names only some actions, are whole
+    for (const char* text : {"", R"({"devices": {"keyboard": {"bindings": {"A": [["key:K"], []], "B": []}}, "pad": {}}})"})
+    {
+        TempProfile profile("whole");
+        if (*text)
+            profile.Write("input.json", text);
+        for (int run = 0; run < 2; run++)
+        {
+            Input input;
+            input.Load(profile.Path, true);
+            SendPad(input, SDL_CONTROLLER_BUTTON_A, true);
+            CHECK(input.Save());
+        }
+        CHECK(!fs::exists(profile.Path / "input.json.bad"));
+    }
+}
+
+TEST(InputSets, aSaveThatFailsLeavesTheDamagedFileInPlace)
+{
+    TempProfile profile("failed");
+    const std::string damaged = "[{\"id\": \"a\", ";
+    profile.Write("input_profiles.json", damaged);
+    // in the way of the file the write goes through
+    fs::create_directories(profile.Path / "input_profiles.json.tmp");
+    Input input;
+    input.Load(profile.Path, true);
+    std::string id;
+    CHECK(!input.AddSet("New", "", id));
+    CHECK(profile.Read("input_profiles.json") == damaged);
+    CHECK(profile.Read("input_profiles.json.bad") == damaged);
+
+    // one copy is enough for it
+    std::error_code error;
+    RemoveTree(profile.Path / "input_profiles.json.tmp", error);
+    CHECK(input.RenameSet(id, "Renamed"));
+    CHECK(profile.Read("input_profiles.json") != damaged);
+    CHECK(!fs::exists(profile.Path / "input_profiles.json.bad2"));
+}
+
+TEST(InputSets, nothingIsSavedWithoutTheCopy)
+{
+    TempProfile profile("nocopy");
+    // a folder in the file's place can't be copied as one
+    fs::create_directories(profile.Path / "input_profiles.json" / "inside");
+    Input input;
+    input.Load(profile.Path, true);
+    std::string id;
+    CHECK(!input.AddSet("New", "", id) && !id.empty());
+    CHECK(!input.RenameSet(id, "Renamed"));
+    CHECK(fs::exists(profile.Path / "input_profiles.json" / "inside"));
+    CHECK(!fs::exists(profile.Path / "input_profiles.json.bad"));
+}
+
+TEST(InputSets, anEarlierCopyIsNeverOverwritten)
+{
+    TempProfile profile("copies");
+    for (const char* damaged : {"first", "second", "third"})
+    {
+        profile.Write("input_profiles.json", damaged);
+        Input input;
+        input.Load(profile.Path, true);
+        std::string id;
+        CHECK(input.AddSet("New", "", id));
+    }
+    CHECK(profile.Read("input_profiles.json.bad") == "first");
+    CHECK(profile.Read("input_profiles.json.bad2") == "second");
+    CHECK(profile.Read("input_profiles.json.bad3") == "third");
+}
+
+TEST(InputSets, theCommandLinesWordForDefaultIsNoId)
+{
+    TempProfile profile("default");
+    const std::string text = R"([{"id": "default", "name": "Hand-written", "devices": {}}, {"id": "new", "name": "New", "devices": {}}])";
+    profile.Write("input_profiles.json", text);
+    Input input;
+    input.Load(profile.Path, true);
+    CHECK(input.Sets().size() == 1 && input.Sets()[0].Id == "new");
+    CHECK(input.RenameSet("new", "Renamed"));
+    CHECK(profile.Read("input_profiles.json.bad") == text);
+}
+
+TEST(InputSets, aKnownDeviceKeepsItsTypeWhenSdlDoesntKnowIt)
+{
+    DeviceProfile device;
+    device.Name = "Old name";
+    device.Type = SDL_CONTROLLER_TYPE_PS4;
+    UpdateDevice(device, "New name", SDL_CONTROLLER_TYPE_UNKNOWN);
+    CHECK(device.Name == "New name" && device.Type == SDL_CONTROLLER_TYPE_PS4);
+    UpdateDevice(device, "", SDL_CONTROLLER_TYPE_PS5);
+    CHECK(device.Name == "New name" && device.Type == SDL_CONTROLLER_TYPE_PS5);
 }
 
 TEST(InputSets, entriesThatCantBeUsedAreLeftOutAndKeptInACopy)

@@ -21,6 +21,8 @@ namespace
 
 // a mapping of one device is about 5 KB, so a file past this isn't the input mapping's
 constexpr uint64_t MAX_INPUT_FILE_BYTES = 32u << 20;
+// copies of one damaged file, after which it isn't saved any more
+constexpr int MAX_KEPT_COPIES = 1000;
 
 // [text] on one line, with at most MAX_SET_NAME letters
 std::string CleanName(const std::string& text)
@@ -35,6 +37,33 @@ std::string CleanName(const std::string& text)
         name += (unsigned char)c < 0x20 ? ' ' : c;
     }
     return name.empty() ? "Unnamed profile" : name;
+}
+
+// Copies [file] to the first free one of [file].bad, .bad2, .bad3...; false when it can't.
+bool KeepCopy(const fs::path& file)
+{
+    for (int i = 1; i <= MAX_KEPT_COPIES; i++)
+    {
+        fs::path kept = file;
+        kept += i == 1 ? std::string(".bad") : ".bad" + std::to_string(i);
+        if (!IsMissing(kept))
+            continue;
+        std::error_code ec, ignored;
+        if (fs::copy_file(file, kept, ec) && !ec)
+        {
+            fprintf(stderr, "input: the damaged file is kept as %s\n", PathToUtf8(kept).c_str());
+            return true;
+        }
+        // (made since by another copy of the app)
+        if (ec == std::errc::file_exists)
+            continue;
+        // what a full disk took of it
+        fs::remove(kept, ignored);
+        fprintf(stderr, "input: can't copy the damaged %s, so nothing is saved over it (%s)\n", PathToUtf8(file).c_str(), ec.message().c_str());
+        return false;
+    }
+    fprintf(stderr, "input: %s has too many .bad copies, so nothing is saved over it\n", PathToUtf8(file).c_str());
+    return false;
 }
 
 MappingSet SetFromJson(const picojson::value& value, bool& isDamaged)
@@ -69,7 +98,7 @@ std::optional<picojson::value> ReadInputFile(const fs::path& file, bool& isDamag
     {
         std::stringstream text;
         text << in.rdbuf();
-        error = in.bad() ? "it can't be read" : ParseJson(text.str(), root);
+        error = in.bad() ? "it can't be read" : ParseJson(text.str(), root, &isDamaged);
     }
     if (error.empty())
         return root;
@@ -84,16 +113,8 @@ bool WriteInputFile(const fs::path& file, const picojson::value& root, bool& isD
         return false;
     if (isDamaged)
     {
-        fs::path kept = file;
-        kept += ".bad";
-        std::error_code ec;
-        fs::rename(file, kept, ec);
-        if (ec && !IsMissing(file))
-        {
-            fprintf(stderr, "input: can't keep a copy of the damaged %s, so nothing is saved over it (%s)\n", PathToUtf8(file).c_str(),
-                ec.message().c_str());
+        if (!IsMissing(file) && !KeepCopy(file))
             return false;
-        }
         isDamaged = false;
     }
     std::string text = root.serialize(true);
@@ -118,8 +139,8 @@ void Input::LoadSets()
         for (const picojson::value& item : root->get<picojson::array>())
         {
             MappingSet set = SetFromJson(item, AreSetsDamaged);
-            // no game could mean this one
-            if (set.Id.empty() || FindSet(set.Id) || MappingSets.size() >= MAX_SETS)
+            // no game could mean this one ("default" is --rom-config's word for Default)
+            if (set.Id.empty() || set.Id == "default" || FindSet(set.Id) || MappingSets.size() >= MAX_SETS)
                 AreSetsDamaged = true;
             else
                 MappingSets.push_back(std::move(set));

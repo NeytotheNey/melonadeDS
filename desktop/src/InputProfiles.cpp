@@ -39,16 +39,21 @@ picojson::value BindingJson(const Binding& binding)
     return picojson::value(parts);
 }
 
-Binding BindingFromJson(const picojson::value& value)
+Binding BindingFromJson(const picojson::value& value, bool& isDamaged)
 {
     Binding binding;
     if (!value.is<picojson::array>())
+    {
+        isDamaged = true;
         return binding;
+    }
     for (const picojson::value& item : value.get<picojson::array>())
     {
         InputPart part;
         if (item.is<std::string>() && ParsePart(item.get<std::string>(), part) && binding.Parts.size() < 3)
             binding.Parts.push_back(part);
+        else
+            isDamaged = true;
     }
     return binding;
 }
@@ -63,7 +68,7 @@ int ActionFromKey(const std::string& key)
     return -1;
 }
 
-DeviceProfile DeviceFromJson(const std::string& id, const picojson::value& value)
+DeviceProfile DeviceFromJson(const std::string& id, const picojson::value& value, bool& isDamaged)
 {
     DeviceProfile profile;
     profile.Id = id;
@@ -80,15 +85,23 @@ DeviceProfile DeviceFromJson(const std::string& id, const picojson::value& value
         SetControllerDefaults(profile);
     const picojson::value& bindings = value.get("bindings");
     if (!bindings.is<picojson::object>())
+    {
+        // (a device may name no bindings at all)
+        isDamaged = isDamaged || !bindings.is<picojson::null>();
         return profile;
+    }
     for (const auto& [key, pair] : bindings.get<picojson::object>())
     {
         int action = ActionFromKey(key);
         if (action < 0 || !pair.is<picojson::array>())
+        {
+            isDamaged = true;
             continue;
+        }
         const picojson::array& list = pair.get<picojson::array>();
-        profile.Map[action].Primary = list.size() > 0 ? BindingFromJson(list[0]) : Binding();
-        profile.Map[action].Alt = list.size() > 1 ? BindingFromJson(list[1]) : Binding();
+        profile.Map[action].Primary = list.size() > 0 ? BindingFromJson(list[0], isDamaged) : Binding();
+        profile.Map[action].Alt = list.size() > 1 ? BindingFromJson(list[1], isDamaged) : Binding();
+        isDamaged = isDamaged || list.size() > 2;
     }
     return profile;
 }
@@ -108,7 +121,7 @@ std::vector<DeviceProfile> DevicesFromJson(const picojson::value& value, bool& i
         if (!device.is<picojson::object>() || devices.size() >= MAX_DEVICES)
             isDamaged = true;
         else
-            devices.push_back(DeviceFromJson(id, device));
+            devices.push_back(DeviceFromJson(id, device, isDamaged));
     }
     return devices;
 }
@@ -206,17 +219,21 @@ void SetControllerDefaults(DeviceProfile& p)
 
 // ---- the profiles
 
+void UpdateDevice(DeviceProfile& device, const std::string& name, SDL_GameControllerType type)
+{
+    if (!name.empty())
+        device.Name = name;
+    if (type != SDL_CONTROLLER_TYPE_UNKNOWN)
+        device.Type = type;
+}
+
 DeviceProfile& Input::EnsureProfile(const std::string& id, const std::string& name, SDL_GameControllerType type)
 {
     for (DeviceProfile& profile : Profiles)
     {
         if (profile.Id == id)
         {
-            // a known model plugged in: its name and type as SDL says now
-            if (!name.empty())
-                profile.Name = name;
-            if (type != SDL_CONTROLLER_TYPE_UNKNOWN)
-                profile.Type = type;
+            UpdateDevice(profile, name, type);
             return profile;
         }
     }

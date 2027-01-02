@@ -466,6 +466,7 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         return session.KeyMapping();
     };
     host.PickGameKeyMapping = [&](const std::string& id) { return session.PickKeyMapping(id); };
+    host.IsKeyMappingOfRun = [&] { return session.RunKeyMapping.has_value(); };
     // the layout editor's window: together the main one; detached the one asked for, or the focused one
     host.LayoutEditTarget = [&](int surface)
     {

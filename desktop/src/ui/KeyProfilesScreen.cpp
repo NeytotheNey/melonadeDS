@@ -54,7 +54,7 @@ public:
 
         float width = std::min(size.x - 2 * app.Px(SCREEN_MARGIN), app.Px(760));
         float x = Snap(app, win.x + (size.x - width) / 2), top = win.y + app.Px(HEADER_HEIGHT);
-        std::string note = Mode == KeyProfilesFor::Game ? Entry.Name() : Mode == KeyProfilesFor::InGame ? "Picking one changes this game's own key mapping" : "";
+        std::string note = Note(app);
         if (!note.empty())
         {
             TextAt(app, app.Mono, MONO_13, ImVec2(x + app.Px(TEXT_INSET), top), c.Dim,
@@ -81,6 +81,23 @@ private:
 
     bool IsPicker() const { return Mode != KeyProfilesFor::Settings; }
 
+    bool IsForRun(App& app) const
+    {
+        Host& host = app.GetHost();
+        return Mode == KeyProfilesFor::InGame && host.IsKeyMappingOfRun && host.IsKeyMappingOfRun();
+    }
+
+    // what a pick here changes, over the rows
+    std::string Note(App& app) const
+    {
+        if (!IsPicker())
+            return "";
+        if (Mode == KeyProfilesFor::Game)
+            return Entry.Name();
+        return IsForRun(app) ? "Picking one changes this run's key mapping (--rom-config), which isn't saved"
+                             : "Picking one changes this game's own key mapping";
+    }
+
     void DrawRows(App& app, const Input& input)
     {
         // a game's profile that's gone shows as Default, as it plays
@@ -102,7 +119,7 @@ private:
         {
             spec.Title = set.Name;
             spec.On = &set == pickedSet;
-            RowResult row = FlatRow(app, ("##" + set.Id).c_str(), spec, spec.On);
+            RowResult row = FlatRow(app, ("##profile/" + set.Id).c_str(), spec, spec.On);
             if (row.Pressed)
             {
                 isChosen = true;
@@ -249,7 +266,7 @@ private:
         }
         else
             isStored = host.PickGameKeyMapping && host.PickGameKeyMapping(id);
-        app.Toast(isStored ? "This game's key mapping: " + host.Input->SetName(id)
+        app.Toast(isStored ? (IsForRun(app) ? "This run's key mapping: " : "This game's key mapping: ") + host.Input->SetName(id)
                            : "Couldn't save it in the library; it holds until the app closes");
         app.Pop();
     }

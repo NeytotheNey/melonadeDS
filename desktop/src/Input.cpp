@@ -213,10 +213,7 @@ void Input::OpenController(int deviceIndex)
     for (MappingSet& set : MappingSets)
     {
         if (DeviceProfile* copy = FindDevice(set.Devices, pad.Guid))
-        {
-            copy->Name = pad.Name;
-            copy->Type = pad.Type;
-        }
+            UpdateDevice(*copy, pad.Name, pad.Type);
     }
     printf("input: controller %s connected (%s, type %d)\n", pad.Name.c_str(), pad.Guid.c_str(), (int)pad.Type);
     fflush(stdout);

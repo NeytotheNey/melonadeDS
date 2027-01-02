@@ -1056,8 +1056,8 @@ menus close, with nothing held across it. The game's settings keep the profile's
   profile, which copies them.
 - A game whose profile was deleted plays with Default, and its settings say so.
 - They live in `input_profiles.json` next to `input.json`: a list of `{"id", "name", "devices"}` with `devices` in `input.json`'s form, up to
-  100 profiles with names up to 40 letters. Either file, when it's damaged or can't be read, is kept with `.bad` at the end of its name
-  before the next change is saved.
+  100 profiles with names up to 40 letters. When either file is damaged or has lines this version can't
+  use, a copy of it is kept with `.bad` at the end of its name (then `.bad2` and so on) before the next change is saved.
 - The app's profiles can't be copied over, as they hold Android's key codes.
 
 ### Controllers

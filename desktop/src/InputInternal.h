@@ -58,12 +58,15 @@ auto FindDevice(Devices& devices, const std::string& id) -> decltype(devices.dat
     return nullptr;
 }
 
+// a known device plugged in: its name and type as SDL says now, where SDL knows them
+void UpdateDevice(DeviceProfile& device, const std::string& name, SDL_GameControllerType type);
+
 // the form of the devices in both files; [isDamaged] is set when something in [value] is left out
 picojson::value DevicesJson(const std::vector<DeviceProfile>& devices);
 std::vector<DeviceProfile> DevicesFromJson(const picojson::value& value, bool& isDamaged);
-// [file]'s JSON, none when it's missing or [isDamaged]
+// [file]'s JSON, none when it's missing or can't be read at all; [isDamaged] is set when it wasn't read whole
 std::optional<picojson::value> ReadInputFile(const std::filesystem::path& file, bool& isDamaged);
-// [root] to [file], with a damaged one kept as a .bad file first; false when one of the two fails
+// [root] to [file], with a copy of a damaged one kept as a .bad file first; false when one of the two fails, with [file] as it was
 bool WriteInputFile(const std::filesystem::path& file, const picojson::value& root, bool& isDamaged);
 
 }

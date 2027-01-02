@@ -32,8 +32,8 @@ std::filesystem::path XdgCacheDir();
 std::filesystem::path XdgPicturesDir();
 #endif
 
-// picojson::parse with a nesting limit of 64 so deep input cannot overflow the stack.
-std::string ParseJson(const std::string& text, picojson::value& out);
+// picojson::parse with a nesting limit of 64 so deep input cannot overflow the stack; it reads one value, and [hasMore] is set when other text follows it.
+std::string ParseJson(const std::string& text, picojson::value& out, bool* hasMore = nullptr);
 
 class Settings
 {
