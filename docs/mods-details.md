@@ -250,7 +250,7 @@ for wing bugs, a per-line dump on the phone (output, held texture, 3D texture an
 
 ### Known limits
 
-edge pop-in in games that cull on the CPU or with PosTest (Mario Kart DS and Super Mario 64 DS are fixed, see their sections); ortho 3D HUDs and full-screen 3D quads stay 256 wide; 2D-only scenes get black wings; transparent 3D shows the backdrop in the wings only where the edge visibly does ("Wing planes"), otherwise the 3D clear color; BoxTest makes it visible to the game; loading a state made at another width gives a frame or two of squeezed geometry.
+edge pop-in in games that cull on the CPU or with PosTest (Mario Kart DS, Super Mario 64 DS and Golden Sun: Dark Dawn are fixed, see their sections); ortho 3D HUDs and full-screen 3D quads stay 256 wide; 2D-only scenes get black wings; transparent 3D shows the backdrop in the wings only where the edge visibly does ("Wing planes"), otherwise the 3D clear color; BoxTest makes it visible to the game; loading a state made at another width gives a frame or two of squeezed geometry.
 
 ### Polygon RAM
 
@@ -358,6 +358,18 @@ PokeDaisy's auto zoom. For the carts PokeDaisy's field read knows (Platinum US r
 - **The change:** one instruction there, at `0x02015524`, loads near scaled by width / 256 or height / 192, the higher one, rounded up by less than 2%. A view off center counts as one twice its farther side, as the planes stay centered. The scene's own aspect ratio stays.
 - **Objects in the wings are awake:** the same check lets some objects wait while they are off screen, so they start to move a little earlier than in 4:3. That also draws other random numbers, so dust and snow differ. In runs through three levels the player was at the same places with and without the change.
 - **Finding it again:** level id at `0x020988A4`, the level loader at `0x02029EA0` (level, entrance, star, flag).
+
+### Golden Sun: Dark Dawn
+
+(USA Rev 0, `BO5E`; `gamestate/WideCulling.cpp`, as for Mario Kart DS, with the same rules for savestates.) The ground is drawn in parts that are checked with BoxTest, which sees the wide view. Characters and the map's objects are checked by the game itself, so they were missing in the wings.
+
+- **The check:** `0x02124118` builds the four side planes, each from forward * the edge's slope and right (or up). It loads them as the projection matrix, and a position test of an object's center then gives its distance to all four, which the game compares with the object's radius (`0x02122854` and `0x02123F88` for the map, `0x0212444C` for characters). The camera's own projection isn't touched, as the game also places damage numbers and markers with it.
+- **The change:** twelve additions and subtractions between `0x0212424C` and `0x0212438C` take right or up shifted down by a register: by 1 for views up to 512 wide or 384 high, by 2 up to 1024 or 768, by 3 above that (a wide view far off center). That checks a view two, four or eight times as wide or high. A view off center counts as one twice its farther side. Two instructions at `0x021227C0` set the shifts for the map's objects; only a test for an empty map was there.
+- **Characters apart:** a character in view loads its texture, nearly always `0x4000` bytes, into a pool of at most `0x40000` bytes (`0x021E5028`), and isn't drawn while that is full. Characters in the wings load theirs earlier than in the game itself, so they could take the room of one on the DS's screen. To avoid that, characters get their own shifts (`0x02124464`) and the planes are built again for them (`0x02124470`). The shifts are only above 0 while `0x5000` bytes for every character of the map, in view or not, and a reserve of `0x8000` bytes fit in the pool. The reserve is for a bigger texture (up to `0xC000`) and for effects and other objects, which use the pool too. This is an estimate, not a guarantee: on each of the 455 maps surveyed, at one point of the story, all characters fit where it allows the wider check. On the other maps (26 of the 455: crowded ones, and a few with a small pool) the characters keep the game's own check and are missing in the wings. The choice depends on the map's characters, not on how full the pool is, so characters don't flicker. A character on the DS's screen can appear about 2 frames later when those in the wings load first. The map's objects don't load anything when they come into view.
+- **Why not steeper slopes:** the planes aren't scaled to length 1, so that makes distances longer too, and a house whose center is behind the camera went missing. With less of right, every object the game's own check lets through still passes.
+- **When it writes:** the code is in overlay 0, which battles and the title screen replace, and which unpacks over its old self after a soft reset. The pointer at `0x02083F70` is `0x021E4FC0` only from the overlay's start to its end, so nothing is written while it unpacks.
+- **Where it shows:** the 3D of the field is on the touch screen, so the wings are only seen with the screens swapped. The camera stays at 1x then. Battles have no wings.
+- **Speed:** the extra objects can make the game show a picture one frame later. In runs of 2500 and 1000 frames it showed as many pictures as without the change.
 
 ### Gen 5 notes
 

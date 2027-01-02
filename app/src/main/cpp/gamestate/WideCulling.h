@@ -9,7 +9,7 @@ namespace melonDS { class NDS; }
 namespace MelonDSAndroid
 {
 
-/** Games that skip objects outside their own 256x192 (Mario Kart DS and Super Mario 64 DS, USA): makes that check fit the wide view. */
+/** Mario Kart DS, Super Mario 64 DS and Golden Sun: Dark Dawn (USA) skip objects outside their own 256x192: makes that check fit the wide view. */
 class WideCulling
 {
 public:

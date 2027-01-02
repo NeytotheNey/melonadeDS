@@ -316,6 +316,10 @@ In the USA version, racers, items, trees and other objects show in the wings too
 
 In the USA version (Rev 1), trees, coins, enemies and other objects show in the wings too, and above and below with the camera zoomed out. It works like Mario Kart DS's and is on whenever widescreen is. Objects that wait while they are off screen start to move once they are in the wide view. [more](docs/mods-details.md#super-mario-64-ds)
 
+### Golden Sun: Dark Dawn
+
+In the USA version, characters, plants, rocks and other objects show in the wings too. It works like Mario Kart DS's and is on whenever widescreen is. The game's 3D is on the touch screen, so swap the screens to see it wide. Battles keep black wings, and on some maps, mostly crowded ones, the characters only show in the middle. [more](docs/mods-details.md#golden-sun-dark-dawn)
+
 ## EXPAND for GBA games
 
 EXPAND shows more of a GBA game than its 240×160 screen: the map goes on past the edges, and a battle's background spreads to the sides, in the Pokemon games its boxes too. The code that draws the Pokemon games is PokeDaisy's (GPL-3.0). Credits are in [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md). The code for the Mega Man Battle Network games is our own.
