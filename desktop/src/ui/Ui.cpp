@@ -687,7 +687,10 @@ bool App::OpenPath(const std::string& path)
             OpenPause();
         Push(MakeSettingsScreen(path == "input" ? "controls" : tab));
         if (path == "input")
+        {
+            Push(MakeKeyProfilesScreen(KeyProfilesFor::Settings));
             Push(MakeInputScreen());
+        }
         if (login)
             Push(MakeRaLoginScreen());
         if (overlay)

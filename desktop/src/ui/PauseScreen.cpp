@@ -6,6 +6,7 @@
 #include "imgui_internal.h"
 #include "FrozenFrame.h"
 #include "Gamescope.h"
+#include "Input.h"
 #include "PauseLayout.h"
 #include "PauseMenu.h"
 #include "Screens.h"
@@ -415,6 +416,12 @@ private:
             bool isOn = app.GetHost().Settings->GetBool("perf_overlay_enabled", false);
             app.GetHost().ChangeSetting("perf_overlay_enabled", picojson::value(!isOn));
         }, host.Settings->GetBool("perf_overlay_enabled", false)});
+        if (std::optional<std::string> id = host.Input && host.GameKeyMapping ? host.GameKeyMapping() : std::nullopt)
+        {
+            const Frontend::MappingSet* set = host.Input->FindSet(*id);
+            rows.push_back({"##keymapping", "Key mapping", set ? set->Name.c_str() : id->empty() ? "Default" : GONE_KEY_PROFILE,
+                [](PauseScreen&, App& app) { app.Push(MakeKeyProfilesScreen(KeyProfilesFor::InGame)); }});
+        }
         // one screen: no second window, and the layouts are the DS's
         if (IsGba(app))
             return rows;

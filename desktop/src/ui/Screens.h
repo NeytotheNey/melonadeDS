@@ -63,6 +63,11 @@ std::unique_ptr<Screen> MakeFirmwareScreen();
 std::unique_ptr<Screen> MakeRaLoginScreen();
 // The bindings of each device (input setup) in the profile [setId], a MappingSet's id, or in Default without one.
 std::unique_ptr<Screen> MakeInputScreen(const std::string& setId = "");
+// The key mapping profiles: to edit them, or to pick a game's own, which while it runs plays once the menus close.
+enum class KeyProfilesFor { Settings, Game, InGame };
+std::unique_ptr<Screen> MakeKeyProfilesScreen(KeyProfilesFor mode, const Frontend::LibraryEntry* entry = nullptr);
+// what a game's row says when its profile was deleted
+constexpr const char* GONE_KEY_PROFILE = "A profile that's gone (Default plays)";
 // a text field and the on-screen keyboard, for tests (--open keyboard)
 std::unique_ptr<Screen> MakeKeyboardTestScreen();
 // The layouts: global, a game's own, or one picked while the game runs.

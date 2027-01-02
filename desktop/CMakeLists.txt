@@ -391,6 +391,7 @@ add_executable(melonade-desktop
     src/ui/InputScreen.cpp
     src/ui/Keyboard.cpp
     src/ui/KeyboardTestScreen.cpp
+    src/ui/KeyProfilesScreen.cpp
     src/ui/LaunchCard.cpp
     src/ui/LaunchCard.h
     src/ui/LaunchCardLayout.cpp

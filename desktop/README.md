@@ -73,7 +73,7 @@ On Linux one part of the Windows app is still missing: the window frame's size (
 ### Tests
 
 `build.sh` also builds `melonade-desktop-tests.exe` and runs it after the exe; a failing test stops the script before the
-release folder. It holds the app's Kotlin tests ported for the desktop's pure logic, with no SDL, GL or core. [more](README-details.md#tests)
+release folder. It holds the app's Kotlin tests ported for the desktop's pure logic, with no window, GL or core. [more](README-details.md#tests)
 
 To run it by hand, from PowerShell:
 
@@ -197,7 +197,7 @@ One row per flag the code parses. `--help` lists them too. Flags that set a sett
 | `--sav FILE` | the command line's game's save file (default: the ROM's path with `.sav`, or in a test run a copy of it in the profile). [more](README-details.md#save-file-and-bios) |
 | `--state F` | load a savestate after the reset (a DS game takes DS-mode states only; point `--sav` at a copy, the state replaces the save). [more](README-details.md#--state) |
 | `--state-dir DIR` | the command line's game's savestate slots (`.ml0`-`.ml8`, a GBA game's `.gba.ml0`-`.gba.ml8`) in DIR instead of next to the ROM, for tests (without it, a test run keeps them in its temporary profile) |
-| `--rom-config KEY=VALUE` | over the booted game's own settings for this run, never stored: `console`, `mic`, `gba-slot`, `gba-rom`, `name`, `layout`, `gbaExpand` and the widescreen fields. Repeat it for more. The `--wide` flags beat it. [more](README-details.md#--rom-config) |
+| `--rom-config KEY=VALUE` | over the booted game's own settings for this run, never stored: `console`, `mic`, `gba-slot`, `gba-rom`, `name`, `layout`, `key-mapping`, `gbaExpand` and the widescreen fields. Repeat it for more. The `--wide` flags beat it. [more](README-details.md#--rom-config) |
 | `--fixed-time [YYYY-MM-DD[THH:MM[:SS]]]` | the RTC starts at that date and time (2000-2099) instead of now, so runs can be compared. The bare flag starts it at 2026-01-01 12:00. [more](README-details.md#--fixed-time) |
 
 #### Library and metadata sync
@@ -329,7 +329,7 @@ F10 = fit of the focused detached window.
 | `terminal_accent` | `melon`, `orange`, `cyan`, `pink` | the color of the menus' controls (the app's key, default `melon`) |
 | `terminal_effects` | `full`, `low`, `off` | how much the menus move: everything, only short wipes, or nothing (the app's key, default `full`) |
 | `terminal_crests` | `true`, `false` | crests for games without art (the app's key, default `true`) |
-| (`input.json`) | | the input mapping, in a file of its own next to `settings.json`, see [Input](#input) |
+| (`input.json`, `input_profiles.json`) | | the input mapping and its profiles, in files of their own next to `settings.json`, see [Input](#input) |
 | `rom_search_dirs` | a list of folders | the game library's ROM folders (the app's key; its values are content URIs, these are paths) |
 | `save_backup_on_game_start`, `save_backup_on_state_load` | `true`, `false` | the [save backups](README-details.md#save-backups) (the app's keys, default on) |
 | `save_backups_to_keep` | `"3"`, `"5"`, `"10"`, `"20"`, `"50"` | the newest backups kept per game (the app's key, default `"10"`, never fewer than 3) |
@@ -358,7 +358,7 @@ Dear ImGui screens in `src/ui/`, one file each, on a small stack (`ui/Ui.cpp`): 
 | Rewind | The states the game kept every few seconds, in a row at the bottom or top edge: pick one to go back to it. Off until Settings > Saves and rewind has it on. [more](README-details.md#rewind) |
 | Performance overlay | FPS, 1% low, CPU, GPU, memory and temperature over one of the DS screens, with a frame time graph. Settings > Performance, or the switch on the pause menu's Tools tab. [more](README-details.md#performance-overlay) |
 | Settings | A menu of eleven pages beside the open one, or one of them at a time in a narrow window. L / R steps through the pages and a change is saved at once. `--open settings/audio` opens a page. [more](README-details.md#settings-screen) |
-| Buttons and hotkeys | Settings > Controls, `--open input`: each DS button and hotkey with a primary and an alternate binding, one device at a time. [more](README-details.md#buttons-and-hotkeys) |
+| Buttons and hotkeys | Settings > Controls: the key mapping profiles, Default first. Opening one (`--open input` for Default) shows each DS button and hotkey with a primary and an alternate binding, one device at a time. [more](README-details.md#buttons-and-hotkeys) |
 | File browser | Picks files and folders with a controller alone in SteamOS Game Mode, or when Linux has no desktop portal. [more](README-details.md#the-file-browser) |
 | On-screen keyboard | A grid for text fields with a controller alone (the physical keyboard types too); `--open keyboard` shows a test field. |
 
@@ -460,6 +460,7 @@ The achievements while playing (`src/achievements/`) run on rcheevos' `rc_client
 
 Every DS button and hotkey has a primary and an alternate binding per device, like the app's `InputConfig`. A binding is a key,
 a controller button, a stick or trigger pushed one way, or a combo of up to three of them. They live in `input.json` in the profile folder. [more](README-details.md#bindings)
+A game can have a key mapping profile of its own, a named copy of these, kept in `input_profiles.json`. [more](README-details.md#key-mapping-profiles)
 
 | | Keyboard | Controller |
 |---|---|---|

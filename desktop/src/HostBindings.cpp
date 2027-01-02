@@ -459,6 +459,13 @@ void BindHost(Ui::Host& host, Ui::App& ui, GameSession& session, Options& opts, 
         return from == LayoutFrom::Run ? "run" : from == LayoutFrom::Game ? "game" : "global";
     };
     host.PickLayoutInGame = [&](const std::string& id) { session.PickLayout(id); };
+    host.GameKeyMapping = [&]() -> std::optional<std::string>
+    {
+        if (!session.Emu || session.IsFirmware)
+            return std::nullopt;
+        return session.KeyMapping();
+    };
+    host.PickGameKeyMapping = [&](const std::string& id) { return session.PickKeyMapping(id); };
     // the layout editor's window: together the main one; detached the one asked for, or the focused one
     host.LayoutEditTarget = [&](int surface)
     {

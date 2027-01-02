@@ -702,7 +702,7 @@ private:
                 detail += " (no controller connected)";
         }
         if (DetailRow(app, "##input", 0, "Buttons and hotkeys", detail.c_str(), TakeFirst()))
-            app.Push(MakeInputScreen());
+            app.Push(MakeKeyProfilesScreen(KeyProfilesFor::Settings));
         Track("input");
         Toggle(app, "desktop_rumble", "Controller rumble", "When a game rumbles (with the Rumble Pak)", true);
         NoteText(app, "The right stick moves a touch cursor over the bottom screen; the right trigger taps it. The mouse touches too.");

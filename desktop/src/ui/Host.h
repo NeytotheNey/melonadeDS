@@ -123,6 +123,9 @@ struct Host
     std::function<std::string()> LayoutInUse;
     std::function<std::string()> LayoutSource;
     std::function<void(const std::string& id)> PickLayoutInGame;
+    // The running game's key mapping (a profile's id, empty for Default), none for the firmware; a pick plays once the menus close, false when it isn't stored.
+    std::function<std::optional<std::string>()> GameKeyMapping;
+    std::function<bool(const std::string& id)> PickGameKeyMapping;
     // Layout editor hooks: the window edited, the layout shown, the base for a new layout, and the reset after layouts.json changes.
     std::function<Frontend::LayoutEditTarget(int surface)> LayoutEditTarget;
     std::function<void(const std::optional<Frontend::LayoutPreview>&)> SetLayoutPreview;
