@@ -250,7 +250,7 @@ for wing bugs, a per-line dump on the phone (output, held texture, 3D texture an
 
 ### Known limits
 
-edge pop-in in games that cull on the CPU or with PosTest (Mario Kart DS, Super Mario 64 DS and Golden Sun: Dark Dawn are fixed, see their sections); ortho 3D HUDs and full-screen 3D quads stay 256 wide; 2D-only scenes get black wings; transparent 3D shows the backdrop in the wings only where the edge visibly does ("Wing planes"), otherwise the 3D clear color; BoxTest makes it visible to the game; loading a state made at another width gives a frame or two of squeezed geometry.
+edge pop-in in games that cull on the CPU or with PosTest (Mario Kart DS, Super Mario 64 DS, Golden Sun: Dark Dawn and Zelda: Spirit Tracks are fixed, see their sections); ortho 3D HUDs and full-screen 3D quads stay 256 wide; 2D-only scenes get black wings; transparent 3D shows the backdrop in the wings only where the edge visibly does ("Wing planes"), otherwise the 3D clear color; BoxTest makes it visible to the game; loading a state made at another width gives a frame or two of squeezed geometry.
 
 ### Polygon RAM
 
@@ -370,6 +370,24 @@ PokeDaisy's auto zoom. For the carts PokeDaisy's field read knows (Platinum US r
 - **When it writes:** the code is in overlay 0, which battles and the title screen replace, and which unpacks over its old self after a soft reset. The pointer at `0x02083F70` is `0x021E4FC0` only from the overlay's start to its end, so nothing is written while it unpacks.
 - **Where it shows:** the 3D of the field is on the touch screen, so the wings are only seen with the screens swapped. The camera stays at 1x then. Battles have no wings.
 - **Speed:** the extra objects can make the game show a picture one frame later. In runs of 2500 and 1000 frames it showed as many pictures as without the change.
+
+### Zelda: Spirit Tracks
+
+(USA Rev 1, `BKIE`; `gamestate/WideCulling.cpp`, as for Mario Kart DS.) The ground, houses, trees and other objects of the map, and most characters, are checked against a box in the world, so in the wings they were missing, and a house vanished at once when its last column left the DS's screen.
+
+- **The camera's planes:** `0x020764D4` builds the four side planes, only when the lens changes, from the angle and a fixed 4:3. Both checks start from them. The projection doesn't use them.
+- **The box:** `0x0207FDD0` sends rays from the camera through the corners of the view and puts a box (`0x027E0CA8`, one for each of the game's two cameras) around where they cross the map's bounds. Everything of the map is checked against it with its radius (`0x01FFECDC`, and a few copies of it in overlays).
+- **Link and a few others** are checked against the planes themselves (`0x01FFD640`).
+- **The game's logic uses the box too**, in its update step (`0x020BB680`) and after the drawing: to decide which objects are awake (`0x020BEF0C`), and in overlays 34, 47, 57, 60, 68, 70 and 84. Awake objects share a list for collisions with room for 32, and with a wide box there Link passed a rock on its other side in one run. So the box and the planes stay the game's own, and are only wide while the game draws.
+- **The change to the drawing:** the one call of the draw step (`0x020709F0`) goes through new code. It scales the planes by 256 / width and 192 / height, has the game make the box again from them, draws, and puts the game's own planes and box back. A view off center counts as one twice its farther side. With 3D on both screens only the width changes, as the other camera shows what is above or below.
+- **The change to the planes' check:** the two calls in overlay 0 (`0x0205C614`, `0x0205C660`), which set whether a character is drawn, get the wide planes for that one check. The calls in overlays 26 and 73 are logic and stay as they are.
+- **The new code** is in the end of the ITCM (`0x01FFFE20` to `0x01FFFF1B`), which the game leaves empty. It keeps what it has to put back on the stack.
+- **Savestates and a switch of the view:** back at 256x192 the three calls are the game's own again, but the new code stays, as the game may be in the middle of it and then still puts its own values back. So the view can change at any instruction, also through a state.
+- **When it writes:** `0x020B2474` is only set once the camera has run, which is after overlay 0 is unpacked.
+- **Where it shows:** the 3D is on the touch screen, so swap the screens to see it wide. With the map open it is on the top screen.
+- **The game stays the same:** in a run of 2300 frames through Aboda Village with the ARM9 at twice its clock, so that no picture was late, only the changed code, the drawing's own data and the planes differed in main RAM at 342 and 426 wide.
+- **Speed:** the extra objects can make the game show a picture one frame later. In a run of 2310 frames that was 1 picture of 1051 at 426 wide, and none at 342.
+- **Not checked:** the train, dungeons and battles, which use the same two checks.
 
 ### Gen 5 notes
 

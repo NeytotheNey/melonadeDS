@@ -12,7 +12,7 @@ namespace MelonDSAndroid
 using melonDS::u8;
 using melonDS::u32;
 
-static constexpr u32 kMaxWords = 17;
+static constexpr u32 kMaxWords = 66;
 
 // One instruction of the game. The bits in viewBits depend on the view; the rest of the changed instruction doesn't.
 struct Word
@@ -87,6 +87,19 @@ static u32 getGoldenSunBits(melonDS::NDS& nds, u32 index, u32 width, u32 height)
     return shift;
 }
 
+// What the camera's planes are scaled by, in 1/256: half at twice the size
+static u32 getSpiritTracksBits(melonDS::NDS& nds, u32 index, u32 width, u32 height)
+{
+    // With 3D on both screens the other camera shows what is above or below
+    const bool isOnBothScreens = nds.ARM9Read32(0x0204A0F8) == 1;
+    switch (index)
+    {
+        case 44: return encodeImmediate(isOnBothScreens ? 0x100 : 0x100 * 192 / height);
+        case 51: return encodeImmediate(0x100 * 256 / width);
+        default: return 0;
+    }
+}
+
 static constexpr WideCulling::Game kGames[] = {
     // Mario Kart DS: where the camera passes near and far to the function that builds the planes objects are checked against
     {"AMCE", 0x02004000, 0xE585001C, 4, {
@@ -119,7 +132,96 @@ static constexpr WideCulling::Game kGames[] = {
         {0x02124380, 0xE0420000, 0xE0420950, 0}, // sub r0, r2, r0 -> sub r0, r2, r0, asr sb
         {0x0212438C, 0xE0443003, 0xE0443953, 0}, // sub r3, r4, r3 -> sub r3, r4, r3, asr sb
     }, getGoldenSunBits},
+    // Zelda: Spirit Tracks (Rev 1): the camera's planes are wide, and the box that the map's objects are checked against is made again from them, only while the game draws and while it checks a character against the planes. Then both are the game's own again, for its logic. The code for that is in the unused end of the ITCM, and keeps what it has to put back on the stack; the first word below is only set once the camera has run
+    {"BKIE", 0x020B2474, 0x00000C00, 66, {
+        {0x0205C614, 0xEBFE8409, 0xEBFE8E19, 0}, // bl 0x01FFD640 -> bl 0x01FFFE80
+        {0x0205C660, 0xEBFE83F6, 0xEBFE8E06, 0}, // bl 0x01FFD640 -> bl 0x01FFFE80
+        {0x020709F0, 0xEB012B88, 0xEBFE3D0A, 0}, // bl 0x020BB818 -> bl 0x01FFFE20
+        {0x01FFFE20, 0, 0xE92D41F0, 0}, // push {r4, r5, r6, r7, r8, lr}
+        {0x01FFFE24, 0, 0xE1A07000, 0}, // mov r7, r0
+        {0x01FFFE28, 0, 0xE1A04001, 0}, // mov r4, r1
+        {0x01FFFE2C, 0, 0xE59F20E0, 0}, // ldr r2, [pc, #0xE0]
+        {0x01FFFE30, 0, 0xE5922000, 0}, // ldr r2, [r2]
+        {0x01FFFE34, 0, 0xE0822104, 0}, // add r2, r2, r4, lsl #2
+        {0x01FFFE38, 0, 0xE5922004, 0}, // ldr r2, [r2, #4]
+        {0x01FFFE3C, 0, 0xEB00001C, 0}, // bl 0x01FFFEB4
+        {0x01FFFE40, 0, 0xE92D500F, 0}, // push {r0, r1, r2, r3, ip, lr}
+        {0x01FFFE44, 0, 0xE59F80CC, 0}, // ldr r8, [pc, #0xCC]
+        {0x01FFFE48, 0, 0xE0888204, 0}, // add r8, r8, r4, lsl #4
+        {0x01FFFE4C, 0, 0xE0888184, 0}, // add r8, r8, r4, lsl #3
+        {0x01FFFE50, 0, 0xE898500F, 0}, // ldm r8, {r0, r1, r2, r3, ip, lr}
+        {0x01FFFE54, 0, 0xE92D500F, 0}, // push {r0, r1, r2, r3, ip, lr}
+        {0x01FFFE58, 0, 0xE1A00004, 0}, // mov r0, r4
+        {0x01FFFE5C, 0, 0xEB01FFDB, 0}, // bl 0x0207FDD0
+        {0x01FFFE60, 0, 0xE1A00007, 0}, // mov r0, r7
+        {0x01FFFE64, 0, 0xE1A01004, 0}, // mov r1, r4
+        {0x01FFFE68, 0, 0xEB02EE6A, 0}, // bl 0x020BB818
+        {0x01FFFE6C, 0, 0xE8BD500F, 0}, // pop {r0, r1, r2, r3, ip, lr}
+        {0x01FFFE70, 0, 0xE888500F, 0}, // stm r8, {r0, r1, r2, r3, ip, lr}
+        {0x01FFFE74, 0, 0xE8BD500F, 0}, // pop {r0, r1, r2, r3, ip, lr}
+        {0x01FFFE78, 0, 0xEB000020, 0}, // bl 0x01FFFF00
+        {0x01FFFE7C, 0, 0xE8BD81F0, 0}, // pop {r4, r5, r6, r7, r8, pc}
+        {0x01FFFE80, 0, 0xE92D4070, 0}, // push {r4, r5, r6, lr}
+        {0x01FFFE84, 0, 0xE1A04001, 0}, // mov r4, r1
+        {0x01FFFE88, 0, 0xE1A02000, 0}, // mov r2, r0
+        {0x01FFFE8C, 0, 0xEB000008, 0}, // bl 0x01FFFEB4
+        {0x01FFFE90, 0, 0xE92D500F, 0}, // push {r0, r1, r2, r3, ip, lr}
+        {0x01FFFE94, 0, 0xE1A00002, 0}, // mov r0, r2
+        {0x01FFFE98, 0, 0xE1A01004, 0}, // mov r1, r4
+        {0x01FFFE9C, 0, 0xEBFFF5E7, 0}, // bl 0x01FFD640
+        {0x01FFFEA0, 0, 0xE1A04000, 0}, // mov r4, r0
+        {0x01FFFEA4, 0, 0xE8BD500F, 0}, // pop {r0, r1, r2, r3, ip, lr}
+        {0x01FFFEA8, 0, 0xEB000014, 0}, // bl 0x01FFFF00
+        {0x01FFFEAC, 0, 0xE1A00004, 0}, // mov r0, r4
+        {0x01FFFEB0, 0, 0xE8BD8070, 0}, // pop {r4, r5, r6, pc}
+        {0x01FFFEB4, 0, 0xE1D200FA, 0}, // ldrsh r0, [r2, #0xA]
+        {0x01FFFEB8, 0, 0xE1D211F6, 0}, // ldrsh r1, [r2, #0x16]
+        {0x01FFFEBC, 0, 0xE1D232F0, 0}, // ldrsh r3, [r2, #0x20]
+        {0x01FFFEC0, 0, 0xE1D2C2FC, 0}, // ldrsh ip, [r2, #0x2C]
+        {0x01FFFEC4, 0, 0xE3A05000, 0xFFF}, // mov r5, #yPart
+        {0x01FFFEC8, 0, 0xE0060095, 0}, // mul r6, r5, r0
+        {0x01FFFECC, 0, 0xE1A06446, 0}, // asr r6, r6, #8
+        {0x01FFFED0, 0, 0xE1C260BA, 0}, // strh r6, [r2, #0xA]
+        {0x01FFFED4, 0, 0xE0060195, 0}, // mul r6, r5, r1
+        {0x01FFFED8, 0, 0xE1A06446, 0}, // asr r6, r6, #8
+        {0x01FFFEDC, 0, 0xE1C261B6, 0}, // strh r6, [r2, #0x16]
+        {0x01FFFEE0, 0, 0xE3A05000, 0xFFF}, // mov r5, #xPart
+        {0x01FFFEE4, 0, 0xE0060395, 0}, // mul r6, r5, r3
+        {0x01FFFEE8, 0, 0xE1A06446, 0}, // asr r6, r6, #8
+        {0x01FFFEEC, 0, 0xE1C262B0, 0}, // strh r6, [r2, #0x20]
+        {0x01FFFEF0, 0, 0xE0060C95, 0}, // mul r6, r5, ip
+        {0x01FFFEF4, 0, 0xE1A06446, 0}, // asr r6, r6, #8
+        {0x01FFFEF8, 0, 0xE1C262BC, 0}, // strh r6, [r2, #0x2C]
+        {0x01FFFEFC, 0, 0xE12FFF1E, 0}, // bx lr
+        {0x01FFFF00, 0, 0xE1C200BA, 0}, // strh r0, [r2, #0xA]
+        {0x01FFFF04, 0, 0xE1C211B6, 0}, // strh r1, [r2, #0x16]
+        {0x01FFFF08, 0, 0xE1C232B0, 0}, // strh r3, [r2, #0x20]
+        {0x01FFFF0C, 0, 0xE1C2C2BC, 0}, // strh ip, [r2, #0x2C]
+        {0x01FFFF10, 0, 0xE12FFF1E, 0}, // bx lr
+        {0x01FFFF14, 0, 0x027E09BC, 0}, // 0x027E09BC
+        {0x01FFFF18, 0, 0x027E0CA8, 0}, // 0x027E0CA8
+    }, getSpiritTracksBits},
 };
+
+// The ARM9's own fast memory for code (ITCM) isn't on the bus.
+static u32 readWord(melonDS::NDS& nds, u32 address)
+{
+    if (address < nds.ARM9.ITCMSize)
+        return *(u32*) &nds.ARM9.ITCM[address & (melonDS::ITCMPhysicalSize - 1)];
+    return nds.ARM9Read32(address);
+}
+
+// Drops what the JIT compiled from here, which the bus does by itself.
+static void writeWord(melonDS::NDS& nds, u32 address, u32 value)
+{
+    if (address < nds.ARM9.ITCMSize)
+    {
+        *(u32*) &nds.ARM9.ITCM[address & (melonDS::ITCMPhysicalSize - 1)] = value;
+        nds.JIT.CheckAndInvalidate<0, melonDS::ARMJIT_Memory::memregion_ITCM>(address);
+    }
+    else
+        nds.ARM9Write32(address, value);
+}
 
 void WideCulling::setCart(const u8* rom, u32 romLength)
 {
@@ -142,7 +244,7 @@ void WideCulling::apply(melonDS::NDS* nds) const
     for (u32 i = 0; i < known->wordCount; i++)
     {
         const Word& word = known->words[i];
-        current[i] = nds->ARM9Read32(word.address);
+        current[i] = readWord(*nds, word.address);
         // Another revision, or a ROM hack that changed it
         if (current[i] != word.own && (current[i] & ~word.viewBits) != word.changed)
             return;
@@ -155,10 +257,12 @@ void WideCulling::apply(melonDS::NDS* nds) const
     for (u32 i = 0; i < known->wordCount; i++)
     {
         const Word& word = known->words[i];
+        // Code where the game has none stays: the game may be in it, and it puts back what it changed
+        if (!isWide && word.own == 0)
+            continue;
         const u32 wanted = isWide ? word.changed | known->getViewBits(*nds, i, width, height) : word.own;
-        // Through the bus, so that the JIT drops what it compiled from here
         if (current[i] != wanted)
-            nds->ARM9Write32(word.address, wanted);
+            writeWord(*nds, word.address, wanted);
     }
 }
 
