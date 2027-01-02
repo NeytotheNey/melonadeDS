@@ -570,12 +570,12 @@ TEST(VulkanRenderer, UpscaledTexturesComeAndGo)
     CHECK_EQ(0, (int)glGetError());
 }
 
-// A left edge at the border of a repeated texture, on many pixels' centers: rounding must not give those the texels of the opposite side.
-TEST(VulkanRenderer, UpscaledTexturesKeepTheirSideAtAnEdge)
+// An edge at the border of a repeated texture, with pixels' centers on it or close: none must get the texels of the opposite side.
+TEST(VulkanRenderer, TexturesKeepTheirSideAtAnEdge)
 {
     constexpr int kQuad[4][2] = {{120, 16}, {216, 48}, {184, 144}, {88, 112}};
     constexpr int kSize = 64;
-    for (int scale : {2, 3, 4})
+    for (int scale : {2, 3, 4, 8, 16})
     {
         Console console;
         CHECK(console.Create(scale));
@@ -590,10 +590,10 @@ TEST(VulkanRenderer, UpscaledTexturesKeepTheirSideAtAnEdge)
         }
         console.Renderer->S->TexMemDirtyAll = true;
 
-        // The quad with the texture once from its left edge to its right one: 1 for red, 2 for blue and 0 around it.
+        // The quad with span texels from its left edge to its right one: 1 for red, 2 for blue and 0 around it.
         // axis is the coordinate that goes across the screen, and first the corner the vertices begin with.
         int scene = 1;
-        const auto draw = [&](int start, int axis, bool mirrored, int w, int first)
+        const auto draw = [&](int filter, int start, int span, int axis, bool mirrored, int w, int first)
         {
             Vertex vertices[4] {};
             Polygon polygon {};
@@ -607,7 +607,7 @@ TEST(VulkanRenderer, UpscaledTexturesKeepTheirSideAtAnEdge)
                     vertex.HiresPosition[j] = kQuad[corner][j] * 16;
                 }
                 std::fill_n(vertex.FinalColor, 3, 0x1FF);
-                vertex.TexCoords[axis] = (s16)((start + (corner == 1 || corner == 2 ? kSize : 0)) * 16);
+                vertex.TexCoords[axis] = (s16)((start + (corner == 1 || corner == 2 ? span : 0)) * 16);
                 vertex.TexCoords[1 - axis] = (s16)(corner >= 2 ? kSize * 16 : 0);
                 polygon.Vertices[i] = &vertex;
                 polygon.FinalZ[i] = 0x1000;
@@ -622,7 +622,7 @@ TEST(VulkanRenderer, UpscaledTexturesKeepTheirSideAtAnEdge)
             gpu3d.RenderPolygonRAM[0] = &polygon;
             gpu3d.RenderNumPolygons = 1;
             gpu3d.RenderDispCnt = 1;
-            console.Gpu->TexUpscale = TexUpscale_xBRZ;
+            console.Gpu->TexUpscale = filter;
             // two dark clear colors in turn
             scene = 3 - scene;
             console.Render(scene);
@@ -635,31 +635,44 @@ TEST(VulkanRenderer, UpscaledTexturesKeepTheirSideAtAnEdge)
             return colors;
         };
 
-        for (int axis : {0, 1})
-            for (int w : {0, 0x777, 0x1555})
-            {
-                for (int first = 0; first < 4; first++)
-                    for (int start : {0, -64, -1984})
-                    {
-                        const std::vector<int> colors = draw(start, axis, false, w, first);
-                        int opposite = 0;
-                        for (size_t i = 1; i + 1 < colors.size(); i++)
-                            opposite += colors[i - 1] == 0 && colors[i] == 2 && colors[i + 1] == 1;
-                        CHECK_EQ(0, opposite);
-                    }
-                // without perspective many pixels are right on a border, where negative coordinates round differently
-                if (w == 0)
-                    continue;
-                // elsewhere they show what the ones two widths further do; a texel off would differ in more than half of the rows
-                for (bool mirrored : {false, true})
+        for (int filter : {TexUpscale_Off, TexUpscale_xBRZ})
+            for (int axis : {0, 1})
+                for (int w : {0, 0x777, 0x1555})
                 {
-                    const std::vector<int> negative = draw(-100, axis, mirrored, w, 0), positive = draw(28, axis, mirrored, w, 0);
-                    int differ = 0;
-                    for (size_t i = 0; i < negative.size(); i++)
-                        differ += negative[i] != positive[i];
-                    CHECK(differ < 192 * scale / 8);
+                    // few texels over many pixels, all red after a border and all blue before it
+                    for (int border : {0, -1920})
+                    {
+                        const std::vector<int> after = draw(filter, border, 8, axis, false, w, 0);
+                        const std::vector<int> before = draw(filter, border - 8, 8, axis, false, w, 0);
+                        CHECK_EQ(0, (int)std::count(after.begin(), after.end(), 2));
+                        CHECK_EQ(0, (int)std::count(before.begin(), before.end(), 1));
+                    }
+                    // the rest is slow at a high scale and the same there
+                    if (scale > 4)
+                        continue;
+                    for (int first = 0; first < 4; first++)
+                        for (int start : {0, -64, -1984})
+                        {
+                            const std::vector<int> colors = draw(filter, start, kSize, axis, false, w, first);
+                            int opposite = 0;
+                            for (size_t i = 1; i + 1 < colors.size(); i++)
+                                opposite += colors[i - 1] == 0 && colors[i] == 2 && colors[i + 1] == 1;
+                            CHECK_EQ(0, opposite);
+                        }
+                    // without perspective many pixels are right on a border, where negative coordinates round differently
+                    if (w == 0)
+                        continue;
+                    // elsewhere they show what the ones two widths further do; a texel off would differ in more than half of the rows
+                    for (bool mirrored : {false, true})
+                    {
+                        const std::vector<int> negative = draw(filter, -100, kSize, axis, mirrored, w, 0);
+                        const std::vector<int> positive = draw(filter, 28, kSize, axis, mirrored, w, 0);
+                        int differ = 0;
+                        for (size_t i = 0; i < negative.size(); i++)
+                            differ += negative[i] != positive[i];
+                        CHECK(differ < 192 * scale / 8);
+                    }
                 }
-            }
         CHECK(!console.Renderer->HasFailed());
     }
     CHECK_EQ(0, (int)glGetError());
