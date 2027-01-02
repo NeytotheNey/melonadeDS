@@ -1041,6 +1041,20 @@ if (MINGW)
     target_link_libraries(melonade-desktop-tests PRIVATE -Wl,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,-Bdynamic)
 endif()
 
+# The tests that need the whole core, on a console that never runs: which objects its frame interpolation pairs. Built only by name, and by
+# desktop/build-linux.sh --test, which runs it after the tests above
+add_executable(melonade-desktop-core-tests EXCLUDE_FROM_ALL
+    tests/Test.h
+    tests/TestMain.cpp
+    tests/core/HalfCameraPairTests.cpp
+    tests/gpu/ConsoleStubs.cpp
+    src/PlatformBase.cpp
+    "${APP_CPP}/PlatformCommon.cpp"
+    gl/pc_gl_loader.cpp)
+target_include_directories(melonade-desktop-core-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/tests"
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party" "${APP_CPP}")
+target_link_libraries(melonade-desktop-core-tests PRIVATE core)
+
 # The Vulkan renderer's own tools, built only by name: vkreplay draws a dumped 3D frame and compares it with OpenGL's images (no window, no
 # emulator), vktest runs the tests that need a GPU, whose number comes from MELONADE_VK_GPU
 if (ENABLE_VKRENDERER)

@@ -18,7 +18,8 @@ Builds melonade-desktop (Release) into build-desktop-linux/ at the repo root.
 On SteamOS the build runs in a podman container, made on the first run (it needs
 the network and about 2 GB of disk); --windows isn't supported there.
 
-  --test     also build and run melonade-desktop-tests; the exit code is the tests'
+  --test     also build and run the tests (melonade-desktop-tests and
+             melonade-desktop-core-tests); the exit code is theirs
   --windows  cross build for Windows with MinGW-w64 into build-desktop-windows/
              (melonade-desktop.exe with SDL2.dll next to it); no tests are run
   --install [PREFIX]
@@ -348,9 +349,10 @@ if [ ${#RUN[@]} -gt 0 ]; then
     fi
 fi
 if [ "$TEST" = 1 ]; then
-    "${RUN[@]}" cmake --build "$BUILD"
+    "${RUN[@]}" cmake --build "$BUILD" --target all melonade-desktop-core-tests
     echo "built $BUILD/melonade-desktop"
     "$BUILD/melonade-desktop-tests"
+    "$BUILD/melonade-desktop-core-tests"
 else
     "${RUN[@]}" cmake --build "$BUILD" --target melonade-desktop
     echo "built $BUILD/melonade-desktop"
