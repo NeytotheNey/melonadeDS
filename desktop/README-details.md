@@ -114,7 +114,7 @@ camera (`src/camera/`: `WideCameraTest`, `WideCameraControllerTest`, `LookAround
 of the app (`src/lua/`: the header parser, options, folder content and sync, saved data, the arbiters) and the game settings' script list
 (`RomConfig`), a game's crest, tint and blurred cover (`src/ui/`: `CrestPattern`, `GameTint`, `CoverBackdrop`), with the same expected values, plus the RetroAchievements client's pure parts (`src/achievements/AchievementsLogic`: the
 console's memory as `rc_client` reads it, the ping's rich presence shim, the events' copies, the badges' file names and the popups'
-titles), which need only `rc_client.h`'s types. It's built from those sources alone, with no SDL, GL or core, and lives in `tests/` (a tiny harness in
+titles), which need only `rc_client.h`'s types. It's built from those sources alone, with no window, GL or core, and lives in `tests/` (a tiny harness in
 `tests/Test.h`, no test library).
 
 The core's Vulkan renderer is tested there up to its draw list, which has no Vulkan in it. What needs a GPU is in `tests/gpu/`, a program
@@ -375,7 +375,7 @@ Load a savestate after the reset (a DS game takes DS-mode states only; point `--
 
 Syntax: `--rom-config KEY=VALUE`
 
-Over the booted game's own settings for this run, never stored: `console=default|ds|dsi`, `mic=default|none|blow|device`, `gba-slot=none|gba-rom|rumble-pak|memory-expansion|motion-pak-homebrew|motion-pak-retail`, `gba-rom=FILE.gba`, `name=TEXT`, `layout=ID|global` (like `--layout`, a layout picked while it holds stays in the run), and the widescreen fields by the app's names: `wideViewWidth=W|off|default` (`off` holds against `widescreen_default`), `wideCamera=on|off`, `wideCameraMaxWidth=W|default`, `wideCameraReturnToCenter=on|off`, `wideCameraZoom=Z|default`, `wideCameraZoomOnText=on|off`, and `gbaExpand=on|off` for a GBA game; repeat it for more. The `--wide` flags beat it.
+Over the booted game's own settings for this run, never stored: `console=default|ds|dsi`, `mic=default|none|blow|device`, `gba-slot=none|gba-rom|rumble-pak|memory-expansion|motion-pak-homebrew|motion-pak-retail`, `gba-rom=FILE.gba`, `name=TEXT`, `layout=ID|global` (like `--layout`, a layout picked while it holds stays in the run), `key-mapping=ID|default` (a [profile](#key-mapping-profiles)'s id in `input_profiles.json`; one picked while it holds stays in the run too), and the widescreen fields by the app's names: `wideViewWidth=W|off|default` (`off` holds against `widescreen_default`), `wideCamera=on|off`, `wideCameraMaxWidth=W|default`, `wideCameraReturnToCenter=on|off`, `wideCameraZoom=Z|default`, `wideCameraZoomOnText=on|off`, and `gbaExpand=on|off` for a GBA game; repeat it for more. The `--wide` flags beat it.
 
 ### `--fixed-time`
 
@@ -468,7 +468,7 @@ L / R. Configuration has Display name (the on-screen keyboard; X goes back to th
 Settings > BIOS and firmware > Console, DS or DSi; locked to DSi for a DSiWare title, as the app does), Double CPU speed (off by default, no effect in DSi mode; the emulated ARM9 runs at twice its clock from the game's start, for games that slow down) and GBA slot (None by default as in the app, GBA
 ROM with its file through the file dialog and its save next to it as `--gba` does, Rumble Pak, Memory expansion, or a [Motion Pak](#motion-pak), Homebrew or Retail; the file is
 kept while another slot is chosen), Layout (the game's own, the app's `layoutId`, or "Use global layout", its default; the list as
-in Settings), Microphone source (Default, which follows Settings > Audio, or the game's own), [Save backups](#save-backups) and Reset to defaults, for both tabs. Mods has Widescreen (the app's Mods tab section, its rows, words and options: Use widescreen, which turns on at `widescreen_default`'s ratio, else 16:9, and shows as on while
+in Settings), Key mapping (Default, or one of the [profiles](#key-mapping-profiles)), Microphone source (Default, which follows Settings > Audio, or the game's own), [Save backups](#save-backups) and Reset to defaults, for both tabs. Mods has Widescreen (the app's Mods tab section, its rows, words and options: Use widescreen, which turns on at `widescreen_default`'s ratio, else 16:9, and shows as on while
 that default applies; switched off, the game stays off whatever the default is; its
 Aspect ratio, 16:10, 16:9, 20:9 or 21:9; Camera, and while it's on Zoom out up to, the widths past the shown one of 426, 448, 512, 640
 and 768, with the app's note when the stored one isn't wider, Return to center when moving and Auto zoom in on text; with the
@@ -481,7 +481,7 @@ library or the command line. The command line beats them: `--rom-config` for the
 `--open library/settings` opens the first game's, `--open library/settings/mods` its Mods tab with the focus on the script folder.
 PLAY only takes a press that began on this screen, as on the details.
 
-A GBA game's Mods tab has the Lua scripts and, for a game it knows, [EXPAND](#expand-in-a-window) with its Camera, Return to center when moving and Auto zoom in on text, and its Configuration only the display name (X goes back to RetroAchievements' title or the file name), Save backups and Reset to
+A GBA game's Mods tab has the Lua scripts and, for a game it knows, [EXPAND](#expand-in-a-window) with its Camera, Return to center when moving and Auto zoom in on text, and its Configuration only the display name (X goes back to RetroAchievements' title or the file name), Key mapping, Save backups and Reset to
 defaults. Its settings are kept by the MD5 of the whole ROM.
 
 ### Launch card
@@ -508,7 +508,7 @@ first and then resumes, and Start resumes.
   the [rewind window](#rewind) in the menu's place), Swap screens (which resumes), Exit game, and the quick slot and slots 1 to 3: a used one loads, an empty one opens the States tab on it.
 - **States** (`--open pause/save`, `pause/load`): see [Save state and Load state](#save-state-and-load-state).
 - **Tools**: [Cheats](#cheats) (not in hardcore), Mods (while the game runs [Lua scripts](README.md#lua-scripts)), Achievements (while it has some), the
-  [performance overlay](#performance-overlay)'s switch, Detached screens (not in SteamOS Game Mode), Layout (the list of layouts, the one in use marked; a pick is stored where that one came from: the game's own layout,
+  [performance overlay](#performance-overlay)'s switch, [Key mapping](#key-mapping-profiles) (the game's own, not over the firmware), Detached screens (not in SteamOS Game Mode), Layout (the list of layouts, the one in use marked; a pick is stored where that one came from: the game's own layout,
   the run's `--layout`, or the global one, and a line over the list says which), Edit layout (the [layout editor](README.md#layout-editor)
   on the layout in use; "New layout from this one" for a built-in one).
 - **System**: Settings, Reset, Exit (to the library), Quit melonadeDS.
@@ -652,7 +652,10 @@ says it when a game runs.
 
 ### Buttons and hotkeys
 
-**Buttons and hotkeys** (Settings > Controls, `--open input`): one device at a time in tabs (L / R: the keyboard, the controllers plugged
+**Buttons and hotkeys** (Settings > Controls) opens the list of [key mapping profiles](#key-mapping-profiles): Default, yours, and New profile,
+which asks for a name, copies Default and opens the copy. A profile's options button (Right, then A) has Edit, Rename, Duplicate and Delete.
+
+A profile's own page (`--open input` for Default's) has one device at a time in tabs (L / R: the keyboard, the controllers plugged
 in, the ones `input.json` knows), each DS button and hotkey with its primary and its alternate binding in two boxes. A waits for the next
 input of that device for 5 s (several held together make a combo, taken when one is let go; Esc or B on the other kind of device, or
 the mouse on Cancel, cancels), X or Delete clears, and the top rows set a controller's face layout and reset the device to its defaults (asked twice).
@@ -1039,6 +1042,23 @@ were held for half a second, so a game's own combos (Select + Start, Pokemon's L
 combos fire at once. While a combo is on, its parts don't reach the game. They live in `input.json` in the profile folder, with the app's
 `Input` names (`A`, `START`, `PAUSE`, `FAST_FORWARD_HOLD`, `QUICK_SAVE`, `HINGE`, `MICROPHONE`, `RESET`, ...) and the desktop's own (`TOUCH_TAP`, `DETACH_SCREENS`,
 `SCREENSHOT`, `FULLSCREEN`); `InputProfiles.cpp` has the default tables.
+
+### Key mapping profiles
+
+The bindings in `input.json` are **Default**, which every game plays with unless it has a profile of its own. A profile is a full, named copy of
+the bindings of every device, so later changes to Default don't reach it. They are made and edited under Settings > Controls > Buttons and
+hotkeys, and a DS or GBA game gets one with Key mapping in its settings, or on the pause menu's Tools tab, where the change applies once the
+menus close, with nothing held across it. The game's settings keep the profile's id (`controllerProfileId`, the app's name for it).
+
+- A profile decides everything the keys and buttons do in the game: the DS buttons, the hotkeys, the touch cursor, and which of the fixed
+  keys it takes. The menus' A and B follow the face layout Default has for the controller.
+- A controller first plugged in after the profile was made plays with Default's bindings there, until the first change on its page in the
+  profile, which copies them.
+- A game whose profile was deleted plays with Default, and its settings say so.
+- They live in `input_profiles.json` next to `input.json`: a list of `{"id", "name", "devices"}` with `devices` in `input.json`'s form, up to
+  100 profiles with names up to 40 letters. When either file is damaged or has lines this version can't
+  use, a copy of it is kept with `.bad` at the end of its name (then `.bad2` and so on) before the next change is saved.
+- The app's profiles can't be copied over, as they hold Android's key codes.
 
 ### Controllers
 

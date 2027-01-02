@@ -81,6 +81,13 @@ struct DeviceProfile
     std::array<ActionBinding, kActionCount> Map;
 };
 
+// The player's own mapping of several devices, which the menus call a profile; input.json's devices are Default, which has none of these.
+struct MappingSet
+{
+    std::string Id, Name;
+    std::vector<DeviceProfile> Devices;
+};
+
 FaceLayout DefaultLayout(SDL_GameControllerType type);
 // the bindings a new profile gets
 void SetKeyboardDefaults(DeviceProfile& profile);
@@ -101,7 +108,10 @@ public:
     // a source that isn't a controller (keyboard actions, --at key=)
     static constexpr SDL_JoystickID kKeyboard = -2;
 
-    // reads [dir]\input.json (missing: the defaults); [hidden]: a scripted run, which opens only virtual controllers (--virtual-pad)
+    // letters in a profile's name, and how many profiles there can be
+    static constexpr size_t MAX_SET_NAME = 40, MAX_SETS = 100;
+
+    // reads [dir]\input.json and input_profiles.json (missing: the defaults); [hidden]: a scripted run, which opens only virtual controllers (--virtual-pad)
     void Load(const std::filesystem::path& dir, bool hidden);
     bool Save();
 
@@ -159,20 +169,34 @@ public:
     // the menus: what a controller's button does there (A and B by the pad's face layout; a pad that isn't open gets Nintendo's)
     MenuAction MenuButton(SDL_JoystickID which, int button) const;
 
-    // the profiles, for the setup screen: the keyboard first, then the controllers plugged in, then the others input.json knows
-    std::vector<std::string> DeviceIds() const;
-    DeviceProfile* Profile(const std::string& id);
-    bool IsConnected(const std::string& id) const;
-    void SetBinding(const std::string& id, Action action, bool alt, const Binding& binding);
-    void ResetDefaults(const std::string& id);
-    void SetLayout(const std::string& id, FaceLayout layout);
+    // the player's sets, without Default, whose id is empty here and below
+    const std::vector<MappingSet>& Sets() const { return MappingSets; }
+    const MappingSet* FindSet(const std::string& id) const;
+    // "Default" for an id that isn't there
+    std::string SetName(const std::string& id) const;
+    // Each changes the sets and is false when the file can't be written, which holds until the app closes; [id] is the copy's of [from], empty past MAX_SETS.
+    bool AddSet(const std::string& name, const std::string& from, std::string& id);
+    bool RenameSet(const std::string& id, const std::string& name);
+    bool RemoveSet(const std::string& id);
+    // the set the game plays with from here on (Default for an id that isn't there), with nothing held; false when it did already
+    bool PlaySet(const std::string& id);
 
-    // Binds the next input of device [id] to [action]; ends at kCaptureTimeoutMs or on Esc or B.
-    void BeginCapture(const std::string& id, Action action, bool alt);
+    // the devices of [setId] for the setup screen: the keyboard first, then the controllers plugged in, then the others the files know
+    std::vector<std::string> DeviceIds(const std::string& setId) const;
+    // device [id]'s mapping in [setId], Default's when the set lacks it; valid until the next change
+    const DeviceProfile* Mapping(const std::string& setId, const std::string& id) const;
+    bool IsConnected(const std::string& id) const;
+    // the first change of a device that [setId] lacks copies Default's mapping into it
+    void SetBinding(const std::string& setId, const std::string& id, Action action, bool alt, const Binding& binding);
+    void ResetDefaults(const std::string& setId, const std::string& id);
+    void SetLayout(const std::string& setId, const std::string& id, FaceLayout layout);
+
+    // Binds the next input of device [id] to [action] in [setId]; ends at kCaptureTimeoutMs or on Esc or B.
+    void BeginCapture(const std::string& setId, const std::string& id, Action action, bool alt);
     bool Capturing() const { return CaptureOn; }
     void CancelCapture();
     // what's held so far, and the seconds left
-    std::string CaptureText();
+    std::string CaptureText() const;
     float CaptureSecondsLeft() const;
     // true when it took the event (every key, button and axis while capturing)
     bool CaptureEvent(const SDL_Event& event);
@@ -188,7 +212,7 @@ public:
     void NoteDevice(SDL_JoystickID source);
     std::string LastDeviceId() const;
     // a device's name for the menus ("Keyboard", the pad's)
-    std::string DeviceName(const std::string& id);
+    std::string DeviceName(const std::string& id) const;
 
     // the controller the game was last played with: rumble goes to it
     void Rumble(int durationMs);
@@ -213,7 +237,13 @@ private:
     // whether [profile] binds the right stick, which then neither moves the cursor nor pans the camera
     static bool BindsRightStick(const DeviceProfile& profile);
     DeviceState& State(SDL_JoystickID source);
-    DeviceProfile& ProfileFor(SDL_JoystickID source);
+    // the mapping [source] plays with
+    const DeviceProfile& ProfileFor(SDL_JoystickID source);
+    // the mapping a change goes to; null when neither the set nor Default has one
+    DeviceProfile* EditMapping(const std::string& setId, const std::string& id);
+    void SaveEdit(const std::string& setId);
+    void LoadSets();
+    bool SaveSets();
     const Pad* FindPad(SDL_JoystickID id) const;
     static bool PartHeld(const InputPart& part, const DeviceState& state);
     void Update();
@@ -221,9 +251,14 @@ private:
     void FinishCapture(CaptureResult result);
     DeviceProfile& EnsureProfile(const std::string& id, const std::string& name, SDL_GameControllerType type);
 
-    std::filesystem::path File;
+    std::filesystem::path File, SetsFile;
+    // the file is there but wasn't read whole, so a save keeps it as a .bad file first
+    bool IsFileDamaged = false, AreSetsDamaged = false;
     bool Hidden = false;
+    // Default's, which every device gets when it's first seen
     std::vector<DeviceProfile> Profiles;
+    std::vector<MappingSet> MappingSets;
+    std::string PlayedSet;
     std::vector<Pad> OpenPads;
     std::set<SDL_JoystickID> Described;
     // the keyboard's state, then each controller's by instance id
@@ -242,7 +277,7 @@ private:
     std::chrono::steady_clock::time_point LastTick {};
 
     bool CaptureOn = false;
-    std::string CaptureDevice;
+    std::string CaptureSet, CaptureDevice;
     Action CaptureAction = Action::A;
     bool CaptureAlt = false;
     std::chrono::steady_clock::time_point CaptureUntil {};

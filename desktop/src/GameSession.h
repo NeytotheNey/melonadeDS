@@ -108,6 +108,12 @@ public:
     }
     // A layout picked while playing is stored where the active one came from; --layout stays run-only.
     void PickLayout(const std::string& id);
+    // The running game's own key mapping, a MappingSet's id, or empty for Default; --rom-config's comes first and stays in the run.
+    std::string KeyMapping() const;
+    // stores it in the game's settings, to play once the menus close; false when it couldn't be stored
+    bool PickKeyMapping(const std::string& id);
+    // the input takes it, with nothing held across a change: at a boot and when the menus close
+    void ApplyKeyMapping();
     // the windows on the layout ResolveLayout picks now
     void ApplyLayout();
     // Recompute --touch's rect after anything that moves the bottom screen.
@@ -216,6 +222,8 @@ public:
 
     LayoutPicks Picks;
     std::string GameConfigKey;
+    // --rom-config key-mapping, for the run
+    std::optional<std::string> RunKeyMapping;
 
     // the game stopped (Stop): the menus drop its indicators and popups; set once the menus are there
     std::function<void()> OnAchievementSessionEnd = [] {};
@@ -254,7 +262,9 @@ private:
     std::optional<WideCameraSettings> ExpandCameraSettings() const;
     // Scripts for a boot: --lua-script files, else the game's enabled scripts from its linked folder.
     LuaLaunch MakeLuaLaunch(bool commandLine, MelonDSAndroid::LuaHost& host);
-    // The game's camera and layout undone: when it stops, or when its boot fails after it set them.
+    // --rom-config's key mapping for the game that boots
+    void TakeRunKeyMapping();
+    // The game's camera, layout and key mapping undone: when it stops, or when its boot fails after it set them.
     void ResetGameView();
     // the game's settings with --rom-config over them, and the console it boots as (opts.ConsoleType)
     RomConfig ResolveConsole(const Library::Identity& identity, const RomConfig& stored);

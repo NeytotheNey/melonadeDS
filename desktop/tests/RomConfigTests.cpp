@@ -73,7 +73,7 @@ TEST(RomConfig, everyStoredRowIsOneAStoreReplaces)
     config.ConsoleType = RomConfig::Console::Dsi;
     config.DoubleArm9Clock = true;
     config.Mic = RomConfig::MicSource::Device;
-    config.CustomName = config.GbaRomPath = config.LayoutId = config.LuaScriptFolder = "x";
+    config.CustomName = config.GbaRomPath = config.LayoutId = config.ControllerProfileId = config.LuaScriptFolder = "x";
     config.Gba = RomConfig::GbaSlot::MotionPakRetail;
     config.WideViewWidth = config.WideCameraMaxWidth = 342;
     config.WideOff = config.WideCamera = config.GbaExpand = true;
@@ -128,6 +128,17 @@ TEST(RomConfig, theDoubleArm9ClockIsOffUntilItIsTurnedOn)
     CHECK(config.ToFields() == (std::map<std::string, std::string>({{"doubleArm9Clock", "true"}})));
     CHECK(RomConfig::FromFields(config.ToFields()) == config);
     CHECK(RomConfig::FromFields({{"doubleArm9Clock", "false"}}).IsDefault());
+}
+
+TEST(RomConfig, theKeyMappingIsDefaultUntilAProfileIsPicked)
+{
+    RomConfig config;
+    std::string error;
+    CHECK(config.Apply("key-mapping", "an-id", error) && config.ControllerProfileId == "an-id" && !config.IsDefault());
+    CHECK(config.ToFields() == (std::map<std::string, std::string>({{"controllerProfileId", "an-id"}})));
+    CHECK(RomConfig::FromFields(config.ToFields()) == config);
+    CHECK_SAME(std::string("key mapping an-id"), config.Describe());
+    CHECK(config.Apply("key-mapping", "default", error) && config.IsDefault());
 }
 
 TEST(RomConfig, noScriptsStoresNoRows)

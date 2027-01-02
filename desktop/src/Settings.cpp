@@ -22,7 +22,7 @@ namespace Frontend
 {
 
 // Uses Windows conversions, which never throw and give U+FFFD for invalid text.
-std::string ParseJson(const std::string& text, picojson::value& out)
+std::string ParseJson(const std::string& text, picojson::value& out, bool* hasMore)
 {
     // the deepest the arrays and objects nest, outside strings
     constexpr int MAX_NESTING = 64;
@@ -49,7 +49,11 @@ std::string ParseJson(const std::string& text, picojson::value& out)
     }
     try
     {
-        return picojson::parse(out, text);
+        std::string error;
+        auto end = picojson::parse(out, text.begin(), text.end(), &error);
+        if (hasMore)
+            *hasMore = error.empty() && text.find_first_not_of(" \t\r\n", (size_t)(end - text.begin())) != std::string::npos;
+        return error;
     }
     catch (const std::exception& e)
     {

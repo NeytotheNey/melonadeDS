@@ -13,6 +13,7 @@
 
 #include "imgui_internal.h"
 #include "GbaWideView.h"
+#include "Input.h"
 #include "Library.h"
 #include "LibraryCards.h"
 #include "LuaOptionControls.h"
@@ -297,6 +298,10 @@ private:
             DrawConsole(app, config);
             DrawDoubleArm9Clock(app, config);
             DrawLayout(app, config);
+        }
+        DrawKeyMapping(app, config);
+        if (!IsGba)
+        {
             DrawMicSource(app, config);
             DrawGbaSlot(app, config);
         }
@@ -304,7 +309,7 @@ private:
                 "on in Settings > Saves and rewind. Unchanged saves aren't copied again."))
             app.Push(MakeSaveBackupsScreen(Entry.Path));
         Track("savebackups");
-        if (DangerRow(app, "##reset", "Reset to defaults", config.IsDefault() ? "Nothing changed" : IsGba ? "This game's display name and mods" : "This game's configuration and mods", "Reset",
+        if (DangerRow(app, "##reset", "Reset to defaults", config.IsDefault() ? "Nothing changed" : IsGba ? "This game's display name, key mapping and mods" : "This game's configuration and mods", "Reset",
                 false, !config.IsDefault()))
         {
             Store(app, RomConfig());
@@ -373,6 +378,20 @@ private:
         if (DetailRow(app, "##layout", 0, "Layout", detail.c_str()))
             app.Push(MakeLayoutsScreen(LayoutsFor::Game, &Entry));
         Track("layout");
+    }
+
+    void DrawKeyMapping(App& app, const RomConfig& config)
+    {
+        const Frontend::Input* input = app.GetHost().Input;
+        std::string detail = "Default";
+        if (!config.ControllerProfileId.empty())
+        {
+            const Frontend::MappingSet* set = input ? input->FindSet(config.ControllerProfileId) : nullptr;
+            detail = set ? set->Name : GONE_KEY_PROFILE;
+        }
+        if (DetailRow(app, "##keymapping", 0, "Key mapping", detail.c_str()))
+            app.Push(MakeKeyProfilesScreen(KeyProfilesFor::Game, &Entry));
+        Track("keymapping");
     }
 
     void DrawMicSource(App& app, RomConfig& config)

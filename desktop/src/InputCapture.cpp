@@ -20,9 +20,10 @@ constexpr int kCaptureAxisUp = 10000;
 
 // ---- press a button to bind
 
-void Input::BeginCapture(const std::string& id, Action action, bool alt)
+void Input::BeginCapture(const std::string& setId, const std::string& id, Action action, bool alt)
 {
     CaptureOn = true;
+    CaptureSet = setId;
     CaptureDevice = id;
     CaptureAction = action;
     CaptureAlt = alt;
@@ -62,9 +63,9 @@ std::string Input::LastDeviceId() const
     return "keyboard";
 }
 
-std::string Input::DeviceName(const std::string& id)
+std::string Input::DeviceName(const std::string& id) const
 {
-    DeviceProfile* profile = Profile(id);
+    const DeviceProfile* profile = Mapping(CaptureSet, id);
     return !profile ? id : profile->Keyboard ? "the keyboard" : profile->Name;
 }
 
@@ -79,7 +80,7 @@ void Input::FinishCapture(CaptureResult result)
     CaptureOn = false;
     LastCapture = result;
     if (result == CaptureResult::Bound)
-        SetBinding(CaptureDevice, CaptureAction, CaptureAlt, Binding {CaptureParts});
+        SetBinding(CaptureSet, CaptureDevice, CaptureAction, CaptureAlt, Binding {CaptureParts});
     else
         printf("input: capture %s\n", result == CaptureResult::TimedOut ? "timed out" : "cancelled");
     fflush(stdout);
@@ -97,9 +98,9 @@ float Input::CaptureSecondsLeft() const
     return CaptureOn ? std::max(0.f, std::chrono::duration<float>(CaptureUntil - Clock::now()).count()) : 0.f;
 }
 
-std::string Input::CaptureText()
+std::string Input::CaptureText() const
 {
-    DeviceProfile* profile = Profile(CaptureDevice);
+    const DeviceProfile* profile = Mapping(CaptureSet, CaptureDevice);
     return profile ? BindingLabel(Binding {CaptureParts}, *profile) : "";
 }
 
@@ -171,7 +172,7 @@ bool Input::CaptureEvent(const SDL_Event& event)
                 || MenuKeyAction(event.key.keysym.sym) == MenuAction::TabNext
             : event.type == SDL_CONTROLLERBUTTONDOWN && (event.cbutton.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER
                 || event.cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
-        if (tab && Profile(device))
+        if (tab && Mapping(CaptureSet, device))
         {
             printf("input: the capture moves to %s\n", DeviceName(device).c_str());
             fflush(stdout);
@@ -184,7 +185,7 @@ bool Input::CaptureEvent(const SDL_Event& event)
         }
         // anything else is said, rather than dropped without a word
         std::string tabs = "Q/W";
-        if (DeviceProfile* other = Profile(device); other && !other->Keyboard)
+        if (const DeviceProfile* other = Mapping(CaptureSet, device); other && !other->Keyboard)
             tabs = PartLabel(Button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER), *other) + "/" + PartLabel(Button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER), *other);
         HintText = "Waiting for " + DeviceName(CaptureDevice) + ". " + tabs + " switches to " + DeviceName(device) + ".";
         HintUntil = Clock::now() + std::chrono::seconds(4);
