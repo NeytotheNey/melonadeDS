@@ -12,7 +12,7 @@ namespace MelonDSAndroid
 using melonDS::u8;
 using melonDS::u32;
 
-static constexpr u32 kMaxWords = 12;
+static constexpr u32 kMaxWords = 17;
 
 // One instruction of the game. The bits in viewBits depend on the view; the rest of the changed instruction doesn't.
 struct Word
@@ -32,7 +32,7 @@ struct WideCulling::Game
     u32 wordCount;
     Word words[kMaxWords];
     // The view bits of words[index]
-    u32 (*getViewBits)(u32 index, u32 width, u32 height);
+    u32 (*getViewBits)(melonDS::NDS& nds, u32 index, u32 width, u32 height);
 };
 
 // The 12 bits of an ARM "mov rd, #value", which has 8 significant bits: the next higher value that fits.
@@ -46,7 +46,7 @@ static u32 encodeImmediate(u32 value)
 }
 
 // Half of near checks a view twice as wide and high, a quarter one four times.
-static u32 getMarioKartBits(u32 index, u32 width, u32 height)
+static u32 getMarioKartBits(melonDS::NDS&, u32 index, u32 width, u32 height)
 {
     if (index != 2)
         return 0;
@@ -55,21 +55,36 @@ static u32 getMarioKartBits(u32 index, u32 width, u32 height)
 }
 
 // Near, 0x1000 at 256x192, as the edges are near * tan * the scene's own aspect ratio.
-static u32 getMario64Bits(u32, u32 width, u32 height)
+static u32 getMario64Bits(melonDS::NDS&, u32, u32 width, u32 height)
 {
     return encodeImmediate(std::max(0x1000 * width / 256, (0x1000 * height + 191) / 192));
 }
 
-// Half of right (or up) checks a view twice as wide (or high); steeper slopes instead would lose big objects centered behind the camera.
-static u32 getGoldenSunBits(u32 index, u32 width, u32 height)
+// Characters in view load their pictures into a pool of limited size, where one in the wings must never take the room of one on the DS's screen.
+static bool fitsGoldenSunCharacters(melonDS::NDS& nds)
 {
-    const bool isSidePlane = index < 6;
-    const u32 native = isSidePlane ? 256 : 192;
-    const u32 wanted = isSidePlane ? width : height;
+    u32 characterCount = 0;
+    for (u32 i = 0; i < 8; i++)
+        characterCount += nds.ARM9Read32(0x021ED4C4 + 4 * i) != 0;
+    for (u32 i = 0; i < 24; i++)
+        characterCount += nds.ARM9Read32(0x021ED578 + 4 * i) != 0;
+    // Nearly every picture takes 0x4000; the rest is for the few bigger ones and for effects
+    return characterCount * 0x5000 <= nds.ARM9Read32(0x021E5058);
+}
+
+// Half of right (or up) checks a view twice as wide (or high); steeper slopes instead would lose big objects centered behind the camera.
+static u32 getGoldenSunBits(melonDS::NDS& nds, u32 index, u32 width, u32 height)
+{
+    const bool isSideShift = index == 0 || index == 2;
+    const bool isForCharacters = index == 2 || index == 3;
+    if (index > 3 || (isForCharacters && !fitsGoldenSunCharacters(nds)))
+        return 0;
+    const u32 native = isSideShift ? 256 : 192;
+    const u32 wanted = isSideShift ? width : height;
     u32 shift = 0;
     while ((native << shift) < wanted)
         shift++;
-    return shift ? (shift << 7) | 0x40 : 0;
+    return shift;
 }
 
 static constexpr WideCulling::Game kGames[] = {
@@ -84,20 +99,25 @@ static constexpr WideCulling::Game kGames[] = {
     {"ASME", 0x02008000, 0xE8BD4070, 1, {
         {0x02015524, 0xE5942050, 0xE3A02000, 0xFFF}, // ldr r2, [r4, #0x50] -> mov r2, #near
     }, getMario64Bits},
-    // Golden Sun: Dark Dawn: the function that builds the planes, in an overlay that the word, a pointer, is only set for while it's ready
-    {"BO5E", 0x02083F70, 0x021E4FC0, 12, {
-        {0x0212424C, 0xE041C000, 0xE041C000, 0xFE0}, // sub ip, r1, r0 -> sub ip, r1, r0, asr #shift
-        {0x02124254, 0xE0432002, 0xE0432002, 0xFE0}, // sub r2, r3, r2 -> sub r2, r3, r2, asr #shift
-        {0x02124260, 0xE0410000, 0xE0410000, 0xFE0}, // sub r0, r1, r0 -> sub r0, r1, r0, asr #shift
-        {0x021242AC, 0xE081C000, 0xE081C000, 0xFE0}, // add ip, r1, r0 -> add ip, r1, r0, asr #shift
-        {0x021242B4, 0xE0832002, 0xE0832002, 0xFE0}, // add r2, r3, r2 -> add r2, r3, r2, asr #shift
-        {0x021242C0, 0xE0810000, 0xE0810000, 0xFE0}, // add r0, r1, r0 -> add r0, r1, r0, asr #shift
-        {0x0212430C, 0xE081C000, 0xE081C000, 0xFE0}, // add ip, r1, r0 -> add ip, r1, r0, asr #shift
-        {0x02124318, 0xE0832002, 0xE0832002, 0xFE0}, // add r2, r3, r2 -> add r2, r3, r2, asr #shift
-        {0x02124324, 0xE0810000, 0xE0810000, 0xFE0}, // add r0, r1, r0 -> add r0, r1, r0, asr #shift
-        {0x02124370, 0xE0425000, 0xE0425000, 0xFE0}, // sub r5, r2, r0 -> sub r5, r2, r0, asr #shift
-        {0x02124380, 0xE0420000, 0xE0420000, 0xFE0}, // sub r0, r2, r0 -> sub r0, r2, r0, asr #shift
-        {0x0212438C, 0xE0443003, 0xE0443003, 0xFE0}, // sub r3, r4, r3 -> sub r3, r4, r3, asr #shift
+    // Golden Sun: Dark Dawn: the function that builds the planes, and its two callers; the word, a pointer, is only set while their overlay is ready
+    {"BO5E", 0x02083F70, 0x021E4FC0, 17, {
+        {0x021227C0, 0xE3510000, 0xE3A08000, 0xF}, // cmp r1, #0 -> mov r8, #sideShift
+        {0x021227C4, 0xDA000002, 0xE3A09000, 0xF}, // ble 0x021227D4 -> mov sb, #topShift
+        {0x02124464, 0xE58D60B4, 0xE3A08000, 0xF}, // str r6, [sp, #0xB4] -> mov r8, #sideShift
+        {0x02124468, 0xE58D60B0, 0xE3A09000, 0xF}, // str r6, [sp, #0xB0] -> mov sb, #topShift
+        {0x02124470, 0xEBFB5854, 0xEBFFFF28, 0}, // bl 0x01FFA5C8 -> bl 0x02124118, which builds the planes again
+        {0x0212424C, 0xE041C000, 0xE041C850, 0}, // sub ip, r1, r0 -> sub ip, r1, r0, asr r8
+        {0x02124254, 0xE0432002, 0xE0432852, 0}, // sub r2, r3, r2 -> sub r2, r3, r2, asr r8
+        {0x02124260, 0xE0410000, 0xE0410850, 0}, // sub r0, r1, r0 -> sub r0, r1, r0, asr r8
+        {0x021242AC, 0xE081C000, 0xE081C850, 0}, // add ip, r1, r0 -> add ip, r1, r0, asr r8
+        {0x021242B4, 0xE0832002, 0xE0832852, 0}, // add r2, r3, r2 -> add r2, r3, r2, asr r8
+        {0x021242C0, 0xE0810000, 0xE0810850, 0}, // add r0, r1, r0 -> add r0, r1, r0, asr r8
+        {0x0212430C, 0xE081C000, 0xE081C950, 0}, // add ip, r1, r0 -> add ip, r1, r0, asr sb
+        {0x02124318, 0xE0832002, 0xE0832952, 0}, // add r2, r3, r2 -> add r2, r3, r2, asr sb
+        {0x02124324, 0xE0810000, 0xE0810950, 0}, // add r0, r1, r0 -> add r0, r1, r0, asr sb
+        {0x02124370, 0xE0425000, 0xE0425950, 0}, // sub r5, r2, r0 -> sub r5, r2, r0, asr sb
+        {0x02124380, 0xE0420000, 0xE0420950, 0}, // sub r0, r2, r0 -> sub r0, r2, r0, asr sb
+        {0x0212438C, 0xE0443003, 0xE0443953, 0}, // sub r3, r4, r3 -> sub r3, r4, r3, asr sb
     }, getGoldenSunBits},
 };
 
@@ -135,7 +155,7 @@ void WideCulling::apply(melonDS::NDS* nds) const
     for (u32 i = 0; i < known->wordCount; i++)
     {
         const Word& word = known->words[i];
-        const u32 wanted = isWide ? word.changed | known->getViewBits(i, width, height) : word.own;
+        const u32 wanted = isWide ? word.changed | known->getViewBits(*nds, i, width, height) : word.own;
         // Through the bus, so that the JIT drops what it compiled from here
         if (current[i] != wanted)
             nds->ARM9Write32(word.address, wanted);
