@@ -318,7 +318,7 @@ In the USA version (Rev 1), trees, coins, enemies and other objects show in the 
 
 ### Golden Sun: Dark Dawn
 
-In the USA version, characters, plants, rocks and other objects show in the wings too. It works like Mario Kart DS's and is on whenever widescreen is. The game's 3D is on the touch screen, so swap the screens to see it wide. Battles keep black wings, and on the most crowded maps the characters only show in the middle. [more](docs/mods-details.md#golden-sun-dark-dawn)
+In the USA version, characters, plants, rocks and other objects show in the wings too. It works like Mario Kart DS's and is on whenever widescreen is. The game's 3D is on the touch screen, so swap the screens to see it wide. Battles keep black wings, and on some maps, mostly crowded ones, the characters only show in the middle. [more](docs/mods-details.md#golden-sun-dark-dawn)
 
 ## EXPAND for GBA games
 

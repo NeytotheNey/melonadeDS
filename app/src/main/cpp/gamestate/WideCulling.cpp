@@ -68,8 +68,8 @@ static bool fitsGoldenSunCharacters(melonDS::NDS& nds)
         characterCount += nds.ARM9Read32(0x021ED4C4 + 4 * i) != 0;
     for (u32 i = 0; i < 24; i++)
         characterCount += nds.ARM9Read32(0x021ED578 + 4 * i) != 0;
-    // Nearly every picture takes 0x4000; the rest is for the few bigger ones and for effects
-    return characterCount * 0x5000 <= nds.ARM9Read32(0x021E5058);
+    // Nearly every picture takes 0x4000; the reserve of 0x8000 is for a bigger one (up to 0xC000), effects and other objects, which use the pool too
+    return characterCount * 0x5000 + 0x8000 <= nds.ARM9Read32(0x021E5058);
 }
 
 // Half of right (or up) checks a view twice as wide (or high); steeper slopes instead would lose big objects centered behind the camera.
