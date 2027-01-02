@@ -1,4 +1,4 @@
-// What the core's console needs of a frontend and PlatformBase.cpp doesn't have, for RendererTests, whose console never runs
+// What the core's console needs of a frontend and PlatformBase.cpp doesn't have, for the tests with a console
 #include "Platform.h"
 
 namespace melonDS::Platform

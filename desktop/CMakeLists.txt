@@ -1062,12 +1062,13 @@ if (MINGW)
     target_link_libraries(melonade-desktop-tests PRIVATE -Wl,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,-Bdynamic)
 endif()
 
-# The tests that need the whole core, on a console that never runs: which objects its frame interpolation pairs. Built only by name, and by
+# The tests that need the whole core: which objects its frame interpolation pairs and when a CPU gets its VBlank interrupt. Built only by name, and by
 # desktop/build-linux.sh --test, which runs it after the tests above
 add_executable(melonade-desktop-core-tests EXCLUDE_FROM_ALL
     tests/Test.h
     tests/TestMain.cpp
     tests/core/HalfCameraPairTests.cpp
+    tests/core/VBlankInterruptTests.cpp
     tests/gpu/ConsoleStubs.cpp
     src/PlatformBase.cpp
     "${APP_CPP}/PlatformCommon.cpp"
