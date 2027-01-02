@@ -532,6 +532,49 @@ void GameSession::PickLayout(const std::string& id)
     ApplyLayout();
 }
 
+std::string GameSession::KeyMapping() const
+{
+    if (!Emu || IsFirmware)
+        return "";
+    return RunKeyMapping ? *RunKeyMapping : library.GetConfig(GameConfigKey).ControllerProfileId;
+}
+
+bool GameSession::PickKeyMapping(const std::string& id)
+{
+    if (!Emu || IsFirmware)
+        return false;
+    if (RunKeyMapping)
+    {
+        RunKeyMapping = id;
+        return true;
+    }
+    RomConfig config = library.GetConfig(GameConfigKey);
+    config.ControllerProfileId = id;
+    return library.SetConfig(GameConfigKey, config);
+}
+
+void GameSession::ApplyKeyMapping()
+{
+    std::string id = KeyMapping();
+    if (!id.empty() && !input.FindSet(id))
+        printf("game settings: its key mapping %s isn't in input_profiles.json, so Default plays\n", id.c_str());
+    // what the old mapping held
+    if (input.PlaySet(id))
+        KeyMask = 0;
+}
+
+void GameSession::TakeRunKeyMapping()
+{
+    RunKeyMapping.reset();
+    for (const auto& [key, value] : opts.RomConfigOverrides)
+    {
+        RomConfig run;
+        std::string error;
+        if (key == "key-mapping" && run.Apply(key, value, error))
+            RunKeyMapping = run.ControllerProfileId;
+    }
+}
+
 LuaLaunch GameSession::MakeLuaLaunch(bool commandLine, MelonDSAndroid::LuaHost& host)
 {
     Frontend::LuaLaunch launch;
@@ -618,6 +661,7 @@ void GameSession::ResetGameView()
     CameraDragging = false;
     Picks.GameLayoutId.clear();
     Picks.GameRunLayoutId.reset();
+    (void)input.PlaySet("");
     windows.SetOneScreen(false);
     windows.SetFrameShape({});
     ApplyLayout();
@@ -1190,6 +1234,8 @@ void GameSession::StartSession(std::unique_ptr<MelonDSAndroid::EmulatorCore> ins
     Ds = ds;
     Gba = gba;
     RomPath = path;
+    TakeRunKeyMapping();
+    ApplyKeyMapping();
     CommandLineGame = commandLine;
     // no sync while a game runs (one running stops), as the app's EmulatorViewModel
     metadata.GameStarted();

@@ -21,6 +21,7 @@ constexpr const char* kNameKey = "customName";
 constexpr const char* kGbaKey = "gbaSlotConfig.type";
 constexpr const char* kGbaRomKey = "gbaSlotConfig.gbaRomPath";
 constexpr const char* kLayoutKey = "layoutId";
+constexpr const char* kControllerProfileKey = "controllerProfileId";
 // RomConfigDto.mods (RomModsConfigDto)
 constexpr const char* kWideViewWidthKey = "mods.wideViewWidth";
 constexpr const char* kWideOffKey = "mods.wideOff";
@@ -208,8 +209,8 @@ const char* MicValue(RomConfig::MicSource s)
 
 const std::vector<std::string>& RomConfig::Keys()
 {
-    static const std::vector<std::string> keys = {kConsoleKey, kDoubleArm9ClockKey, kMicKey, kNameKey, kGbaKey, kGbaRomKey, kLayoutKey, kWideViewWidthKey,
-        kWideOffKey, kWideCameraKey, kWideCameraMaxWidthKey, kWideCameraReturnToCenterKey, kWideCameraZoomKey, kWideCameraZoomOnTextKey, kGbaExpandKey,
+    static const std::vector<std::string> keys = {kConsoleKey, kDoubleArm9ClockKey, kMicKey, kNameKey, kGbaKey, kGbaRomKey, kLayoutKey, kControllerProfileKey,
+        kWideViewWidthKey, kWideOffKey, kWideCameraKey, kWideCameraMaxWidthKey, kWideCameraReturnToCenterKey, kWideCameraZoomKey, kWideCameraZoomOnTextKey, kGbaExpandKey,
         kLuaScriptFolderKey, kLuaScriptsKey};
     return keys;
 }
@@ -237,6 +238,8 @@ std::map<std::string, std::string> RomConfig::ToFields() const
         fields[kGbaRomKey] = GbaRomPath;
     if (!LayoutId.empty())
         fields[kLayoutKey] = LayoutId;
+    if (!ControllerProfileId.empty())
+        fields[kControllerProfileKey] = ControllerProfileId;
     if (WideViewWidth)
         fields[kWideViewWidthKey] = std::to_string(*WideViewWidth);
     if (WideOff)
@@ -286,6 +289,7 @@ RomConfig RomConfig::FromFields(const std::map<std::string, std::string>& fields
     }
     c.GbaRomPath = get(kGbaRomKey);
     c.LayoutId = get(kLayoutKey);
+    c.ControllerProfileId = get(kControllerProfileKey);
     // what doesn't read as its type counts as missing, as Gson's null does in the app: the field's default
     c.WideViewWidth = ParseWidth(get(kWideViewWidthKey));
     c.WideOff = get(kWideOffKey) == "true";
@@ -337,6 +341,8 @@ bool RomConfig::Apply(const std::string& key, const std::string& value, std::str
         CustomName = value;
     else if (key == "layout")
         LayoutId = value == "global" ? std::string() : value;
+    else if (key == "key-mapping")
+        ControllerProfileId = value == "default" ? std::string() : value;
     else if (key == "wideViewWidth" || key == "wideCameraMaxWidth")
     {
         bool isView = key == "wideViewWidth";
@@ -372,8 +378,8 @@ bool RomConfig::Apply(const std::string& key, const std::string& value, std::str
     }
     else
     {
-        error = "the keys are console, mic, gba-slot, gba-rom, name, layout, wideViewWidth, wideCamera, wideCameraMaxWidth, "
-                "wideCameraReturnToCenter, wideCameraZoom, wideCameraZoomOnText and gbaExpand";
+        error = "the keys are console, mic, gba-slot, gba-rom, name, layout, key-mapping, wideViewWidth, wideCamera, "
+                "wideCameraMaxWidth, wideCameraReturnToCenter, wideCameraZoom, wideCameraZoomOnText and gbaExpand";
         return false;
     }
     return true;
@@ -431,6 +437,8 @@ std::string RomConfig::Describe() const
         add("name \"" + CustomName + "\"");
     if (!LayoutId.empty())
         add("layout " + LayoutId);
+    if (!ControllerProfileId.empty())
+        add("key mapping " + ControllerProfileId);
     if (WideViewWidth)
         add("widescreen " + std::to_string(*WideViewWidth));
     if (WideOff)

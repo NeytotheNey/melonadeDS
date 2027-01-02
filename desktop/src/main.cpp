@@ -2318,6 +2318,8 @@ int main(int argc, char** argv)
             else
             {
                 session.Paused = false;
+                // picked in the menus, or its profile deleted there
+                session.ApplyKeyMapping();
                 resumeGame();
                 audio.SetRunning(true);
             }
