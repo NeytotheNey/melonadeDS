@@ -12,7 +12,7 @@ namespace MelonDSAndroid
 using melonDS::u8;
 using melonDS::u32;
 
-static constexpr u32 kMaxWords = 4;
+static constexpr u32 kMaxWords = 12;
 
 // One instruction of the game. The bits in viewBits depend on the view; the rest of the changed instruction doesn't.
 struct Word
@@ -26,7 +26,7 @@ struct Word
 struct WideCulling::Game
 {
     char code[5];
-    // Finished last when the game unpacks its code, which copies from what is already unpacked, so no changed instruction gets copied
+    // Only there once the game has unpacked its code, which copies from what is already unpacked, so no changed instruction gets copied
     u32 lastUnpackedAddress;
     u32 lastUnpackedWord;
     u32 wordCount;
@@ -60,6 +60,18 @@ static u32 getMario64Bits(u32, u32 width, u32 height)
     return encodeImmediate(std::max(0x1000 * width / 256, (0x1000 * height + 191) / 192));
 }
 
+// Half of right (or up) checks a view twice as wide (or high); steeper slopes instead would lose big objects centered behind the camera.
+static u32 getGoldenSunBits(u32 index, u32 width, u32 height)
+{
+    const bool isSidePlane = index < 6;
+    const u32 native = isSidePlane ? 256 : 192;
+    const u32 wanted = isSidePlane ? width : height;
+    u32 shift = 0;
+    while ((native << shift) < wanted)
+        shift++;
+    return shift ? (shift << 7) | 0x40 : 0;
+}
+
 static constexpr WideCulling::Game kGames[] = {
     // Mario Kart DS: where the camera passes near and far to the function that builds the planes objects are checked against
     {"AMCE", 0x02004000, 0xE585001C, 4, {
@@ -72,6 +84,21 @@ static constexpr WideCulling::Game kGames[] = {
     {"ASME", 0x02008000, 0xE8BD4070, 1, {
         {0x02015524, 0xE5942050, 0xE3A02000, 0xFFF}, // ldr r2, [r4, #0x50] -> mov r2, #near
     }, getMario64Bits},
+    // Golden Sun: Dark Dawn: the function that builds the planes, in an overlay that the word, a pointer, is only set for while it's ready
+    {"BO5E", 0x02083F70, 0x021E4FC0, 12, {
+        {0x0212424C, 0xE041C000, 0xE041C000, 0xFE0}, // sub ip, r1, r0 -> sub ip, r1, r0, asr #shift
+        {0x02124254, 0xE0432002, 0xE0432002, 0xFE0}, // sub r2, r3, r2 -> sub r2, r3, r2, asr #shift
+        {0x02124260, 0xE0410000, 0xE0410000, 0xFE0}, // sub r0, r1, r0 -> sub r0, r1, r0, asr #shift
+        {0x021242AC, 0xE081C000, 0xE081C000, 0xFE0}, // add ip, r1, r0 -> add ip, r1, r0, asr #shift
+        {0x021242B4, 0xE0832002, 0xE0832002, 0xFE0}, // add r2, r3, r2 -> add r2, r3, r2, asr #shift
+        {0x021242C0, 0xE0810000, 0xE0810000, 0xFE0}, // add r0, r1, r0 -> add r0, r1, r0, asr #shift
+        {0x0212430C, 0xE081C000, 0xE081C000, 0xFE0}, // add ip, r1, r0 -> add ip, r1, r0, asr #shift
+        {0x02124318, 0xE0832002, 0xE0832002, 0xFE0}, // add r2, r3, r2 -> add r2, r3, r2, asr #shift
+        {0x02124324, 0xE0810000, 0xE0810000, 0xFE0}, // add r0, r1, r0 -> add r0, r1, r0, asr #shift
+        {0x02124370, 0xE0425000, 0xE0425000, 0xFE0}, // sub r5, r2, r0 -> sub r5, r2, r0, asr #shift
+        {0x02124380, 0xE0420000, 0xE0420000, 0xFE0}, // sub r0, r2, r0 -> sub r0, r2, r0, asr #shift
+        {0x0212438C, 0xE0443003, 0xE0443003, 0xFE0}, // sub r3, r4, r3 -> sub r3, r4, r3, asr #shift
+    }, getGoldenSunBits},
 };
 
 void WideCulling::setCart(const u8* rom, u32 romLength)
