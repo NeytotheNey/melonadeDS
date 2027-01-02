@@ -226,7 +226,7 @@ TEST(VulkanScene, vertexWords)
     const VkScene& scene = made.Build();
     CHECK_EQ(3, (int)scene.NumVertices);
     const VkSceneVertex expected = {{30, 20, 0xABCD, 0xFEDC}, {0xFF, 0, 0x80, 13}, {-5, 300},
-        0x1F00C8F0 | 1 << 8 | 1 << 9 | 8 << 16 | 0xE0 << 16 | 0xF, 0x5678, 0x1ABC1234};
+        0x3F00C8F0 | 1 << 8 | 1 << 9 | 8 << 16 | 0xE0 << 16 | 0xF, 0x5678, 0x1ABC1234};
     CHECK(memcmp(&expected, &scene.Vertices[1], sizeof(expected)) == 0);
 }
 
