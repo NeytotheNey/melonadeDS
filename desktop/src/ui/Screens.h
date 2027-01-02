@@ -61,8 +61,8 @@ std::unique_ptr<Screen> MakePerformanceOverlayScreen();
 std::unique_ptr<Screen> MakeFirmwareScreen();
 // Settings > RetroAchievements' login (--open settings/achievements/login): the user name and password, and Log in
 std::unique_ptr<Screen> MakeRaLoginScreen();
-// the bindings of each device (input setup)
-std::unique_ptr<Screen> MakeInputScreen();
+// The bindings of each device (input setup) in the profile [setId], a MappingSet's id, or in Default without one.
+std::unique_ptr<Screen> MakeInputScreen(const std::string& setId = "");
 // a text field and the on-screen keyboard, for tests (--open keyboard)
 std::unique_ptr<Screen> MakeKeyboardTestScreen();
 // The layouts: global, a game's own, or one picked while the game runs.

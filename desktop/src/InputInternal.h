@@ -2,8 +2,13 @@
 #pragma once
 
 #include <chrono>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
 
 #include "Input.h"
+#include "picojson/picojson.h"
 
 using Clock = std::chrono::steady_clock;
 
@@ -40,5 +45,25 @@ Binding Two(InputPart a, InputPart b);
 SDL_Keycode NormalizeKey(SDL_Keycode key);
 bool IsNintendo(SDL_GameControllerType type);
 bool IsSony(SDL_GameControllerType type);
+
+// device [id]'s in [devices], or null
+template <class Devices>
+auto FindDevice(Devices& devices, const std::string& id) -> decltype(devices.data())
+{
+    for (auto& device : devices)
+    {
+        if (device.Id == id)
+            return &device;
+    }
+    return nullptr;
+}
+
+// the form of the devices in both files; [isDamaged] is set when something in [value] is left out
+picojson::value DevicesJson(const std::vector<DeviceProfile>& devices);
+std::vector<DeviceProfile> DevicesFromJson(const picojson::value& value, bool& isDamaged);
+// [file]'s JSON, none when it's missing or [isDamaged]
+std::optional<picojson::value> ReadInputFile(const std::filesystem::path& file, bool& isDamaged);
+// [root] to [file], with a damaged one kept as a .bad file first; false when one of the two fails
+bool WriteInputFile(const std::filesystem::path& file, const picojson::value& root, bool& isDamaged);
 
 }

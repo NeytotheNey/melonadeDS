@@ -210,6 +210,14 @@ void Input::OpenController(int deviceIndex)
     pad.HasMotion = SDL_GameControllerHasSensor(controller, SDL_SENSOR_ACCEL);
     OpenPads.push_back(pad);
     EnsureProfile(pad.Guid, pad.Name, pad.Type);
+    for (MappingSet& set : MappingSets)
+    {
+        if (DeviceProfile* copy = FindDevice(set.Devices, pad.Guid))
+        {
+            copy->Name = pad.Name;
+            copy->Type = pad.Type;
+        }
+    }
     printf("input: controller %s connected (%s, type %d)\n", pad.Name.c_str(), pad.Guid.c_str(), (int)pad.Type);
     fflush(stdout);
 }
@@ -262,14 +270,15 @@ Input::DeviceState& Input::State(SDL_JoystickID source)
     return PadStates.back().second;
 }
 
-DeviceProfile& Input::ProfileFor(SDL_JoystickID source)
+const DeviceProfile& Input::ProfileFor(SDL_JoystickID source)
 {
     if (source == kKeyboard)
-        return *Profile("keyboard");
-    if (const Pad* pad = FindPad(source))
-        return EnsureProfile(pad->Guid, pad->Name, pad->Type);
-    // a --ui-script pad step without a virtual pad (which -1): a pad with the default profile
-    return EnsureProfile("script", "Script controller", SDL_CONTROLLER_TYPE_UNKNOWN);
+        return *Mapping(PlayedSet, "keyboard");
+    const Pad* pad = FindPad(source);
+    // no pad: a --ui-script pad step without a virtual pad (which -1), which counts as one with the defaults
+    const DeviceProfile& ofDefault = pad ? EnsureProfile(pad->Guid, pad->Name, pad->Type)
+        : EnsureProfile("script", "Script controller", SDL_CONTROLLER_TYPE_UNKNOWN);
+    return *Mapping(PlayedSet, ofDefault.Id);
 }
 
 void Input::Rumble(int durationMs)
@@ -328,12 +337,8 @@ MenuAction Input::MenuButton(SDL_JoystickID which, int button) const
     const Pad* pad = FindPad(which);
     if (!pad)
         return action;
-    const DeviceProfile* profile = nullptr;
-    for (const DeviceProfile& p : Profiles)
-    {
-        if (p.Id == pad->Guid)
-            profile = &p;
-    }
+    // Default's, so a game's profile can't change how the menus work
+    const DeviceProfile* profile = FindDevice(Profiles, pad->Guid);
     // MenuButtonAction is Nintendo's (east chooses, south goes back); a positional pad has them the other way round
     if (profile && profile->Layout == FaceLayout::Positional)
     {
@@ -484,7 +489,7 @@ void Input::Update()
 
     // the pause menu can always be reached: Esc on a keyboard, Guide on a pad, when nothing is bound to it there
     {
-        const DeviceProfile& keyboard = *Profile("keyboard");
+        const DeviceProfile& keyboard = ProfileFor(kKeyboard);
         if (keyboard.Map[(int)Action::Pause].Primary.Empty() && keyboard.Map[(int)Action::Pause].Alt.Empty()
             && PartHeld(Key(SDLK_ESCAPE), KeyboardState))
             next[(int)Action::Pause] = true;
@@ -635,13 +640,13 @@ bool Input::TakesKey(SDL_Keycode key, Uint16 mod)
 {
     std::set<InputPart> held = HeldKeys(key, mod);
     held.insert(KeyboardState.Held.begin(), KeyboardState.Held.end());
-    return IsKeyTaken(*Profile("keyboard"), held, Key(NormalizeKey(key)));
+    return IsKeyTaken(ProfileFor(kKeyboard), held, Key(NormalizeKey(key)));
 }
 
 void Input::TypeKeyHotkeys(SDL_Keycode key, Uint16 mod)
 {
     std::set<InputPart> held = HeldKeys(key, mod);
-    const DeviceProfile& keyboard = *Profile("keyboard");
+    const DeviceProfile& keyboard = ProfileFor(kKeyboard);
     for (int a = kDsButtonCount; a < kActionCount; a++)
     {
         for (const Binding* b : {&keyboard.Map[a].Primary, &keyboard.Map[a].Alt})

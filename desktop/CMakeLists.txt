@@ -208,6 +208,7 @@ add_executable(melonade-desktop
     src/InputInternal.h
     src/InputLabels.cpp
     src/InputProfiles.cpp
+    src/InputSets.cpp
     src/KeyTaken.cpp
     src/KeyTaken.h
     src/layout/LayoutEditing.cpp
@@ -588,7 +589,7 @@ include("${APP_CPP}/GbaCore.cmake")
 add_gba_core(melonade-desktop PRIVATE)
 
 # melonade-desktop-tests: the desktop's pure logic (the WideMelon camera and the layout geometry) with the app's Kotlin tests ported, built
-# from those sources alone (no SDL, GL or core); desktop/build.sh builds and runs it (README.md, Tests)
+# from those sources alone (no window, GL or core); desktop/build.sh builds and runs it (README.md, Tests)
 add_executable(melonade-desktop-tests
     tests/Test.h
     tests/TestMain.cpp
@@ -768,6 +769,17 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/KeyTakenTests.cpp
     src/KeyTaken.cpp
     src/KeyTaken.h)
+# the input mapping and its profiles (src/Input), fed with SDL's events and without a window or a controller
+target_sources(melonade-desktop-tests PRIVATE
+    tests/InputSetsTests.cpp
+    src/Input.cpp
+    src/InputCapture.cpp
+    src/InputLabels.cpp
+    src/InputProfiles.cpp
+    src/InputSets.cpp
+    src/layout/Layouts.cpp
+    src/layout/Layouts.h)
+target_link_libraries(melonade-desktop-tests PRIVATE SDL2::SDL2)
 # the Motion Pak's axes and the computer's own sensor (src/BuiltInMotion), with files in place of /sys
 target_sources(melonade-desktop-tests PRIVATE
     tests/MotionTests.cpp

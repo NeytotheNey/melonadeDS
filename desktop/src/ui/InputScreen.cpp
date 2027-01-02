@@ -30,6 +30,8 @@ constexpr float WIDE_MIN_WIDTH = 520;
 class InputScreen : public Screen
 {
 public:
+    explicit InputScreen(const std::string& setId) : SetId(setId) {}
+
     const char* Id() const override { return "input"; }
     bool ShowsCovered() const override { return true; }
 
@@ -38,7 +40,7 @@ public:
         Input* input = app.GetHost().Input;
         if (!input || input->Capturing())
             return;
-        std::vector<std::string> ids = input->DeviceIds();
+        std::vector<std::string> ids = input->DeviceIds(SetId);
         int index = (int)(std::find(ids.begin(), ids.end(), Device) - ids.begin());
         if (index >= (int)ids.size())
             index = 0;
@@ -61,16 +63,17 @@ public:
         Input* input = app.GetHost().Input;
         if (!input || input->Capturing() || FocusedAction < 0)
             return;
-        input->SetBinding(Device, (Action)FocusedAction, FocusedAlt, Frontend::Binding());
+        input->SetBinding(SetId, Device, (Action)FocusedAction, FocusedAlt, Frontend::Binding());
     }
 
     void Draw(App& app) override
     {
         Input* input = app.GetHost().Input;
         ImVec2 win = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
-        if (ScreenHeader(app, "Buttons and hotkeys", true) && !(input && input->Capturing()))
+        bool isGone = input && !SetId.empty() && !input->FindSet(SetId);
+        if ((ScreenHeader(app, "Buttons and hotkeys", true) && !(input && input->Capturing())) || isGone)
             app.Pop();
-        if (!input)
+        if (!input || isGone)
             return;
         if (Device.empty())
         {
@@ -83,12 +86,14 @@ public:
             Device = input->CaptureDeviceId();
             printf("ui: input device %s\n", Device.c_str());
         }
-        Frontend::DeviceProfile* profile = input->Profile(Device);
-        if (!profile)
+        const Frontend::DeviceProfile* mapping = input->Mapping(SetId, Device);
+        if (!mapping)
         {
             Device = "keyboard";
-            profile = input->Profile(Device);
+            mapping = input->Mapping(SetId, Device);
         }
+        // a copy, as a change below can move the set's devices
+        const Frontend::DeviceProfile profile = *mapping;
         switch (input->TakeCaptureResult())
         {
         case Input::CaptureResult::TimedOut: app.Toast("Nothing was pressed, the binding stays as it was"); break;
@@ -109,6 +114,13 @@ public:
 
         float width = std::min(size.x - 2 * app.Px(SCREEN_MARGIN), app.Px(PAGE_WIDTH)), x = Snap(app, win.x + (size.x - width) / 2);
         float y = win.y + app.Px(HEADER_HEIGHT);
+        // without profiles there's nothing to tell Default from
+        if (!input->Sets().empty())
+        {
+            TextAt(app, app.Mono, MONO_14, ImVec2(x, y), app.Terminal().Text,
+                Ellipsize(app, app.Mono, MONO_14, "Profile: " + input->SetName(SetId), width).c_str());
+            y += app.Px(30);
+        }
         DrawDevices(app, *input, ImVec2(x, y), width);
         y += app.Px(44 + 12);
 
@@ -123,8 +135,8 @@ public:
             ImGui::BeginDisabled();
         ImGui::BeginChild("##bindings", ImVec2(width, win.y + size.y - FooterHeight(app) - app.Px(10) - y), ImGuiChildFlags_NavFlattened);
         FocusedAction = -1;
-        DrawProfileRows(app, *input, *profile);
-        DrawBindings(app, *input, *profile);
+        DrawProfileRows(app, *input, profile);
+        DrawBindings(app, *input, profile);
         ImGui::EndChild();
         if (capturing)
             ImGui::EndDisabled();
@@ -133,7 +145,7 @@ public:
         FooterHints(app, {{"X|Del", "Clear", FocusedAction >= 0}, {"L/R|Q/W", "Device"}, {"A|Enter", FocusedAction >= 0 ? "Bind" : "Select"},
             {"B|Esc", "Back"}}, app.Terminal().Ground);
         if (capturing)
-            DrawCapture(app, *input, *profile);
+            DrawCapture(app, *input, profile);
     }
 
 private:
@@ -151,14 +163,14 @@ private:
     // the devices as tabs, at most as many around the open one as keep readable names
     void DrawDevices(App& app, Input& input, ImVec2 pos, float width)
     {
-        std::vector<std::string> ids = input.DeviceIds();
+        std::vector<std::string> ids = input.DeviceIds(SetId);
         int count = (int)ids.size(), index = std::min((int)(std::find(ids.begin(), ids.end(), Device) - ids.begin()), count - 1);
         int shown = std::min(std::max((int)(width / app.Px(240)), 3), count);
         int first = std::clamp(index - shown / 2, 0, count - shown);
         std::vector<TabSpec> tabs;
         for (int i = first; i < first + shown; i++)
         {
-            const Frontend::DeviceProfile* device = input.Profile(ids[i]);
+            const Frontend::DeviceProfile* device = input.Mapping(SetId, ids[i]);
             tabs.push_back({!device ? ids[i] : device->Keyboard ? "Keyboard" : device->Name, ""});
         }
         int clicked = TabRow(app, pos, width, tabs, index - first);
@@ -174,7 +186,7 @@ private:
             int picked = SelectorRow(app, "##layout", "Face buttons", "Where the DS's A, B, X and Y are on this controller",
                 {"Nintendo: A on the right", "Positional: A at the bottom"}, profile.Layout == Frontend::FaceLayout::Nintendo ? 0 : 1);
             if (picked >= 0)
-                input.SetLayout(Device, picked == 0 ? Frontend::FaceLayout::Nintendo : Frontend::FaceLayout::Positional);
+                input.SetLayout(SetId, Device, picked == 0 ? Frontend::FaceLayout::Nintendo : Frontend::FaceLayout::Positional);
         }
         std::string status = profile.Keyboard ? "" : profile.Name + (input.IsConnected(Device) ? ", connected" : ", not connected");
         bool isPressed = DangerRow(app, "##reset", ConfirmReset ? "Press again to reset every binding" : "Reset to defaults", status, "Reset");
@@ -182,7 +194,7 @@ private:
             ConfirmReset = false;
         else if (isPressed && ConfirmReset)
         {
-            input.ResetDefaults(Device);
+            input.ResetDefaults(SetId, Device);
             app.Toast(profile.Name + ": back to the defaults");
             ConfirmReset = false;
         }
@@ -240,7 +252,7 @@ private:
                 CaptureAction = (int)action;
                 CaptureAlt = alt != 0;
                 CaptureItem = ImGui::GetItemID();
-                input.BeginCapture(Device, action, alt != 0);
+                input.BeginCapture(SetId, Device, action, alt != 0);
             }
         }
 
@@ -316,6 +328,8 @@ private:
         ImGui::EndChild();
     }
 
+    // the profile whose bindings these are, empty for Default
+    const std::string SetId;
     // the device whose page is shown: on opening, the one used last (the pad that chose the row, say)
     std::string Device;
     int FocusedAction = -1;
@@ -331,9 +345,9 @@ private:
 
 }
 
-std::unique_ptr<Screen> MakeInputScreen()
+std::unique_ptr<Screen> MakeInputScreen(const std::string& setId)
 {
-    return std::make_unique<InputScreen>();
+    return std::make_unique<InputScreen>(setId);
 }
 
 }
