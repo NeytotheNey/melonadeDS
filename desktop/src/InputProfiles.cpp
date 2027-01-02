@@ -1,13 +1,10 @@
 #include "Input.h"
 
+#include <algorithm>
 #include <cstdio>
-#include <fstream>
-#include <sstream>
 
-#include "FileUtil.h"
 #include "InputInternal.h"
 #include "Settings.h"
-#include "picojson/picojson.h"
 
 namespace fs = std::filesystem;
 
@@ -16,6 +13,10 @@ namespace Frontend
 
 namespace
 {
+
+// more devices than anyone has, and more controller types than SDL has
+constexpr size_t MAX_DEVICES = 256;
+constexpr double MAX_CONTROLLER_TYPE = 255;
 
 // the face buttons trade places between the two layouts: south and east, west and north
 int SwapFace(int button)
@@ -38,16 +39,21 @@ picojson::value BindingJson(const Binding& binding)
     return picojson::value(parts);
 }
 
-Binding BindingFromJson(const picojson::value& value)
+Binding BindingFromJson(const picojson::value& value, bool& isDamaged)
 {
     Binding binding;
     if (!value.is<picojson::array>())
+    {
+        isDamaged = true;
         return binding;
+    }
     for (const picojson::value& item : value.get<picojson::array>())
     {
         InputPart part;
         if (item.is<std::string>() && ParsePart(item.get<std::string>(), part) && binding.Parts.size() < 3)
             binding.Parts.push_back(part);
+        else
+            isDamaged = true;
     }
     return binding;
 }
@@ -62,6 +68,88 @@ int ActionFromKey(const std::string& key)
     return -1;
 }
 
+DeviceProfile DeviceFromJson(const std::string& id, const picojson::value& value, bool& isDamaged)
+{
+    DeviceProfile profile;
+    profile.Id = id;
+    profile.Keyboard = id == "keyboard";
+    profile.Name = value.get("name").is<std::string>() ? value.get("name").get<std::string>() : id;
+    double type = value.get("type").is<double>() ? value.get("type").get<double>() : 0;
+    profile.Type = type > 0 && type <= MAX_CONTROLLER_TYPE ? (SDL_GameControllerType)(int)type : SDL_CONTROLLER_TYPE_UNKNOWN;
+    profile.Layout = value.get("layout").is<std::string>() && value.get("layout").get<std::string>() == "nintendo"
+        ? FaceLayout::Nintendo : FaceLayout::Positional;
+    // the defaults first, so an action the file doesn't name (a newer one) has its default
+    if (profile.Keyboard)
+        SetKeyboardDefaults(profile);
+    else
+        SetControllerDefaults(profile);
+    const picojson::value& bindings = value.get("bindings");
+    if (!bindings.is<picojson::object>())
+    {
+        // (a device may name no bindings at all)
+        isDamaged = isDamaged || !bindings.is<picojson::null>();
+        return profile;
+    }
+    for (const auto& [key, pair] : bindings.get<picojson::object>())
+    {
+        int action = ActionFromKey(key);
+        if (action < 0 || !pair.is<picojson::array>())
+        {
+            isDamaged = true;
+            continue;
+        }
+        const picojson::array& list = pair.get<picojson::array>();
+        profile.Map[action].Primary = list.size() > 0 ? BindingFromJson(list[0], isDamaged) : Binding();
+        profile.Map[action].Alt = list.size() > 1 ? BindingFromJson(list[1], isDamaged) : Binding();
+        isDamaged = isDamaged || list.size() > 2;
+    }
+    return profile;
+}
+
+}
+
+std::vector<DeviceProfile> DevicesFromJson(const picojson::value& value, bool& isDamaged)
+{
+    std::vector<DeviceProfile> devices;
+    if (!value.is<picojson::object>())
+    {
+        isDamaged = true;
+        return devices;
+    }
+    for (const auto& [id, device] : value.get<picojson::object>())
+    {
+        if (!device.is<picojson::object>() || devices.size() >= MAX_DEVICES)
+            isDamaged = true;
+        else
+            devices.push_back(DeviceFromJson(id, device, isDamaged));
+    }
+    return devices;
+}
+
+picojson::value DevicesJson(const std::vector<DeviceProfile>& profiles)
+{
+    picojson::object devices;
+    for (const DeviceProfile& profile : profiles)
+    {
+        picojson::object device;
+        device["name"] = picojson::value(profile.Name);
+        if (!profile.Keyboard)
+        {
+            device["type"] = picojson::value((double)profile.Type);
+            device["layout"] = picojson::value(std::string(profile.Layout == FaceLayout::Nintendo ? "nintendo" : "positional"));
+        }
+        picojson::object bindings;
+        for (int i = 0; i < kActionCount; i++)
+        {
+            picojson::array pair;
+            pair.push_back(BindingJson(profile.Map[i].Primary));
+            pair.push_back(BindingJson(profile.Map[i].Alt));
+            bindings[kActions[i].Key] = picojson::value(pair);
+        }
+        device["bindings"] = picojson::value(bindings);
+        devices[profile.Id] = picojson::value(device);
+    }
+    return picojson::value(devices);
 }
 
 const char* ActionKey(Action action) { return kActions[(int)action].Key; }
@@ -131,17 +219,21 @@ void SetControllerDefaults(DeviceProfile& p)
 
 // ---- the profiles
 
+void UpdateDevice(DeviceProfile& device, const std::string& name, SDL_GameControllerType type)
+{
+    if (!name.empty())
+        device.Name = name;
+    if (type != SDL_CONTROLLER_TYPE_UNKNOWN)
+        device.Type = type;
+}
+
 DeviceProfile& Input::EnsureProfile(const std::string& id, const std::string& name, SDL_GameControllerType type)
 {
     for (DeviceProfile& profile : Profiles)
     {
         if (profile.Id == id)
         {
-            // a known model plugged in: its name and type as SDL says now
-            if (!name.empty())
-                profile.Name = name;
-            if (type != SDL_CONTROLLER_TYPE_UNKNOWN)
-                profile.Type = type;
+            UpdateDevice(profile, name, type);
             return profile;
         }
     }
@@ -169,94 +261,31 @@ void Input::Load(const fs::path& dir, bool hidden)
     // ReadMotion asks for the sensors' last values, which come up to 1000 times a second
     SDL_EventState(SDL_CONTROLLERSENSORUPDATE, SDL_IGNORE);
     File = dir / "input.json";
+    SetsFile = dir / "input_profiles.json";
     Profiles.clear();
-    std::ifstream in(File, std::ios::binary);
-    if (in)
+    if (std::optional<picojson::value> root = ReadInputFile(File, IsFileDamaged))
     {
-        std::stringstream text;
-        text << in.rdbuf();
-        picojson::value root;
-        std::string error = ParseJson(text.str(), root);
-        if (!error.empty() || !root.is<picojson::object>())
-            fprintf(stderr, "input: %s doesn't parse (%s), using the default bindings\n", File.string().c_str(), error.c_str());
-        else if (root.get("devices").is<picojson::object>())
-        {
-            for (const auto& [id, value] : root.get("devices").get<picojson::object>())
-            {
-                if (!value.is<picojson::object>())
-                    continue;
-                DeviceProfile profile;
-                profile.Id = id;
-                profile.Keyboard = id == "keyboard";
-                profile.Name = value.get("name").is<std::string>() ? value.get("name").get<std::string>() : id;
-                profile.Type = value.get("type").is<double>() ? (SDL_GameControllerType)(int)value.get("type").get<double>()
-                                                              : SDL_CONTROLLER_TYPE_UNKNOWN;
-                profile.Layout = value.get("layout").is<std::string>() && value.get("layout").get<std::string>() == "nintendo"
-                    ? FaceLayout::Nintendo : FaceLayout::Positional;
-                // the defaults first, so an action input.json doesn't name (a newer one) has its default
-                if (profile.Keyboard)
-                    SetKeyboardDefaults(profile);
-                else
-                    SetControllerDefaults(profile);
-                const picojson::value& bindings = value.get("bindings");
-                if (bindings.is<picojson::object>())
-                {
-                    for (const auto& [key, pair] : bindings.get<picojson::object>())
-                    {
-                        int action = ActionFromKey(key);
-                        if (action < 0 || !pair.is<picojson::array>())
-                            continue;
-                        const picojson::array& list = pair.get<picojson::array>();
-                        profile.Map[action].Primary = list.size() > 0 ? BindingFromJson(list[0]) : Binding();
-                        profile.Map[action].Alt = list.size() > 1 ? BindingFromJson(list[1]) : Binding();
-                    }
-                }
-                Profiles.push_back(profile);
-            }
-        }
+        if (root->is<picojson::object>())
+            Profiles = DevicesFromJson(root->get("devices"), IsFileDamaged);
+        else
+            IsFileDamaged = true;
+        if (IsFileDamaged)
+            fprintf(stderr, "input: parts of %s aren't used, so the next change keeps it as a .bad file\n", PathToUtf8(File).c_str());
     }
     EnsureProfile("keyboard", "Keyboard", SDL_CONTROLLER_TYPE_UNKNOWN);
+    LoadSets();
     LastTick = Clock::now();
 }
 
 bool Input::Save()
 {
-    if (File.empty())
-        return false;
-    picojson::object devices;
-    for (const DeviceProfile& profile : Profiles)
-    {
-        picojson::object device;
-        device["name"] = picojson::value(profile.Name);
-        if (!profile.Keyboard)
-        {
-            device["type"] = picojson::value((double)profile.Type);
-            device["layout"] = picojson::value(std::string(profile.Layout == FaceLayout::Nintendo ? "nintendo" : "positional"));
-        }
-        picojson::object bindings;
-        for (int i = 0; i < kActionCount; i++)
-        {
-            picojson::array pair;
-            pair.push_back(BindingJson(profile.Map[i].Primary));
-            pair.push_back(BindingJson(profile.Map[i].Alt));
-            bindings[kActions[i].Key] = picojson::value(pair);
-        }
-        device["bindings"] = picojson::value(bindings);
-        devices[profile.Id] = picojson::value(device);
-    }
     picojson::object root;
     root["version"] = picojson::value(1.0);
-    root["devices"] = picojson::value(devices);
-    std::string text = picojson::value(root).serialize(true);
-    if (!WriteFileAtomically(File, text.data(), text.size()))
-    {
-        fprintf(stderr, "input: can't write %s\n", File.string().c_str());
-        return false;
-    }
-    return true;
+    root["devices"] = DevicesJson(Profiles);
+    return WriteInputFile(File, picojson::value(root), IsFileDamaged);
 }
 
-std::vector<std::string> Input::DeviceIds() const
+std::vector<std::string> Input::DeviceIds(const std::string& setId) const
 {
     std::vector<std::string> ids {"keyboard"};
     for (const Pad& pad : OpenPads)
@@ -264,22 +293,16 @@ std::vector<std::string> Input::DeviceIds() const
         if (std::find(ids.begin(), ids.end(), pad.Guid) == ids.end())
             ids.push_back(pad.Guid);
     }
-    for (const DeviceProfile& profile : Profiles)
+    const MappingSet* set = FindSet(setId);
+    for (const std::vector<DeviceProfile>* devices : {&Profiles, set ? &set->Devices : &Profiles})
     {
-        if (std::find(ids.begin(), ids.end(), profile.Id) == ids.end())
-            ids.push_back(profile.Id);
+        for (const DeviceProfile& profile : *devices)
+        {
+            if (std::find(ids.begin(), ids.end(), profile.Id) == ids.end())
+                ids.push_back(profile.Id);
+        }
     }
     return ids;
-}
-
-DeviceProfile* Input::Profile(const std::string& id)
-{
-    for (DeviceProfile& profile : Profiles)
-    {
-        if (profile.Id == id)
-            return &profile;
-    }
-    return nullptr;
 }
 
 bool Input::IsConnected(const std::string& id) const
@@ -294,22 +317,22 @@ bool Input::IsConnected(const std::string& id) const
     return false;
 }
 
-void Input::SetBinding(const std::string& id, Action action, bool alt, const Binding& binding)
+void Input::SetBinding(const std::string& setId, const std::string& id, Action action, bool alt, const Binding& binding)
 {
-    DeviceProfile* profile = Profile(id);
+    DeviceProfile* profile = EditMapping(setId, id);
     if (!profile)
         return;
     (alt ? profile->Map[(int)action].Alt : profile->Map[(int)action].Primary) = binding;
-    printf("input: %s %s %s = %s\n", profile->Name.c_str(), ActionKey(action), alt ? "alt" : "primary",
+    printf("input: %s: %s %s %s = %s\n", SetName(setId).c_str(), profile->Name.c_str(), ActionKey(action), alt ? "alt" : "primary",
         binding.Empty() ? "(none)" : BindingLabel(binding, *profile).c_str());
     fflush(stdout);
-    Save();
+    SaveEdit(setId);
     Update();
 }
 
-void Input::ResetDefaults(const std::string& id)
+void Input::ResetDefaults(const std::string& setId, const std::string& id)
 {
-    DeviceProfile* profile = Profile(id);
+    DeviceProfile* profile = EditMapping(setId, id);
     if (!profile)
         return;
     if (profile->Keyboard)
@@ -319,15 +342,18 @@ void Input::ResetDefaults(const std::string& id)
         profile->Layout = DefaultLayout(profile->Type);
         SetControllerDefaults(*profile);
     }
-    printf("input: %s back to the defaults\n", profile->Name.c_str());
-    Save();
+    printf("input: %s: %s back to the defaults\n", SetName(setId).c_str(), profile->Name.c_str());
+    SaveEdit(setId);
     Update();
 }
 
-void Input::SetLayout(const std::string& id, FaceLayout layout)
+void Input::SetLayout(const std::string& setId, const std::string& id, FaceLayout layout)
 {
-    DeviceProfile* profile = Profile(id);
-    if (!profile || profile->Keyboard || profile->Layout == layout)
+    const DeviceProfile* shown = Mapping(setId, id);
+    if (!shown || shown->Keyboard || shown->Layout == layout)
+        return;
+    DeviceProfile* profile = EditMapping(setId, id);
+    if (!profile)
         return;
     profile->Layout = layout;
     // the face buttons in every binding trade places, so A stays A by the new layout (and a binding made by hand moves with it)
@@ -342,9 +368,15 @@ void Input::SetLayout(const std::string& id, FaceLayout layout)
             }
         }
     }
-    printf("input: %s face layout %s\n", profile->Name.c_str(), layout == FaceLayout::Nintendo ? "nintendo" : "positional");
-    Save();
+    printf("input: %s: %s face layout %s\n", SetName(setId).c_str(), profile->Name.c_str(), layout == FaceLayout::Nintendo ? "nintendo" : "positional");
+    SaveEdit(setId);
     Update();
+}
+
+void Input::SaveEdit(const std::string& setId)
+{
+    // a failure is logged, and the change holds until the app closes
+    (void)(setId.empty() ? Save() : SaveSets());
 }
 
 }

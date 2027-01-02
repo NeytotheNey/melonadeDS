@@ -29,6 +29,8 @@ struct RomConfig
     std::string GbaRomPath;
     // The game's own layout id; empty or missing uses the global layout.
     std::string LayoutId;
+    // The game's own key mapping, a MappingSet's id; empty or missing plays with Default.
+    std::string ControllerProfileId;
     // The app's RomModsConfig widescreen fields.
     std::optional<int> WideViewWidth;
     // Widescreen switched off for this game, whatever the widescreen_default setting is.
@@ -51,7 +53,8 @@ struct RomConfig
     bool operator==(const RomConfig& o) const
     {
         return ConsoleType == o.ConsoleType && DoubleArm9Clock == o.DoubleArm9Clock && Mic == o.Mic && CustomName == o.CustomName && Gba == o.Gba && GbaRomPath == o.GbaRomPath
-            && LayoutId == o.LayoutId && WideViewWidth == o.WideViewWidth && WideOff == o.WideOff && WideCamera == o.WideCamera
+            && LayoutId == o.LayoutId && ControllerProfileId == o.ControllerProfileId && WideViewWidth == o.WideViewWidth
+            && WideOff == o.WideOff && WideCamera == o.WideCamera
             && WideCameraMaxWidth == o.WideCameraMaxWidth && WideCameraReturnToCenter == o.WideCameraReturnToCenter
             && WideCameraZoom == o.WideCameraZoom && WideCameraZoomOnText == o.WideCameraZoomOnText && GbaExpand == o.GbaExpand
             && LuaScriptFolder == o.LuaScriptFolder && LuaScripts == o.LuaScripts;

@@ -208,6 +208,7 @@ add_executable(melonade-desktop
     src/InputInternal.h
     src/InputLabels.cpp
     src/InputProfiles.cpp
+    src/InputSets.cpp
     src/KeyTaken.cpp
     src/KeyTaken.h
     src/layout/LayoutEditing.cpp
@@ -390,6 +391,7 @@ add_executable(melonade-desktop
     src/ui/InputScreen.cpp
     src/ui/Keyboard.cpp
     src/ui/KeyboardTestScreen.cpp
+    src/ui/KeyProfilesScreen.cpp
     src/ui/LaunchCard.cpp
     src/ui/LaunchCard.h
     src/ui/LaunchCardLayout.cpp
@@ -576,9 +578,14 @@ if (MINGW)
     target_link_options(melonade-desktop PRIVATE -static-libgcc -static-libstdc++ -mwindows)
     # winpthread, which libstdc++ needs, statically too, or the exe won't start without MSYS2; not all of it, as it has version info of its own
     target_link_libraries(melonade-desktop PRIVATE -Wl,-Bstatic -lstdc++ -lwinpthread -Wl,-Bdynamic)
-    # SDL2.dll next to the exe so it runs outside the MSYS2 shell, and the controller mappings (third_party/gamecontrollerdb)
+    # SDL2.dll next to the exes so they run outside the MSYS2 shell, copied by one target so that two don't write it at once
+    add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/SDL2.dll"
+        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:SDL2::SDL2> "${CMAKE_CURRENT_BINARY_DIR}/SDL2.dll"
+        DEPENDS $<TARGET_FILE:SDL2::SDL2>)
+    add_custom_target(sdl2-dll DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/SDL2.dll")
+    add_dependencies(melonade-desktop sdl2-dll)
+    # the controller mappings (third_party/gamecontrollerdb)
     add_custom_command(TARGET melonade-desktop POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL2::SDL2> $<TARGET_FILE_DIR:melonade-desktop>
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/third_party/gamecontrollerdb/gamecontrollerdb.txt"
             $<TARGET_FILE_DIR:melonade-desktop>)
 endif()
@@ -588,7 +595,7 @@ include("${APP_CPP}/GbaCore.cmake")
 add_gba_core(melonade-desktop PRIVATE)
 
 # melonade-desktop-tests: the desktop's pure logic (the WideMelon camera and the layout geometry) with the app's Kotlin tests ported, built
-# from those sources alone (no SDL, GL or core); desktop/build.sh builds and runs it (README.md, Tests)
+# from those sources alone (no window, GL or core); desktop/build.sh builds and runs it (README.md, Tests)
 add_executable(melonade-desktop-tests
     tests/Test.h
     tests/TestMain.cpp
@@ -768,6 +775,20 @@ target_sources(melonade-desktop-tests PRIVATE
     tests/KeyTakenTests.cpp
     src/KeyTaken.cpp
     src/KeyTaken.h)
+# the input mapping and its profiles (src/Input), fed with SDL's events and without a window or a controller
+target_sources(melonade-desktop-tests PRIVATE
+    tests/InputSetsTests.cpp
+    src/Input.cpp
+    src/InputCapture.cpp
+    src/InputLabels.cpp
+    src/InputProfiles.cpp
+    src/InputSets.cpp
+    src/layout/Layouts.cpp
+    src/layout/Layouts.h)
+target_link_libraries(melonade-desktop-tests PRIVATE SDL2::SDL2)
+if (MINGW)
+    add_dependencies(melonade-desktop-tests sdl2-dll)
+endif()
 # the Motion Pak's axes and the computer's own sensor (src/BuiltInMotion), with files in place of /sys
 target_sources(melonade-desktop-tests PRIVATE
     tests/MotionTests.cpp
@@ -1041,12 +1062,13 @@ if (MINGW)
     target_link_libraries(melonade-desktop-tests PRIVATE -Wl,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,-Bdynamic)
 endif()
 
-# The tests that need the whole core, on a console that never runs: which objects its frame interpolation pairs. Built only by name, and by
+# The tests that need the whole core: which objects its frame interpolation pairs and when a CPU gets its VBlank interrupt. Built only by name, and by
 # desktop/build-linux.sh --test, which runs it after the tests above
 add_executable(melonade-desktop-core-tests EXCLUDE_FROM_ALL
     tests/Test.h
     tests/TestMain.cpp
     tests/core/HalfCameraPairTests.cpp
+    tests/core/VBlankInterruptTests.cpp
     tests/gpu/ConsoleStubs.cpp
     src/PlatformBase.cpp
     "${APP_CPP}/PlatformCommon.cpp"
