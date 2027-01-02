@@ -144,7 +144,7 @@ TEST(VulkanSun, aSpritesShadowLiesOnTheGround)
     CHECK_EQ(1, (int)scene.NumSunDraws);
     CHECK(scene.SunDraws[0].FirstIndex == 6 && scene.SunDraws[0].NumIndices == 6 && scene.SunDraws[0].Mode == VkRenderMode_Opaque);
     const VkSceneVertex& vertex = scene.Vertices[6];
-    CHECK((vertex.Attr & 0x1F00FFF0) == (0x1F00C8F0 | 1 << 8 | kVkVtxAttrSunShadow));
+    CHECK((vertex.Attr & 0x3F00FFF0) == (0x3F00C8F0 | 1 << 8 | kVkVtxAttrSunShadow));
     CHECK(vertex.Color[0] == 0 && vertex.Color[1] == 0xFF && vertex.Color[2] == 0 && vertex.Color[3] == 31);
     CHECK(vertex.TexCoord[0] == -5 && vertex.TexCoord[1] == 300);
     CHECK(vertex.TexWord == 0x0345 && vertex.TexAttr == 0x1ABC0012);
